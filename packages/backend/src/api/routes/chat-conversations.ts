@@ -1288,11 +1288,45 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   });
 
   // ---- CHAT-VOICE-01: voice messages (the owner's recording, turned into text here; the agent's spoken answer) ----
+  // VOICE-PARTS-01: a long recording arrives in parts (the phone link takes 256 KiB a request); kept in memory
+  // for 10 minutes, per chat and upload id, and joined by the voice route below.
+  const VOICE_PART_CHARS = 180_000, MAX_VOICE_PARTS = Math.ceil((Math.ceil(MAX_VOICE_BYTES / 3) * 4) / VOICE_PART_CHARS);
+  const voiceUploads = new Map<string, { parts: (string | undefined)[]; at: number }>();
+  const dropOldUploads = () => { const now = Date.now(); for (const [k, u] of voiceUploads) if (now - u.at > 600_000) voiceUploads.delete(k); };
+  fastify.post('/api/chat/conversations/:id/voice/parts', { config: { access: 'owner' }, bodyLimit: VOICE_PART_CHARS + 4096 }, async (request: Req, reply) => {
+    const c = await findConversation(caller(request), request.params.id!);
+    if (!c) return notFound(reply);
+    const b: any = request.body;
+    const ok = b && typeof b === 'object' && !Array.isArray(b) && Object.keys(b).every((k) => ['upload', 'index', 'total', 'data'].includes(k))
+      && typeof b.upload === 'string' && /^[a-f0-9]{32}$/.test(b.upload) && Number.isInteger(b.total) && b.total >= 2 && b.total <= MAX_VOICE_PARTS
+      && Number.isInteger(b.index) && b.index >= 0 && b.index < b.total && typeof b.data === 'string' && b.data.length > 0 && b.data.length <= VOICE_PART_CHARS && b.data.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(b.data);
+    if (!ok) return bad(reply, 'upload, index, total and data (base64 part)');
+    dropOldUploads();
+    const key = `${c.id}:${b.upload}`;
+    let u = voiceUploads.get(key);
+    if (!u) {
+      if ([...voiceUploads.keys()].filter((k) => k.startsWith(c.id + ':')).length >= 4) return reply.code(429).send({ code: 'busy', error: 'Too many voice messages are being sent to this chat at once.' });
+      u = { parts: new Array(b.total).fill(undefined), at: Date.now() };
+      voiceUploads.set(key, u);
+    }
+    if (u.parts.length !== b.total) return bad(reply, 'total changed during the upload');
+    u.parts[b.index] = b.data; u.at = Date.now();
+    return { received: b.index };
+  });
   fastify.post('/api/chat/conversations/:id/voice', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_VOICE_BYTES / 3) * 4 + 4096 }, async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
     const b: any = request.body;
-    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['data', 'seconds', 'messageId', 'runId', 'language'].includes(k)) || (b.messageId !== undefined && b.runId !== undefined)) return bad(reply, 'data (base64), seconds, and messageId or runId for an answer');
+    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !['data', 'upload', 'seconds', 'messageId', 'runId', 'language'].includes(k)) || (b.messageId !== undefined && b.runId !== undefined)) return bad(reply, 'data (base64), seconds, and messageId or runId for an answer');
+    if (b.upload !== undefined) {
+      // VOICE-PARTS-01: the parts sent before become the recording.
+      if (b.data !== undefined || typeof b.upload !== 'string' || !/^[a-f0-9]{32}$/.test(b.upload)) return bad(reply, 'data or upload, not both');
+      dropOldUploads();
+      const u = voiceUploads.get(`${c.id}:${b.upload}`);
+      if (!u || u.parts.some((p) => p === undefined)) return bad(reply, 'the voice message did not arrive whole; send it again');
+      voiceUploads.delete(`${c.id}:${b.upload}`);
+      b.data = u.parts.join(''); delete b.upload;
+    }
     if (b.language !== undefined && !(STT_LANGUAGES as readonly string[]).includes(b.language)) return bad(reply, 'unknown language');
     let target: { id: string; parts: unknown[] } | null = null;
     if (b.messageId !== undefined || b.runId !== undefined) {

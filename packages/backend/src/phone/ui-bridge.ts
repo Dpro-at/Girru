@@ -310,7 +310,7 @@ export async function apiCall(ctx: CommandContext, body: Body) {
   only(body, ['method', 'path', 'body']);
   const method = body.method, target = body.path;
   if (typeof method !== 'string' || !METHODS.includes(method as Method) || typeof target !== 'string') throw new CommandError('bad_format');
-  const voiceNote = method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(target) || target === '/api/chat/transcribe');
+  const voiceNote = method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice(\/parts)?$/.test(target) || target === '/api/chat/transcribe');
   if (body.body !== undefined && (method === 'GET' || Buffer.byteLength(JSON.stringify(body.body)) > (voiceNote ? VOICE_BODY_BYTES : API_BODY_BYTES))) throw new CommandError(method === 'GET' ? 'bad_format' : 'too_large');
   if (!(await phoneMayCall(method, target))) throw new CommandError('not_allowed');
   spend(ctx.deviceId, method === 'GET' ? 'read' : 'call', ctx.now());

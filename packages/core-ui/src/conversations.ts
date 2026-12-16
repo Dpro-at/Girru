@@ -4,7 +4,7 @@
 // and a queue of messages typed while the agent is still working.
 import { SessionFailure } from './session-failure';
 import type { SessionClient } from './session';
-import { MAX_IMAGES, MAX_IMAGE_CHARS, MAX_MESSAGE, MAX_VOICE_CHARS, MAX_MESSAGE_BYTES, SIDEBAR_PATH, validRunId } from './conversation-contract.js';
+import { MAX_IMAGES, MAX_IMAGE_CHARS, MAX_MESSAGE, MAX_VOICE_CHARS, VOICE_PART_CHARS, MAX_MESSAGE_BYTES, SIDEBAR_PATH, validRunId } from './conversation-contract.js';
 import { DEFAULT_PREFS, readPrefs } from './chat-sidebar-prefs';
 import { notifyDone } from './ChatMoments';
 import type { SidebarPrefs } from './chat-sidebar-prefs';
@@ -605,12 +605,27 @@ export class ConversationsController {
     catch { return null; }
   }
 
+  /**
+   * VOICE-PARTS-01: saves a recording with the chat. A long one (over the phone link's request cap) goes in parts
+   * first and is then named by its upload id; the computer joins the parts before it turns the words into text.
+   */
+  private async postVoice(id: string, data: string, extra: Record<string, unknown>) {
+    if (data.length <= VOICE_PART_CHARS) return this.call('POST', `/api/chat/conversations/${id}/voice`, { data, ...extra });
+    const upload = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    const total = Math.ceil(data.length / VOICE_PART_CHARS);
+    for (let index = 0; index < total; index++) {
+      const r = await this.call('POST', `/api/chat/conversations/${id}/voice/parts`, { upload, index, total, data: data.slice(index * VOICE_PART_CHARS, (index + 1) * VOICE_PART_CHARS) });
+      if (r.status !== 200) return r;
+    }
+    return this.call('POST', `/api/chat/conversations/${id}/voice`, { upload, ...extra });
+  }
+
   /** CHAT-VOICE-01: keeps the spoken answer with the reply of `runId` (asked by voice); returns the new voice id. */
   async attachVoiceReply(runId: string, data: string, seconds: number): Promise<string | null> {
     const id = this.#state.activeId;
     if (!id || !validRunId(runId) || !data || data.length > MAX_VOICE_CHARS || !(seconds > 0)) return null;
     try {
-      const r = await this.call('POST', `/api/chat/conversations/${id}/voice`, { data, seconds: Math.min(180, Math.round(seconds * 10) / 10), runId });
+      const r = await this.postVoice(id, data, { seconds: Math.min(180, Math.round(seconds * 10) / 10), runId });
       if (r.status !== 201 || !record(r.body) || !record(r.body.voice) || typeof r.body.voice.id !== 'string' || this.#state.activeId !== id) return null;
       const part = { kind: 'voice' as const, id: r.body.voice.id, seconds: Math.min(180, Math.round(seconds * 10) / 10), from: 'agent' as const };
       this.publish({ turns: this.#state.turns.map(t => t.role === 'assistant' && t.runId === runId && !t.parts.some(p => p.kind === 'voice') ? Object.freeze({ ...t, parts: [...t.parts, part] }) : t) });
@@ -700,7 +715,7 @@ export class ConversationsController {
       // CHAT-VOICE-01: the recording is saved with the chat and written out; the words become the message.
       let voiceId: string | undefined;
       if (voice) {
-        const u = await this.call('POST', `/api/chat/conversations/${id}/voice`, { data: voice.data, seconds: voice.seconds });
+        const u = await this.postVoice(id, voice.data, { seconds: voice.seconds });
         if (!this.live() || seq !== this.#openSeq) return;
         if (u.status !== 201 || !record(u.body) || !record(u.body.voice) || typeof u.body.voice.id !== 'string') {
           this.publish({ starting: false, turns: this.#state.turns.filter(t => t !== optimistic), notice: record(u.body) && typeof u.body.error === 'string' ? tr('conversations-text.voiceNotSentReason', { error: u.body.error }) : tr('conversations-text.voiceNotSent') });

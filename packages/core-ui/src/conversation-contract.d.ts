@@ -26,6 +26,8 @@ export function chatPanePath(id: string, kind: 'changes' | 'diff' | 'tree' | 'fi
 export const TRANSCRIBE_PATH: '/api/chat/transcribe';
 export const MAX_AUDIO_CHARS: number;
 export const MAX_VOICE_CHARS: number;
+export const VOICE_PART_CHARS: number;
+export const MAX_VOICE_PARTS: number;
 export const MAX_IMAGE_CHARS: number;
 export const MAX_IMAGES: number;
 export const STT_LANGUAGES: readonly string[];

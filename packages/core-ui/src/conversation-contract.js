@@ -58,6 +58,10 @@ const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const VOICE_ID = /^[a-f0-9]{32}$/;
 const VOICE_TYPES = ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/wav'];
 export const MAX_VOICE_CHARS = Math.ceil((6 * 1024 * 1024) / 3) * 4;
+/** VOICE-PARTS-01: a long recording goes in parts under the phone link's 256 KiB request cap (about 130 KiB of sound each). */
+export const VOICE_PART_CHARS = 180_000;
+export const MAX_VOICE_PARTS = Math.ceil(MAX_VOICE_CHARS / VOICE_PART_CHARS);
+const UPLOAD_ID = /^[a-f0-9]{32}$/;
 // VOICE-LANG-01: every language Girru speaks (Whisper understands all of them).
 export const STT_LANGUAGES = ['auto', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'he', 'hi', 'hr', 'hu', 'id', 'it', 'ja', 'ko', 'lt', 'lv', 'ms', 'nl', 'no', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'sw', 'tr', 'uk', 'vi', 'zh'];
 
@@ -124,6 +128,8 @@ export function conversationPath(path) {
   // CHAT-VOICE-01: voice messages of a chat.
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/voice$/.exec(path);
   if (m) return uuid(m[1]) ? { kind: 'voices', id: m[1] } : null;
+  m = /^\/api\/chat\/conversations\/([^/?#]+)\/voice\/parts$/.exec(path);
+  if (m) return uuid(m[1]) ? { kind: 'voice-parts', id: m[1] } : null;
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/voice\/([a-f0-9]{32})$/.exec(path);
   if (m) return uuid(m[1]) ? { kind: 'voice', id: m[1], voice: m[2] } : null;
   m = /^\/api\/chat\/conversations\/([^/?#]+)\/runs$/.exec(path);
@@ -228,7 +234,8 @@ export function allowedConversation(method, path, body) {
     && (body.mode === undefined || CHAT_MODES.includes(body.mode)) && (body.thinking === undefined || CHAT_THINKING.includes(body.thinking));
   if (method === 'POST' && p.kind === 'images') return record(body) && onlyKeys(body, ['data', 'name']) && typeof body.data === 'string' && body.data.length > 0 && body.data.length <= MAX_IMAGE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data) && (body.name === undefined || (typeof body.name === 'string' && body.name.length <= 200));
   if (method === 'GET' && p.kind === 'image') return body === undefined;
-  if (method === 'POST' && p.kind === 'voices') return record(body) && onlyKeys(body, ['data', 'seconds', 'messageId', 'runId', 'language']) && typeof body.data === 'string' && body.data.length > 0 && body.data.length <= MAX_VOICE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data)
+  if (method === 'POST' && p.kind === 'voice-parts') return record(body) && onlyKeys(body, ['upload', 'index', 'total', 'data']) && typeof body.upload === 'string' && UPLOAD_ID.test(body.upload) && Number.isInteger(body.total) && body.total >= 2 && body.total <= MAX_VOICE_PARTS && Number.isInteger(body.index) && body.index >= 0 && body.index < body.total && typeof body.data === 'string' && body.data.length > 0 && body.data.length <= VOICE_PART_CHARS && body.data.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data);
+  if (method === 'POST' && p.kind === 'voices') return record(body) && onlyKeys(body, ['data', 'upload', 'seconds', 'messageId', 'runId', 'language']) && ((typeof body.data === 'string' && body.upload === undefined && body.data.length > 0 && body.data.length <= MAX_VOICE_CHARS && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data)) || (body.data === undefined && typeof body.upload === 'string' && UPLOAD_ID.test(body.upload)))
     && typeof body.seconds === 'number' && Number.isFinite(body.seconds) && body.seconds > 0 && body.seconds <= 180 && (body.messageId === undefined || uuid(body.messageId)) && (body.runId === undefined || (validRunId(body.runId) && body.messageId === undefined)) && (body.language === undefined || STT_LANGUAGES.includes(body.language));
   if (method === 'GET' && p.kind === 'voice') return body === undefined;
   if (method === 'POST' && p.kind === 'runs') return record(body) && onlyKeys(body, ['runId', 'message', 'model', 'agentId', 'images', 'voice', 'queuedKey']) && (body.voice === undefined || (typeof body.voice === 'string' && VOICE_ID.test(body.voice))) && (body.queuedKey === undefined || (validRunId(body.queuedKey) && body.queuedKey === body.runId)) && (body.images === undefined || (Array.isArray(body.images) && body.images.length <= MAX_IMAGES && body.images.every(x => typeof x === 'string' && IMAGE_ID.test(x)))) && (body.agentId === undefined || agentId(body.agentId)) && validRunId(body.runId) && text(body.message, MAX_MESSAGE) && body.message.trim().length > 0
@@ -421,6 +428,7 @@ export function conversationResponse(path, status, body) {
   if (p.kind === 'chat-stop') return { ok: body.ok === true, stopped: num(body.stopped) ?? 0 };
   if (p.kind === 'chat-schedule') return body.ok === true ? { ok: true } : { schedule: scheduleView(body.schedule) };
   if (p.kind === 'panel') { const v = record(body.panel) ? body.panel : {}; return { panel: { order: partList(v.order) ? v.order : PANEL_PARTS, folded: partList(v.folded) ? v.folded : [], diff: v.diff === 'split' ? 'split' : 'unified' } }; }
+  if (p.kind === 'voice-parts') { if (!Number.isInteger(body.received)) throw Error('protocol'); return { received: body.received }; }
   if (p.kind === 'voices') { const v = record(body.voice) ? body.voice : {}; if (typeof v.id !== 'string' || !VOICE_ID.test(v.id) || !VOICE_TYPES.includes(v.type)) throw Error('protocol'); return { voice: { id: v.id, type: v.type, seconds: num(v.seconds) ?? 0, from: v.from === 'agent' ? 'agent' : 'owner' }, text: typeof body.text === 'string' ? body.text.slice(0, MAX_MESSAGE) : null, ...(typeof body.messageId === 'string' && uuid(body.messageId) ? { messageId: body.messageId } : {}), ...(typeof body.sttError === 'string' && /^stt_[a-z_]{1,30}$/.test(body.sttError) ? { sttError: body.sttError } : {}) }; }
   if (p.kind === 'voice') { const v = record(body.voice) ? body.voice : {}; if (typeof v.id !== 'string' || !VOICE_ID.test(v.id) || !VOICE_TYPES.includes(v.type) || typeof v.data !== 'string' || v.data.length > MAX_VOICE_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(v.data)) throw Error('protocol'); return { voice: { id: v.id, type: v.type, seconds: num(v.seconds) ?? 0, from: v.from === 'agent' ? 'agent' : 'owner', data: v.data } }; }
   if (p.kind === 'images') { const v = record(body.image) ? body.image : {}; if (typeof v.id !== 'string' || !IMAGE_ID.test(v.id) || !IMAGE_TYPES.includes(v.type)) throw Error('protocol'); return { image: { id: v.id, type: v.type, name: str(v.name, 120), size: num(v.size) ?? 0 } }; }
