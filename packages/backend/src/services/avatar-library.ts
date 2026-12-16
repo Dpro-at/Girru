@@ -208,12 +208,17 @@ export async function libraryCover(id: unknown): Promise<{ type: string; data: s
 /**
  * The agent's face for small round pictures everywhere (AV18): the head crop of the avatar in use.
  * A picture or layer set with its own preview/face picture gives that; an avatar from the library gives
- * the library cover (already a head crop); else the cover the version keeps. 3D models have none yet.
+ * the library cover (already a head crop); else the cover the version keeps. A 3D model gives its library cover
+ * (GenVR's full-body portrait) once GenVR made one.
  */
 export async function agentFace(agentId: string): Promise<{ version: string; type: string; data: string; crop: 'head' | 'body'; box?: { x: number; y: number; w: number; h: number } }> {
   const { current: v } = await avatarStatus(agentId);
   if (!v) throw new AvatarError(404, 'no_avatar');
-  if (v.kind === 'model') throw new AvatarError(404, 'no_picture');
+  // A 3D model has no picture of its own: its library card's cover (GenVR's portrait, full body) stands in.
+  if (v.kind === 'model') {
+    if (v.info?.source) { try { return { version: v.id, ...(await libraryCover(v.info.source)), crop: 'body' }; } catch { /* no portrait yet */ } }
+    throw new AvatarError(404, 'no_picture');
+  }
   // A kit's face.* is a full-canvas layer, not a head crop: only a picture or a preview.* is shown as it is.
   const own = v.kind === 'picture' || /^preview\./.test(v.file ?? '');
   if (!own && v.info?.source) {

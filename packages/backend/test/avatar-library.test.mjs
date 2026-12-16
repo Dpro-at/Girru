@@ -101,6 +101,10 @@ test('AV17: uploads land in the library (Yours), 3D models and GenVR bodies are 
   const m = await av.avatarModel('agent-3d');
   assert.equal(m.format, 'GLB'); assert.equal(Buffer.from(m.data, 'base64').subarray(0, 4).toString(), 'glTF');
   await assert.rejects(lib.agentFace('agent-3d'), { code: 'no_picture' });
+  // AV19b: once GenVR made the model's portrait (cover in its library folder), the agent's face is that picture, full body.
+  await fs.writeFile(join(lib.libraryRoot(), model.id, 'cover.png'), PNG);
+  const face = await lib.agentFace('agent-3d');
+  assert.equal(face.type, 'image/png'); assert.equal(face.crop, 'body'); assert.equal(face.version, used.version.id);
   assert.equal((await lib.useLibraryAvatar('agent-pic', pic.id)).version.kind, 'picture');
   // GenVR bodies are built in: listed in the gallery, kept as a body name, no file to draw.
   const gallery = await lib.listGallery();

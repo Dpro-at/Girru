@@ -22,6 +22,8 @@ const { pathToFileURL } = require('node:url');
 const { createCharacterLibrary, avatarLibraryRoot } = require('./genvr-characters.cjs');
 
 const MAX_ASSET = 64 * 1024 * 1024;
+/** A character file: as large as a 3D avatar Girru accepts (250 MB) after GenVR converted it (GenVR's own cap is 256 MB). */
+const MAX_CHARACTER = 256 * 1024 * 1024;
 const ASSET_ID = /^user\.(mixamo|file)\.[a-f0-9]{64}\.(character|motion)$/;
 const SAFE = /^[A-Za-z0-9._-]{1,120}$/;
 
@@ -135,7 +137,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
       // Metadata travels in a header (base64url JSON): request URLs are kept short.
       let metadata = null; try { metadata = JSON.parse(Buffer.from(String(req.headers['x-library-metadata'] ?? ''), 'base64url').toString('utf8')); } catch { /* invalid below */ }
       if (!metadata || !ASSET_ID.test(metadata.id) || metadata.kind !== metadata.id.split('.').pop() || metadata.bundled !== false || !['mixamo', 'file'].includes(metadata.provider) || metadata.id.split('.')[1] !== metadata.provider || JSON.stringify(metadata).length > 200000) return json(res, 400, { error: 'Invalid library item.' });
-      const data = await body(req, MAX_ASSET);
+      const data = await body(req, metadata.kind === 'character' ? MAX_CHARACTER : MAX_ASSET);
       if (crypto.createHash('sha256').update(data).digest('hex') !== metadata.sha256 || metadata.id !== `user.${metadata.provider}.${metadata.sha256}.${metadata.kind}`) return json(res, 400, { error: 'Library item does not match its hash.' });
       if (metadata.kind === 'character') return json(res, 200, { ok: true, created: await characters.put(metadata, data) });
       const created = await update(async index => {

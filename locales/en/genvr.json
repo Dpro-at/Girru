@@ -220,6 +220,9 @@
   "answersHere": "answers here: {name}",
   "inIt": "in it: {names}",
   "you": "you",
-  "addOwn3dInSettings": "Add your own 3D file in Settings › Avatar, then choose it here.",
-  "worldsNeed3d": "2D avatars show in chats. GenVR worlds need a 3D avatar: choose one on the 3D side."
+  "worldsNeed3d": "2D avatars show in chats. GenVR worlds need a 3D avatar: choose one on the 3D side.",
+  "addingModel": "Adding your 3D avatar…",
+  "chooseGlbOrVrm": "Choose a 3D avatar file: GLB or VRM.",
+  "modelCanBeUpTo": "A 3D avatar can be up to {size}.",
+  "modelNotAdded": "The 3D file could not be added. Try again or choose another file."
 }

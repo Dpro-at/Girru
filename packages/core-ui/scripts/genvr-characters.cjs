@@ -24,7 +24,7 @@ const fs = require('node:fs'), fsp = require('node:fs/promises'), path = require
 
 const CHARACTER_ID = /^user\.(?:mixamo|file)\.([a-f0-9]{64})\.character$/;
 const FOLDER = /^own-[a-f0-9]{10}$/;
-const MAX_MODEL = 64 * 1024 * 1024;
+const MAX_MODEL = 256 * 1024 * 1024; // a 250 MB upload and GenVR's converted copy of it (GenVR's import cap)
 const MAX_META = 200000;
 const MAX_FOLDERS = 2000;
 const MAX_FACE = 200 * 1024;

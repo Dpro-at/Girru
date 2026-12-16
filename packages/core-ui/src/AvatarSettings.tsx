@@ -37,8 +37,8 @@ type Toast={id:number;text:string;undo:boolean;then?:()=>void;show?:true;/** AV2
 /** Files a person may drop or choose for an avatar. */
 export const AVATAR_FILE_ACCEPT='.png,.jpg,.jpeg,.webp,.glb,.vrm,image/png,image/jpeg,image/webp';
 const PICTURE_ACCEPT='.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp',MODEL_ACCEPT='.glb,.vrm';
-const MB=(n:number)=>`${Math.round(n/1024/1024*10)/10} MB`;
-const encode=async(blob:Blob)=>{const bytes=new Uint8Array(await blob.arrayBuffer());let data='';for(let i=0;i<bytes.length;i+=0x8000)data+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(data);};
+export const MB=(n:number)=>`${Math.round(n/1024/1024*10)/10} MB`;
+export const encode=async(blob:Blob)=>{const bytes=new Uint8Array(await blob.arrayBuffer());let data='';for(let i=0;i<bytes.length;i+=0x8000)data+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(data);};
 /** Plain words for the kind of an avatar. */
 export function avatarKindWords(v:Pick<AvatarVersion,'kind'|'format'>){return v.kind==='model'?(v.format==='GenVR'?tr('avatar.n3dGenvrBody'):tr('avatar.kind3dModel',{format:v.format||'GLB'})):v.kind==='layers'?tr('avatar.n2dLayers'):tr('avatar.kind2dPicture');}
 /** "Pixel 3D · GenVR body" or "3D model · GLB" (AV17). */
@@ -54,10 +54,22 @@ function Face({client,agent,version,size}:{client:SessionClient;agent:Agent;vers
  const src=usePicture(client,agent.id,version),[noBody,setNoBody]=useState(false);
  // An older GenVR may not have this body's picture yet: the cube stands in instead of a broken image.
  const body=version?.kind==='model'&&version.body&&!noBody?GENVR_COVERS[version.body]:undefined;
+ // AV19b: a 3D model from the library shows its card picture (GenVR's portrait) once GenVR made one.
+ const portrait=useLibraryCover(client,version?.kind==='model'&&!version.body?version.info?.source:undefined);
+ if(version?.kind==='model'&&!body&&portrait)return <img className="av-face av-face-body" src={portrait} alt="" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}/>;
  if(version?.kind==='model')return body?<img className="av-face" src={body} alt="" onError={()=>setNoBody(true)} style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dGenvrBody')}/>:<span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
  return src?<img className="av-face" src={src} alt="" style={{inlineSize:size,blockSize:size}}/>:<Avatar agentId={agent.id} name={agent.name} size={size}/>;
 }
 const cache=new Map<string,string>();
+const libraryCovers=new Map<string,string>();
+/** The card picture of a library avatar (AV19b: the 3D model's portrait), '' while there is none. */
+function useLibraryCover(client:SessionClient,id:string|undefined){
+ const [src,setSrc]=useState(id?libraryCovers.get(id)??'':'');
+ useEffect(()=>{let alive=true;if(!id){setSrc('');return;}const hit=libraryCovers.get(id);if(hit){setSrc(hit);return;}setSrc('');
+  void client.request({method:'GET',path:`/api/avatar-library/${encodeURIComponent(id)}/cover`} as never).then(r=>{const b=r.body as {type?:string;data?:string};if(alive&&r.status===200&&b?.data&&b.type&&/^image\/(png|webp|jpeg)$/.test(b.type)){const url=`data:${b.type};base64,${b.data}`;if(libraryCovers.size>200)libraryCovers.clear();libraryCovers.set(id,url);setSrc(url);}},()=>{});
+  return()=>{alive=false;};},[client,id]);
+ return src;
+}
 function usePicture(client:SessionClient,agentId:string,version:AvatarVersion|null){
  const key=version&&version.kind!=='model'?`${agentId}/${version.id}`:'';
  const [src,setSrc]=useState(key?cache.get(key)??'':'');
