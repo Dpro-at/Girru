@@ -100,3 +100,4 @@
 .app-shell .live-talk-stage > .live-talk-avatar { flex:1 1 auto; min-block-size:96px; align-self:stretch; display:flex; align-items:center; justify-content:center; overflow:hidden; }
 .app-shell .live-talk-stage > .live-talk-word, .app-shell .live-talk-stage > .live-talk-captions { flex:none; }
 .app-shell .live-talk-avatar .avatar-face.avatar-stage { overflow:hidden; }
+.app-shell .live-talk-body-choice > small { align-self:center; padding:0 6px 0 4px; font-size:11.5px; color:var(--muted); }

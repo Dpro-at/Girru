@@ -422,8 +422,5 @@
   "voiceSetupNoSpace": "There is not enough free space on this computer for this download.",
   "voiceSetupUseDialect": "Speak {name}",
   "voiceSetupEnginesOwn": "the engine's own Arabic",
-  "liveBody": "Body",
-  "liveHalfBody": "Half body",
-  "liveFullBody": "Full body",
   "howAgentLooksL": "How {name} looks (L)"
 }
