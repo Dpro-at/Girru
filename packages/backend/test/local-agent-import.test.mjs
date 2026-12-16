@@ -229,6 +229,60 @@ test('Gemini CLI and Antigravity: read their plain-text logs; credential and set
 });
 
 
+test('Gemini CLI: a chats/*.jsonl event log is replayed ($set, $patch, $rewindTo); its sub-agents and the older copy of a resumed chat are left out', async () => {
+  const { listLocalSessions: list, readable, findSession, readSession, geminiChatLog } = await loadFile(join(backendDir, 'src/memory/import/local-agents.ts'));
+  const home = mkdtempSync(join(tmpdir(), 'ap-gemini-jsonl-'));
+  try {
+    const proj = join(home, '.gemini', 'tmp', 'def456'); const chats = join(proj, 'chats');
+    mkdirSync(join(chats, 'g-1'), { recursive: true });
+    writeFileSync(join(proj, '.project_root'), app);
+    const at = '2026-11-02T08:00:00Z';
+    const file = join(chats, 'session-2026-11-02T08-00-g1aaaaaa.jsonl');
+    writeFileSync(file, [
+      line({ sessionId: 'g-1', projectHash: 'h1', startTime: at, lastUpdated: at, kind: 'main' }),
+      line({ id: 'u1', timestamp: at, type: 'user', content: [{ text: 'Release notes go in CHANGES.md.' }] }),
+      line({ id: 'm1', timestamp: at, type: 'gemini', content: '', thoughts: [{ subject: 's', description: 'private thought', timestamp: at }], toolCalls: [{ id: 't1', name: 'read_file', args: {}, status: 'success', timestamp: at }] }),
+      line({ $patch: { id: 'm1', content: [{ text: 'thinking', thought: true }, { text: 'Understood, CHANGES.md.' }], toolCalls: [{ id: 't1', result: [{ text: 'TOOL OUTPUT' }] }] } }),
+      line({ id: 'i1', timestamp: at, type: 'info', content: 'tool noise' }),
+      line({ id: 'u2', timestamp: at, type: 'user', content: 'A question taken back.' }),
+      line({ id: 'm2', timestamp: at, type: 'gemini', content: 'An answer taken back.' }),
+      line({ $rewindTo: 'u2' }),
+      line({ id: 'u3', timestamp: at, type: 'user', content: 'Tag releases as vX.Y.Z.' }),
+      line({ id: 'm3', timestamp: at, type: 'gemini', content: 'Draft.' }),
+      line({ $patch: { updates: [{ id: 'm3', content: 'Tags follow vX.Y.Z.' }], removeIds: ['i1'] } }),
+      line({ $set: { summary: 'Release rules', lastUpdated: at } }),
+      'not json',
+    ].join('\n') + '\n');
+    // A sub-agent's own log, nested under its parent session.
+    writeFileSync(join(chats, 'g-1', 'sub-1.jsonl'), [line({ sessionId: 'sub-1', projectHash: 'h1', kind: 'subagent' }), line({ id: 's1', type: 'user', content: 'sub-agent task' })].join('\n'));
+    // An older chat resumed after the update: the .json stays, the conversation continues in the .jsonl.
+    writeFileSync(join(chats, 'session-old.json'), JSON.stringify({ sessionId: 'g-0', projectHash: 'h1', startTime: at, messages: [{ id: 'o1', type: 'user', content: 'Old question.' }] }));
+    writeFileSync(join(chats, 'session-old.jsonl'), [line({ sessionId: 'g-0', projectHash: 'h1', startTime: at }), line({ id: 'o1', type: 'user', content: 'Old question.' }), line({ id: 'o2', type: 'gemini', content: 'Answered after resuming.' })].join('\n'));
+    writeFileSync(join(proj, 'logs.json'), JSON.stringify([{ sessionId: 'g-1', type: 'user', message: 'Release notes go in CHANGES.md.', timestamp: at }]));
+
+    assert.equal(readable('gemini-cli', file, home), true);
+    assert.equal(readable('gemini-cli', join(chats, 'g-1', 'sub-1.jsonl'), home), false, 'sub-agent logs are not the person\'s conversations');
+    const s = await list(home);
+    assert.equal(s.length, 2, JSON.stringify(s.map((x) => x.title)));
+    const chat = s.find((x) => x.title.startsWith('Release notes'));
+    assert.equal(chat.cwd, app); assert.equal(chat.startedAt, at); assert.equal(chat.turns, 4);
+    const text = await readSession(await findSession(chat.id, home), home);
+    assert.deepEqual(text.turns, [
+      { role: 'user', text: 'Release notes go in CHANGES.md.' }, { role: 'assistant', text: 'Understood, CHANGES.md.' },
+      { role: 'user', text: 'Tag releases as vX.Y.Z.' }, { role: 'assistant', text: 'Tags follow vX.Y.Z.' }]);
+    const old = s.find((x) => x.title.startsWith('Old question'));
+    assert.deepEqual((await readSession(await findSession(old.id, home), home)).turns.map((t) => t.text), ['Old question.', 'Answered after resuming.']);
+    assert.ok(!JSON.stringify(text).includes('taken back') && !JSON.stringify(text).includes('TOOL OUTPUT') && !JSON.stringify(text).includes('thought'));
+
+    // Reordering, an unknown rewind target and a file without its metadata line, as Gemini CLI replays them.
+    const meta = line({ sessionId: 'g-2', projectHash: 'h1' });
+    const order = geminiChatLog([meta, line({ id: 'a', type: 'user', content: 'one' }), line({ id: 'b', type: 'gemini', content: 'two' }), line({ id: 'c', type: 'user', content: 'three' }), line({ id: 'd', type: 'gemini', content: 'four' }), line({ $patch: { orderIds: ['c', 'd', 'a', 'b'] } })].join('\n'));
+    assert.deepEqual(order.turns.map((t) => t.text), ['three', 'four', 'one', 'two']);
+    assert.deepEqual(geminiChatLog([meta, line({ id: 'a', type: 'user', content: 'one' }), line({ $rewindTo: 'gone' }), line({ id: 'b', type: 'user', content: 'after' })].join('\n')).turns.map((t) => t.text), ['after']);
+    assert.equal(geminiChatLog(line({ id: 'a', type: 'user', content: 'no metadata' })), null);
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
 test('conversation preview is owner-only, bounded and redacted without changing the source', async () => {
   const session = (await listLocalSessions(dir)).find(s => s.source === 'claude-code');
   const path = '/api/memory/import/local/sessions/' + session.id;
