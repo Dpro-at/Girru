@@ -261,6 +261,8 @@ export function approxTokens(turns: readonly Turn[]): number {
 
 /** The agent's live task plan (CHAT-PRO-02 H): its latest plan_steps call. */
 export const PLAN_TOOL = 'plan_steps';
+/** VOICE-REPLY-01: the agent asks for its answer to be spoken; the voice message shows instead of a step. */
+export const VOICE_TOOL = 'reply_with_voice';
 export type PlanStatus = 'pending' | 'active' | 'done' | 'skipped';
 export type PlanStep = Readonly<{ title: string; status: PlanStatus; parent?: number }>;
 const PLAN_STATUS: readonly string[] = ['pending', 'active', 'done', 'skipped'];
@@ -367,7 +369,7 @@ export function withoutPlan(parts: readonly Part[]): Part[] {
   const out: Part[] = [];
   for (const p of parts) {
     if (p.kind !== 'tools') { out.push(p); continue; }
-    const calls = p.calls.filter(c => c.name !== PLAN_TOOL && c.name !== SUGGEST_TOOL && c.name !== CHOICE_TOOL && c.name !== SESSION_START && c.name !== OFFER_TOOL && !(c.name === PROJECT_TOOL && !c.isError && c.output !== undefined && !/already the project/.test(c.output)));
+    const calls = p.calls.filter(c => c.name !== PLAN_TOOL && c.name !== VOICE_TOOL && c.name !== SUGGEST_TOOL && c.name !== CHOICE_TOOL && c.name !== SESSION_START && c.name !== OFFER_TOOL && !(c.name === PROJECT_TOOL && !c.isError && c.output !== undefined && !/already the project/.test(c.output)));
     if (calls.length) out.push(calls.length === p.calls.length ? p : { ...p, calls });
   }
   return out;

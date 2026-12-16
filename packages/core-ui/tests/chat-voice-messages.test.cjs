@@ -48,3 +48,12 @@ test('spoken pieces join into one WAV; different formats are refused',()=>{
  assert.equal(readWav(new Uint8Array(10)),null);
  assert.deepEqual(waveBars('x'),waveBars('x'));assert.equal(waveBars('x').length,36);
 });
+
+test('an answer whose agent called reply_with_voice is spoken like an answer to a voice message, and the call is not shown as a step',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const voice=fs.readFileSync(path.join(__dirname,'../src/ChatVoice.tsx'),'utf8');
+ assert.match(voice,/const askedByVoice=\(t:Turn,turns:readonly Turn\[\]\)=>askedByOwnerVoice\(t,turns\)\|\|\(!!t\.runId&&calledVoiceTool\(t\)\)/);
+ assert.match(voice,/reply_with_voice\$\/\.test\(c\.name\)/);
+ const turns=fs.readFileSync(path.join(__dirname,'../src/turns.ts'),'utf8');
+ assert.match(turns,/c\.name !== PLAN_TOOL && c\.name !== VOICE_TOOL/);
+});

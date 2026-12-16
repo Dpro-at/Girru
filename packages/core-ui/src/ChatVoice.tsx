@@ -28,7 +28,11 @@ const looks=new Map<string,'light'|'avatar'>();
 const object = (v:unknown):v is Record<string,unknown> => !!v && typeof v === 'object';
 const clock=(s:number)=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
 /** CHAT-VOICE-01: a reply to a voice message (the message of the same run carries the owner's recording). */
-const askedByVoice=(t:Turn,turns:readonly Turn[])=>!!t.runId&&turns.some(u=>u.role==='user'&&u.runId===t.runId&&u.parts.some(p=>p.kind==='voice'&&p.from==='owner'&&!!p.id));
+const askedByOwnerVoice=(t:Turn,turns:readonly Turn[])=>!!t.runId&&turns.some(u=>u.role==='user'&&u.runId===t.runId&&u.parts.some(p=>p.kind==='voice'&&p.from==='owner'&&!!p.id));
+/** VOICE-REPLY-01: the agent called its voice tool because the owner asked for a spoken answer in words. */
+export const calledVoiceTool=(t:Turn)=>t.parts.some(p=>p.kind==='tools'&&p.calls.some(c=>/(^|__)reply_with_voice$/.test(c.name)));
+/** A voice message gets a voice message back; so does an answer the agent chose to speak. */
+const askedByVoice=(t:Turn,turns:readonly Turn[])=>askedByOwnerVoice(t,turns)||(!!t.runId&&calledVoiceTool(t));
 const base64=(b:Uint8Array)=>{let bin='';for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(bin);};
 /** The longest spoken answer kept as a voice message (the backend keeps 6 MB / 3 minutes). */
 const MAX_SPOKEN_CHARS=2400, MAX_VOICE_BYTES=6*1024*1024;
