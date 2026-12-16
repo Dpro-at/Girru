@@ -14,7 +14,7 @@ test.after(() => rm(root, { recursive: true, force: true }));
 test('the agent always has its voice tool at hand, self-only and free of the chat mode', async () => {
   const { VOICE_TOOLS, OnDemandTools } = await import('../src/tools/on-demand.ts');
   const { replyWithVoiceTool, REPLY_WITH_VOICE } = await import('../src/tools/reply-voice.ts');
-  assert.deepEqual([...VOICE_TOOLS], [REPLY_WITH_VOICE, 'voice_status']);
+  assert.deepEqual([...VOICE_TOOLS], [REPLY_WITH_VOICE, 'voice_status', 'voice_setup']);
   assert.equal(replyWithVoiceTool.selfOnly, true);
   assert.match(replyWithVoiceTool.description, /Never say you cannot speak/);
   const out = await replyWithVoiceTool.execute({}, { workspaceDir: root, userId: 'nobody' });
@@ -32,7 +32,7 @@ test('voice_status tells the truth: chosen engine missing, what is installed, an
   const owner = 'owner-1', ctx = { workspaceDir: root, userId: owner };
   await mkdir(join(root, 'voices'), { recursive: true });
   await writeFile(join(root, 'voices', 'girru-settings.json'), JSON.stringify({ [owner]: { engineId: 'chatterbox-multilingual-v3', voiceId: 'v1' } }));
-  await writeFile(join(root, 'voices', 'library.json'), JSON.stringify({ voices: [{ id: 'v1', name: 'Warm voice', language: 'ar' }] }));
+  await writeFile(join(root, 'voices', 'library.json'), JSON.stringify({ voices: [{ id: 'v1', name: 'Warm voice', language: 'ar', model: 'chatterbox-multilingual-v3' }] }));
   // The marker alone (files removed) is not installed.
   await writeFile(join(root, 'voices', 'chatterbox-multilingual-v3.installed.json'), '{"installed":true}');
   const piper = join(root, 'portable', 'piper-voices');
@@ -55,4 +55,29 @@ test('the backend engine list matches the portable engines the voice host offers
   const { PORTABLE_ENGINES } = await import('../src/services/voice-status.ts');
   const host = JSON.parse(await readFile(new URL('../../core-ui/scripts/portable-voice-models.json', import.meta.url), 'utf8'));
   assert.deepEqual(PORTABLE_ENGINES.map((e) => [e.id, e.name, [...e.languages], [...e.platforms]]), host.map((m) => [m.id, m.name, m.languages, m.platforms]));
+});
+
+test('voice_setup offers one change as a card line and refuses what cannot work', async () => {
+  const { voiceSetupTool, VOICE_SETUP } = await import('../src/tools/reply-voice.ts');
+  const { VOICE_TOOLS } = await import('../src/tools/on-demand.ts');
+  assert.ok(VOICE_TOOLS.includes(VOICE_SETUP));
+  assert.equal(voiceSetupTool.selfOnly, true);
+  const ctx = { workspaceDir: root, userId: 'owner-1' };
+  const run = async (p) => voiceSetupTool.execute(p, ctx);
+  let out = await run({ change: 'use_voice', voiceId: 'v1' });
+  assert.match(out.content[0].text, /^Card shown:.*Warm voice/m);
+  assert.match(out.content[0].text, /^- \[voice:v1\] use$/m);
+  assert.equal((await run({ change: 'use_voice', voiceId: 'nope' })).isError, true);
+  assert.equal((await run({ change: 'download_engine', engine: 'nope' })).isError, true);
+  out = await run({ change: 'use_engine', engine: 'piper-voices' });
+  assert.match(out.content[0].text, /^- \[engine:piper-voices\] use$/m);
+  out = await run({ change: 'download_engine', engine: 'piper-voices' });
+  assert.match(out.content[0].text, /already downloaded/);
+  assert.doesNotMatch(out.content[0].text, /\[engine:/);
+  out = await run({ change: 'download_engine', engine: 'supertonic-3' });
+  assert.match(out.content[0].text, /^- \[engine:supertonic-3\] download$/m);
+  assert.match((await run({ change: 'use_engine', engine: 'supertonic-3' })).content[0].text, /not downloaded yet/);
+  const fs = await import('node:fs');
+  const registry = fs.readFileSync(new URL('../src/tools/registry.ts', import.meta.url), 'utf8');
+  assert.match(registry, /SELF_ONLY_TOOLS = new Set\(\[[^\]]*'voice_setup'/);
 });

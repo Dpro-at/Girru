@@ -403,5 +403,21 @@
   "liveMovesAndMood": "Moves and mood",
   "liveMoves": "Moves",
   "liveMood": "Mood",
-  "liveAutoNote": "Auto: {name} moves by itself while it talks. Pick one to try it now."
+  "liveAutoNote": "Auto: {name} moves by itself while it talks. Pick one to try it now.",
+  "voiceSetupHead": "Your agent's voice",
+  "voiceSetupDownload": "Download {name}",
+  "voiceSetupDownloadWords": "{name} ({size}) downloads to this computer and becomes the voice engine. It runs here and sends nothing out.",
+  "voiceSetupDownloadButton": "Download · {size}",
+  "voiceSetupUseEngine": "Use {name} for the voice",
+  "voiceSetupUseVoice": "Use {name} as the agent's voice",
+  "voiceSetupUse": "Use",
+  "voiceSetupNotNow": "Not now",
+  "voiceSetupDownloading": "Downloading {name}…",
+  "voiceSetupDone": "Done. {name} is in use.",
+  "voiceSetupUndo": "Undo",
+  "voiceSetupUndone": "Changed back.",
+  "voiceSetupInUse": "In use",
+  "voiceSetupUnknown": "This voice choice is no longer here.",
+  "voiceSetupFailed": "The voice change did not finish. Open Settings › Voice to see why.",
+  "voiceSetupNoSpace": "There is not enough free space on this computer for this download."
 }

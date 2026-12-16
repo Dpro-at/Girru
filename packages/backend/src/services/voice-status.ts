@@ -36,6 +36,8 @@ export type VoiceStatus = Readonly<{
   engine: EngineState | null;
   voice: Readonly<{ id: string; name: string; language?: string }> | null;
   engines: readonly EngineState[];
+  /** The owner's saved voices (library), for voice_setup's voice offer. */
+  voices: readonly Readonly<{ id: string; name: string; language?: string; engine: string }>[];
 }>;
 
 export type VoicePaths = Readonly<{ voices: string; models: string; portable: string; platform: string }>;
@@ -81,7 +83,11 @@ export async function readVoiceStatus(ownerId: string, paths: VoicePaths = voice
   const names = record(mine.names);
   const voice = voiceId ? { id: voiceId, name: String(names[voiceId] ?? saved?.name ?? voiceId), ...(typeof saved?.language === 'string' ? { language: saved.language } : {}) } : null;
   const problem = !engine ? 'no_engine' : !engine.runsHere ? 'engine_unsupported' : !engine.installed ? 'engine_missing' : !voice ? 'no_voice' : undefined;
-  return { ready: !problem, ...(problem ? { problem } : {}), engine, voice, engines };
+  const forgotten = record(mine.forgotten);
+  const voices = (Array.isArray(library.voices) ? library.voices : []).map(record)
+    .filter((v) => typeof v.id === 'string' && typeof v.model === 'string' && !(String(v.id) in forgotten)).slice(0, 30)
+    .map((v) => ({ id: String(v.id), name: String(names[String(v.id)] ?? v.name ?? v.id).slice(0, 80), engine: String(v.model), ...(typeof v.language === 'string' ? { language: v.language } : {}) }));
+  return { ready: !problem, ...(problem ? { problem } : {}), engine, voice, engines, voices };
 }
 
 /** Plain words for the agent (and through it, the owner). */
@@ -97,7 +103,9 @@ export function describeVoiceStatus(s: VoiceStatus): string {
       : 'An engine is chosen but no voice is picked yet.',
     `Installed and usable here: ${usable.length ? usable.join('; ') : 'none'}.`,
     `Not downloaded: ${missing.length ? missing.join('; ') : 'none'}.`,
+    `Engine ids: ${s.engines.filter((e) => e.runsHere).map((e) => e.id).join(', ')}.`,
+    `Saved voices: ${s.voices.length ? s.voices.map((v) => `${v.name} [${v.id}${v.language ? ', ' + v.language : ''}, ${v.engine}]`).join('; ') : 'none'}.`,
   ];
-  if (!s.ready) lines.push('The owner downloads engines and picks the voice in Settings › Voice. Tell the owner this plainly; never claim you are speaking when the voice is not ready.');
+  if (!s.ready) lines.push('To fix it, call voice_setup (download or use an engine, or use a saved voice): it shows the owner a card in this chat and the owner presses it. Never claim you are speaking when the voice is not ready.');
   return lines.join('\n');
 }

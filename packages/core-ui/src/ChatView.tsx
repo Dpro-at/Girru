@@ -24,7 +24,7 @@ import { reviewDiff } from './edit-review';
 import { ChatAudio } from './ChatAudio';
 import { ChatGif } from './ChatGif';
 import { ChatTasksPanel, OpenCardContext, StepCard, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, VoiceSetupCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -58,7 +58,7 @@ import { joinPath } from './code-open';
 import { UiIcon } from './ui-icons';
 import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import type { UiIconName } from './ui-icons';
-import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnStoreQuery, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
+import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnStoreQuery, turnVoiceSetup, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
 import { ComputerOfferCard } from './ComputerOfferCard';
 import { ProjectProposalCard } from './ProjectProposalCard';
@@ -1121,6 +1121,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const suggestions = turnSuggestions(turn.parts);
   const choice = turnChoice(turn.parts);
   const storeCards = turnStoreCards(turn.parts);
+  const voiceSetup = turnVoiceSetup(turn.parts);
   const sessions = turnSessions(turn.parts);
   const { onOpenTasks, taskFor, setStepSlot } = useContext(MomentsContext);
   const taskView = taskFor?.(turn.key);
@@ -1178,6 +1179,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         {sessions.length > 0 && <SessionsCard sessions={sessions}/>}
         {choice && <ChoiceCard choice={choice} open={last}/>}
         {storeCards.length > 0 && <StoreCards items={storeCards} query={turnStoreQuery(turn.parts)}/>}
+        {voiceSetup && !live && <VoiceSetupCard offer={voiceSetup}/>}
         {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest} onOpenCard={onOpenCard}/>)}
         {offer && offerCard?.(offer)}
         {projectAsk && projectCard?.(projectAsk)}

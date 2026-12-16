@@ -393,6 +393,22 @@ export function liveCalls(steps: readonly LiveStep[] | undefined): ToolCall[] {
   return (steps ?? []).filter(s => s.name !== CHOICE_TOOL).map((s, i) => ({ id: `live-${i}`, name: s.name, input: s.input, running: !s.done, ...(s.done ? { output: '' } : {}), ...(s.failed ? { isError: true } : {}), ...(s.ms !== undefined ? { ms: s.ms } : {}) }));
 }
 
+/** VOICE-SETUP-01: the one voice change an agent offered (voice_setup), newest first; the owner's press does it. */
+export const VOICE_SETUP_TOOL = 'voice_setup';
+export type VoiceSetupOffer = Readonly<{ kind: 'engine' | 'voice'; id: string; change: 'download' | 'use' }>;
+const VOICE_SETUP_LINE = /^- \[(engine|voice):([A-Za-z0-9._-]{1,80})\] (download|use)$/;
+export function turnVoiceSetup(parts: readonly Part[]): VoiceSetupOffer | null {
+  let out: VoiceSetupOffer | null = null;
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (c.name !== VOICE_SETUP_TOOL || c.isError || !c.output) continue;
+    for (const line of c.output.split('\n')) {
+      const m = VOICE_SETUP_LINE.exec(line.trim());
+      if (m && !(m[1] === 'voice' && m[3] === 'download')) out = Object.freeze({ kind: m[1] as 'engine' | 'voice', id: m[2], change: m[3] as 'download' | 'use' });
+    }
+  }
+  return out;
+}
+
 /** STORE-SUGGEST-01: the Store apps and skills an agent showed for a tool it lacks (lines "- [id] Name · kind · state — summary"). */
 export const STORE_SUGGEST_TOOL = 'store_suggest';
 export type StoreSuggestion = Readonly<{ id: string; kind: 'app' | 'skill' | 'mcp' | 'specialty'; name: string; summary: string; state: 'available' | 'installed' | 'included' }>;

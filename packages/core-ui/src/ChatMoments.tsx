@@ -13,7 +13,8 @@ import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
 import { ChatStoreCard } from './ChatStoreCard';
-import type { ChoiceAsk, StoreSuggestion, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
+import { ChatVoiceSetupCard } from './ChatVoiceSetupCard';
+import type { ChoiceAsk, StoreSuggestion, VoiceSetupOffer, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
 import { UiIcon } from './ui-icons';
 import { ContextMenu, useMenu } from './desktop-ui';
@@ -651,6 +652,13 @@ export function ChoiceCard({ choice, open, answered }: { choice: ChoiceAsk; open
     {choice.multiple && <span className="moment-actions"><button type="button" className="moment-main" disabled={!picked.length || !onAnswer} onClick={() => send(picked.join(', '))}>{tr('chat-moments.continueWith')} {picked.length || 'none'}</button></span>}
     <p className="choice-hint"><span>{tr('chat-moments.press')} {order.slice(0, 3).map((_, k) => k + 1).join(', ')}{order.length > 3 ? '…' : ''} {tr('chat-moments.orTypeYourOwnEsc')}</span>{choice.multiple && <span>{tr('chat-moments.severalCanBePicked')}</span>}</p>
   </section>;
+}
+
+/** VOICE-SETUP-01: the voice change the agent offered; done here after the owner's press. */
+export function VoiceSetupCard({ offer }: { offer: VoiceSetupOffer }) {
+  const { storeClient } = useContext(MomentsContext);
+  if (!storeClient) return null;
+  return <ChatVoiceSetupCard client={storeClient} offer={offer}/>;
 }
 
 /** STORE-SUGGEST-01 + CHAT-STORE-01: Store items the agent found; installed here after the owner's press. */
