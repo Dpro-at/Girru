@@ -27,7 +27,7 @@ export const MAX_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const MAX_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const MAX_LAYERS = 128;
 export const MAX_LAYER_SET_BYTES = 24 * 1024 * 1024;
-export const MAX_MODEL_BYTES = 20 * 1024 * 1024;
+export const MAX_MODEL_BYTES = 250 * 1024 * 1024;
 const FORGOTTEN_DAYS = 30;
 const MAX_VERSIONS = 200;
 
@@ -301,7 +301,7 @@ export function prepareAvatar(input: AddInput): PreparedAvatar {
     files.push({ name: file, bytes });
     version = { kind, label: cleanLabel(input.label ?? input.name, 'Picture'), bytes: bytes.length, file, format: type };
   } else if (kind === 'model') {
-    const bytes = decode(input.data, MAX_MODEL_BYTES, 'A 3D model can be up to 20 MB.');
+    const bytes = decode(input.data, MAX_MODEL_BYTES, 'A 3D model can be up to 250 MB.');
     if (!isBinaryGltf(bytes)) throw new AvatarError(415, 'not_a_model', 'Only GLB and VRM files (binary glTF 2.0) can be used.');
     const vrm = typeof input.name === 'string' && /\.vrm$/i.test(input.name);
     const file = vrm ? 'model.vrm' : 'model.glb';

@@ -103,3 +103,10 @@ test('files are sorted by name for the first check; words are plain',()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/AvatarSettings.tsx'),'utf8');
  for(const word of ['glTF','sha256','MIME','upload failed'])assert.ok(!source.includes(word),`no “${word}” on the page`);
 });
+
+test('a 3D model can be up to 250 MB, and both size gates leave room for it as base64',()=>{
+ assert.equal(c.AVATAR_MODEL_BYTES,250*1024*1024);
+ const encoded=Math.ceil(c.AVATAR_MODEL_BYTES/3)*4;
+ assert.ok(c.AVATAR_BODY_LIMIT>encoded);
+ assert.ok(c.AVATAR_MODEL_RESPONSE>encoded);
+});

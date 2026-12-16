@@ -75,6 +75,15 @@ test('a 3D model is kept (GLB or VRM) and has no picture', async () => {
   await assert.rejects(av.avatarPicture('dex'), e => e.code === 'no_picture');
 });
 
+test('a full character model above the old 20 MB cap is kept and read back; the cap is 250 MB', async () => {
+  assert.equal(av.MAX_MODEL_BYTES, 250 * 1024 * 1024);
+  const big = glb(30 * 1024 * 1024);
+  const r = await av.addAvatar('rio', { kind: 'model', name: 'Rio.glb', data: b64(big) });
+  assert.equal(r.version.format, 'GLB');
+  const back = await av.avatarModel('rio');
+  assert.equal(Buffer.from(back.data, 'base64').length, big.length);
+});
+
 test('a layer set: parts named by the kit, what is missing, unknown files left out, cover picture', async () => {
   const layers = [
     { name: 'Face.png', data: b64(PNG) }, { name: 'body.png', data: b64(PNG) }, { name: 'eyes_open.png', data: b64(PNG) },

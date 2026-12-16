@@ -18,7 +18,7 @@ export const AVATAR_PICTURE_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const AVATAR_LAYER_BYTES = Math.floor(2.5 * 1024 * 1024);
 export const AVATAR_LAYERS = 128;
 export const AVATAR_LAYER_SET_BYTES = 24 * 1024 * 1024;
-export const AVATAR_MODEL_BYTES = 20 * 1024 * 1024;
+export const AVATAR_MODEL_BYTES = 250 * 1024 * 1024;
 /** The largest avatar body the bridge takes (a 24 MB layer set as base64 JSON). */
 export const AVATAR_BODY_LIMIT = b64len(Math.max(AVATAR_MODEL_BYTES, AVATAR_LAYER_SET_BYTES)) + 64 * 1024;
 /** Standard expression ids: the same feeling on every avatar (AV11). Each can have a talking version. */
@@ -37,8 +37,8 @@ export const AVATAR_EXPRESSIONS = ['smile', 'happy', 'laugh', 'thinking', 'surpr
 const GENDERS = ['girl', 'boy', 'none'], FRAMINGS = ['full-body', 'half-body', 'head'], STYLES = ['painted-3d', 'anime', 'flat-2d', 'realistic', 'pixel'], TYPES = ['2d-layers', '2d-picture', '3d'];
 /** GenVR's own bodies (AV17), drawn by GenVR. */
 export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior'];
-/** A model answer (20 MB as base64 JSON). */
-export const AVATAR_MODEL_RESPONSE = Math.ceil(20 * 1024 * 1024 / 3) * 4 + 4096;
+/** A model answer (the largest model as base64 JSON). */
+export const AVATAR_MODEL_RESPONSE = b64len(AVATAR_MODEL_BYTES) + 4096;
 const libraryId = x => typeof x === 'string' && /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** A picture answer (2.5 MB as base64 JSON). */
 export const AVATAR_PICTURE_RESPONSE = b64len(AVATAR_PICTURE_BYTES) + 4096;
