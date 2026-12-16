@@ -30,6 +30,8 @@ const CORE_UI = fileURLToPath(new URL('../../../core-ui/', import.meta.url));
  */
 export const UI_PART_BYTES = 512 * 1024;
 export const API_BODY_BYTES = 256 * 1024;
+/** P57: a voice message from the phone (about 3 minutes of speech at 20 kbit/s, as base64) still fits one 1 MB envelope. */
+export const VOICE_BODY_BYTES = 640 * 1024;
 /** A projected answer (JSON) that still fits one sealed envelope. */
 export const API_ANSWER_BYTES = 700 * 1024;
 /** A terminal reader ends after this long (terminal-contract.js › TERMINAL_STREAM_MS). */
@@ -91,6 +93,11 @@ const CHAT_KINDS: Record<string, Method[]> = {
   panel: ['GET', 'PUT'],
   last: ['GET'],
   'chat-settings': ['GET'],
+  // P57: voice messages from the phone (the computer writes out the words) and playing them back;
+  // the phone only asks whether speech to text is on, it never sends audio for dictation.
+  voices: ['POST'],
+  voice: ['GET'],
+  transcribe: ['GET'],
 };
 
 /** Terminal request kinds (terminal-contract.js › terminalPath); `stream` only through api.stream. */
@@ -267,7 +274,8 @@ export async function apiCall(ctx: CommandContext, body: Body) {
   only(body, ['method', 'path', 'body']);
   const method = body.method, target = body.path;
   if (typeof method !== 'string' || !METHODS.includes(method as Method) || typeof target !== 'string') throw new CommandError('bad_format');
-  if (body.body !== undefined && (method === 'GET' || Buffer.byteLength(JSON.stringify(body.body)) > API_BODY_BYTES)) throw new CommandError(method === 'GET' ? 'bad_format' : 'too_large');
+  const voiceNote = method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(target);
+  if (body.body !== undefined && (method === 'GET' || Buffer.byteLength(JSON.stringify(body.body)) > (voiceNote ? VOICE_BODY_BYTES : API_BODY_BYTES))) throw new CommandError(method === 'GET' ? 'bad_format' : 'too_large');
   if (!(await phoneMayCall(method, target))) throw new CommandError('not_allowed');
   spend(ctx.deviceId, 'call', ctx.now());
   const g = await desktopGate();

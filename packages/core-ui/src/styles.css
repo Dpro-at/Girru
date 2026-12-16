@@ -5091,3 +5091,11 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell[data-phone] > .composer-pop { position:fixed !important; inset-inline:0 !important; left:0 !important; top:auto !important; bottom:0 !important; inline-size:auto !important; max-inline-size:none !important; max-block-size:72vh !important; overflow-y:auto; border-radius:22px 22px 0 0; padding:10px 10px calc(env(safe-area-inset-bottom, 0px) + 16px); box-shadow:0 0 0 100vmax rgba(20,24,32,.38), 0 -8px 30px rgba(0,0,0,.18); z-index:90; }
 .app-shell[data-phone] > .composer-pop::before { content:""; display:block; inline-size:38px; block-size:5px; border-radius:3px; background:var(--border-strong, #C4C7CF); margin:0 auto 10px; }
 .app-shell[data-phone] > .composer-pop .pop-row { min-block-size:52px; font-size:16px; }
+
+/* P57: on the phone the mic stands where Send is while the message box is empty; a held finger never selects text or opens a menu. */
+.app-shell[data-phone] .chat-composer-row .composer-mic + .round-button[type="submit"]:disabled { display:none; }
+.app-shell[data-phone] .composer-mic .mic-button { inline-size:44px; block-size:44px; border-radius:50%; background:var(--accent-soft, #EEF2FB); color:var(--accent, #0053FD); touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+.app-shell[data-phone] .composer-mic .mic-button[data-phase="recording"] { background:var(--accent, #0053FD); color:#fff; box-shadow:0 0 0 8px color-mix(in srgb, var(--accent, #0053FD) 15%, transparent); }
+.app-shell[data-phone] .composer-mic:has(.voice-rec-bar) { position:absolute; inset-inline:10px; inset-block-end:10px; display:flex; align-items:center; gap:8px; background:var(--surface, #fff); z-index:2; }
+.app-shell[data-phone] .composer-mic .voice-rec-bar { flex:1 1 auto; min-inline-size:0; }
+.app-shell[data-phone] .composer-mic .voice-rec-hint { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }

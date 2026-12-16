@@ -27,6 +27,16 @@ The rules that hold for every item:
 | **Pick any file** | `UIDocumentPickerViewController` (Files, iCloud Drive, …) | Storage Access Framework (`OpenDocument`) | **None** |
 | **Paste** text, images or files | `UIPasteControl` / `PasteButton` (no "Allow Paste" prompt when the owner taps it) | Clipboard; Android 12+ shows its own notice | None |
 
+**Voice message, as built on iOS (board P57):** the chat page records with the
+web `MediaRecorder` (AAC in MP4, 20 kbit/s) inside the app's web view, which
+grants only the microphone and only to its own `girru-app://computer` page
+(`NSMicrophoneUsageDescription`). Hold to talk, let go to send, slide left to
+cancel, slide up to lock; one tap starts a locked recording. The phone sends
+it through the existing chat route (`POST /api/chat/conversations/:id/voice`,
+up to 640 KiB, about 3 minutes, in one envelope); the computer writes out the
+words. It shows only when speech to text is on in Girru on the computer.
+Android: not yet.
+
 **Voice → text needs no computer change:** the phone sends the words with the
 existing `chat.send {message, agentId}`. Proposed as the first step.
 

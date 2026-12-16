@@ -168,3 +168,13 @@ test('P56: the phone model button shows a short name; the menu keeps the full on
   assert.equal(shortAnswersLabel('claude-sonnet-4-5', models), 'Sonnet 4.5');
   assert.equal(shortAnswersLabel('qwen3:8b', models), answersLabel('qwen3:8b', models, 'normal'));
 });
+
+test('P57: on the phone the mic records voice messages in the send button place; touch slides cancel or lock', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const view = fs.readFileSync(path.join(__dirname, '../src/ChatView.tsx'), 'utf8');
+  assert.match(view, /\(!phone \|\| \(!running && !s\.draft\.trim\(\) && !s\.attachments\.length\)\) \? <VoiceRecordButton/);
+  assert.match(view, /: phone \? null : <MicButton/);
+  const note = fs.readFileSync(path.join(__dirname, '../src/VoiceNote.tsx'), 'utf8');
+  assert.match(note, /if \(dx < -80\) rec\.cancel\(\); else if \(dy < -70\) rec\.lock\(\);/);
+  assert.match(note, /if \(e\.pointerType === 'touch'\) return;/);
+});

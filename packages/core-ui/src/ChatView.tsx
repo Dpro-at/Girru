@@ -831,7 +831,8 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
             onChange={id => (s.activeId ? controller.setReplyAgent(id) : controller.selectAgent(id))} open={popover === 'who'} setOpen={v => setPopover(v ? 'who' : null)}/>}
           {owner && <ModelButton controller={controller} open={popover === 'model'} setOpen={v => setPopover(v ? 'model' : null)}/>}
           {/* CHAT-VOICE-01: in a chat with Main Agent the microphone records voice messages (right-click dictates); elsewhere it dictates. */}
-          {mic && (client && owner && mode === 'live' && !meetingMeta && !phone ? <VoiceRecordButton controller={controller} mic={mic} disabled={running || s.starting}/> : <MicButton mic={mic}/>)}
+          {/* P57: on the phone the mic takes the send button's place while the box is empty (no dictation: the keyboard has its own). */}
+          {mic && (client && owner && mode === 'live' && !meetingMeta && (!phone || (!running && !s.draft.trim() && !s.attachments.length)) ? <VoiceRecordButton controller={controller} mic={mic} disabled={running || s.starting}/> : phone ? null : <MicButton mic={mic}/>)}
           {client && owner && mode === 'live' && !meetingMeta && !phone && <ChatVoice client={client} controller={controller} active={active} onOpenVoiceSettings={onOpenVoiceSettings}/>}
           {running && !s.draft.trim()
             ? <button type="button" className="round-button stop" onClick={() => void controller.stop()} disabled={s.stopping} aria-label={s.stopping ? tr('chat-view.stopping') : tr('chat-view.stopTheReply')}><UiIcon name="stop" size={10}/></button>

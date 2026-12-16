@@ -12,6 +12,7 @@ import type { ConversationsController } from './conversations';
 import { UiIcon } from './ui-icons';
 import { waveBars } from './wav-join.js';
 import { tr } from './i18n';
+import { isPhoneShell } from './phone-terminal-keys';
 
 /** A voice message can be up to 3 minutes (the backend keeps the same limit). */
 export const MAX_VOICE_SECONDS = 180;
@@ -69,7 +70,7 @@ export class VoiceRecorder {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, ...(id ? { deviceId: { ideal: id } } : {}) } });
       if (epoch !== this.#epoch) { stream.getTracks().forEach(t => t.stop()); return; }
       const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32_000 });
+      const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: isPhoneShell() ? 20_000 : 32_000 }); // P57: 3 minutes from the phone fit one message to the computer
       this.#parts = [];
       rec.ondataavailable = e => { if (e.data.size) this.#parts.push(e.data); };
       rec.start(1000);
@@ -86,6 +87,8 @@ export class VoiceRecorder {
       if (epoch === this.#epoch) { this.#close(); this.#publish({ phase: 'idle', error: tr('voice.microphoneCouldNotOpen') }); }
     }
   }
+  /** P57: on the phone, sliding up while holding keeps recording without the finger (the click mode's bar). */
+  lock() { if (this.#state.mode === 'hold' && this.#state.phase !== 'idle') this.#publish({ mode: 'click' }); }
   pause() { if (this.#state.phase === 'recording' && this.#rec?.state === 'recording') { this.#rec.pause(); this.#publish({ phase: 'paused' }); } }
   resume() { if (this.#state.phase === 'paused' && this.#rec?.state === 'paused') { this.#rec.resume(); this.#publish({ phase: 'recording' }); } }
   cancel() { this.#epoch++; this.#close(); this.#publish({ phase: 'idle', seconds: 0 }); }
@@ -138,6 +141,7 @@ export function VoiceRecordButton({ controller, mic, disabled }: { controller: C
   const r = useSyncExternalStore(rec.subscribe, rec.getSnapshot, rec.getSnapshot);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const start = useRef({ x: 0, y: 0 });
   const send = async () => { const v = await rec.finish(); if (v) await controller.send(undefined, undefined, undefined, v); };
   useEffect(() => { rec.onLimit = () => void send(); return () => rec.dispose(); }, [rec]);
   const on = r.phase !== 'idle';
@@ -155,15 +159,23 @@ export function VoiceRecordButton({ controller, mic, disabled }: { controller: C
   // Shown only when speech-to-text is set up on this computer: the agent reads the words of a voice message.
   if (m.phase === 'unknown' || m.phase === 'off') return null;
   const dictating = m.phase === 'recording' || m.phase === 'transcribing';
+  const phone = isPhoneShell();
   const down = (e: React.PointerEvent) => {
     if (e.button !== 0 || on || dictating || disabled) return;
+    start.current = { x: e.clientX, y: e.clientY };
     hold.current = setTimeout(() => { hold.current = null; void rec.start('hold'); }, HOLD_MS);
   };
   const up = () => {
     if (hold.current) { clearTimeout(hold.current); hold.current = null; void rec.start('click'); return; }
     if (r.mode === 'hold' && on) void send();
   };
-  const leave = () => { if (hold.current) { clearTimeout(hold.current); hold.current = null; } else if (r.mode === 'hold' && on) rec.cancel(); };
+  // A touch keeps its pointer on the button, so on a phone the finger's path decides: left cancels, up locks.
+  const leave = (e: React.PointerEvent) => { if (e.pointerType === 'touch') return; if (hold.current) { clearTimeout(hold.current); hold.current = null; } else if (r.mode === 'hold' && on) rec.cancel(); };
+  const move = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch' || r.mode !== 'hold' || !on) return;
+    const dx = e.clientX - start.current.x, dy = e.clientY - start.current.y;
+    if (dx < -80) rec.cancel(); else if (dy < -70) rec.lock();
+  };
   return <span className="composer-mic">
     {(m.error || r.error) && <span className="mic-error" role="alert" onClick={() => rec.clearError()}>{r.error || m.error}</span>}
     {m.phase === 'recording' && <><span className="mic-clock" aria-live="polite"><i className="mic-dot" aria-hidden="true"/><span className="mic-status">{tr('voice.listening')}</span>{clock(m.seconds)}</span>
@@ -175,7 +187,7 @@ export function VoiceRecordButton({ controller, mic, disabled }: { controller: C
       <span className="voice-rec-clock" aria-live="off">{clock(r.seconds)}</span>
       <LiveWave level={rec.level}/>
       {r.mode === 'hold'
-        ? <span className="voice-rec-hint">{tr('voice.releaseToSendMoveAway')}</span>
+        ? <span className="voice-rec-hint">{phone ? tr('voice.phoneHoldHint') : tr('voice.releaseToSendMoveAway')}</span>
         : <>
           <button type="button" className="tool" aria-label={tr('voice.throwAway')} title={tr('voice.throwAwayEsc')} onClick={() => rec.cancel()}><UiIcon name="trash" size={15}/></button>
           <button type="button" className="tool" aria-label={r.phase === 'paused' ? tr('voice.goOnRecording') : tr('voice.pause')} title={r.phase === 'paused' ? tr('voice.goOnRecordingSpace') : 'Pause (Space)'} onClick={() => (r.phase === 'paused' ? rec.resume() : rec.pause())}><UiIcon name={r.phase === 'paused' ? 'mic' : 'pause'} size={15}/></button>
@@ -185,9 +197,9 @@ export function VoiceRecordButton({ controller, mic, disabled }: { controller: C
     {!dictating && <button type="button" className="tool mic-button" data-phase={on ? 'recording' : 'idle'} disabled={disabled && !on}
       aria-label={on ? (r.mode === 'hold' ? tr('voice.releaseToSendTheVoice') : tr('voice.recordingAVoiceMessage')) : tr('voice.recordAVoiceMessage')}
       title={on ? tr('voice.recordingAVoiceMessage') : tr('voice.recordAVoiceMessageClick')}
-      onPointerDown={down} onPointerUp={up} onPointerLeave={leave}
+      onPointerDown={down} onPointerUp={up} onPointerLeave={leave} onPointerMove={move} onPointerCancel={() => { if (hold.current) { clearTimeout(hold.current); hold.current = null; } else if (r.mode === 'hold' && on) rec.cancel(); }}
       onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !on) { e.preventDefault(); void rec.start('click'); } }}
-      onContextMenu={e => { e.preventDefault(); if (!on) setMenu({ x: e.clientX, y: e.clientY }); }}>
+      onContextMenu={e => { e.preventDefault(); if (!on && !phone) setMenu({ x: e.clientX, y: e.clientY }); }}>
       <UiIcon name="mic" size={16}/>
     </button>}
     {menu && menuHost() && createPortal(<div className="voice-menu" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={e => e.stopPropagation()}>

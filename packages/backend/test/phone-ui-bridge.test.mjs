@@ -75,6 +75,9 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/agents/main/avatar/face'],
     // The message box's model button: the model list, read only.
     ['GET', '/api/models'],
+    // P57: voice messages from the phone; it only asks whether speech to text is on.
+    ['GET', '/api/chat/transcribe'], ['POST', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice'],
+    ['GET', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice/0123456789abcdef0123456789abcdef'],
     ['GET', '/api/terminal'], ['GET', '/api/terminal/prefs'], ['PUT', '/api/terminal/prefs'], ['POST', '/api/terminal/sessions'],
     ['POST', `/api/terminal/sessions/${TID}/input`], ['POST', `/api/terminal/sessions/${TID}/resize`], ['DELETE', `/api/terminal/sessions/${TID}`],
   ];

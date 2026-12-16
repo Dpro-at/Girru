@@ -161,6 +161,13 @@ struct WebHostView: UIViewRepresentable {
         }
 
         /// target="_blank" and window.open: never a second web view.
+        /// P57: the chat page may use the microphone (voice messages), only from the app's own origin and
+        /// never the camera; iOS asks the person once (NSMicrophoneUsageDescription).
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+            let ours = origin.protocol == CoreUIOrigin.scheme && origin.host == CoreUIOrigin.host && frame.isMainFrame
+            decisionHandler(ours && type == .microphone ? .grant : .deny)
+        }
+
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if let url = action.request.url, policy.decide(url, isMainFrame: true, userInitiated: action.navigationType == .linkActivated) == .openExternally {
                 UIApplication.shared.open(url)

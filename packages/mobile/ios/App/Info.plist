@@ -39,6 +39,8 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Girru uses the microphone only while you hold or tap the mic in a chat, to send a voice message to your computer.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Girru uses the camera only to scan the pairing code shown on your computer.</string>
 	<key>NSFaceIDUsageDescription</key>
