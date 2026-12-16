@@ -39,6 +39,43 @@ export function joinWav(list) {
   return { bytes: out, seconds: size / f.byteRate };
 }
 
+/**
+ * A voice message small enough to keep (VOICE-LONG-01, Mohamed 2026-12-16: longer spoken answers were not sent).
+ * Under maxBytes it is returned as it is; over it, the speech becomes 16 kHz 16-bit mono (32 kB a second, so the
+ * 3-minute cap fits in 6 MB), still clear for a voice. PCM 8/16/24/32-bit or float input; null when unreadable.
+ */
+export function fitWav(bytes, maxBytes) {
+  if (!(bytes instanceof Uint8Array)) return null;
+  if (bytes.length <= maxBytes) return bytes;
+  const w = readWav(bytes);
+  if (!w || !w.channels || !w.rate || !w.bits) return null;
+  const step = w.bits / 8, frame = step * w.channels, frames = Math.floor(w.data.length / frame);
+  const v = new DataView(w.data.buffer, w.data.byteOffset, w.data.length);
+  const sample = (i, c) => {
+    const at = i * frame + c * step;
+    if (w.format === 3) return w.bits === 64 ? v.getFloat64(at, true) : v.getFloat32(at, true);
+    if (w.bits === 8) return (v.getUint8(at) - 128) / 128;
+    if (w.bits === 16) return v.getInt16(at, true) / 32768;
+    if (w.bits === 24) return ((v.getUint8(at) | (v.getUint8(at + 1) << 8) | (v.getInt8(at + 2) << 16))) / 8388608;
+    return v.getInt32(at, true) / 2147483648;
+  };
+  const mono = i => { let sum = 0; for (let c = 0; c < w.channels; c++) sum += sample(i, c); return sum / w.channels; };
+  const rate = Math.min(16000, w.rate), n = Math.floor(frames * rate / w.rate);
+  const out = new Uint8Array(44 + n * 2), o = new DataView(out.buffer);
+  const put = (at, s) => { for (let i = 0; i < s.length; i++) out[at + i] = s.charCodeAt(i); };
+  put(0, 'RIFF'); o.setUint32(4, 36 + n * 2, true); put(8, 'WAVE'); put(12, 'fmt '); o.setUint32(16, 16, true);
+  o.setUint16(20, 1, true); o.setUint16(22, 1, true); o.setUint32(24, rate, true); o.setUint32(28, rate * 2, true); o.setUint16(32, 2, true); o.setUint16(34, 16, true);
+  put(36, 'data'); o.setUint32(40, n * 2, true);
+  // Each output sample averages the input samples it covers (a simple low-pass, so no harsh aliasing).
+  const ratio = w.rate / rate;
+  for (let k = 0; k < n; k++) {
+    const from = Math.floor(k * ratio), to = Math.max(from + 1, Math.min(frames, Math.floor((k + 1) * ratio)));
+    let sum = 0; for (let i = from; i < to; i++) sum += mono(i);
+    o.setInt16(44 + k * 2, Math.max(-32768, Math.min(32767, Math.round(sum / (to - from) * 32767))), true);
+  }
+  return out;
+}
+
 /** Bars of a voice message's wave (0–1), the same for the same id. */
 export function waveBars(seed, n = 36) {
   let x = 0;

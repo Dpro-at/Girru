@@ -3,7 +3,7 @@ import {VOICE_LIBRARY_PATH} from './voice-library-contract.js';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Orb } from './orb-rendering/orb';
-import { joinWav } from './wav-join.js';
+import { fitWav, joinWav } from './wav-join.js';
 import { menuHost, playVoice } from './VoiceNote';
 import type { Turn } from './turns';
 import type { SessionClient } from './session';
@@ -144,8 +144,10 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   try{
    const wav=await synthAll(text,token);if(token!==epoch.current)return;
    stop();
-   if(!wav||wav.bytes.length>MAX_VOICE_BYTES||wav.seconds>180){void speak(speakable(t.content),t.runId);return;}
-   const id=await controller.attachVoiceReply(t.runId,base64(wav.bytes),wav.seconds);
+   // VOICE-LONG-01: a long answer is made smaller (16 kHz) instead of being dropped to read-aloud only.
+   const kept=wav&&wav.seconds<=180?fitWav(wav.bytes,MAX_VOICE_BYTES):null;
+   if(!wav||!kept||kept.length>MAX_VOICE_BYTES){void speak(speakable(t.content),t.runId);return;}
+   const id=await controller.attachVoiceReply(t.runId,base64(kept),wav.seconds);
    if(id)setTimeout(()=>playVoice(id),50);else void speak(speakable(t.content),t.runId);
   }catch(e){if(token===epoch.current){
    const run=t.runId;voicing.current=null;stop();

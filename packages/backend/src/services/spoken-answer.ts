@@ -102,10 +102,50 @@ export async function speak(call: Call, text: string, wait = (ms: number) => new
     if (job.status !== 'done' || typeof job.audio !== 'string') throw new SpokenAnswerError('voice_failed', 'The voice could not speak this answer.');
     wavs.push(Buffer.from(job.audio, 'base64'));
   }
-  const wav = joinWavs(wavs);
-  if (!wav) throw new SpokenAnswerError('voice_failed', 'The voice could not speak this answer.');
-  if (wav.bytes.length > MAX_VOICE_BYTES || wav.seconds > MAX_VOICE_SECONDS) throw new SpokenAnswerError('too_long', 'The answer is too long for one voice message (3 minutes).');
-  return wav;
+  const joined = joinWavs(wavs);
+  if (!joined) throw new SpokenAnswerError('voice_failed', 'The voice could not speak this answer.');
+  if (joined.seconds > MAX_VOICE_SECONDS) throw new SpokenAnswerError('too_long', 'The answer is too long for one voice message (3 minutes).');
+  // VOICE-LONG-01: a long answer is made smaller (16 kHz mono) so up to 3 minutes fit the size cap.
+  const bytes = fitVoiceWav(joined.bytes, MAX_VOICE_BYTES);
+  if (!bytes || bytes.length > MAX_VOICE_BYTES) throw new SpokenAnswerError('too_long', 'The answer is too long for one voice message (3 minutes).');
+  return { bytes, seconds: joined.seconds };
+}
+
+/** The WAV as it is when it fits maxBytes, else 16 kHz 16-bit mono (same as core-ui wav-join.js fitWav); null when unreadable. */
+export function fitVoiceWav(wav: Buffer, maxBytes: number): Buffer | null {
+  if (wav.length <= maxBytes) return wav;
+  if (wav.length < 44 || wav.toString('latin1', 0, 4) !== 'RIFF' || wav.toString('latin1', 8, 12) !== 'WAVE') return null;
+  let fmt: Buffer | null = null, data: Buffer | null = null;
+  for (let at = 12; at + 8 <= wav.length;) {
+    const id = wav.toString('latin1', at, at + 4), size = wav.readUInt32LE(at + 4), body = at + 8;
+    if (id === 'fmt ' && size >= 16) fmt = wav.subarray(body, body + 16);
+    if (id === 'data') { data = wav.subarray(body, Math.min(wav.length, body + size)); break; }
+    at = body + size + (size % 2);
+  }
+  if (!fmt || !data) return null;
+  const format = fmt.readUInt16LE(0), channels = fmt.readUInt16LE(2), rate = fmt.readUInt32LE(4), bits = fmt.readUInt16LE(14);
+  if ((format !== 1 && format !== 3) || !channels || !rate || ![8, 16, 24, 32, 64].includes(bits)) return null;
+  const step = bits / 8, frame = step * channels, frames = Math.floor(data.length / frame);
+  const sample = (i: number, c: number) => {
+    const at = i * frame + c * step;
+    if (format === 3) return bits === 64 ? data!.readDoubleLE(at) : data!.readFloatLE(at);
+    if (bits === 8) return (data!.readUInt8(at) - 128) / 128;
+    if (bits === 16) return data!.readInt16LE(at) / 32768;
+    if (bits === 24) return data!.readIntLE(at, 3) / 8388608;
+    return data!.readInt32LE(at) / 2147483648;
+  };
+  const outRate = Math.min(16000, rate), n = Math.floor(frames * outRate / rate), ratio = rate / outRate;
+  const out = Buffer.alloc(44 + n * 2);
+  out.write('RIFF', 0, 'latin1'); out.writeUInt32LE(36 + n * 2, 4); out.write('WAVEfmt ', 8, 'latin1'); out.writeUInt32LE(16, 16);
+  out.writeUInt16LE(1, 20); out.writeUInt16LE(1, 22); out.writeUInt32LE(outRate, 24); out.writeUInt32LE(outRate * 2, 28); out.writeUInt16LE(2, 32); out.writeUInt16LE(16, 34);
+  out.write('data', 36, 'latin1'); out.writeUInt32LE(n * 2, 40);
+  for (let k = 0; k < n; k++) {
+    const from = Math.floor(k * ratio), to = Math.max(from + 1, Math.min(frames, Math.floor((k + 1) * ratio)));
+    let sum = 0;
+    for (let i = from; i < to; i++) { let m = 0; for (let c = 0; c < channels; c++) m += sample(i, c); sum += m / channels; }
+    out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(sum / (to - from) * 32767))), 44 + k * 2);
+  }
+  return out;
 }
 
 /** A spoken answer (WAV) as a voice note for Telegram and WhatsApp: OGG/Opus, written in the Girru app. */
