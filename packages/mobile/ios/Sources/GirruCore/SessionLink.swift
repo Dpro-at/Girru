@@ -51,6 +51,9 @@ public actor SessionLink {
     /// Envelopes go out in the order they were sealed: the computer refuses a
     /// `seq` that is not above the last one it took.
     private var sendChain: Task<Void, Never>?
+    /// When the computer last answered on this session; a request that times out
+    /// with nothing heard since it left means the computer lost the session.
+    private var lastHeard = Date.distantPast
 
     public init(computer: PairedComputer, urlSession: URLSession = .shared, crypto: PairingCrypto = CryptoKitPairingCrypto(), timeout: TimeInterval = 20) {
         computerId = computer.computerId
@@ -80,6 +83,7 @@ public actor SessionLink {
             throw error
         }
         client = c
+        lastHeard = Date()
         pump = Task { [weak self] in await self?.receive(from: c) }
     }
 
@@ -161,14 +165,19 @@ public actor SessionLink {
     }
 
     private func expire(_ ref: String) {
+        let sent = Date()
         Task { [weak self, timeout] in
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
-            await self?.timeOutReply(ref)
+            await self?.timeOutReply(ref, sent: sent)
         }
     }
 
-    private func timeOutReply(_ ref: String) {
-        replies.removeValue(forKey: ref)?.resume(throwing: RelayError.timedOut)
+    private func timeOutReply(_ ref: String, sent: Date) async {
+        guard let c = replies.removeValue(forKey: ref) else { return }
+        c.resume(throwing: RelayError.timedOut)
+        // Not a word from the computer since this left: it restarted and lost the
+        // session while the relay link stayed open. Start over on the next request.
+        if lastHeard < sent { await drop(RelayError.timedOut) }
     }
 
     private func timeOutQuery(_ id: String) {
@@ -212,8 +221,10 @@ public actor SessionLink {
                 guard let env = RelayFrames.message(frame)?.env else { continue }
                 handle(env)
             } catch RelayError.offline {
-                // The computer went off the relay: what is waiting fails, the link stays for a retry.
-                failWaiting(RelayError.offline)
+                // The computer went off the relay. A restarted computer has forgotten this
+                // session, so the next request opens a fresh one instead of waiting forever.
+                await drop(RelayError.offline)
+                return
             } catch {
                 await drop(error)
                 return
@@ -226,6 +237,7 @@ public actor SessionLink {
         // A broken, replayed or foreign envelope changes nothing and is dropped.
         guard let plaintext = try? s.open(env, crypto: crypto), let message = try? ComputerMessage.parse(plaintext) else { return }
         session = s
+        lastHeard = Date()
         switch message {
         case let .reply(ref, ok, data, error):
             guard let ref, let c = replies.removeValue(forKey: ref) else { return }
