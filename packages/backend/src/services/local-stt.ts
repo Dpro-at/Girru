@@ -30,8 +30,12 @@ function find(envName: string, names: string[]): string | null {
 export const AFCONVERT = '/usr/bin/afconvert';
 /** The kinds afconvert can read. */
 export const AFCONVERT_KINDS = new Set(['mp4', 'wav']);
+/** The Whisper models in order of preference (the first one found is used). */
+export const WHISPER_MODELS = ['ggml-large-v3-q5_0.bin', 'ggml-large-v3-turbo-q5_0.bin'] as const;
 export function sttSetup() {
-  const model = process.env.DPRO_WHISPER_MODEL || path.join(os.homedir(), '.local/share/dpro/whisper/ggml-large-v3-turbo-q5_0.bin');
+  // STT-QUALITY-01 (Mohamed 2026-12-16): the full large-v3 understands dialects better than turbo; used once downloaded.
+  const dir = path.join(os.homedir(), '.local/share/dpro/whisper');
+  const model = process.env.DPRO_WHISPER_MODEL || WHISPER_MODELS.map(name => path.join(dir, name)).find(file => existsSync(file)) || path.join(dir, WHISPER_MODELS[WHISPER_MODELS.length - 1]);
   const whisper = find('DPRO_WHISPER_CLI', ['whisper-cli', 'whisper-cpp']);
   const ffmpeg = find('DPRO_FFMPEG', ['ffmpeg']);
   // A Mac converts the phone's recordings (MP4/AAC) and WAV with its own afconvert when ffmpeg is missing or broken.
@@ -72,14 +76,18 @@ let busy = false;
  */
 const SCRIPT_LANGUAGE: [RegExp, SttLanguage][] = [[/[\u0600-\u06FF]/g, 'ar' as SttLanguage], [/[\u0590-\u05FF]/g, 'he' as SttLanguage], [/[\u0370-\u03FF]/g, 'el' as SttLanguage], [/[\uAC00-\uD7AF]/g, 'ko' as SttLanguage], [/[\u3040-\u30FF]/g, 'ja' as SttLanguage]];
 export function languageFromWriting(texts: string[]): SttLanguage {
-  const all = texts.join(' ');
-  const letters = (all.match(/\p{L}/gu) ?? []).length;
-  if (letters < 6) return 'auto';
-  for (const [re, lang] of SCRIPT_LANGUAGE) {
-    if (!(STT_LANGUAGES as readonly string[]).includes(lang)) continue;
-    if ((all.match(re) ?? []).length / letters >= 0.5) return lang;
+  // STT-LANG-02 (Mohamed 2026-12-16): one vote per message, so one long pasted English text no longer turns an
+  // Arabic writer's recordings into Whisper's guess (which wrote Iraqi Arabic as Icelandic).
+  const votes = new Map<string, number>();
+  for (const text of texts) {
+    const letters = (text.match(/\p{L}/gu) ?? []).length;
+    if (letters < 2) continue;
+    const found = SCRIPT_LANGUAGE.find(([re]) => (text.match(re) ?? []).length / letters >= 0.5);
+    const key = found && (STT_LANGUAGES as readonly string[]).includes(found[1]) ? found[1] : 'latin';
+    votes.set(key, (votes.get(key) ?? 0) + 1);
   }
-  return 'auto';
+  const best = [...votes].filter(([k]) => k !== 'latin').sort((a, b) => b[1] - a[1])[0];
+  return best && best[1] > (votes.get('latin') ?? 0) ? best[0] as SttLanguage : 'auto';
 }
 
 export async function transcribe(audio: Buffer, language: SttLanguage = 'auto'): Promise<{ text: string; ms: number }> {
@@ -109,7 +117,7 @@ export async function transcribe(audio: Buffer, language: SttLanguage = 'auto'):
       await run(setup.afconvert, ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', input, wav], 60_000);
     }
     const threads = String(Math.max(2, Math.min(8, os.cpus().length - 2)));
-    await run(setup.whisper!, ['-m', setup.model, '-f', wav, '-l', language, '-t', threads, '-nt', '-np', '-otxt', '-of', out], 180_000);
+    await run(setup.whisper!, ['-m', setup.model, '-f', wav, '-l', language, '-t', threads, '-bs', '5', '-nt', '-np', '-otxt', '-of', out], 180_000);
     const text = (await fs.readFile(`${out}.txt`, 'utf8')).replace(/\s*\n\s*/g, ' ').replace(/\[(BLANK_AUDIO|Music|music|MUSIC)\]/g, '').trim();
     return { text, ms: Date.now() - started };
   } catch (err) {

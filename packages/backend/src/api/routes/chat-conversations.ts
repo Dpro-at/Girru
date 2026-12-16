@@ -119,13 +119,13 @@ type Req = FastifyRequest<{ Params: { id?: string; runId?: string }; Querystring
 const cleanTitle = (t: unknown) => (typeof t === 'string' ? redactImportText(t).text : t as null | undefined);
 
 function caller(request: FastifyRequest): string { return (request as any).chatUserId as string; }
-/** The language the owner writes in, from their latest typed messages (this chat first): names the language of a recording. */
+/** The language the owner writes in, from their latest typed messages (this chat first; voice messages' own words do not count): names the language of a recording. */
 async function ownerLanguage(userId: string, conversationId?: string): Promise<SttLanguage> {
   const recent = (sql: string, ...args: string[]) => q.all<{ content: string | null }>(sql, ...args).then(r => r.map(x => x.content ?? '').filter(Boolean)).catch(() => [] as string[]);
-  const own = conversationId ? await recent("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT 12", conversationId) : [];
+  const own = conversationId ? await recent("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' AND (parts IS NULL OR parts NOT LIKE '%\"kind\":\"voice\"%') ORDER BY created_at DESC LIMIT 12", conversationId) : [];
   const lang = languageFromWriting(own);
   if (lang !== 'auto') return lang;
-  return languageFromWriting(await recent("SELECT m.content FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id WHERE s.user_id = ? AND m.role = 'user' ORDER BY m.created_at DESC LIMIT 20", userId));
+  return languageFromWriting(await recent("SELECT m.content FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id WHERE s.user_id = ? AND m.role = 'user' AND (m.parts IS NULL OR m.parts NOT LIKE '%\"kind\":\"voice\"%') ORDER BY m.created_at DESC LIMIT 20", userId));
 }
 
 /** The team's agents by id (name), for choosing who answers and naming earlier replies. */

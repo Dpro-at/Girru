@@ -15,3 +15,13 @@ test('too little writing, or a mix with no clear majority, names nothing', () =>
   assert.equal(languageFromWriting(['ok']), 'auto');
   assert.equal(languageFromWriting(['hello there my friend how are you', 'مرحبا']), 'auto');
 });
+
+// STT-LANG-02 / STT-QUALITY-01: one vote per message; the preferred model.
+test('one long English paste does not outvote Arabic messages; large-v3 comes first', async () => {
+  const stt = await import('../src/services/local-stt.ts');
+  const paste = 'Please review this long English document about the release plan and the backlog. '.repeat(20);
+  assert.equal(stt.languageFromWriting(['شلونك', paste, 'هسه شنو صار', 'تمام']), 'ar');
+  assert.equal(stt.languageFromWriting([paste, 'Erð útis manni?', 'هلو']), 'auto');
+  assert.equal(stt.languageFromWriting(['hi']), 'auto');
+  assert.deepEqual([...stt.WHISPER_MODELS], ['ggml-large-v3-q5_0.bin', 'ggml-large-v3-turbo-q5_0.bin']);
+});
