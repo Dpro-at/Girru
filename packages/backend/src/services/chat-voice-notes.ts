@@ -4,10 +4,11 @@
  * text. At most 6 MB and 3 minutes each; WebM, Ogg, MP4 or WAV only (checked by their first bytes,
  * never by a name). They are removed with the chat. Nothing here reads a path given by a caller.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { dataPath } from '../config/data-root.js';
+import { runTool, sttSetup } from './local-stt.js';
 
 export const MAX_VOICE_BYTES = 6 * 1024 * 1024;
 export const MAX_VOICE_SECONDS = 180;
@@ -73,4 +74,26 @@ export function readChatVoice(conversationId: string, id: unknown): (ChatVoiceNo
 /** Removes every voice message of a chat (when the chat is deleted). */
 export function deleteChatVoices(conversationId: string) {
   try { const dir = folder(conversationId); if (existsSync(dir)) rmSync(dir, { recursive: true, force: true }); } catch { /* nothing to remove */ }
+}
+
+/**
+ * The owner's recording as plain AAC in a non-fragmented MP4, which every player plays (P57 follow-up,
+ * 2026-12-16): the iPhone records fragmented MP4 and Chromium WebM, and the iPhone's player can play
+ * neither from the chat. Made once with ffmpeg on this computer and kept beside the original; without
+ * ffmpeg the original is served as before.
+ */
+export async function playableChatVoice(conversationId: string, v: ChatVoiceNote & { bytes: Buffer }): Promise<{ type: VoiceType; bytes: Buffer }> {
+  if (v.from !== 'owner' || v.type === 'audio/wav') return v;
+  const out = fileOf(conversationId, `${v.id}.play.m4a`);
+  try { const kept = readFileSync(out); if (sniffVoice(kept) === 'audio/mp4') return { type: 'audio/mp4', bytes: kept }; } catch { /* not made yet */ }
+  const ffmpeg = sttSetup().ffmpeg;
+  if (!ffmpeg) return v;
+  const tmp = fileOf(conversationId, `${v.id}.play.tmp.m4a`);
+  try {
+    await runTool(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', '-i', fileOf(conversationId, `${v.id}.${EXT[v.type]}`), '-vn', '-ac', '1', '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', '-f', 'mp4', tmp], 60_000);
+    const bytes = readFileSync(tmp);
+    if (sniffVoice(bytes) !== 'audio/mp4') throw new Error('not mp4');
+    renameSync(tmp, out);
+    return { type: 'audio/mp4', bytes };
+  } catch { try { rmSync(tmp, { force: true }); } catch { /* nothing */ } return v; }
 }

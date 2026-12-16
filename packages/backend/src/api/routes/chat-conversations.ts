@@ -72,7 +72,7 @@ import { CheckpointError, checkpointChanges, checkpointFileDiff, changedFiles, l
 import { changesSomething } from '../../tools/registry.js';
 import { projectPullRequest } from '../../services/github-pr-state.js';
 import { ChatImageError, MAX_IMAGES_PER_MESSAGE, MAX_IMAGE_BYTES, readChatImage, saveChatImage } from '../../services/chat-images.js';
-import { ChatVoiceError, MAX_VOICE_BYTES, readChatVoice, saveChatVoice } from '../../services/chat-voice-notes.js';
+import { ChatVoiceError, MAX_VOICE_BYTES, playableChatVoice, readChatVoice, saveChatVoice } from '../../services/chat-voice-notes.js';
 import { ScheduleInputError, deleteSchedule, getSchedule, runDueSchedules, schedulesByChat, setSchedule } from '../../services/chat-schedules.js';
 import { backgroundEnabled } from '../../config/background.js';
 import { ProjectVariableError, deleteProjectVariables, deleteVariable, listVariables, setVariable } from '../../services/project-variables.js';
@@ -1319,7 +1319,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const c = await findConversation(caller(request), request.params.id!);
     const v = c ? readChatVoice(c.id, (request.params as { voiceId?: string }).voiceId) : null;
     if (!v) return notFound(reply);
-    return { voice: { id: v.id, type: v.type, seconds: v.seconds, from: v.from, data: v.bytes.toString('base64') } };
+    const play = await playableChatVoice(c!.id, v);
+    return { voice: { id: v.id, type: play.type, seconds: v.seconds, from: v.from, data: play.bytes.toString('base64') } };
   });
 
   // CHAT-VOICE-01: agents (MCP) ask for an answer as a voice message; the Main Agent's voice speaks it here.
