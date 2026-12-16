@@ -105,7 +105,7 @@ form > label { display:block; margin-block-end:8px; }
 .palette-close { display:none; margin:8px; }
 .sr-only,.skip:not(:focus) { position:absolute; inline-size:1px; block-size:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .skip:focus { position:fixed; inset-block-start:8px; inset-inline-start:8px; z-index:10; background:var(--surface); color:var(--text); padding:8px; }
-@media(max-width:767px) { .shell { height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; } .sidebar { border-inline-end:0; border-block-end:1px solid var(--border); } nav { grid-template-columns:repeat(2,minmax(0,1fr)); } .sidebar-note { margin-block-start:12px; } .pane-content { padding:16px; } .palette { inset-block-start:46px; } }
+@media(max-width:767px) { .shell { height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto 1fr auto; } .sidebar { border-inline-end:0; border-block-end:1px solid var(--border); } .shell:not(.app-shell) nav { grid-template-columns:repeat(2,minmax(0,1fr)); } .sidebar-note { margin-block-start:12px; } .pane-content { padding:16px; } .palette { inset-block-start:46px; } }
 @media(pointer:coarse) { button,input,select,.command-result { min-block-size:44px; } .toolbar button { min-block-size:44px; } .palette-close { display:inline-flex; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
 @media(forced-colors:active) { button { border:1px solid ButtonText; } .nav-item[aria-current="page"],.command-result[aria-selected="true"] { outline:1px solid Highlight; } }
@@ -5110,3 +5110,72 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell[data-phone] .composer-mic:has(.voice-rec-bar[data-mode="click"]) .mic-button { visibility:hidden; }
 .app-shell[data-phone] .composer-mic .voice-rec-bar .voice-wave { flex:1 1 auto; min-inline-size:0; overflow:hidden; }
 .app-shell[data-phone] .composer-mic .voice-rec-hint { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }
+/* Narrow window (not the phone app): one column for the page. The 850px rule for an open sidebar is more specific,
+   so without this the page stayed in the 180px sidebar column. */
+@media (max-width: 640px) { .app-shell[data-rail] { grid-template-columns:minmax(0,1fr); grid-template-areas:'title' 'page' 'status'; } }
+/* Window sizes (desktop, not the phone app). Chat: at 1100px or less the side panel never squeezes the conversation;
+   it is a layer over it from the trailing edge, and the thin rail goes away under 640px. */
+@media (max-width: 1100px) {
+  .app-shell:not([data-phone]) .chat-layout[data-panel]:not([data-panel="rail"]) { grid-template-columns:minmax(0,1fr); }
+  .app-shell:not([data-phone]) .chat-layout[data-panel]:not([data-panel="rail"]) > .chat-panel { position:absolute; inset-block:0; inset-inline-end:0; inline-size:min(340px,100%); z-index:12; overflow:auto; background:var(--surface); box-shadow:-12px 0 40px #0003; }
+  .app-shell:not([data-phone]) .chat-layout[data-panel]:not([data-panel="rail"]) > .chat-panel.chat-details { display:block; }
+  .app-shell:not([data-phone]) .chat-layout[data-panel]:not([data-panel="rail"]) > .chat-panel.chat-pane { display:flex; }
+  .app-shell:not([data-phone]) .chat-layout:is([data-panel="changes"],[data-panel="files"],[data-panel="terminal"]) > .chat-panel { inline-size:min(34rem,100%); }
+}
+@media (max-width: 640px) {
+  .app-shell:not([data-phone]) .chat-layout[data-panel="rail"] { grid-template-columns:minmax(0,1fr); }
+  .app-shell:not([data-phone]) .chat-layout[data-panel="rail"] > .chat-panel { display:none; }
+  .app-shell:not([data-phone]) .chat-layout[data-panel]:not([data-panel="rail"]) > .chat-panel { inline-size:100%; }
+}
+/* Top bar: a page or chat name stays on one line and ends with "…"; the full name shows on hover (title). */
+.app-shell .titlebar-title, .app-shell .titlebar-chat { min-inline-size:0; }
+.app-shell .titlebar-chat { max-inline-size:min(420px,100%); }
+.titlebar-chat-name { min-inline-size:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Under 900px the Commands field becomes a magnifier icon in the row, so it never lies over the name. */
+@media (max-width: 900px) {
+  .app-shell:not([data-phone]) .titlebar-cmdk { position:static; transform:none; inline-size:28px; min-inline-size:28px; padding:0; justify-content:center; flex:none; }
+  .app-shell:not([data-phone]) .titlebar-cmdk > :not(svg) { display:none; }
+}
+/* Footer under 600px: the row of sections becomes one Sections button (the current section's icon and name,
+   a dot when something waits); its menu lists every shown section. The status on the right keeps only icons. */
+.app-shell .footer-sections { display:none; position:relative; align-items:center; gap:6px; flex:0 1 auto; min-inline-size:0; }
+.app-shell .footer-sections > span:not(.footer-sections-dot) { min-inline-size:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.app-shell .footer-sections > svg:last-of-type { transform:rotate(180deg); opacity:.6; flex:none; }
+.footer-sections-dot { position:absolute; inset-block-start:2px; inset-inline-start:14px; inline-size:6px; block-size:6px; border-radius:50%; background:var(--danger, #e5484d); }
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .footer-sections { display:inline-flex; }
+  .app-shell:not([data-phone]) .shell-footer > .statusbar-group:first-of-type > button.status-item { display:none; }
+  .app-shell:not([data-phone]) .shell-footer > .statusbar-group:last-child .status-item > span:not([class]) { display:none; }
+}
+/* Commands as an icon: the words and the key hint are hidden, the magnifier stays centred. */
+@media (max-width: 900px) {
+  .app-shell:not([data-phone]) .titlebar-cmdk { font-size:0; overflow:hidden; gap:0; }
+  .app-shell:not([data-phone]) .titlebar-cmdk > svg { inline-size:14px; block-size:14px; flex:none; }
+}
+/* Under 760px the Meeting button keeps only its icon; under 600px the chat name gets its own row under the tools
+   (the same layout as the phone app), so no tool is dropped and the name stays readable. */
+@media (max-width: 760px) {
+  .app-shell:not([data-phone]) .chat-start-meeting { font-size:0; gap:0; padding-inline:6px; }
+  .app-shell:not([data-phone]) .chat-start-meeting > svg { inline-size:14px; block-size:14px; }
+}
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) > .titlebar:has(.titlebar-chat-name) { flex-wrap:wrap; row-gap:0; padding-block-end:6px; min-block-size:0; }
+  .app-shell:not([data-phone]) > .titlebar:has(.titlebar-chat-name) .titlebar-tools.end { margin-inline-start:auto; }
+  .app-shell:not([data-phone]) > .titlebar .titlebar-title:has(.titlebar-chat-name) { order:10; flex:1 0 100%; padding-inline:4px; }
+}
+@media (max-width: 600px) { .app-shell[data-rail]:not([data-phone]) { grid-template-rows:auto minmax(0,1fr) auto; } }
+/* A sidebar search that shares its row with a button drops its key hint under 900px, so the field keeps room to type. */
+@media (max-width: 900px) { .dk-side-top:has(> button) .dk-search > kbd { display:none; } }
+/* Under 600px (desktop window): the thin rail beside the chat goes (the side panel opens from the top bar),
+   the top-bar tools sit closer, and the message box keeps its controls on one row (pills drop their chevrons). */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .chat-layout[data-panel="rail"] > .details-rail { display:none; }
+  .app-shell:not([data-phone]) > .titlebar, .app-shell:not([data-phone]) > .titlebar .titlebar-tools, .app-shell:not([data-phone]) > .titlebar .chat-title-tools { gap:2px; }
+  .app-shell:not([data-phone]) > .titlebar { padding-inline:8px; }
+  .app-shell:not([data-phone]) .chat-composer-row { flex-wrap:nowrap; gap:4px; }
+  .app-shell:not([data-phone]) .chat-composer-row > .composer-anchor { min-inline-size:0; flex:0 1 auto; }
+  .app-shell:not([data-phone]) .chat-composer-row .composer-pill { min-inline-size:0; max-inline-size:100%; overflow:hidden; }
+  .app-shell:not([data-phone]) .chat-composer-row .composer-pill > .pill-chev { display:none; }
+  .app-shell:not([data-phone]) .chat-composer-row .composer-pill > span:not(.composer-face):not(.pill-chev) { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .app-shell:not([data-phone]) .chat-composer-row > .composer-spacer { flex:1 1 0; min-inline-size:0; }
+}

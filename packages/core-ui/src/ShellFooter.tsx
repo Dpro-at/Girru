@@ -44,7 +44,13 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
   'sep',
   {label:tr('shell.customizeFooter'),icon:'gear',run:onCustomize},
  ];
+ // Narrow window: one Sections button lists every section shown in the footer (CSS shows it under 600px instead of the row).
+ const sections=():MenuItem[]=>shown.map((id):MenuItem=>({label:entries[id].badge?tr('shell.labelWaiting',{label:String(footerSections[id].label),badge:String(entries[id].badge)}):footerSections[id].label,icon:footerSections[id].icon,checked:lit(id),shortcut:keyOf(id),run:entries[id].run}));
+ const current=shown.find(lit),waiting=shown.some(id=>!!entries[id].badge);
  return <footer className="statusbar shell-footer" data-icons-only={iconsOnly||undefined} onContextMenu={e=>at(e,items())}>
+  <button type="button" className="status-item footer-sections" aria-haspopup="menu" title={tr('shell.sections')} aria-label={tr('shell.sections')} onClick={e=>at(e,sections())}>
+   <UiIcon name={current?footerSections[current].icon:'app-menu'} size={14}/><span>{current?footerSections[current].label:tr('shell.sections')}</span><UiIcon name="chevron-down" size={12}/>{waiting&&<span className="footer-sections-dot" aria-hidden="true"/>}
+  </button>
   <span className="statusbar-group" ref={groupRef}>
    {status}
    {shown.map(id=>{const e=entries[id],s=footerSections[id];return <button key={id} type="button" className="status-item" data-notice-place={`footer:${id}`} draggable aria-current={lit(id)?'page':undefined} data-dragging={dragging===id||undefined}

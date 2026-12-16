@@ -138,5 +138,6 @@
   "bot": "Bot",
   "botTalkWithOneAgent": "Bot: talk with one agent",
   "hideTheGenvrChat": "Hide the chat",
-  "showTheGenvrChat": "Show the chat"
+  "showTheGenvrChat": "Show the chat",
+  "sections": "Sections"
 }

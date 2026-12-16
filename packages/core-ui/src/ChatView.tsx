@@ -33,6 +33,7 @@ import { RecoveryApprovals } from './RecoveryApprovals';
 import { speakable } from './ChatAvatar';
 import {CodingSessions} from './CodingSessions';
 import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { isNarrowWindow, useOnNarrowWindow } from './window-size';
 import { mentionList, splitTags } from './mention-suggest';
 import { departmentIcon, departmentName } from './agent-look';
 import { createPortal } from 'react-dom';
@@ -331,7 +332,10 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   // CHAT-BUILD-01 stage 4 (CH8): the side panel opens on Details; hidden, it is a thin rail. The terminal is its own panel under the chat.
   // Phone boards P27/P5: inside the Girru phone app the details are a drawer from the right, closed at the start.
   const phone = isPhoneShell();
-  const [pane, setPane] = useState<PaneName | null>(phone ? null : 'details');
+  // A narrow window starts with the panel closed and closes it when the window shrinks (window-size.ts);
+  // opened there, it is a layer over the conversation (styles.css), so the conversation keeps its width.
+  const [pane, setPane] = useState<PaneName | null>(phone || isNarrowWindow() ? null : 'details');
+  useOnNarrowWindow(useCallback(() => setPane(null), []));
   // CHAT-TASKS-01: a task line opens the Tasks tab on its task; the sessions this chat started add theirs (D2).
   const [tasksFocus, setTasksFocus] = useState<{ id: string; n: number } | null>(null);
   const openTasks = (id?: string) => { setPane('tasks'); if (id) setTasksFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); };

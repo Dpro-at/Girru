@@ -1,4 +1,5 @@
-import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {isNarrowWindow, useOnNarrowWindow} from './window-size';
 import {createPortal} from 'react-dom';
 import type {SessionClient} from './session';
 import type {ComputerAttempt} from './computer-contract.js';
@@ -49,7 +50,9 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && searchRef.current?.offsetParent) { e.preventDefault(); searchRef.current.focus(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   const [notice, setNotice] = useState('');
-  const [inspector, setInspector] = useState(true);
+  // Narrow window: the panel starts closed and opens as a layer (window-size.ts, computers.css).
+  const [inspector, setInspector] = useState(() => !isNarrowWindow());
+  useOnNarrowWindow(useCallback(() => setInspector(false), []));
   const [worksOn, setWorksOn] = useState(false);
   const [renaming, setRenaming] = useState<{id: string; name: string; icon: ComputerIconKey | null} | null>(null);
   const [sending, setSending] = useState('');

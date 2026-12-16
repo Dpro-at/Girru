@@ -263,3 +263,10 @@
 
 /* STORE-MAP-01 P4 (T7c): the personality text in the Personality tab */
 .ag-persona-text{margin:0;padding:10px 12px;border-radius:8px;background:var(--subtle);font:12.5px/1.6 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-block-size:240px;overflow:auto}
+/* 901–1100px: with nobody selected the list takes the whole width (no empty panel);
+   a selected person opens the panel as a layer from the trailing edge. */
+@media (min-width:901px) and (max-width:1100px){
+ .ag-staff{grid-template-columns:minmax(0,1fr)}
+ .ag-inspector{display:none}
+ .ag-staff:has(.ag-row[aria-selected="true"]) .ag-inspector{display:block;position:absolute;inset-block:0;inset-inline-end:0;inline-size:min(340px,100%);z-index:5;box-shadow:-12px 0 40px #0003}
+}

@@ -263,3 +263,14 @@
 .join-number-pick button{inline-size:72px;block-size:48px;border-radius:10px;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .join-number-pick button:hover:not(:disabled){border-color:var(--accent)}
 .computer-task.is-stopped{background:color-mix(in srgb,var(--danger,#E5484D) 10%,transparent)}
+/* Window sizes: at 1100px or less the panel is a layer over the page from the trailing edge (window-size.ts),
+   never a row under it; the place filters stay on one line. */
+@media (max-width:1100px){
+ .computers{position:relative}
+ .computers[data-inspector="open"],.computers[data-inline-sidebar="true"][data-inspector="open"]{grid-template-columns:minmax(0,1fr)}
+ .computers[data-inline-sidebar="true"][data-inspector="open"]{grid-template-columns:240px minmax(0,1fr)}
+ .computers[data-inspector="open"]>.computers-inspector{position:absolute;inset-block:0;inset-inline-end:0;inline-size:min(320px,100%);z-index:12;background:var(--surface);border:0;box-shadow:-12px 0 40px #0003}
+}
+@media (max-width:900px){.computers[data-inline-sidebar="true"][data-inspector="open"]{grid-template-columns:minmax(0,1fr)}}
+.computers-filter{flex-wrap:nowrap;min-inline-size:0}
+.computers-filter>button{flex:0 1 auto;min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
