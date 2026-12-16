@@ -112,7 +112,7 @@ import {
 } from './credentials/index.js';
 
 import { planStepsTool } from './plan/plan-steps.js';
-import { replyWithVoiceTool } from './reply-voice.js';
+import { replyWithVoiceTool, voiceStatusTool } from './reply-voice.js';
 import { askChoiceTool } from './plan/ask-choice.js';
 import { storeSuggestTool } from './store-suggest.js';
 import { sessionTools } from './tasks/sessions.js';
@@ -183,7 +183,7 @@ const CORE_TOOLS: Tool[] = [
   skillInstallTool,
   boardMyCardsTool, boardCommentTool, boardMoveTool, boardReviewTool, boardChecklistTool, boardCheckTool, boardTaskUpdateTool, // BOARD-02/03: only the agent's own board cards; TASKLOG-01: their task in the project's task file
   planStepsTool, // CHAT-PRO-02 H: the agent's own live task plan (self-only, no grant)
-  replyWithVoiceTool, // VOICE-REPLY-01: the agent answers with its own voice when the owner asks (self-only, no grant)
+  replyWithVoiceTool, voiceStatusTool, // VOICE-REPLY-01 + VOICE-STATUS-01: the agent answers with its own voice when the owner asks (self-only, no grant)
   storeSuggestTool, // STORE-SUGGEST-01: a missing tool becomes a Store card in the chat (self-only, no grant)
   askChoiceTool, // CHAT-LIVE-01: the agent asks the owner to choose, with buttons (self-only, no grant)
   ...sessionTools, // CHAT-ORCH-01: sub-sessions (start asks the owner; only coordinators in the owner's chat)
