@@ -9,6 +9,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
  * Nothing leaves this computer: the target must be a loopback address.
  */
 export const VOICE_SETTINGS_PATH = '/api/settings/voice';
+/** AV7 (P59): the chat's live voice (speak, job, cancel), for the phone's live talk through the phone bridge. */
+export const CHAT_VOICE_PATH = '/api/chat/voice';
 const MAX_BODY = 4_200_000;
 const MAX_ANSWER = 13 * 1024 * 1024;
 
@@ -37,14 +39,14 @@ export function voiceSettingsBridgeRoutes(options: { target?: () => URL | null; 
   const target = options.target ?? (() => voiceTarget());
   const send = options.send ?? localSend;
   return async function routes(fastify: FastifyInstance) {
-    const forward = async (request: FastifyRequest, method: 'GET' | 'POST') => {
+    const forward = async (request: FastifyRequest, method: 'GET' | 'POST', path = VOICE_SETTINGS_PATH) => {
       const auth = request.headers.authorization;
       const base = target();
       if (!base || typeof auth !== 'string' || !/^Bearer [A-Za-z0-9._~-]{1,8192}$/.test(auth)) return { status: 503, body: { code: 'voice_unavailable' } };
       const body = method === 'POST' ? JSON.stringify(request.body ?? null) : undefined;
       if (body && Buffer.byteLength(body) > MAX_BODY) return { status: 413, body: { code: 'invalid_input' } };
       try {
-        const answer = await send(new URL(VOICE_SETTINGS_PATH, base), {
+        const answer = await send(new URL(path, base), {
           method, headers: { Authorization: auth, Origin: base.origin, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) }, body,
         });
         return { status: answer.status, body: answer.text ? JSON.parse(answer.text) : {} };
@@ -55,6 +57,12 @@ export function voiceSettingsBridgeRoutes(options: { target?: () => URL | null; 
     });
     fastify.post(VOICE_SETTINGS_PATH, { config: { access: 'owner' }, bodyLimit: MAX_BODY }, async (request, reply) => {
       const r = await forward(request, 'POST'); reply.header('Cache-Control', 'no-store'); return reply.code(r.status).send(r.body);
+    });
+    fastify.get(CHAT_VOICE_PATH, { config: { access: 'owner' } }, async (request, reply) => {
+      const r = await forward(request, 'GET', CHAT_VOICE_PATH); reply.header('Cache-Control', 'no-store'); return reply.code(r.status).send(r.body);
+    });
+    fastify.post(CHAT_VOICE_PATH, { config: { access: 'owner' }, bodyLimit: MAX_BODY }, async (request, reply) => {
+      const r = await forward(request, 'POST', CHAT_VOICE_PATH); reply.header('Cache-Control', 'no-store'); return reply.code(r.status).send(r.body);
     });
   };
 }

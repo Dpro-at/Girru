@@ -37,3 +37,9 @@ test('only a loopback address is ever a target',()=>{
  assert.equal(voiceTarget('http://127.0.0.1:41522')?.origin,'http://127.0.0.1:41522');
  for(const bad of ['https://example.invalid','http://10.0.0.2:41522','http://127.0.0.1:41522/x','http://user@127.0.0.1:1','',undefined])assert.equal(voiceTarget(bad),null,String(bad));
 });
+test('P59: the chat’s live voice is forwarded the same way, owner only (the phone’s live talk)',async()=>{
+ const r=await app.inject({method:'POST',url:'/api/chat/voice',headers:auth('owner1'),payload:{action:'speak',text:'Hello',voiceId:'v1',language:'en'}});
+ assert.equal(r.statusCode,200);const c=calls.at(-1);assert.equal(c.url,'http://127.0.0.1:45555/api/chat/voice');assert.deepEqual(JSON.parse(c.init.body),{action:'speak',text:'Hello',voiceId:'v1',language:'en'});
+ assert.equal((await app.inject({method:'GET',url:'/api/chat/voice',headers:auth('owner1')})).statusCode,200);assert.equal(calls.at(-1).init.method,'GET');
+ const n=calls.length;assert.equal((await app.inject({method:'GET',url:'/api/chat/voice',headers:auth('member')})).statusCode,403);assert.equal(calls.length,n);
+});

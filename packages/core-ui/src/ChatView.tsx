@@ -841,7 +841,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
           {/* CHAT-VOICE-01: in a chat with Main Agent the microphone records voice messages (right-click dictates); elsewhere it dictates. */}
           {/* P57: on the phone the mic takes the send button's place while the box is empty (no dictation: the keyboard has its own). */}
           {mic && (client && owner && mode === 'live' && !meetingMeta && (!phone || (!running && !s.draft.trim() && !s.attachments.length)) ? <VoiceRecordButton controller={controller} mic={mic} disabled={running || s.starting}/> : phone ? null : <MicButton mic={mic}/>)}
-          {client && owner && mode === 'live' && !meetingMeta && !phone && <ChatVoice client={client} controller={controller} active={active} onOpenVoiceSettings={onOpenVoiceSettings}/>}
+          {client && owner && mode === 'live' && !meetingMeta && <ChatVoice client={client} controller={controller} active={active} onOpenVoiceSettings={onOpenVoiceSettings}/>}
           {running && !s.draft.trim()
             ? <button type="button" className="round-button stop" onClick={() => void controller.stop()} disabled={s.stopping} aria-label={s.stopping ? tr('chat-view.stopping') : tr('chat-view.stopTheReply')}><UiIcon name="stop" size={10}/></button>
             : <button type="submit" className="round-button" disabled={(!s.draft.trim() && !s.attachments.length) || s.access === 'denied'} aria-label={busy ? tr('chat-view.queueTheMessage') : tr('chat-view.send')}><UiIcon name="arrow-up" size={15}/></button>}

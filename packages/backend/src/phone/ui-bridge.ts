@@ -99,7 +99,9 @@ const CHAT_KINDS: Record<string, Method[]> = {
   // the phone only asks whether speech to text is on, it never sends audio for dictation.
   voices: ['POST'],
   voice: ['GET'],
-  transcribe: ['GET'],
+  // P59 (owner, 2026-12-16): live talk on the phone sends what the owner says to be written out,
+  // after the phone's own Face ID check (SessionCoreUISource › live talk).
+  transcribe: ['GET', 'POST'],
 };
 
 /** Terminal request kinds (terminal-contract.js › terminalPath); `stream` only through api.stream. */
@@ -158,6 +160,8 @@ export async function phoneMayCall(method: string, target: string): Promise<bool
   if (method === 'GET' && AGENT_FACE.test(target)) return true;
   // The message box's model button lists the models this computer offers (names only; keys never leave the computer).
   if (method === 'GET' && target === '/api/models') return true;
+  // P59: live talk speaks the agent's answer with its voice on this computer (speak, job, cancel).
+  if ((method === 'GET' || method === 'POST') && target === '/api/chat/voice') return true;
   // Bot mode's chat list: the agents to chat with (read), and pinning or hiding one in that list.
   if ((method === 'GET' && target === '/api/chat/agents') || (method === 'PUT' && target === '/api/chat/agents/prefs')) return true;
   if (method === 'POST' && STEER.test(target)) return true;
@@ -306,7 +310,7 @@ export async function apiCall(ctx: CommandContext, body: Body) {
   only(body, ['method', 'path', 'body']);
   const method = body.method, target = body.path;
   if (typeof method !== 'string' || !METHODS.includes(method as Method) || typeof target !== 'string') throw new CommandError('bad_format');
-  const voiceNote = method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(target);
+  const voiceNote = method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(target) || target === '/api/chat/transcribe');
   if (body.body !== undefined && (method === 'GET' || Buffer.byteLength(JSON.stringify(body.body)) > (voiceNote ? VOICE_BODY_BYTES : API_BODY_BYTES))) throw new CommandError(method === 'GET' ? 'bad_format' : 'too_large');
   if (!(await phoneMayCall(method, target))) throw new CommandError('not_allowed');
   spend(ctx.deviceId, method === 'GET' ? 'read' : 'call', ctx.now());

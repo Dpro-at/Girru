@@ -78,7 +78,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     // Bot mode's chat list on the phone.
     ['GET', '/api/chat/agents'], ['PUT', '/api/chat/agents/prefs'],
     // P57: voice messages from the phone; it only asks whether speech to text is on.
-    ['GET', '/api/chat/transcribe'], ['POST', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice'],
+    ['GET', '/api/chat/transcribe'], ['POST', '/api/chat/transcribe'], ['GET', '/api/chat/voice'], ['POST', '/api/chat/voice'], ['POST', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice'],
     ['GET', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice/0123456789abcdef0123456789abcdef'],
     ['GET', '/api/terminal'], ['GET', '/api/terminal/prefs'], ['PUT', '/api/terminal/prefs'], ['POST', '/api/terminal/sessions'],
     ['POST', `/api/terminal/sessions/${TID}/input`], ['POST', `/api/terminal/sessions/${TID}/resize`], ['DELETE', `/api/terminal/sessions/${TID}`],
@@ -100,7 +100,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/phone/devices'], ['POST', '/api/phone/pairing'], ['DELETE', '/api/phone/devices'], ['PUT', '/api/phone/settings'],
     ['GET', '/api/terminal/sessions'], ['GET', `/api/terminal/sessions/${TID}/stream`], ['POST', '/api/terminal/sessions/not-an-id/input'], ['DELETE', '/api/terminal/sessions'],
     ['GET', '/api/chat/projects/abcdefgh1/variables'], ['PUT', '/api/chat/projects/abcdefgh1/variables/API_KEY'], ['GET', '/api/chat/project-folders'],
-    ['POST', '/api/chat/transcribe'], ['POST', '/api/chat/conversations/abcdefgh1/images'],
+    ['PUT', '/api/chat/voice'], ['GET', '/api/chat/voice?x=1'], ['POST', '/api/chat/conversations/abcdefgh1/images'],
     ['GET', '/api/chat/runs/run-abcdefgh/events'], ['PUT', '/api/chat/settings'],
     ['POST', '/api/auth/login'], ['POST', '/api/auth/logout'], ['GET', '/api/users'], ['PUT', '/api/agents/main'], ['POST', '/api/agents/name-suggestion'], ['POST', '/api/agents/main/avatar'], ['GET', '/api/agents/main/avatar/model'], ['GET', '/api/agents/main/avatar/face/x'],
     ['GET', '/api/credentials'], ['GET', '/api/backups'], ['GET', '/api/audit'], ['GET', '/api/extensions'], ['POST', '/api/mcp/servers'],

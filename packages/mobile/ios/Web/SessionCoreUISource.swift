@@ -9,6 +9,8 @@ struct SessionCoreUISource: CoreUISource {
     let send: @Sendable (_ body: String, _ stream: (@Sendable (StreamEvent) -> Void)?) async throws -> CommandReply
     /// The terminal opens only after a fresh Face ID / Touch ID check (the owner's decision).
     let terminal: TerminalGate
+    /// P59: live talk (what the owner says is sent to be written out) asks Face ID once, then not again while the talk goes on.
+    var liveTalk = TerminalGate()
     /// Asks for that check; true when it passed.
     let confirm: @Sendable (_ reason: String) async -> Bool
     /// The page's own files kept on the phone; never chats or other data.
@@ -27,6 +29,13 @@ struct SessionCoreUISource: CoreUISource {
             // Approving from the page asks Face ID / Touch ID first, as the app's own approval did.
             if Self.isApprove(method: m, path: p), !(await confirm("Approve the request")) {
                 return response(PageBridge.json(status: 403, ["code": "forbidden"]))
+            }
+            // P59: the first recording of a live talk asks Face ID / Touch ID; each later one keeps it open for 10 minutes.
+            if Self.isLiveTalk(method: m, path: p) {
+                if !liveTalk.takeFresh(), !(await confirm("Talk live")) {
+                    return response(PageBridge.json(status: 403, ["code": "forbidden"]))
+                }
+                liveTalk.checked(seconds: 600)
             }
             let json: Any?
             do { json = try PageBridge.jsonBody(body) } catch PageError.tooLarge { return response(PageBridge.json(status: 413, ["code": "too_large"])) }
@@ -76,6 +85,9 @@ struct SessionCoreUISource: CoreUISource {
             c.onTermination = { _ in task.cancel() }
         }
     }
+
+    /// POST /api/chat/transcribe: live talk sends what the owner said to be written out.
+    static func isLiveTalk(method: String, path: String) -> Bool { method == "POST" && path == "/api/chat/transcribe" }
 
     /// POST /api/approvals/<id>/approve: the one page request that says Yes to an agent.
     static func isApprove(method: String, path: String) -> Bool {
@@ -177,9 +189,9 @@ final class TerminalGate: @unchecked Sendable {
     private var freshUntil = Date.distantPast
 
     /// The terminal button passed its check: the page's next terminal request does not ask again.
-    func checked(now: Date = Date()) {
+    func checked(now: Date = Date(), seconds: TimeInterval = 30) {
         lock.lock(); defer { lock.unlock() }
-        freshUntil = now.addingTimeInterval(30)
+        freshUntil = now.addingTimeInterval(seconds)
     }
 
     func takeFresh(now: Date = Date()) -> Bool {
