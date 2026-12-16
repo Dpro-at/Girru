@@ -62,6 +62,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
   const [spec, setSpec] = useState<MotionSpec | null>(null);
   const [moves, setMoves] = useState<Motion[]>([]);
   const [picked, setPicked] = useState<string>('auto');
+  const [moveFind, setMoveFind] = useState('');
   const box = useStageBox();
   const panel = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLElement | null>(null);
@@ -100,6 +101,9 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
   const talkable = kind === 'layers';
   const only = list.length === 1 && !moves.length;
   const moveList: Expression[] = moves.length ? [{ id: 'auto', label: tr('avatar.motionAuto') }, ...moves.map(x => ({ id: x.id, label: x.name }))] : [];
+  // Long move lists scroll; a search box narrows them by name (the picked move always stays visible).
+  const findQ = moveFind.trim().toLowerCase();
+  const movesShown = findQ ? moveList.filter(x => x.id === picked || x.label.toLowerCase().includes(findQ)) : moveList;
   const silent = !!spec && voiceOnly(spec);
 
   return createPortal(<div className="avatar-stage-view" role="dialog" aria-modal="true" aria-label={tr('avatar.sFaceAndExpressions', { name: String(name) })} style={{ top: box.top, bottom: box.bottom }}>
@@ -136,8 +140,9 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
         </>}
         {moveList.length > 0 && <>
           <span className="avatar-stage-label">{tr('avatar.motionMoves', { count: String(moves.length) })}</span>
-          <div role="listbox" aria-label={tr('avatar.motionMovesLabel')} data-group="motion" className="avatar-stage-list avatar-stage-moves" onKeyDown={move(moveList, picked, setPicked, 'motion')}>
-            {moveList.map(x => <button type="button" role="option" key={x.id} data-id={x.id} aria-selected={picked === x.id} tabIndex={picked === x.id ? 0 : -1} className="avatar-stage-row avatar-stage-move" onClick={() => setPicked(x.id)}>
+          {moves.length > 12 && <label className="avg-search avatar-stage-move-search"><UiIcon name="search" size={13} /><input type="search" value={moveFind} onChange={e => setMoveFind(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && moveFind) { e.stopPropagation(); setMoveFind(''); } }} placeholder={tr('avatar.motionFindMove')} aria-label={tr('avatar.motionFindMove')} /></label>}
+          <div role="listbox" aria-label={tr('avatar.motionMovesLabel')} data-group="motion" className="avatar-stage-list avatar-stage-moves" onKeyDown={move(movesShown, picked, setPicked, 'motion')}>
+            {movesShown.map(x => <button type="button" role="option" key={x.id} data-id={x.id} aria-selected={picked === x.id} tabIndex={picked === x.id ? 0 : -1} className="avatar-stage-row avatar-stage-move" onClick={() => setPicked(x.id)}>
               <UiIcon name={x.id === 'auto' ? 'sparkle' : 'play'} size={14} /><span dir="auto">{x.label}</span>
             </button>)}
           </div>

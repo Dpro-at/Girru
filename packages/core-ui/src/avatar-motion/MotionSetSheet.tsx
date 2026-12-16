@@ -55,6 +55,7 @@ export function MotionSetSheet<T extends MotionMember>({ set, agentName, inUse, 
   const [move, setMove] = useState<string>('auto');
   const [view, setView] = useState<MotionView>('full');
   const [search, setSearch] = useState('');
+  const [moveSearch, setMoveSearch] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const done = useRef(onClose); done.current = onClose;
   useEffect(() => {
@@ -67,6 +68,9 @@ export function MotionSetSheet<T extends MotionMember>({ set, agentName, inUse, 
   const shown = q ? set.items.filter(x => x.name.toLowerCase().includes(q)) : set.items;
   const spec = chosen.motion!;
   const moves = motionsOf(spec);
+  // 100 moves do not fit: the list scrolls and a search box finds one by name.
+  const mq = moveSearch.trim().toLowerCase();
+  const movesShown = [{ id: 'auto', name: tr('avatar.motionAuto') }, ...moves].filter(m => !mq || m.id === move || m.name.toLowerCase().includes(mq));
   const pick = (x: T) => { setChosen(x); };
   const onListKey = (e: ReactKeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -100,8 +104,12 @@ export function MotionSetSheet<T extends MotionMember>({ set, agentName, inUse, 
             </div>
             {moves.length > 0 && <div className="as-controls">
               <div className="as-row gm-moves-row"><span className="as-label">{tr('avatar.motionMovesLabel')}</span>
-                <span className="gm-moves" role="radiogroup" aria-label={tr('avatar.motionMovesLabel')}>
-                  {[{ id: 'auto', name: tr('avatar.motionAuto') }, ...moves].map(m => <button key={m.id} type="button" role="radio" aria-checked={move === m.id} onClick={() => setMove(m.id)}>{m.name}</button>)}
+                <span className="gm-moves-box">
+                  {moves.length > 12 && <label className="avg-search gm-move-search"><UiIcon name="search" size={13} /><input type="search" value={moveSearch} onChange={e => setMoveSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && moveSearch) { e.stopPropagation(); setMoveSearch(''); } }} placeholder={tr('avatar.motionFindMove')} aria-label={tr('avatar.motionFindMove')} /></label>}
+                  <span className="gm-moves" role="radiogroup" aria-label={tr('avatar.motionMovesLabel')}>
+                    {movesShown.map(m => <button key={m.id} type="button" role="radio" aria-checked={move === m.id} onClick={() => setMove(m.id)}>{m.name}</button>)}
+                    {movesShown.length === 0 && <small className="gm-moves-none">{tr('avatar.motionNoMove')}</small>}
+                  </span>
                 </span></div>
             </div>}
           </div>

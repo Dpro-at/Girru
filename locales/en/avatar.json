@@ -200,6 +200,8 @@
   "motionAuto": "Automatic",
   "motionMoves": "Moves · {count}",
   "motionMovesLabel": "Moves",
+  "motionFindMove": "Find a move",
+  "motionNoMove": "No move with that name",
   "motionVoiceOnly": "This drawing moves by itself. It answers with its voice; it has no mouth to move.",
   "motionSets": "Sets",
   "motionSetCount": "{count} characters · {moves}",

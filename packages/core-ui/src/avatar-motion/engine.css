@@ -26,7 +26,11 @@
 .gm-view { place-items: center; }
 .gm-view-show { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; }
 .gm-moves-row { align-items: flex-start; }
-.gm-moves { display: flex; flex-wrap: wrap; gap: 4px; max-block-size: 92px; overflow: auto; flex: 1; min-inline-size: 0; }
+.gm-moves-box { display: flex; flex-direction: column; gap: 6px; flex: 1; min-inline-size: 0; }
+.gm-move-search { align-self: flex-start; inline-size: min(220px, 100%); }
+.gm-moves { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; max-block-size: 120px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; min-inline-size: 0; }
+.gm-moves-none { color: var(--muted); padding: 4px 2px; }
+.avatar-stage-move-search { margin: 2px 0 4px; }
 .gm-moves button { block-size: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; }
 .gm-moves button[aria-checked=true] { background: var(--row-active); }
 .avatar-stage-moves { max-block-size: 40vh; overflow: auto; }
