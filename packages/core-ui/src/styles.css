@@ -5256,3 +5256,6 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 /* Phone phase 1: an agent's facts are read only on the phone; they keep their look instead of looking switched off. */
 .app-shell[data-phone] .ag-fact:disabled { opacity:1; cursor:default; color:inherit; }
 .app-shell[data-phone] .ag-fact:disabled > svg:last-child:not(:first-child) { display:none; }
+/* Mohamed 2026-12-16: on the computer too, Mode, who answers and the model show only their icon (no name, no arrow) to save room; the name is in the tooltip and a click opens the same list. */
+.app-shell:not([data-phone]) .chat-composer-row .composer-pill > span:not(.composer-face), .app-shell:not([data-phone]) .chat-composer-row .composer-pill .pill-chev { display:none; }
+.app-shell:not([data-phone]) .chat-composer-row .composer-pill { min-inline-size:28px; padding-inline:6px; justify-content:center; }
