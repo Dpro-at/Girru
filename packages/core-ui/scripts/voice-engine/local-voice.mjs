@@ -5,6 +5,7 @@ import {
   writeFile,
   rename,
   stat,
+  readdir,
   chmod,
   unlink,
 } from 'node:fs/promises';
@@ -138,6 +139,18 @@ export function createLocalVoice({
   const jobs = new Map(),
     children = new Set();
   let busy = false;
+  // A model counts as installed only when its marker AND its downloaded files are on disk:
+  // a cleaned cache folder must show "Download" again instead of failing every voice job.
+  const installedModel = async (id) => {
+    const model = VOICE_MODELS.find((row) => row.id === id);
+    if (!model || !(await stat(resolve(directory, id + '.installed.json')).then(() => true, () => false))) return false;
+    if (run || !model.modelUrl) return true;
+    const snapshots = resolve(modelCache, 'models--' + new URL(model.modelUrl).pathname.slice(1).replace('/', '--'), 'snapshots');
+    const revisions = await readdir(snapshots).catch(() => []);
+    for (const revision of revisions)
+      if ((await readdir(resolve(snapshots, revision)).catch(() => [])).length) return true;
+    return false;
+  };
   const load = async () => {
     try {
       return JSON.parse(
@@ -276,7 +289,7 @@ export function createLocalVoice({
       (row) => row.previewDemoId === demo.id && row.model === model.id,
     );
     if (cached) return cached;
-    await stat(resolve(directory, model.id + '.installed.json')).catch(()=>{throw new Error('Download this speech model from Models before generating new audio.');});
+    if (!(await installedModel(model.id))) throw new Error('Download this speech model from Models before generating new audio.');
     const voice = await importDemo(demo, model),
       audioId = randomUUID(),
       output = resolve(directory, audioId + '.wav');
@@ -333,7 +346,7 @@ export function createLocalVoice({
       const said = text(args.text, 600), description = args.description ? text(args.description, 400) : '';
       return job(async () => {
         for (const required of ['voice-design-4bit', 'chatterbox-multilingual-v3'])
-          await stat(resolve(directory, required + '.installed.json')).catch(() => { throw new Error('Download Voice Designer and Multilingual Voice from Models first.'); });
+          if (!(await installedModel(required))) throw new Error('Download Voice Designer and Multilingual Voice from Models first.');
         const audioId = randomUUID(), output = resolve(directory, audioId + '.wav');
         let retained = false;
         try {
@@ -366,11 +379,7 @@ export function createLocalVoice({
         models: await Promise.all(
           VOICE_MODELS.map(async (row) => ({
             ...row,
-            installed: await stat(
-              resolve(directory, row.id + '.installed.json'),
-            )
-              .then(() => true)
-              .catch(() => false),
+            installed: await installedModel(row.id),
           })),
         ),
         runtimeConfigured: Boolean(python || run),
@@ -606,7 +615,7 @@ export function createLocalVoice({
       if (voice.model !== model.id)
         throw new Error('Voice profile uses a different model.');
       return job(async () => {
-        await stat(resolve(directory, model.id + '.installed.json')).catch(()=>{throw new Error('Download this speech model from Models before generating new audio.');});
+        if (!(await installedModel(model.id))) throw new Error('Download this speech model from Models before generating new audio.');
         const audioId = randomUUID(),
           output = resolve(directory, audioId + '.wav');
         let retained = false;
