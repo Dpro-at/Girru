@@ -319,6 +319,14 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant');
   const startedNow = !!lastReply && turnSessions(lastReply.parts).some(x => !s.conversations.some(c => c.id === x.id));
   useEffect(() => { if (!sessionsWorking && !startedNow) return; const t = setInterval(() => void controller.refreshList(), 5000); return () => clearInterval(t); }, [sessionsWorking, startedNow, controller]);
+  // A chat started elsewhere (the phone, another computer) joins the list: when the window comes back, and every 10 s while the chat page shows.
+  useEffect(() => {
+    if (mode !== 'live' || !active) return;
+    const now = () => { if (document.visibilityState === 'visible') void controller.refreshList(); };
+    const t = setInterval(now, 10_000);
+    window.addEventListener('focus', now); document.addEventListener('visibilitychange', now);
+    return () => { clearInterval(t); window.removeEventListener('focus', now); document.removeEventListener('visibilitychange', now); };
+  }, [mode, active, controller]);
   const convAgentId = activeConv?.agentId ?? null;
   const nameOf = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.name : s.agents.find(a => a.primary)?.name) ?? tr('chat-view.mainAgent');
   const departmentOf = (id?: string | null) => (id ? s.agents.find(a => a.id === id) : s.agents.find(a => a.primary))?.department;
