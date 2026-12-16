@@ -5238,3 +5238,12 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* A section whose own sidebar has nothing to show (Vault locked or not set up, an app without places) gives the window back to the page instead of an empty column. */
 .app-shell[data-rail]:not([data-phone]):has(> .sidebar > .section-sidebar:empty:not([hidden])) { grid-template-columns:0 minmax(0,1fr) !important; }
 .app-shell[data-rail]:not([data-phone]):has(> .sidebar > .section-sidebar:empty:not([hidden])) > .sidebar { display:none !important; }
+/* Phone phase 1: the drawer's foot holds the sections the phone opens (Chat, Approvals, Board, Agents) above the phone's Settings. */
+.app-shell[data-phone] .phone-drawer-foot { flex-direction:column; gap:4px; }
+.app-shell[data-phone] .phone-sections { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; inline-size:100%; align-self:stretch; }
+.app-shell[data-phone] .phone-sections > button { position:relative; display:grid; place-items:center; min-block-size:44px; border:0; border-radius:10px; background:transparent; color:var(--text-muted); }
+.app-shell[data-phone] .phone-sections > button[aria-current="page"] { background:var(--secondary, rgba(127,127,127,.12)); color:var(--text); }
+.app-shell[data-phone] .phone-sections .footer-sections-dot { position:absolute; inset-block-start:9px; inset-inline-end:calc(50% - 13px); }
+/* Phone phase 1: an agent's facts are read only on the phone; they keep their look instead of looking switched off. */
+.app-shell[data-phone] .ag-fact:disabled { opacity:1; cursor:default; color:inherit; }
+.app-shell[data-phone] .ag-fact:disabled > svg:last-child:not(:first-child) { display:none; }

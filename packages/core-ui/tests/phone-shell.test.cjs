@@ -56,3 +56,17 @@ test('the chat drawer gear asks the phone app to open its Settings, and only ins
   assert.equal(openPhoneSettings({ webkit: ios.webkit }), false, 'no app shell, no message');
   assert.equal(openPhoneSettings(undefined), false);
 });
+
+test('phone phase 1: the phone opens Chat, Approvals, Board and Agents, and nothing else', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const shell = fs.readFileSync(path.join(__dirname, '../src/SignedInShell.tsx'), 'utf8');
+  assert.match(shell, /const PHONE_PAGES: readonly string\[\] = \['chat', 'approvals', 'board', 'agents'\];/);
+  assert.match(shell, /if \(phone && !PHONE_PAGES\.includes\(page\)\) setPage\('chat'\)/);
+  // The three pages sit before the computer-only block; Memory, Library, Store, Vault, Security, Settings stay inside it.
+  const block = shell.indexOf('{!phone&&<>');
+  for (const page of ['page-agents', 'page-board', 'page-approvals']) assert.ok(shell.indexOf(`className="page ${page}"`) < block, page);
+  for (const page of ['page-reports', 'page-runs', 'page-library', 'page-store', 'page-vault', 'page-security', 'page-computers', 'page-settings']) assert.ok(shell.indexOf(`page ${page}`) > block, page);
+  // The team is read only on the phone.
+  const staff = fs.readFileSync(path.join(__dirname, '../src/StaffDirectory.tsx'), 'utf8');
+  assert.match(staff, /owner=viewer&&!isPhoneShell\(\),hire=owner\?onHire:undefined/);
+});

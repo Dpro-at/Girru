@@ -126,10 +126,28 @@ const PROPOSAL = new RegExp(`^/api/memory/proposals/${ID}$`);
 const PROPOSAL_DECIDE = new RegExp(`^/api/memory/proposals/${ID}/(?:approve|reject)$`);
 const MEETINGS_READ = /^\/api\/meetings\?conversationId=[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 
+// Phone phase 1 (owner, 2026-12-16): Approvals, Board and Agents are the desktop pages on the phone too.
+// Only what those pages ask is named here; the desktop gate still checks every call and body.
+const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const AGENT_ID = '[A-Za-z0-9][A-Za-z0-9_.-]{0,99}';
+const APPROVALS_LIST = new RegExp(`^/api/approvals\\?(?:status=(?:pending|approved|denied|executed|failed|expired)&)?limit=100$|^/api/approvals\\?agentId=${AGENT_ID}&limit=100$`);
+const APPROVAL_ONE = new RegExp(`^/api/approvals/${UUID}(?:\\?view=review)?$`, 'i');
+/** Approve and Deny (with the owner's own check when the request needs it); changing a hand-off's task stays on the computer. */
+const APPROVAL_DECIDE = new RegExp(`^/api/approvals/${UUID}/(?:approve|deny|verification|verification/complete)$`, 'i');
+const BOARD_OVERVIEW = new RegExp(`^/api/boards/${ID}/overview$`);
+const CARD = `/api/boards/${ID}/cards/${ID}`;
+const CARD_READ = new RegExp(`^${CARD}/(?:page|schedule|activity|checklist|links|comments|activity/${ID}/diff)$`);
+const CARD_NEW = new RegExp(`^/api/boards/${ID}/cards$`);
+const CARD_EDIT = new RegExp(`^${CARD}$`);
+const CARD_ADD = new RegExp(`^${CARD}/(?:comments|checklist|subtasks)$`);
+const CARD_CHANGE = new RegExp(`^${CARD}/(?:checklist/${ID}|follow|people)$`);
+/** The team on the phone is read only: hiring, editing and avatars are changed on the computer. */
+const AGENT_LOOK = new RegExp(`^/api/(?:agents/${AGENT_ID}/avatar(?:/picture\\?version=[A-Za-z0-9_.-]{1,80}&part=[a-z0-9_]{1,40})?|agents/${AGENT_ID}/permissions|(?:personality-library|specialty-templates)/assigned/${AGENT_ID}|skill-library/agents/${AGENT_ID})$`);
+
 /**
- * The phone's own list: only what the chat page needs (the owner's rule: the
- * chat is the desktop page itself; tasks, approvals and team are the phone's own
- * screens on their own commands). Anything not named here is refused before the
+ * The phone's own list: what the chat page needs, and since phone phase 1 the
+ * Approvals, Board and Agents pages (the owner's rule: the phone opens the same
+ * pages as the computer, one section at a time). Anything not named here is refused before the
  * desktop gate is asked, whatever that gate allows.
  */
 export async function phoneMayCall(method: string, target: string): Promise<boolean> {
@@ -139,12 +157,22 @@ export async function phoneMayCall(method: string, target: string): Promise<bool
   // The message box's model button lists the models this computer offers (names only; keys never leave the computer).
   if (method === 'GET' && target === '/api/models') return true;
   if (method === 'POST' && STEER.test(target)) return true;
-  // The page's approvals badge reads the pending count; deciding stays on the phone's own Approvals screen.
+  // The page's approvals badge reads the pending count.
   if (method === 'GET' && APPROVALS_READ.test(target)) return true;
   if (method === 'GET' && MEETINGS_READ.test(target)) return true;
   if (method === 'GET' && (CHAT_EXPORT.test(target) || BOARDS_READ.test(target) || PROPOSAL.test(target))) return true;
   if ((method === 'GET' || method === 'POST') && (CHAT_CARDS.test(target) || CHAT_MEMORIES.test(target))) return true;
   if (method === 'POST' && PROPOSAL_DECIDE.test(target)) return true;
+  // Phone phase 1: Approvals, Board and Agents.
+  if (method === 'GET' && (APPROVALS_LIST.test(target) || APPROVAL_ONE.test(target))) return true;
+  if (method === 'POST' && APPROVAL_DECIDE.test(target)) return true;
+  if (method === 'POST' && target === '/api/boards/sync-departments') return true;
+  if (method === 'GET' && (BOARD_OVERVIEW.test(target) || CARD_READ.test(target))) return true;
+  if (method === 'POST' && (CARD_NEW.test(target) || CARD_ADD.test(target))) return true;
+  // A task's Continue hands it to its agent, like sending a chat message from the phone.
+  if (method === 'POST' && target === '/api/chat/task-continue') return true;
+  if (method === 'PUT' && (CARD_EDIT.test(target) || CARD_CHANGE.test(target))) return true;
+  if (method === 'GET' && (target === '/api/agent-rules' || target === '/api/me/agents-chart' || AGENT_LOOK.test(target))) return true;
   // The owner's decision: the terminal opens on the phone too, behind the phone's own biometric check
   // (the app asks for it before it opens or joins a terminal). Its stream goes through api.stream.
   const term = (await terminalRoutes()).terminalPath(target)?.kind;

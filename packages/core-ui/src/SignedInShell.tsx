@@ -16,6 +16,7 @@ import {ScheduleTaskSheet} from './ScheduleTaskSheet';
 import {useBrowserApp} from './browser-app';
 import {PersonalityLibrary} from './PersonalityLibrary';
 import {isPhoneShell,openPhoneSettings} from './phone-terminal-keys';
+import {footerSections} from './footer-prefs';
 import {WorkspaceModes,editorBounds,useNabuRuntime} from './WorkspaceModes';
 import {StoreTradingView} from './StoreTradingView';
 import {SecurityWorkspace} from './SecurityWorkspace';
@@ -113,6 +114,8 @@ const pages: ReadonlyArray<{ key: Page; label: string; icon: IconName | 'board' 
 /** FIRSTRUN-01: a new owner finishes the setup steps first; then the workspace opens on the Welcome chat. */
 /** A page address without its query and #part (they can carry sign-in codes or private ids). */
 const bareAddress=(url:string)=>{try{const u=new URL(url);return u.origin+u.pathname;}catch{return '';}};
+const PHONE_PAGES: readonly string[] = ['chat', 'approvals', 'board', 'agents'];
+
 export function SignedInShell({ client, notice }: { client: SessionClient; notice: ReactNode }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   // Only a real (live) owner session can still have setup steps; practice and offline modes open the workspace.
@@ -241,6 +244,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const mode = state.mode === 'mock' ? 'mock' : 'live';
   // Phone boards P27–P29: inside the Girru phone app only the chat page shows; the chat list is a drawer, closed at the start.
   const phone = isPhoneShell();
+  // Phone phase 1: only these pages are mounted on the phone; a link from them to a computer-only page (Memory, Library…) goes back to the chat instead of an empty page.
+  useEffect(() => { if (phone && !PHONE_PAGES.includes(page)) setPage('chat'); }, [phone, page]);
   // A desktop window under 640px shows the sidebar as a drawer, like the phone: closed at the start and when the window shrinks to that size.
   const [drawerQuery] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(DRAWER_WINDOW) : null);
   const [drawer, setDrawer] = useState(() => !!drawerQuery?.matches);
@@ -439,7 +444,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         {owner && mode === 'live' && <SidebarPhoneButton client={client} onSettings={() => openSettings('phone')}/>}
       </div>}
       {/* Phone board P33: the app's own Settings open from the gear at the foot of the chat drawer. */}
-      {phone&&<div className="sidebar-footer phone-drawer-foot"><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
+      {phone&&<div className="sidebar-footer phone-drawer-foot"><nav className="phone-sections" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={18}/>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
     </aside>
     {(phone || drawer) && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
@@ -449,13 +454,14 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
           onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }}
           onOpenMemoryPage={() => setPage('memory')} onOpenMemory={(drawerId, memoryId) => { setMemoryFocus(f => ({ drawerId, memoryId, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/> : null}
       </section>
-      {/* The phone shows the chat only: the other sections are never mounted there, so they never ask the computer for anything. */}
-      {!phone&&<>
+      {/* Phone phase 1: Approvals, Board and Agents are the desktop pages on the phone too; the phone's request list allows exactly what they ask. */}
       <section className="page page-agents" hidden={page !== 'agents'}><AgentsDestination onBrowserRules={owner&&browser.available?id=>{setBrowserRulesFor(id);openSettings('browser');}:undefined} client={client} active={page === 'agents'} onPersonalities={()=>setPage('personalities')} onSpecialties={()=>setPage('specialties')} onSkills={()=>setPage('skills')} sidebarSlot={slot} onOpenMcp={()=>setPage('mcp')} onOpenApprovals={()=>setPage('approvals')} focusAgent={agentFocus} onChat={agentId => { if (chat) { chat.newChat(); chat.selectAgent(agentId); } setPage('chat'); }} onOpenMemory={agentId => { if (agentId) setMemoryFocus(f => ({ scope: `agent:${agentId}`, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/></section>
       <section className="page page-board" hidden={page !== 'board'}>{board && <TaskBoard controller={board} sidebarSlot={slot} active={page === 'board'} onOpenChat={id => { void chat?.open(id); setPage('chat'); }} onOpenMemory={to => { setMemoryFocus(f => ('handoffs' in to ? { handoffs: true as const, n: (f?.n ?? 0) + 1 } : { scope: to.scope, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}</section>
+      {user.role!=='guest'&&<section className="page page-approvals" hidden={page!=='approvals'}><ApprovalsWorkspace client={client} active={page==='approvals'} placeRequest={approvalsPlace} slot={slot} onDecision={decided} onAccount={()=>openSettings('account')} pendingCount={pendingApprovals.count} memoryCount={memoryDecisions.count} onMemoryChanged={memoryDecisions.reload} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}}/></section>}
+      {/* The other sections stay on the computer: they are never mounted on the phone, so they never ask it for anything. */}
+      {!phone&&<>
       {user.role==='owner'&&<section className="page page-reports" hidden={page!=='reports'}><ReportsPage onOpenCard={(boardId,cardId)=>{setPage('board');void board?.reveal(boardId,cardId);}} key={user.id} client={client} active={page==='reports'} sidebarSlot={slot} agents={chatState?.agents??[]} projects={chatState?.projects??[]} onOpenChat={id=>{void chat?.open(id);setPage('chat');}}/></section>}
       {user.role!=='guest'&&<section className="page page-runs" hidden={page!=='runs'}><RunsDestination client={client} active={page==='runs'} onOpenComputers={owner && mode === 'live' ? () => setPage('computers') : undefined} sidebarSlot={slot} request={runsRequest} agents={chatState?.agents??[]} projects={chatState?.projects??[]} models={chatState?.models??[]} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onOpenCard={(boardId,cardId)=>{setPage('board');void board?.reveal(boardId,cardId);}} onOpenAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}} onOpenApprovals={()=>setPage('approvals')} onOpenConnections={()=>openSettings('channels')}/></section>}
-      {user.role!=='guest'&&<section className="page page-approvals" hidden={page!=='approvals'}><ApprovalsWorkspace client={client} active={page==='approvals'} placeRequest={approvalsPlace} slot={slot} onDecision={decided} onAccount={()=>openSettings('account')} pendingCount={pendingApprovals.count} memoryCount={memoryDecisions.count} onMemoryChanged={memoryDecisions.reload} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onAgent={id=>{setAgentFocus(f=>({id,n:(f?.n??0)+1}));setPage('agents');}}/></section>}
       <section className="page page-ui mem-desk" hidden={page !== 'memory'}><MemoryWindow client={client} active={page === 'memory'} focus={memoryFocus} sidebarSlot={slot} onOpenChat={id => { void chat?.open(id); setPage('chat'); }} onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }} onOpenSettings={openMemorySettings} onOpenStore={() => setPage('store')} onOpenDecisions={user.role==='owner'?item=>{setApprovalsPlace(r=>({place:'memory',item,n:(r?.n??0)+1}));setPage('approvals');}:undefined}/></section>
       {user.role === 'owner' && <>
         <section className="page page-library" hidden={page !== 'library'}><LibrarySection canManageRules={owner} active={page==='library'} sidebarSlot={slot} onOpen={place=>setPage(place)}/></section>

@@ -17,6 +17,7 @@ import {AddSubAgentSheet} from './AgentSubAgents';
 import {canMoveUnder,underOf} from './org-chart';
 import {CHART_PREFS_PATH,type ChartPrefs} from './chart-prefs-contract.js';
 import { tr, trn } from './i18n';
+import {isPhoneShell} from './phone-terminal-keys';
 
 type Toast={id:number;text:string;undo:boolean}|null;
 type View='list'|'chart';
@@ -44,7 +45,8 @@ export function AgentFace({agent,face,profile,size=32}:{agent:Pick<PublicAgent,'
  */
 export function StaffDirectory({controller,department,query='',notice,hired,onOpen,onMemory,onHire,onCompany,onChat}:{controller:AgentsController;department:string;query?:string;notice?:{id:number;text:string}|null;hired?:{id:number;agentId:string;name:string}|null;onDepartment?:(d:string)=>void;onOpen:(id:string,section?:CardTab)=>void;onMemory?:(id:string)=>void;onHire?:()=>void;onCompany?:()=>void;onChat?:(id:string)=>void}){
  const s=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
- const owner=!!onHire;
+ // Phone phase 1: the team is read only on the phone (hiring, editing and moving stay on the computer); faces and details still show.
+ const viewer=!!onHire,owner=viewer&&!isPhoneShell(),hire=owner?onHire:undefined;
  // STORE-MAP-01 P5c: Export agent… / Import agent… (⇧⌘I) only while agent packages are on.
  const packages=useAgentPackages(controller.client as never,owner),[importing,setImporting]=useState(false),[exporting,setExporting]=useState<{id:string;name:string}|null>(null);
  useEffect(()=>{if(!packages)return;const on=(e:KeyboardEvent)=>{if((e.metaKey||e.ctrlKey)&&e.shiftKey&&e.key.toLowerCase()==='i'&&!document.querySelector('dialog[open]')){e.preventDefault();setImporting(true);}};window.addEventListener('keydown',on);return()=>window.removeEventListener('keydown',on);},[packages]);
@@ -69,7 +71,7 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
  useEffect(()=>{if(!hired)return;setSelected(hired.agentId);say(`${hired.name} joined the team`,async()=>{const r=await controller.remove(hired.agentId);setToast({id:Date.now(),text:r.ok?`${hired.name} was removed`:r.notice,undo:false});if(r.ok)setSelected(null);});},[hired?.id]);
  const q=query.trim().toLowerCase();
   const shown=withHelpers(s.agents.filter(a=>(department==='all'||(department==='main'?a.isPrimary:department==='none'?!a.department:a.department===department))&&(role==='all'||a.role===role)&&(!q||[a.name,a.department,roleWord(a.role),a.description].some(x=>x?.toLowerCase().includes(q)))).sort((a,b)=>Number(!!b.isPrimary)-Number(!!a.isPrimary)||(sort==='department'?(a.department??'~').localeCompare(b.department??'~'):sort==='role'?roleWord(a.role).localeCompare(roleWord(b.role)):0)||(a.name??'').localeCompare(b.name??'')));
- const faces=useFaces(controller.client,shown.map(a=>a.id),owner&&!!controller.client),library=useLibraryEntries(controller.client,owner);
+ const faces=useFaces(controller.client,shown.map(a=>a.id),viewer&&!!controller.client),library=useLibraryEntries(controller.client,viewer);
  const agent=shown.find(a=>a.id===selected);
  const say=(text:string,run?:()=>void|Promise<void>)=>{undo.current=run??null;setToast({id:Date.now(),text,undo:!!run});};
  const runUndo=()=>{const u=undo.current;undo.current=null;setToast(null);if(u)void u();};
@@ -104,15 +106,15 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
  // ⌘F and ⌘N work anywhere on the staff page while it is shown and no sheet is open (not only inside the list).
  const page=useRef<HTMLElement>(null);
  useEffect(()=>{const on=(e:KeyboardEvent)=>{if(!(e.metaKey||e.ctrlKey)||e.altKey||e.shiftKey||!page.current?.offsetParent||document.querySelector('dialog[open],[role="dialog"]'))return;const k=e.key.toLowerCase();
-  if(k==='f'){e.preventDefault();document.getElementById('ag-staff-search')?.focus();}else if(k==='n'&&onHire){e.preventDefault();onHire();}
-  else if(k==='r'&&onHire&&selectedRef.current){e.preventDefault();setPicking(true);}};window.addEventListener('keydown',on);return()=>window.removeEventListener('keydown',on);},[onHire]);
+  if(k==='f'){e.preventDefault();document.getElementById('ag-staff-search')?.focus();}else if(k==='n'&&hire){e.preventDefault();hire();}
+  else if(k==='r'&&hire&&selectedRef.current){e.preventDefault();setPicking(true);}};window.addEventListener('keydown',on);return()=>window.removeEventListener('keydown',on);},[onHire]);
  const selectedRef=useRef<string|null>(null);selectedRef.current=selected;
  function key(e:ReactKeyboardEvent){
   const mod=e.metaKey||e.ctrlKey;
   if(e.key==='Escape'&&!menu.menu)setSelected(null);
  }
  function rowKey(e:ReactKeyboardEvent<HTMLButtonElement>,a:PublicAgent){
-  if(e.key==='Enter'){e.preventDefault();onOpen(a.id);}
+  if(e.key==='Enter'&&owner){e.preventDefault();onOpen(a.id);}
   if((e.key==='F10'&&e.shiftKey)||e.key==='ContextMenu'){select(a.id);menu.at(e,items(a));}
   if((e.key==='Delete'||e.key==='Backspace')&&owner){e.preventDefault();setRemoving(a);}
  }
@@ -127,22 +129,22 @@ export function StaffDirectory({controller,department,query='',notice,hired,onOp
    {(onCompany||owner&&packages)&&<span className="ag-anchor" data-popover-anchor><IconButton icon="more" label={tr('staff-directory.moreTeamActions')} onClick={e=>toolsMenu.at(e,[...(onCompany?[{label:tr('staff-directory.planABiggerCompany'),icon:'building' as UiIconName,run:onCompany}]:[]),...(owner&&packages?[{label:tr('staff-directory.importAgent'),icon:'download' as UiIconName,shortcut:'⇧⌘I',run:()=>setImporting(true)}]:[])])}/><ContextMenu menu={toolsMenu.menu} onClose={toolsMenu.close}/></span>}
    {exporting&&controller.client&&<ExportAgentSheet client={controller.client as never} agentId={exporting.id} name={exporting.name} onClose={()=>setExporting(null)} onDone={say}/>}
    {importing&&controller.client&&<ImportAgentSheet client={controller.client as never} onClose={()=>setImporting(false)} onImported={(id,_name,note)=>{setImporting(false);void controller.list().then(()=>setSelected(id));say(note);}}/>}
-   {onHire&&<button type="button" className="primary ag-main-button" title={tr('staff-directory.hireAnAgentN')} onClick={onHire}><UiIcon name="plus" size={14}/>{tr('staff-directory.hireAgent')}</button>}
+   {hire&&<button type="button" className="primary ag-main-button" title={tr('staff-directory.hireAnAgentN')} onClick={hire}><UiIcon name="plus" size={14}/>{tr('staff-directory.hireAgent')}</button>}
   </header>
   {view==='chart'&&s.agents.length>0?<OrgChart agents={s.agents.filter(a=>department==='all'||department==='main'||(department==='none'?!a.department:a.department===department)||a.placed==='main')} selected={selected} query={query} owner={owner} folded={folded} onFold={fold}
-    onSelect={select} onOpen={id=>onOpen(id)} onMenu={(e,a)=>menu.at(e as never,items(a))} onMove={(id,target)=>void moveUnder(id,target)} onDepartment={(id,d)=>void moveToDepartment(id,d)} saved={saved} onPrefs={savePrefs}/>:
+    onSelect={select} onOpen={id=>{if(owner)onOpen(id);}} onMenu={(e,a)=>menu.at(e as never,items(a))} onMove={(id,target)=>void moveUnder(id,target)} onDepartment={(id,d)=>void moveToDepartment(id,d)} saved={saved} onPrefs={savePrefs}/>:
   <div className="ag-rows" ref={rows} role="listbox" aria-label={tr('staff-directory.staff')} onKeyDown={move}>
-   {shown.map(a=><button type="button" key={a.id} role="option" aria-selected={selected===a.id} tabIndex={selected===a.id||!agent&&shown[0]?.id===a.id?0:-1} className="ag-row" onClick={()=>select(a.id)} onDoubleClick={()=>onOpen(a.id)} onKeyDown={e=>rowKey(e,a)} onContextMenu={(e:ReactMouseEvent)=>{select(a.id);menu.at(e,items(a));}}>
+   {shown.map(a=><button type="button" key={a.id} role="option" aria-selected={selected===a.id} tabIndex={selected===a.id||!agent&&shown[0]?.id===a.id?0:-1} className="ag-row" onClick={()=>select(a.id)} onDoubleClick={()=>{if(owner)onOpen(a.id);}} onKeyDown={e=>rowKey(e,a)} onContextMenu={(e:ReactMouseEvent)=>{select(a.id);menu.at(e,items(a));}}>
     <AgentFace agent={a} face={owner?faces[a.id]:undefined} profile={owner&&faces[a.id]?library?.find(e=>e.profile.name===faces[a.id])?.profile:undefined}/>
     <span className="ag-row-text"><span className="ag-row-name">{a.subAgentOf&&<UiIcon name="sub-agent" size={12}/>}<bdi>{a.name??tr('staff-directory.nameUnavailable')}</bdi>{a.isPrimary&&<span className="ag-tag">{tr('staff-directory.mainAgent')}</span>}</span><span className="ag-row-sub">{a.isPrimary?tr('staff-directory.talksToYouFirst'):a.subAgentOf?tr('staff-directory.subAgentOf', { value: String(s.agents.find(x=>x.id===a.subAgentOf)?.name??'its agent') }):roleWord(a.role)}</span></span>
     <span className="ag-row-dept">{a.department&&<><DepartmentTile department={a.department}/>{departmentName(a.department)}</>}</span>
    </button>)}
    {/* FR4d: only the Main agent so far: one sentence and one action. */}
-   {s.phase==='ready'&&s.agents.length===1&&s.agents[0].isPrimary&&onHire&&!q&&<div className="ag-empty ag-empty-alone"><UiIcon name="users" size={28}/><p><b>{s.agents[0].name??tr('staff-directory.yourMainAgent')} {tr('staff-directory.worksAloneSoFar')}</b><br/>{tr('staff-directory.hireAColleagueForOne')} {s.agents[0].name??tr('staff-directory.yourMainAgent')} {tr('staff-directory.handsThemTasks')}</p><button type="button" className="primary" onClick={onHire}>{tr('staff-directory.hireAgent')}</button></div>}
+   {s.phase==='ready'&&s.agents.length===1&&s.agents[0].isPrimary&&hire&&!q&&<div className="ag-empty ag-empty-alone"><UiIcon name="users" size={28}/><p><b>{s.agents[0].name??tr('staff-directory.yourMainAgent')} {tr('staff-directory.worksAloneSoFar')}</b><br/>{tr('staff-directory.hireAColleagueForOne')} {s.agents[0].name??tr('staff-directory.yourMainAgent')} {tr('staff-directory.handsThemTasks')}</p><button type="button" className="primary" onClick={onHire}>{tr('staff-directory.hireAgent')}</button></div>}
    {!shown.length&&<div className="ag-empty"><UiIcon name="users" size={28}/><p>{s.phase==='listing'||s.phase==='idle'?tr('staff-directory.loadingTheTeam'):s.phase==='error'?tr('staff-directory.theTeamCouldNotBe'):s.agents.length?tr('staff-directory.noOneHereMatches'):tr('staff-directory.hireYourFirstAgent')}</p>{s.phase==='error'&&<button type="button" onClick={()=>void controller.list()}>{tr('staff-directory.tryAgain')}</button>}{s.phase==='ready'&&!s.agents.length&&onHire&&<button type="button" className="primary" onClick={onHire}>{tr('staff-directory.hireAgent')}</button>}</div>}
   </div>}
  </div>
- <aside className="ag-inspector" aria-label={tr('staff-directory.selectedAgent')}>{agent?<Inspector controller={controller} agent={agent} owner={owner} onOpen={onOpen} onChat={onChat} onMenu={e=>menu.at(e,items(agent))} onClose={()=>setSelected(null)}
+ <aside className="ag-inspector" aria-label={tr('staff-directory.selectedAgent')}>{agent?<Inspector controller={controller} agent={agent} owner={viewer} canOpen={owner} onOpen={onOpen} onChat={onChat} onMenu={e=>menu.at(e,items(agent))} onClose={()=>setSelected(null)}
    picking={picking} onPick={v=>setPicking(v)} onMove={target=>{setPicking(false);void moveUnder(agent.id,target);}}/>:<div className="ag-empty"><UiIcon name="avatar" size={28}/><p>{tr('staff-directory.selectAStaffMemberTo')}</p></div>}</aside>
  <ContextMenu menu={menu.menu} onClose={menu.close}/>
  {removing&&<Sheet title={tr('staff-directory.remove', { value: String(removing.name??'this agent') })} onClose={()=>setRemoving(null)} actions={<><button type="button" onClick={()=>setRemoving(null)}>{tr('staff-directory.cancel')}</button><button type="button" className="primary ag-danger" disabled={busy||!!removing.isPrimary&&s.agents.length>1} onClick={()=>{const a=removing;setRemoving(null);void act('remove',a);}}>{tr('staff-directory.remove2')}</button></>}>
@@ -174,10 +176,10 @@ function ReportsToPicker({agent,agents,onMove,onClose}:{agent:PublicAgent;agents
  </div>;
 }
 
-function Inspector({controller,agent,owner,onOpen,onChat,onMenu,onClose,picking,onPick,onMove}:{controller:AgentsController;agent:PublicAgent;owner:boolean;onClose:()=>void;onOpen:(id:string,section?:CardTab)=>void;onChat?:(id:string)=>void;onMenu:(e:ReactMouseEvent)=>void;picking:boolean;onPick:(v:boolean)=>void;onMove:(target:string|null)=>void}){
+function Inspector({controller,agent,owner,canOpen=owner,onOpen,onChat,onMenu,onClose,picking,onPick,onMove}:{controller:AgentsController;agent:PublicAgent;owner:boolean;canOpen?:boolean;onClose:()=>void;onOpen:(id:string,section?:CardTab)=>void;onChat?:(id:string)=>void;onMenu:(e:ReactMouseEvent)=>void;picking:boolean;onPick:(v:boolean)=>void;onMove:(target:string|null)=>void}){
  const facts=useAgentFacts(controller.client,agent.id,owner&&!!controller.client);
  const all=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot).agents;
- const manager=all.find(a=>a.id===agent.manager),subs=all.filter(a=>a.subAgentOf===agent.id),movableHere=owner&&(agent.placed==='set'||agent.placed==='auto');
+ const manager=all.find(a=>a.id===agent.manager),subs=all.filter(a=>a.subAgentOf===agent.id),movableHere=canOpen&&(owner&&(agent.placed==='set'||agent.placed==='auto'));
  const rows:{icon:UiIconName;title:string;text:string;section:CardTab}[]=facts?[
   {icon:'smile',title:tr('staff-directory.personality'),text:facts.personality?`${facts.personality.name} · ${facts.personality.linked?tr('staff-directory.followsLibraryChanges'):tr('staff-directory.itsOwnCopy')}`:tr('staff-directory.itsOwnSettings'),section:'persona'},
   {icon:'layers',title:tr('staff-directory.specialties'),text:facts.specialties.map(x=>x.name).join(' · ')||tr('staff-directory.noSpecialtyYet'),section:'skills'},
@@ -187,15 +189,15 @@ function Inspector({controller,agent,owner,onOpen,onChat,onMenu,onClose,picking,
  ]:[];
  return <div className="ag-insp">
   <div className="ag-insp-head"><span className="ag-insp-back"><IconButton icon="arrow-left" label={tr('staff-directory.backToTheList')} onClick={onClose}/></span><Avatar agentId={agent.id} live name={agent.name??'?'} size={72}/><span><b><bdi>{agent.name??tr('staff-directory.agent')}</bdi></b><small>{roleWord(agent.role)} · {departmentName(agent.department)}</small></span></div>
-  <div className="ag-insp-actions">{owner&&<button type="button" onClick={()=>onOpen(agent.id)}>{tr('staff-directory.open')}</button>}{onChat&&<button type="button" onClick={()=>onChat(agent.id)}>{tr('staff-directory.chat')}</button>}<IconButton icon="more" label={tr('staff-directory.moreForThisAgent')} onClick={onMenu}/></div>
+  <div className="ag-insp-actions">{canOpen&&<button type="button" onClick={()=>onOpen(agent.id)}>{tr('staff-directory.open')}</button>}{onChat&&<button type="button" onClick={()=>onChat(agent.id)}>{tr('staff-directory.chat')}</button>}<IconButton icon="more" label={tr('staff-directory.moreForThisAgent')} onClick={onMenu}/></div>
   <p className="ag-insp-text" dir="auto">{agent.description||tr('staff-directory.noResponsibilitiesYet')}</p>
   <hr/>
   {agent.placed&&agent.placed!=='none'&&agent.placed!=='main'&&<span className="ag-anchor oc-reports" data-popover-anchor>
    <button type="button" className="ag-fact" disabled={!movableHere} title={agent.placed==='sub'?tr('staff-directory.aSubAgentStaysWith'):undefined} onClick={()=>onPick(!picking)}><UiIcon name="arrow-up" size={16}/><span><small>{agent.placed==='sub'?tr('staff-directory.subAgentOf2'):tr('staff-directory.reportsTo2')}</small><span>{manager?<><Avatar name={manager.name??'?'} size={14}/> <bdi>{manager.name??tr('staff-directory.agent')}</bdi>{agent.placed==='auto'?tr('staff-directory.placedByGirru'):''}</>:tr('staff-directory.nobodyYet')}</span></span><UiIcon name="chevron" size={12}/></button>
    <Popover open={picking&&movableHere} onClose={()=>onPick(false)} label={tr('staff-directory.reportsTo2')}><ReportsToPicker agent={agent} agents={all} onMove={onMove} onClose={()=>onPick(false)}/></Popover></span>}
-  {owner&&agent.placed!=='sub'&&agent.placed!=='none'&&<button type="button" className="ag-fact" onClick={()=>onOpen(agent.id,'subs')}><UiIcon name="sub-agent" size={16}/><span><small>{tr('staff-directory.subAgents')}</small><span>{subs.length?subs.map(x=>x.name??'helper').join(' · '):tr('staff-directory.noneYet')}</span></span><UiIcon name="chevron" size={12}/></button>}
+  {owner&&agent.placed!=='sub'&&agent.placed!=='none'&&<button type="button" className="ag-fact" disabled={!canOpen} onClick={()=>{if(canOpen)onOpen(agent.id,'subs');}}><UiIcon name="sub-agent" size={16}/><span><small>{tr('staff-directory.subAgents')}</small><span>{subs.length?subs.map(x=>x.name??'helper').join(' · '):tr('staff-directory.noneYet')}</span></span><UiIcon name="chevron" size={12}/></button>}
   {!owner?<p className="ag-muted">{tr('staff-directory.onlyTheOwnerSeesAnd')}</p>:facts===undefined?<p className="ag-muted" role="status">{tr('staff-directory.readingWhatMakesIt')}</p>:facts===null?<p className="ag-muted" role="status">{tr('staff-directory.whatMakesItCouldNot')} <button type="button" className="link-button" onClick={()=>retryFacts(controller.client,agent.id)}>{tr('staff-directory.tryAgain')}</button></p>:
-   rows.map(r=><button type="button" key={r.title} className="ag-fact" onClick={()=>onOpen(agent.id,r.section)}><UiIcon name={r.icon} size={16}/><span><small>{r.title}</small><span dir="auto">{r.text}</span></span><UiIcon name="chevron" size={12}/></button>)}
-  <small className="ag-hint">{tr('staff-directory.doubleClickOrEnterOpens')}</small>
+   rows.map(r=><button type="button" key={r.title} className="ag-fact" disabled={!canOpen} onClick={()=>{if(canOpen)onOpen(agent.id,r.section);}}><UiIcon name={r.icon} size={16}/><span><small>{r.title}</small><span dir="auto">{r.text}</span></span><UiIcon name="chevron" size={12}/></button>)}
+  {canOpen&&<small className="ag-hint">{tr('staff-directory.doubleClickOrEnterOpens')}</small>}
  </div>;
 }

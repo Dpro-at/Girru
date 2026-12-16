@@ -80,6 +80,18 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice/0123456789abcdef0123456789abcdef'],
     ['GET', '/api/terminal'], ['GET', '/api/terminal/prefs'], ['PUT', '/api/terminal/prefs'], ['POST', '/api/terminal/sessions'],
     ['POST', `/api/terminal/sessions/${TID}/input`], ['POST', `/api/terminal/sessions/${TID}/resize`], ['DELETE', `/api/terminal/sessions/${TID}`],
+    // Phone phase 1 (owner, 2026-12-16): Approvals, Board and Agents pages.
+    ['GET', '/api/approvals?limit=100'], ['GET', '/api/approvals?status=denied&limit=100'], ['GET', '/api/approvals?agentId=main-agent&limit=100'],
+    ['GET', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001'], ['GET', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001?view=review'],
+    ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/approve'], ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/deny'], ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/verification'], ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/verification/complete'],
+    ['POST', '/api/boards/sync-departments'], ['GET', '/api/boards/board-1/overview'], ['GET', '/api/boards/board-1/cards/card-1/page'], ['GET', '/api/boards/board-1/cards/card-1/schedule'],
+    ['GET', '/api/boards/board-1/cards/card-1/activity/msg-1/diff'], ['POST', '/api/boards/board-1/cards'], ['PUT', '/api/boards/board-1/cards/card-1'],
+    ['POST', '/api/boards/board-1/cards/card-1/comments'], ['POST', '/api/boards/board-1/cards/card-1/checklist'], ['POST', '/api/boards/board-1/cards/card-1/subtasks'],
+    ['PUT', '/api/boards/board-1/cards/card-1/checklist/item-1'], ['PUT', '/api/boards/board-1/cards/card-1/follow'], ['PUT', '/api/boards/board-1/cards/card-1/people'],
+    ['GET', '/api/agent-rules'], ['GET', '/api/me/agents-chart'], ['GET', '/api/personality-library/assigned/main-agent'], ['GET', '/api/agents/main-agent/avatar'],
+    ['GET', '/api/agents/main-agent/avatar/picture?version=1797377230299-321593c5&part=body'],
+    ['GET', '/api/boards/board-1/cards/card-1/activity'], ['GET', '/api/boards/board-1/cards/card-1/checklist'], ['GET', '/api/boards/board-1/cards/card-1/links'], ['GET', '/api/boards/board-1/cards/card-1/comments'], ['POST', '/api/chat/task-continue'],
+    ['GET', '/api/agents/main-agent/permissions'], ['GET', '/api/specialty-templates/assigned/main-agent'], ['GET', '/api/skill-library/agents/main-agent'],
   ];
   for (const [m, p] of yes) assert.equal(await B.phoneMayCall(m, p), true, `${m} ${p}`);
   const no = [
@@ -93,7 +105,14 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/meetings'], ['POST', '/api/meetings'], ['GET', '/api/meetings/departments'], ['GET', '/api/meetings?conversationId=abcdefgh1&x=1'],
     ['POST', '/api/meetings/abcdefgh1/turns'], ['POST', '/api/meetings/abcdefgh1/state'], ['GET', '/api/specialty-templates'], ['GET', '/api/models/providers'], ['POST', '/api/models'], ['GET', '/api/models?x=1'],
     ['POST', `/api/chat/projects/${PID}/tree`], ['DELETE', `/api/chat/projects/${PID}`], ['POST', '/api/memory/proposals/prop-1/edit'], ['POST', '/api/boards'],
-    ['GET', '/api/runs'], ['GET', '/api/approvals'], ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/approve'], ['GET', '/api/approvals?status=all&limit=100'], ['GET', '/api/health'], ['GET', '/api/memory/proposals'], ['GET', '/health'], ['GET', '/api/../api/phone/devices'],
+    ['GET', '/api/runs'], ['GET', '/api/approvals'], ['GET', '/api/approvals?status=all&limit=100'], ['GET', '/api/health'], ['GET', '/api/memory/proposals'], ['GET', '/health'], ['GET', '/api/../api/phone/devices'],
+    // Phone phase 1 keeps these on the computer: changing a hand-off, board structure, hiring and editing agents.
+    ['POST', '/api/approvals/0b8a1c4e-0000-4000-8000-000000000001/request'], ['POST', '/api/approvals/not-a-uuid/approve'], ['GET', '/api/approvals?limit=500'],
+    ['POST', '/api/boards/board-1/columns'], ['PUT', '/api/boards/board-1/columns/col-1'], ['POST', '/api/boards/board-1/labels'], ['PUT', '/api/boards/board-1'],
+    ['DELETE', '/api/boards/board-1/cards/card-1'], ['POST', '/api/boards/board-1/cards/card-1/task-sort'], ['PUT', '/api/boards/board-1/cards/card-1/release'], ['PUT', '/api/boards/board-1/cards/card-1/schedule'],
+    ['POST', '/api/agents'], ['PUT', '/api/agent-rules'], ['PUT', '/api/personality-library/assigned/main-agent'], ['PUT', '/api/agents/main-agent/avatar'],
+    ['GET', '/api/agents/main-agent/avatar/picture?part=body'], ['GET', '/api/personality-library'], ['GET', '/api/computers'],
+    ['PUT', '/api/agents/main-agent/permissions'], ['GET', '/api/skill-library'], ['GET', '/api/agents/main-agent/personality/current'],
   ];
   for (const [m, p] of no) assert.equal(await B.phoneMayCall(m, p), false, `${m} ${p}`);
 });
