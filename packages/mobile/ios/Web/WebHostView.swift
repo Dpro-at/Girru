@@ -24,6 +24,10 @@ struct WebHostView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        // A voice message first loads from the computer, so play() runs after the tap's
+        // moment has passed; the page is our own, so it may start sound without a new tap.
+        config.mediaTypesRequiringUserActionForPlayback = []
+        config.allowsInlineMediaPlayback = true
         // Nothing from the chats is cached on the phone; it stays on the computer.
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false

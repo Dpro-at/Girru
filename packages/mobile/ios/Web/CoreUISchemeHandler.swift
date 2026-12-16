@@ -87,7 +87,7 @@ final class CoreUISchemeHandler: NSObject, WKURLSchemeHandler {
             case .success(let r):
                 var h = r.headers
                 // core-ui runs with no network access of its own.
-                h["Content-Security-Policy"] = h["Content-Security-Policy"] ?? "default-src 'self' girru-app:; img-src 'self' girru-app: data: blob:; style-src 'self' girru-app: 'unsafe-inline'; connect-src 'self' girru-app:"
+                h["Content-Security-Policy"] = h["Content-Security-Policy"] ?? "default-src 'self' girru-app:; img-src 'self' girru-app: data: blob:; media-src 'self' girru-app: blob:; style-src 'self' girru-app: 'unsafe-inline'; connect-src 'self' girru-app:"
                 guard let response = HTTPURLResponse(url: url, statusCode: r.status, httpVersion: "HTTP/1.1", headerFields: h) else {
                     task.didFailWithError(URLError(.badServerResponse))
                     return
