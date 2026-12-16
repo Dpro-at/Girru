@@ -81,3 +81,22 @@ test('voice_setup offers one change as a card line and refuses what cannot work'
   const registry = fs.readFileSync(new URL('../src/tools/registry.ts', import.meta.url), 'utf8');
   assert.match(registry, /SELF_ONLY_TOOLS = new Set\(\[[^\]]*'voice_setup'/);
 });
+
+// VOICE-DIALECTS-01: the agent sees the installed Arabic dialects and offers one as a card.
+test('voice_status names the dialects and voice_setup offers one; the list matches the voice page', async () => {
+  const { voiceSetupTool, voiceStatusTool } = await import('../src/tools/reply-voice.ts');
+  const { VOICE_DIALECTS } = await import('../src/services/voice-status.ts');
+  const ctx = { workspaceDir: root, userId: 'owner-1' };
+  const dir = join(root, 'voices', 'dialects');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'ar-iq.safetensors'), 'adapter');
+  const said = (await voiceStatusTool.execute({}, ctx)).content[0].text;
+  assert.match(said, /Arabic dialect: the engine's own; installed dialects \(Multilingual Voice only\): Iraqi Arabic \[ar-iq\]/);
+  const ok = await voiceSetupTool.execute({ change: 'use_dialect', dialect: 'ar-iq' }, ctx);
+  assert.match(ok.content[0].text, /^- \[dialect:ar-iq\] use$/m);
+  assert.equal((await voiceSetupTool.execute({ change: 'use_dialect', dialect: 'ar-sa' }, ctx)).isError, true, 'not installed');
+  assert.match((await voiceSetupTool.execute({ change: 'use_dialect', dialect: 'none' }, ctx)).content[0].text, /You already speak the engine's own Arabic/);
+  const { createRequire } = await import('node:module');
+  const page = createRequire(import.meta.url)('../../core-ui/scripts/voice-dialects.cjs');
+  assert.deepEqual(VOICE_DIALECTS.map((d) => [d.id, d.name]), page.DIALECTS.map((d) => [d.id, d.name]));
+});

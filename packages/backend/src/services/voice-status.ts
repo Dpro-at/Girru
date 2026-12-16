@@ -38,7 +38,16 @@ export type VoiceStatus = Readonly<{
   engines: readonly EngineState[];
   /** The owner's saved voices (library), for voice_setup's voice offer. */
   voices: readonly Readonly<{ id: string; name: string; language?: string; engine: string }>[];
+  /** VOICE-DIALECTS-01: Arabic dialects installed here (Multilingual only) and the one in use ('' = the engine's own). */
+  dialects: readonly Readonly<{ id: string; name: string }>[];
+  dialect: string;
 }>;
+
+/** The dialects a voice can speak (same list as core-ui scripts/voice-dialects.cjs). */
+export const VOICE_DIALECTS: readonly Readonly<{ id: string; name: string }>[] = [
+  { id: 'ar', name: 'Standard Arabic' }, { id: 'ar-iq', name: 'Iraqi Arabic' }, { id: 'ar-sa', name: 'Saudi Arabic' }, { id: 'ar-kw', name: 'Kuwaiti Arabic' },
+  { id: 'ar-ae', name: 'Emirati Arabic' }, { id: 'ar-qa', name: 'Qatari Arabic' }, { id: 'ar-om', name: 'Omani Arabic' },
+];
 
 export type VoicePaths = Readonly<{ voices: string; models: string; portable: string; platform: string }>;
 
@@ -87,7 +96,10 @@ export async function readVoiceStatus(ownerId: string, paths: VoicePaths = voice
   const voices = (Array.isArray(library.voices) ? library.voices : []).map(record)
     .filter((v) => typeof v.id === 'string' && typeof v.model === 'string' && !(String(v.id) in forgotten)).slice(0, 30)
     .map((v) => ({ id: String(v.id), name: String(names[String(v.id)] ?? v.name ?? v.id).slice(0, 80), engine: String(v.model), ...(typeof v.language === 'string' ? { language: v.language } : {}) }));
-  return { ready: !problem, ...(problem ? { problem } : {}), engine, voice, engines, voices };
+  const dialects = [];
+  for (const d of VOICE_DIALECTS) if (await stat(join(paths.voices, 'dialects', d.id + '.safetensors')).then((s) => s.isFile() && s.size > 0, () => false)) dialects.push(d);
+  const dialect = typeof mine.dialect === 'string' && dialects.some((d) => d.id === mine.dialect) ? mine.dialect : '';
+  return { ready: !problem, ...(problem ? { problem } : {}), engine, voice, engines, voices, dialects, dialect };
 }
 
 /** Plain words for the agent (and through it, the owner). */
@@ -104,6 +116,7 @@ export function describeVoiceStatus(s: VoiceStatus): string {
     `Installed and usable here: ${usable.length ? usable.join('; ') : 'none'}.`,
     `Not downloaded: ${missing.length ? missing.join('; ') : 'none'}.`,
     `Engine ids: ${s.engines.filter((e) => e.runsHere).map((e) => e.id).join(', ')}.`,
+    `Arabic dialect: ${s.dialect ? (s.dialects.find((d) => d.id === s.dialect)?.name ?? s.dialect) : "the engine's own"}${s.dialects.length ? `; installed dialects (Multilingual Voice only): ${s.dialects.map((d) => `${d.name} [${d.id}]`).join('; ')}` : ''}.`,
     `Saved voices: ${s.voices.length ? s.voices.map((v) => `${v.name} [${v.id}${v.language ? ', ' + v.language : ''}, ${v.engine}]`).join('; ') : 'none'}.`,
   ];
   if (!s.ready) lines.push('To fix it, call voice_setup (download or use an engine, or use a saved voice): it shows the owner a card in this chat and the owner presses it. Never claim you are speaking when the voice is not ready.');

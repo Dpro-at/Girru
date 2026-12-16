@@ -419,5 +419,7 @@
   "voiceSetupInUse": "In use",
   "voiceSetupUnknown": "This voice choice is no longer here.",
   "voiceSetupFailed": "The voice change did not finish. Open Settings › Voice to see why.",
-  "voiceSetupNoSpace": "There is not enough free space on this computer for this download."
+  "voiceSetupNoSpace": "There is not enough free space on this computer for this download.",
+  "voiceSetupUseDialect": "Speak {name}",
+  "voiceSetupEnginesOwn": "the engine's own Arabic"
 }

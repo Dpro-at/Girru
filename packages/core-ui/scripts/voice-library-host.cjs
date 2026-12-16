@@ -16,15 +16,17 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
  async function call(owner,input){
   if(!owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});
   const voice=await ensure();
-  if(!input){const [catalog,library,recordings,p,extra,computer]=await Promise.all([voice.call({action:'models'}),voice.call({action:'voices'}),voice.call({action:'recordings'}),prefs(),portable.models(),computerNow()]);const mine=p[owner]??{},engineId=mine.engineId??'',language=mine.language??'auto';
+  if(!input){const [catalog,library,recordings,p,extra,computer,dialects]=await Promise.all([voice.call({action:'models'}),voice.call({action:'voices'}),voice.call({action:'recordings'}),prefs(),portable.models(),computerNow(),require('./voice-dialects.cjs').installedDialects(directory)]);const mine=p[owner]??{},engineId=mine.engineId??'',language=mine.language??'auto';
    const yourLanguages=Array.isArray(mine.languages)&&mine.languages.length?mine.languages:['en',...(language!=='auto'&&language!=='en'?[language]:[])];
    const fitted=recommend([...catalog.models.map(m=>({...m,compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:catalog.runtimeConfigured,defaultable:m.id==='chatterbox-multilingual-v3',features:m.voiceDesign?['Voice design from a description']:['Text to speech','Voice cloning'],note:'Apple Silicon MLX runtime.'})),...extra],computer,yourLanguages);
    const all=[...library.voices,...extra.flatMap(m=>portable.presets(m.id))],forgotten=mine.forgotten??{},names=mine.names??{};
    const copies=(mine.copies??[]).flatMap(c=>{const of=all.find(v=>v.id===c.of);return of?[{...of,id:c.id,name:c.name,sourceId:of.id}]:[];});
    const speakers=mine.speakers??{},voices=[...all,...copies].map(v=>({...v,...(names[v.id]?{name:names[v.id]}:{}),...(speakers[v.sourceId??v.id]?{speaker:speakers[v.sourceId??v.id]}:{})}));
    const selected=mine.voiceId??library.assignments['girru:'+owner+':main']??'';
-   return {...catalog,models:fitted.models,recommendedEngine:fitted.recommendedEngine,computer,yourLanguages,voices:voices.filter(v=>!forgotten[v.id]),forgottenVoices:voices.filter(v=>forgotten[v.id]).map(v=>({id:v.id,name:v.name,forgottenAt:forgotten[v.id].at})),recordings:recordings.recordings,engineId,selectedVoiceId:forgotten[selected]?'':selected,readAloud:mine.readAloud??false,microphone:mine.microphone??'',language};}
+   return {...catalog,models:fitted.models,recommendedEngine:fitted.recommendedEngine,computer,yourLanguages,voices:voices.filter(v=>!forgotten[v.id]),forgottenVoices:voices.filter(v=>forgotten[v.id]).map(v=>({id:v.id,name:v.name,forgottenAt:forgotten[v.id].at})),recordings:recordings.recordings,engineId,selectedVoiceId:forgotten[selected]?'':selected,readAloud:mine.readAloud??false,microphone:mine.microphone??'',language,dialects,dialect:mine.dialect??''};}
   if(input.action==='clone'&&input.speaker){const {speaker,...rest}=input,made=await call(owner,rest);if(made?.id)await updatePrefs(owner,{speakers:{...((await prefs())[owner]?.speakers),[made.id]:speaker}});return {...made,speaker};}
+  // VOICE-DIALECTS-01: the dialect the owner's agents speak in (empty = the model's own Arabic).
+  if(input.action==='dialect'){if(input.dialect&&!(await require('./voice-dialects.cjs').dialectFile(directory,input.dialect)))throw Object.assign(Error('That dialect is not installed.'),{code:'invalid_input'});await updatePrefs(owner,{dialect:input.dialect});return {ok:true};}
   if(input.action==='microphone'){await updatePrefs(owner,{microphone:input.deviceId});return {ok:true};}
   if(input.action==='languages'){await updatePrefs(owner,{languages:[...new Set(input.languages)]});return {ok:true};}
   if(['rename','forget','restore','duplicate'].includes(input.action)){

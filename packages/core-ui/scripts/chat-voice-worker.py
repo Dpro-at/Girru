@@ -25,6 +25,44 @@ from mlx_audio.tts.utils import load_model
 request = json.loads(sys.stdin.readline())
 folder = snapshot_download("mlx-community/chatterbox-multilingual-v3", revision="03565773edd72e949572557597af8063bb49a18a", local_files_only=True)
 model = load_model(folder)
+
+
+# VOICE-DIALECTS-01: a dialect is a small low-rank correction (trained in Voice Lab) on the attention
+# layers of the speech-token model. Our own code; the host passes only a checked file from the dialects folder.
+DIALECT_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj")
+
+
+def use_dialect(path):
+    import math
+    import mlx.nn as nn
+
+    class Adapter(nn.Module):
+        def __init__(self, base, rank, alpha):
+            super().__init__()
+            self.base = base
+            out_dims, in_dims = base.weight.shape
+            self.lora_a = mx.zeros((in_dims, rank))
+            self.lora_b = mx.zeros((rank, out_dims))
+            self.scale = alpha / rank
+
+        def __call__(self, x):
+            return self.base(x) + ((x @ self.lora_a.astype(x.dtype)) @ self.lora_b.astype(x.dtype)) * self.scale
+
+    weights, meta = mx.load(path, return_metadata=True)
+    rank, alpha = int(meta["rank"]), float(meta["alpha"])
+    if not (1 <= rank <= 256) or not math.isfinite(alpha):
+        raise RuntimeError("Unreadable dialect")
+    t3 = model.t3
+    for layer in t3.tfmr.model.layers:
+        for name in DIALECT_TARGETS:
+            setattr(layer.self_attn, name, Adapter(getattr(layer.self_attn, name), rank, alpha))
+    t3.load_weights(list(weights.items()), strict=False)
+    t3.eval()
+    mx.eval(t3.parameters())
+
+
+if request.get("adapter"):
+    use_dialect(request["adapter"])
 chunks = []
 for result in model.generate(text=request["text"], ref_audio=request["reference"], lang_code=request["language"], exaggeration=0.1, max_tokens=800):
     mx.eval(result.audio)

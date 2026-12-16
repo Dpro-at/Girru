@@ -395,15 +395,15 @@ export function liveCalls(steps: readonly LiveStep[] | undefined): ToolCall[] {
 
 /** VOICE-SETUP-01: the one voice change an agent offered (voice_setup), newest first; the owner's press does it. */
 export const VOICE_SETUP_TOOL = 'voice_setup';
-export type VoiceSetupOffer = Readonly<{ kind: 'engine' | 'voice'; id: string; change: 'download' | 'use' }>;
-const VOICE_SETUP_LINE = /^- \[(engine|voice):([A-Za-z0-9._-]{1,80})\] (download|use)$/;
+export type VoiceSetupOffer = Readonly<{ kind: 'engine' | 'voice' | 'dialect'; id: string; change: 'download' | 'use' }>;
+const VOICE_SETUP_LINE = /^- \[(engine|voice|dialect):([A-Za-z0-9._-]{1,80})\] (download|use)$/;
 export function turnVoiceSetup(parts: readonly Part[]): VoiceSetupOffer | null {
   let out: VoiceSetupOffer | null = null;
   for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
     if (c.name !== VOICE_SETUP_TOOL || c.isError || !c.output) continue;
     for (const line of c.output.split('\n')) {
       const m = VOICE_SETUP_LINE.exec(line.trim());
-      if (m && !(m[1] === 'voice' && m[3] === 'download')) out = Object.freeze({ kind: m[1] as 'engine' | 'voice', id: m[2], change: m[3] as 'download' | 'use' });
+      if (m && !(m[1] !== 'engine' && m[3] === 'download')) out = Object.freeze({ kind: m[1] as 'engine' | 'voice' | 'dialect', id: m[2], change: m[3] as 'download' | 'use' });
     }
   }
   return out;

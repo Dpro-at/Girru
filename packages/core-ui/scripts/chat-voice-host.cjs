@@ -3,6 +3,7 @@ const fs = require('node:fs/promises'), path = require('node:path'), os = requir
 const { existsSync } = require('node:fs');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
+const dialects = require('./voice-dialects.cjs');
 /** Reuses the installed GenVR worker and synthetic voice library; never downloads or changes either. */
 function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, blocked = () => false } = {}) {
  const directory = path.resolve(env.DPRO_GENVR_VOICES || path.join(os.homedir(), '.genvr/voices'));
@@ -28,10 +29,15 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
   }
   if (!configured()) return error('voice_unavailable');
   if (busy) return error('voice_busy');
-  busy='preparing';let voice,ref;
+  busy='preparing';let voice,ref,adapter=null;
   try {
    if(await blocked())return error('voice_busy');
    voice=(await voices()).find(v=>v.id===input.voiceId);if(!voice)return error('invalid_input');
+   // VOICE-DIALECTS-01: the owner's dialect (or one named for this reply) speaks when the reply is in its language.
+   if(input.dialect!==undefined&&input.dialect!==''&&!dialects.known(input.dialect))return error('invalid_input');
+   let settings={};try{settings=JSON.parse(await fs.readFile(path.join(directory,'girru-settings.json'),'utf8'))||{};}catch{}
+   const want=input.dialect!==undefined?input.dialect:settings[userId]?.dialect;
+   adapter=want&&dialects.known(want)?.language===input.language?await dialects.dialectFile(directory,want):null;
    ref=await fs.realpath(path.join(directory,voice.id+'.wav'));
    const root=await fs.realpath(directory);if(!ref.startsWith(root+path.sep))return error('invalid_input');
   } catch(e){busy=null;throw e;}
@@ -46,7 +52,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
      const timer = setTimeout(() => { child.kill('SIGKILL'); reject(Error('timeout')); },180000);
      child.once('error', e => {clearTimeout(timer);reject(e);}); child.once('close', code => {clearTimeout(timer);code === 0 ? resolve() : reject(Error('worker'));});
      child.stdin.on('error', () => {});
-     child.stdin.end(JSON.stringify({ action:'generate',model:'chatterbox-multilingual-v3',text:input.text,language:input.language,reference:ref,output }) + '\n');
+     child.stdin.end(JSON.stringify({ action:'generate',model:'chatterbox-multilingual-v3',text:input.text,language:input.language,reference:ref,output,...(adapter?{adapter}:{}) }) + '\n');
      if (j.status === 'cancelled') child.kill('SIGTERM');
     });
     if (j.status === 'cancelled') return;

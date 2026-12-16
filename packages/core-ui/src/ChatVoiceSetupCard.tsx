@@ -11,7 +11,7 @@ import { UiIcon } from './ui-icons';
 import { tr } from './i18n';
 
 type Model = { id: string; installed?: boolean; runtimeAvailable?: boolean; defaultable?: boolean; downloadBytes?: number };
-type Library = { models?: Model[]; voices?: { id: string; name?: string }[]; engineId?: string; selectedVoiceId?: string };
+type Library = { models?: Model[]; voices?: { id: string; name?: string }[]; engineId?: string; selectedVoiceId?: string; dialects?: { id: string; name: string }[]; dialect?: string };
 type Phase = { phase: 'idle' } | { phase: 'asking' } | { phase: 'working'; pct: number | null } | { phase: 'done'; undo?: () => Promise<void> } | { phase: 'undone' } | { phase: 'failed'; message: string };
 
 const size = (n?: number) => (n ? (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`) : '');
@@ -44,16 +44,22 @@ export function ChatVoiceSetupCard({ client, offer }: { client: SessionClient; o
 
   const model = offer.kind === 'engine' ? lib?.models?.find(m => m.id === offer.id) : undefined;
   const voice = offer.kind === 'voice' ? lib?.voices?.find(v => v.id === offer.id) : undefined;
-  const name = offer.kind === 'engine' ? engineName(offer.id) : voice?.name ?? '';
-  const inUse = offer.kind === 'engine' ? lib?.engineId === offer.id && !!model?.installed : lib?.selectedVoiceId === offer.id;
-  const missing = !!lib && (offer.kind === 'engine' ? !model : !voice);
+  // VOICE-DIALECTS-01: "none" = the engine's own Arabic.
+  const dialectId = offer.kind === 'dialect' && offer.id !== 'none' ? offer.id : '';
+  const dialect = offer.kind === 'dialect' ? lib?.dialects?.find(d => d.id === dialectId) : undefined;
+  const name = offer.kind === 'engine' ? engineName(offer.id) : offer.kind === 'dialect' ? (dialect?.name ?? tr('chat.voiceSetupEnginesOwn')) : voice?.name ?? '';
+  const inUse = offer.kind === 'engine' ? lib?.engineId === offer.id && !!model?.installed : offer.kind === 'dialect' ? (lib?.dialect ?? '') === dialectId : lib?.selectedVoiceId === offer.id;
+  const missing = !!lib && (offer.kind === 'engine' ? !model : offer.kind === 'dialect' ? !!dialectId && !dialect : !voice);
   const download = offer.kind === 'engine' && offer.change === 'download' && !model?.installed;
 
   async function go() {
     setRow({ phase: 'working', pct: null });
     try {
-      const before = { engine: lib?.engineId ?? '', voice: lib?.selectedVoiceId ?? '' };
-      if (offer.kind === 'voice') {
+      const before = { engine: lib?.engineId ?? '', voice: lib?.selectedVoiceId ?? '', dialect: lib?.dialect ?? '' };
+      if (offer.kind === 'dialect') {
+        await request({ action: 'dialect', dialect: dialectId });
+        setRow({ phase: 'done', undo: async () => { await request({ action: 'dialect', dialect: before.dialect }); } });
+      } else if (offer.kind === 'voice') {
         await request({ action: 'assign', voiceId: offer.id });
         setRow({ phase: 'done', ...(before.voice ? { undo: async () => { await request({ action: 'assign', voiceId: before.voice }); } } : {}) });
       } else {
@@ -73,7 +79,7 @@ export function ChatVoiceSetupCard({ client, offer }: { client: SessionClient; o
     catch { setRow({ phase: 'failed', message: tr('chat.voiceSetupFailed') }); }
   }
 
-  const title = offer.kind === 'voice' ? tr('chat.voiceSetupUseVoice', { name }) : download ? tr('chat.voiceSetupDownload', { name }) : tr('chat.voiceSetupUseEngine', { name });
+  const title = offer.kind === 'dialect' ? tr('chat.voiceSetupUseDialect', { name }) : offer.kind === 'voice' ? tr('chat.voiceSetupUseVoice', { name }) : download ? tr('chat.voiceSetupDownload', { name }) : tr('chat.voiceSetupUseEngine', { name });
   const button = download ? tr('chat.voiceSetupDownloadButton', { size: size(model?.downloadBytes) }) : tr('chat.voiceSetupUse');
   const right = missing ? null
     : row.phase === 'idle' || row.phase === 'failed'

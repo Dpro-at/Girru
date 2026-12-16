@@ -266,5 +266,7 @@
   "otherEngines": "Other engines",
   "needsEngine": "Made for {engine}",
   "noneInTab": "Nothing here in {tab}.",
-  "someInTab": "{count} in {tab} →"
+  "someInTab": "{count} in {tab} →",
+  "dialect": "Dialect",
+  "dialectModel": "The engine's own"
 }

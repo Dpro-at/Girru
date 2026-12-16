@@ -48,18 +48,19 @@ export const voiceStatusTool: Tool = {
  * VOICE-SETUP-01 (Mohamed 2026-12-16: the agent does it, not explains it): the agent offers one voice change and the
  * owner's chat shows it as a card; only the owner's press downloads an engine, switches the engine or picks the voice,
  * through the voice page's own route and job (same gate, same checks). The tool itself changes nothing.
- * Output line read by the chat card: "- [engine:<id>] download|use" or "- [voice:<id>] use".
+ * Output line read by the chat card: "- [engine:<id>] download|use", "- [voice:<id>] use" or "- [dialect:<id>|none] use".
  */
 export const voiceSetupTool: Tool = {
   name: VOICE_SETUP,
   selfOnly: true,
   description: 'Fix or change your own voice: offer the owner one change as a card in this chat — download a speech engine, use an installed engine, '
-    + 'or use one of the owner\'s saved voices. The owner presses the card; nothing changes until then. Call voice_status first for the engine ids, '
+    + 'use one of the owner\'s saved voices, or speak an Arabic dialect (Iraqi, Saudi, …; Multilingual Voice only). The owner presses the card; nothing changes until then. Call voice_status first for the engine ids, '
     + 'sizes and saved voice ids. Use it whenever the owner asks you to download, switch or fix your voice; never send the owner to Settings for it.',
   input_schema: {
     type: 'object',
     properties: {
-      change: { type: 'string', enum: ['download_engine', 'use_engine', 'use_voice'] },
+      change: { type: 'string', enum: ['download_engine', 'use_engine', 'use_voice', 'use_dialect'] },
+      dialect: { type: 'string', description: 'Dialect id from voice_status, or "none" for the engine\'s own Arabic (for use_dialect).' },
       engine: { type: 'string', description: 'Engine id (for download_engine and use_engine).' },
       voiceId: { type: 'string', description: 'Saved voice id (for use_voice).' },
     },
@@ -75,6 +76,14 @@ export const voiceSetupTool: Tool = {
       if (!v) return { ...text('No saved voice has that id. Saved voices: ' + (status.voices.map((x) => `${x.name} [${x.id}]`).join('; ') || 'none') + '.'), isError: true };
       return text(`Card shown: the owner can press Use to make ${v.name} your voice.\n- [voice:${v.id}] use\nTell the owner in one short sentence that the card is below; do not repeat it.`);
     }
+    if (change === 'use_dialect') {
+      const id = String(params.dialect ?? '');
+      const d = status.dialects.find((x) => x.id === id);
+      if (id !== 'none' && !d) return { ...text('That dialect is not installed here. Installed: ' + (status.dialects.map((x) => `${x.name} [${x.id}]`).join('; ') || 'none') + ', or none.'), isError: true };
+      if ((d?.id ?? '') === status.dialect) return text(`You already speak ${d ? d.name : "the engine's own Arabic"}.`);
+      const note = status.engine?.id === 'chatterbox-multilingual-v3' ? '' : ' It applies when Multilingual Voice is your engine.';
+      return text(`Card shown: the owner can press Use to make you speak ${d ? d.name : "the engine's own Arabic"}.${note}\n- [dialect:${d ? d.id : 'none'}] use\nTell the owner in one short sentence that the card is below; do not repeat it.`);
+    }
     const e = status.engines.find((x) => x.id === params.engine);
     if (!e || !e.runsHere) return { ...text('Unknown engine here. Engine ids: ' + status.engines.filter((x) => x.runsHere).map((x) => x.id).join(', ') + '.'), isError: true };
     if (change === 'download_engine') {
@@ -86,6 +95,6 @@ export const voiceSetupTool: Tool = {
       if (!e.installed) return text(`${e.name} is not downloaded yet; offer download_engine instead.`);
       return text(`Card shown: the owner can press Use to make ${e.name} your voice engine.\n- [engine:${e.id}] use\nTell the owner in one short sentence that the card is below; do not repeat it.`);
     }
-    return { ...text('change must be download_engine, use_engine or use_voice.'), isError: true };
+    return { ...text('change must be download_engine, use_engine, use_voice or use_dialect.'), isError: true };
   },
 };
