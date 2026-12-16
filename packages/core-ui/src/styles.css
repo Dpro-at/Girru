@@ -4289,6 +4289,14 @@ html:has(.app-shell[data-phone]), body:has(.app-shell[data-phone]) { overflow:hi
 .app-shell[data-phone] > .page-area { grid-area:page; grid-column:1 / -1 !important; grid-row:2 !important; min-inline-size:0; min-block-size:0; overflow:hidden; }
 .app-shell[data-phone] .titlebar-title { flex:1 1 auto; min-inline-size:0; margin:0; padding-inline:4px; font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:start; }
 .app-shell[data-phone] .titlebar-tile, .app-shell[data-phone] .titlebar-project { display:none !important; }
+/* Phone: the top bar is part of the page: same colour, no line under it (light and dark). */
+.app-shell[data-phone] > .titlebar, .shell[data-theme="dark"] .app-shell[data-phone] > .titlebar, .app-shell[data-phone][data-theme="dark"] > .titlebar { background:transparent; border-block-end:0; }
+/* Phone: the tools keep the first row; the chat name gets its own row under them, on one line. */
+.app-shell[data-phone] > .titlebar:has(.titlebar-chat) { flex-wrap:wrap; row-gap:0; padding-block-end:6px; }
+.app-shell[data-phone] > .titlebar:has(.titlebar-chat) .titlebar-tools.end { margin-inline-start:auto; }
+.app-shell[data-phone] > .titlebar .titlebar-title:has(.titlebar-chat) { order:10; flex:1 0 100%; padding-inline:8px; }
+.app-shell[data-phone] .titlebar-chat { max-inline-size:100%; min-inline-size:0; padding-inline:6px; }
+.app-shell[data-phone] .titlebar-chat > span, .app-shell[data-phone] .titlebar-chat { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .app-shell[data-phone] .titlebar-tools { flex:none; gap:0; }
 .app-shell[data-phone] .titlebar-tools.end { margin-inline-start:0; gap:0; }
 .app-shell[data-phone] .chat-title-tools { display:flex; align-items:center; gap:0; }
@@ -5096,6 +5104,9 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell[data-phone] .chat-composer-row .composer-mic + .round-button[type="submit"]:disabled { display:none; }
 .app-shell[data-phone] .composer-mic .mic-button { inline-size:44px; block-size:44px; border-radius:50%; background:var(--accent-soft, #EEF2FB); color:var(--accent, #0053FD); touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
 .app-shell[data-phone] .composer-mic .mic-button[data-phase="recording"] { background:var(--accent, #0053FD); color:#fff; box-shadow:0 0 0 8px color-mix(in srgb, var(--accent, #0053FD) 15%, transparent); }
-.app-shell[data-phone] .composer-mic:has(.voice-rec-bar) { position:absolute; inset-inline:10px; inset-block-end:10px; display:flex; align-items:center; gap:8px; background:var(--surface, #fff); z-index:2; }
-.app-shell[data-phone] .composer-mic .voice-rec-bar { flex:1 1 auto; min-inline-size:0; }
+/* The recording bar covers the row beside the mic; the mic never moves, so a held finger stays on it. Locked: the bar takes the whole row. */
+.app-shell[data-phone] .composer-mic .voice-rec-bar { position:absolute; inset-inline:10px 60px; inset-block-end:10px; min-block-size:44px; box-sizing:border-box; display:flex; align-items:center; gap:8px; padding-inline:6px; background:var(--surface, #fff); z-index:2; min-inline-size:0; }
+.app-shell[data-phone] .composer-mic .voice-rec-bar[data-mode="click"] { inset-inline-end:10px; }
+.app-shell[data-phone] .composer-mic:has(.voice-rec-bar[data-mode="click"]) .mic-button { visibility:hidden; }
+.app-shell[data-phone] .composer-mic .voice-rec-bar .voice-wave { flex:1 1 auto; min-inline-size:0; overflow:hidden; }
 .app-shell[data-phone] .composer-mic .voice-rec-hint { font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-inline-size:0; }
