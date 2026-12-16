@@ -5,6 +5,7 @@ import { GenVRChatPlace } from './GenVRChatPlace';
 import {ComputerExecutionBadge} from './ComputerDevices';
 import { ChatVoice } from './ChatVoice';
 import { VoiceBubble, VoiceRecordButton } from './VoiceNote';
+import { useVoiceReplyStatus } from './voice-reply-status';
 import { useOutsideProjects } from './outside-projects';
 import {CodeChatResize} from './CodeChatResize';
 import { DepartmentBadge } from './DepartmentBadge';
@@ -1134,6 +1135,8 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const { work, answer } = splitWork(parts.filter(p => p.kind !== 'voice'));
   // CHAT-VOICE-01: asked by voice, the answer is a voice message; its text is one click away.
   const spoken = turn.parts.find((p): p is Extract<Part, { kind: 'voice' }> => p.kind === 'voice');
+  // CHAT-VOICE-01: while the answer's voice is made (or if it failed) the state sits under this answer.
+  const voiceState = useVoiceReplyStatus(turn.runId ?? undefined);
   const tools = toolCount(parts);
   const answerText = answer.filter(p => p.kind === 'text').map(p => (p as { text: string }).text).join('');
   const [quiet, since] = useQuiet(turn, live);
@@ -1162,6 +1165,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         {tools > 0 && work.filter(p => p.kind === 'steer' || p.kind === 'notice').map((p, i) => <PartView key={`n${i}`} part={p}/>)}
         {spoken ? <VoiceBubble id={spoken.id} seconds={spoken.seconds} from="agent" text={speakable(answerText)}>{answer.length ? <div className="voice-text">{answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}</div> : undefined}</VoiceBubble>
           : answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}
+        {!spoken && voiceState && <div className="voice-reply-state" data-kind={voiceState.kind} role="status"><UiIcon name={voiceState.kind === 'making' ? 'mic' : 'alert'} size={13}/><span>{voiceState.kind === 'making' ? tr('chat.makingTheVoice') : voiceState.message ?? tr('chat.voiceFailed')}</span></div>}
         {turn.changes && <ChangesLine turn={turn} messageId={turn.key}/>}
         {turn.status === 'error' && <div className="chat-error" role="alert">
           <span className="chat-state-mark" data-kind="fail" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M7 7l6 6M13 7l-6 6"/></svg></span>

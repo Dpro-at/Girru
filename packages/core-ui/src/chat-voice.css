@@ -3,3 +3,10 @@
 .chat-voice .tool{display:grid;place-items:center;padding:6px}
 .chat-voice [aria-pressed=true]{color:var(--accent)}
 .chat-voice-state{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-inline-size:200px;padding:2px 8px;border-radius:999px;background:var(--subtle,var(--surface));color:var(--text)}
+
+/* CHAT-VOICE-01: the voice of one answer, shown under that answer while it is made or when it failed. */
+.app-shell .voice-reply-state { display:flex; align-items:center; gap:6px; margin-top:6px; font-size:12px; color:var(--text-3); }
+.app-shell .voice-reply-state[data-kind="making"] svg { animation:voice-reply-pulse 1.2s ease-in-out infinite; }
+.app-shell .voice-reply-state[data-kind="failed"] { color:color-mix(in srgb,var(--danger) 78%,var(--text-2)); }
+@keyframes voice-reply-pulse { 50% { opacity:.35; } }
+@media (prefers-reduced-motion: reduce) { .app-shell .voice-reply-state[data-kind="making"] svg { animation:none; } }

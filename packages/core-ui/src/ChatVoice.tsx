@@ -20,6 +20,7 @@ import { avatarPath } from './agent-avatar-contract.js';
 import { UiIcon } from './ui-icons';
 import { useI18n, tr, trn } from './i18n';
 import { speechParts, unsupportedParts } from './speech-language.js';
+import { setVoiceReplyStatus, voiceReplyStatus } from './voice-reply-status';
 /** One request carries at most 600 characters; longer parts are cut at sentence ends (or spaces). */
 const pieces=(text:string,max=580):string[]=>{const out:string[]=[];let rest=text.trim();while(rest.length>max){const cut=Math.max(rest.lastIndexOf('. ',max),rest.lastIndexOf('؟ ',max),rest.lastIndexOf('? ',max),rest.lastIndexOf('! ',max),rest.lastIndexOf('، ',max));const at=cut>max/3?cut+1:(rest.lastIndexOf(' ',max)>0?rest.lastIndexOf(' ',max):max);out.push(rest.slice(0,at).trim());rest=rest.slice(at).trim();}if(rest)out.push(rest);return out;};
 type Voice = {id:string;name:string;language:string};
@@ -81,9 +82,12 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   if(snap.activeId) controller.setReplyAgent(talker.id); else controller.selectAgent(talker.id); await controller.send(text);
  },()=>pending.current || !!controller.getSnapshot().runId || !!controller.getSnapshot().draft.trim() || !!controller.getSnapshot().attachments.length));
  const m = useSyncExternalStore(mic.subscribe,mic.getSnapshot,mic.getSnapshot);
- const request = async (body?:unknown) => { const r = await client.request(body ? {method:'POST',path:CHAT_VOICE_PATH,body} : {method:'GET',path:CHAT_VOICE_PATH}); if(r.status!==200 || !object(r.body)) throw Error('Local voice is unavailable. Check the installed voice runtime.'); return r.body; };
+ const request = async (body?:unknown) => { const r = await client.request(body ? {method:'POST',path:CHAT_VOICE_PATH,body} : {method:'GET',path:CHAT_VOICE_PATH}); if(r.status===409) throw Object.assign(Error('voice_busy'),{busy:true}); if(r.status!==200 || !object(r.body)) throw Error('Local voice is unavailable. Check the installed voice runtime.'); return r.body; };
+ // The answer whose voice is being made: its status shows under that answer, not in the composer.
+ const voicing = useRef<string|null>(null);
+ const settle = (message?:string) => {const run=voicing.current;voicing.current=null;if(!run)return false;if(message)setVoiceReplyStatus(run,{kind:'failed',message});else if(voiceReplyStatus(run)?.kind==='making')setVoiceReplyStatus(run,null);return true;};
  const stop = () => {
-  epoch.current++; player.current?.pause(); player.current=null;
+  settle();epoch.current++; player.current?.pause(); player.current=null;
   if(url.current){URL.revokeObjectURL(url.current);url.current=null;}
   if(job.current) void request({action:'cancel',id:job.current}).catch(()=>{});
   job.current=null; pending.current=false;setPhase('');mic.sync();
@@ -92,8 +96,8 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  useEffect(()=>{if(!active){setEnabled(false);mic.mute();stop();}else{seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();setEnabled(defaultReadAloud.current);}},[active]);
  useEffect(()=>{const previous=previousChat.current;previousChat.current=s.activeId;if(previous===null&&s.activeId&&latest.current.enabled)return;setEnabled(defaultReadAloud.current);mic.mute();stop();seen.current=new Set(s.turns.map(voiceTurnKey));liveReplies.current.clear();},[s.activeId]);
  useEffect(()=>{mic.sync();},[s.runId,s.draft,s.attachments.length]);
- async function speak(text:string) {
-  stop();const token=epoch.current;pending.current=true;setPhase('chat.preparingVoice');setError('');setSaid(text);mic.sync();
+ async function speak(text:string,runId?:string) {
+  stop();const token=epoch.current;pending.current=true;setPhase('chat.preparingVoice');setError('');if(runId){voicing.current=runId;setVoiceReplyStatus(runId,{kind:'making'});}setSaid(text);mic.sync();
   try {
    // VOICE-LANG-01: each part in its own language (same voice); unclear → Girru's language; a fixed Settings language wins.
    const parts=speechParts(text,{fixed:own.language||speechLanguage,appLanguage});
@@ -113,7 +117,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     if(token!==epoch.current)return;
    }
    if(token===epoch.current)stop();
-  } catch(e) {if(token===epoch.current){stop();setError(e instanceof Error?e.message:tr('chat.voiceFailed'));}}
+  } catch(e) {if(token===epoch.current){const message=e instanceof Error?e.message:tr('chat.voiceFailed');const run=voicing.current;voicing.current=null;stop();if(run)setVoiceReplyStatus(run,{kind:'failed',message});else setError(message);}}
  }
  /** CHAT-VOICE-01: the whole answer as one WAV (each part in its own language), or null. */
  async function synthAll(text:string,token:number):Promise<{bytes:Uint8Array;seconds:number}|null>{
@@ -136,14 +140,18 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   const text=speakable(t.content,MAX_SPOKEN_CHARS);if(!text||!t.runId)return;
   // No voice yet: the answer simply stays text (the owner asked for no notice about it).
   if(!available||!speakWith)return;
-  stop();const token=epoch.current;pending.current=true;setPhase('chat.recordingTheAnswer');setError('');mic.sync();
+  stop();const token=epoch.current;pending.current=true;setPhase('chat.recordingTheAnswer');setError('');voicing.current=t.runId;setVoiceReplyStatus(t.runId,{kind:'making'});mic.sync();
   try{
    const wav=await synthAll(text,token);if(token!==epoch.current)return;
    stop();
-   if(!wav||wav.bytes.length>MAX_VOICE_BYTES||wav.seconds>180){void speak(speakable(t.content));return;}
+   if(!wav||wav.bytes.length>MAX_VOICE_BYTES||wav.seconds>180){void speak(speakable(t.content),t.runId);return;}
    const id=await controller.attachVoiceReply(t.runId,base64(wav.bytes),wav.seconds);
-   if(id)setTimeout(()=>playVoice(id),50);else void speak(speakable(t.content));
-  }catch(e){if(token===epoch.current){stop();setError(e instanceof Error?e.message:tr('chat.voiceFailed'));}}
+   if(id)setTimeout(()=>playVoice(id),50);else void speak(speakable(t.content),t.runId);
+  }catch(e){if(token===epoch.current){
+   const run=t.runId;voicing.current=null;stop();
+   // The same chat open on the phone and the computer: the other window is already making this voice; it arrives on both.
+   if((e as {busy?:boolean}).busy){setVoiceReplyStatus(run,{kind:'making'});setTimeout(()=>{if(voiceReplyStatus(run)?.kind==='making')setVoiceReplyStatus(run,null);},180000);return;}
+   setVoiceReplyStatus(run,{kind:'failed',message:e instanceof Error?e.message:tr('chat.voiceFailed')});}}
  }
  useEffect(()=>{
   for(const t of s.turns){
@@ -159,7 +167,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
   for(const t of s.turns){if(!takeVoiceReply(t,seen.current,liveReplies.current,active&&enabled))continue;
    if(askedByVoice(t,s.turns))continue;
    if(!active||!enabled||t.status!=='complete'||!primary||t.agentId&&t.agentId!==primary.id)continue;
-   const text=speakable(t.content);if(text)void speak(text);
+   const text=speakable(t.content);if(text)void speak(text,t.runId??undefined);
   }
  },[s.turns,enabled,active]);
  const end=()=>{setMood('auto');setMoveId('auto');setLiveOn(false);setMuted(false);setSmall(false);setPicker(false);setHeard('');setSaid('');setEnabled(defaultReadAloud.current);mic.mute();stop();};
@@ -222,7 +230,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     </div>
    </div>, host) : null;
  return <span className="chat-voice" aria-label={tr('chat.voice2')}>
-  {!liveOn && (phase || problem) && <span className="chat-voice-state" role="status">{problem || tr(phase)}</span>}
+  {!liveOn && problem && <span className="chat-voice-state" role="status">{problem}</span>}
   {phase && !liveOn && <button type="button" className="tool" aria-label={tr('chat.stopSpeaking')} title={tr('chat.stopSpeaking')} onClick={stop}><UiIcon name="stop"/></button>}
   <button type="button" className="tool" aria-label={liveOn?tr('chat.endTheLiveTalk'):ready?tr('chat.talkLiveWithAgent',{name:primary?.name??''}):tr('chat.talkLiveWithAgentNoVoice',{name:primary?.name??''})} title={liveOn?tr('chat.endTheLiveTalkV'):ready?tr('chat.talkLiveWithAgentKeys',{name:primary?.name??''}):tr('chat.talkLiveWithAgentSetUp',{name:primary?.name??''})} aria-pressed={liveOn} disabled={ready && m.phase==='off'}
    onClick={()=>{if(ready)void toggle();else onOpenVoiceSettings?.();}} onContextMenu={e=>{e.preventDefault();setMenu({x:e.clientX,y:e.clientY});}}><UiIcon name="waveform"/></button>

@@ -57,3 +57,17 @@ test('an answer whose agent called reply_with_voice is spoken like an answer to 
  const turns=fs.readFileSync(path.join(__dirname,'../src/turns.ts'),'utf8');
  assert.match(turns,/c\.name !== PLAN_TOOL && c\.name !== VOICE_TOOL/);
 });
+
+test('the state of an answer\'s voice sits under that answer, never in the composer buttons',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const voice=fs.readFileSync(path.join(__dirname,'../src/ChatVoice.tsx'),'utf8');
+ const view=fs.readFileSync(path.join(__dirname,'../src/ChatView.tsx'),'utf8');
+ assert.match(voice,/setVoiceReplyStatus\(t\.runId,\{kind:'making'\}\)/);
+ assert.match(voice,/setVoiceReplyStatus\(run,\{kind:'failed',message:/);
+ assert.match(voice,/if\(r\.status===409\) throw Object\.assign\(Error\('voice_busy'\),\{busy:true\}\)/);
+ assert.match(voice,/if\(\(e as \{busy\?:boolean\}\)\.busy\)\{setVoiceReplyStatus\(run,\{kind:'making'\}\)/);
+ assert.doesNotMatch(voice,/chat-voice-state" role="status">\{problem \|\| tr\(phase\)\}/);
+ assert.match(view,/!spoken && voiceState && <div className="voice-reply-state"/);
+ const en=JSON.parse(fs.readFileSync(path.join(__dirname,'../../../locales/en/chat.json'),'utf8'));
+ assert.equal(en.makingTheVoice,'Making the voice…');
+});
