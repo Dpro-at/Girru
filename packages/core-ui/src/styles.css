@@ -5235,3 +5235,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 @media (max-width: 600px) {
   .app-shell:not([data-phone]) .library-tile { justify-content:stretch; grid-template-columns:minmax(0,1fr); padding:14px 16px; }
 }
+/* A section whose own sidebar has nothing to show (Vault locked or not set up, an app without places) gives the window back to the page instead of an empty column. */
+.app-shell[data-rail]:not([data-phone]):has(> .sidebar > .section-sidebar:empty:not([hidden])) { grid-template-columns:0 minmax(0,1fr) !important; }
+.app-shell[data-rail]:not([data-phone]):has(> .sidebar > .section-sidebar:empty:not([hidden])) > .sidebar { display:none !important; }

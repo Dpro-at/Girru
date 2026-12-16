@@ -241,7 +241,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   }
 
   const inspectorPane = usable && inspector && (isSelf || device) ? <aside className="computers-inspector" aria-label={tr('computers-section.aboutThisComputer')}>
-    <b>{isSelf ? nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer')) : device ? nameOf(device.id, device.name) : ''}</b>
+    {/* The computer's name already heads the page beside this panel; the panel names what it holds instead of repeating it. */}
+    <b>{tr('computers-section.aboutThisComputer')}</b>
     <span className="computers-field"><small>{tr('computers-section.project2')}</small>{((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).map(o => <span key={o.id}><UiIcon name="folder" size={14}/>{o.label}</span>)}{!((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).length && <span>{isSelf ? tr('computers-section.noneYet') : tr('computers-section.noneYetChooseItsFolder')}</span>}
       {isSelf && <button type="button" className="cp-link" onClick={() => setWorksOn(true)}>{(view?.dispatchOptions ?? []).length ? tr('computers-section.change') : tr('computers-section.chooseAFolder')}</button>}</span>
     {isSelf && <TakesNewTasks client={client}/>}

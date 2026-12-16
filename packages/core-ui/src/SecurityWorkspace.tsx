@@ -1,5 +1,4 @@
 import {useEffect, useRef, useState} from 'react';
-import {createPortal} from 'react-dom';
 import {UiIcon} from './ui-icons';
 import type {SessionClient} from './session';
 import { tr } from './i18n';
@@ -59,7 +58,9 @@ export function SecurityWorkspace({client, active, sidebarSlot, onBack, onInstal
 
   return (
     <section className="security-workspace" aria-label={tr('security.security')} style={{display: 'flex', height: '100%', minHeight: 0}}>
-      {active && (sidebarSlot ? createPortal(nav, sidebarSlot) : <aside className="security-fallback-sidebar">{nav}</aside>)}
+      {/* The app has its own pages inside; in the window its sidebar would only hold "Back to apps", which the footer's App Store already reaches,
+          so the empty section sidebar folds away and the app gets the width. The fallback without a shell keeps the way back. */}
+      {active && !sidebarSlot && <aside className="security-fallback-sidebar">{nav}</aside>}
       {installed === false ? (
         <div className="dk-empty security-missing" style={{flex: 1, display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 12}}>
           <UiIcon name="shield" size={28}/>
