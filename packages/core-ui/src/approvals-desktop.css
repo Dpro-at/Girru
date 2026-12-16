@@ -39,7 +39,7 @@
 .perm-panes{display:grid;grid-template-columns:minmax(0,1fr) 320px;flex:1;min-height:0}
 .perm-table{overflow:auto;min-height:0}
 .perm-row{user-select:none;display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(7,minmax(36px,1fr));align-items:center;padding:7px 16px;border-block-end:1px solid var(--border);cursor:default}
-.perm-row[aria-selected=true]{background:var(--row-active);box-shadow:inset 2px 0 0 var(--accent)}
+.perm-row[aria-selected=true]{background:var(--row-active)}
 .perm-head{position:sticky;top:0;background:var(--surface);color:var(--muted);z-index:1}.perm-head>span{display:flex;justify-content:center}.perm-head>span:first-child{justify-content:flex-start}
 .perm-row>[role=gridcell]{display:flex;justify-content:center}
 .perm-agent{display:flex;align-items:center;gap:9px;min-width:0}.perm-agent bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

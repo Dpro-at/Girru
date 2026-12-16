@@ -225,3 +225,8 @@
 .panel-avatar-resize { position: absolute; inset-block-end: 0; inset-inline-end: 0; inline-size: 18px; block-size: 18px; cursor: nwse-resize; opacity: 0; transition: opacity .15s; touch-action: none;
   background: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--text) 45%, transparent) 50% 58%, transparent 58% 70%, color-mix(in srgb, var(--text) 45%, transparent) 70% 78%, transparent 78%); }
 .panel-avatar-square:hover .panel-avatar-resize, .panel-avatar-resize:focus-visible { opacity: 1; }
+/* Under 900px the agent list and the picked agent stack (the shared split-button class had kept them side by side). */
+@media (max-width: 900px) {
+  .av12 .vs-split.av-split { display:flex; flex-direction:column; border-radius:0; box-shadow:none; overflow:visible; }
+  .av12 .vs-split.av-split > * { inline-size:100%; max-inline-size:none; }
+}

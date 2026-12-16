@@ -6,6 +6,8 @@ import { useEffect, useMemo } from 'react';
  * as a layer over the page (styles.css), so the page keeps its width.
  */
 export const NARROW_WINDOW = '(max-width: 1100px)';
+/** Under this width the shell's sidebar is a drawer over the page. */
+export const DRAWER_WINDOW = '(max-width: 640px)';
 
 function query(): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(NARROW_WINDOW) : null;

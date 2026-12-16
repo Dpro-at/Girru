@@ -5179,3 +5179,47 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
   .app-shell:not([data-phone]) .chat-composer-row .composer-pill > span:not(.composer-face):not(.pill-chev) { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .app-shell:not([data-phone]) .chat-composer-row > .composer-spacer { flex:1 1 0; min-inline-size:0; }
 }
+/* Under 600px (desktop window) the chat's title tools keep only Commands, "…" and the side panel; Terminal, Add to board and Meeting are in "…". */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .chat-title-tools > .chat-to-board,
+  .app-shell:not([data-phone]) .chat-title-tools > .chat-start-meeting,
+  .app-shell:not([data-phone]) .chat-title-tools > .chat-term-button { display:none; }
+}
+/* Under 480px (desktop window) the message box pills show only their icon or face; the name stays in the tooltip and menu. */
+@media (max-width: 480px) {
+  .app-shell:not([data-phone]) .chat-composer-row .composer-pill:has(> svg, > .composer-face) > span:not(.composer-face):not(.pill-chev) { display:none; }
+  .app-shell:not([data-phone]) .chat-composer-row .composer-pill { padding-inline:6px; }
+}
+/* Under 640px (desktop window) the sidebar is a drawer over the page, opened by the sidebar button, closed by the scrim. */
+@media (max-width: 640px) {
+  .app-shell:not([data-phone]) > .sidebar { display:flex !important; flex-direction:column; position:fixed; z-index:70; inset-block:0; inset-inline-start:0; inline-size:min(320px, 86vw); max-inline-size:none;
+    transform:translateX(-102%); visibility:hidden; transition:transform .22s ease, visibility 0s linear .22s; box-shadow:8px 0 30px rgba(0,0,0,.28); overflow:auto; background:var(--sidebar, var(--surface)); }
+  [dir="rtl"] .app-shell:not([data-phone]) > .sidebar { transform:translateX(102%); }
+  .app-shell:not([data-phone])[data-rail="open"] > .sidebar { transform:none; visibility:visible; transition:transform .22s ease; }
+  .app-shell:not([data-phone]) > .phone-scrim { position:fixed; inset:0; z-index:65; margin:0; padding:0; border:0; border-radius:0; background:rgba(0,0,0,.42); box-shadow:none; }
+}
+/* Under 600px (desktop window) the chat side panel fills the window: keep the agent picture small and give the parts room from the edges. */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .chat-panel.chat-details { padding-inline:12px; }
+  .app-shell:not([data-phone]) .chat-panel .panel-avatar-square { inline-size:min(200px, 60%); margin-inline:auto; }
+}
+/* Under 600px (desktop window) a settings row keeps its words readable: the label takes the row, and a control that does not fit moves under it. */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .preference-row { flex-wrap:wrap; row-gap:10px; }
+  .app-shell:not([data-phone]) .preference-row > .preference-label { flex:1 1 180px; min-inline-size:min(180px, 100%); }
+  .app-shell:not([data-phone]) .preference-control { max-width:100%; }
+  .app-shell:not([data-phone]) .settings-workspace .settings-heading { padding:16px 14px 12px; }
+}
+/* Under 600px (desktop window) Settings pages use the width: less outer padding, and the permissions table keeps a narrower name column (it scrolls sideways). */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .app-settings.settings-workspace { padding:0; }
+  .app-shell:not([data-phone]) .settings-workspace .settings-content { padding:14px 12px 24px; }
+  .app-shell:not([data-phone]) .perm-row { grid-template-columns:128px repeat(7, 34px) !important; padding-inline:10px; }
+}
+/* Under 600px (desktop window) the Store's featured app stays short: three lines of text, a smaller cover; Details opens the rest. */
+@media (max-width: 600px) {
+  .app-shell:not([data-phone]) .st-hero { padding:14px; gap:10px; }
+  .app-shell:not([data-phone]) .st-hero p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .app-shell:not([data-phone]) .st-hero .st-cover { max-block-size:120px; overflow:hidden; }
+  .app-shell:not([data-phone]) .st-hero .st-cover img { block-size:120px; object-fit:cover; }
+}

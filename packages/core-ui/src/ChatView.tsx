@@ -568,6 +568,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   meetingAllowed.current = canMeet;
   // MEETING-JOIN-01: one click starts the meeting with the main agent; invitations are on the People panel.
   const meetingItem: MenuItem = { label: tr('chat-view.startMeeting'), icon: 'users', shortcut: '⇧⌘M', run: () => setMeetingCreate(n => n + 1) };
+  const tightTitle = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 600px)').matches;
   const moreItems = (): MenuItem[] => {
     if (!s.activeId || !activeConv) return canMeet ? [meetingItem] : [];
     const id = s.activeId;
@@ -575,6 +576,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
       { label: tr('chat-view.rename'), icon: 'pencil', run: () => setChatSheet('rename') },
       { label: activeConv.pinned ? tr('chat-view.unpin') : tr('chat-view.pin'), icon: 'pin', shortcut: '⌘P', run: () => void controller.pin(id, !activeConv.pinned) },
       'sep',
+      // Under 600px the title bar hides Terminal and Add to board; they move into this menu.
+      ...(tightTitle() && terminal && owner ? [{ label: tr('chat-view.terminal'), icon: 'terminal' as const, run: () => setTermOpen(true) }] : []),
+      ...(tightTitle() && canBoard && !phone ? [{ label: tr('chat-view.addToBoard'), icon: 'board' as const, run: () => openCardForm() }] : []),
       ...(canMeet ? [meetingItem] : []),
       { label: tr('chat-view.openInANewWindow'), icon: 'open', shortcut: '⌘O', run: () => openChatWindow(id) },
       ...(onOpenCode ? [{label:tr('chat-view.openInCode'),icon:'code' as const,run:()=>void openChatCode()}] : []),
@@ -707,7 +711,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     {active && titleSlot && createPortal(<span className="chat-title-tools" role="toolbar" aria-label={tr('chat-view.thisChat')}><ComputerExecutionBadge sessionId={s.activeId}/>{client&&s.activeId&&owner&&<ComputerTaskRequest client={client} conversationId={s.activeId}/>}
       {!phone && pane === null && s.activeId && s.turns.length > 0 && <TitleFaces names={chatPeople(s.turns, convAgentId, nameOf)} onOpen={() => openPart('team')}/>}
       {client && s.activeId && s.threadPhase !== 'loading' && <ExportMenu key={s.activeId} client={client} conversationId={s.activeId} disabled={running} openKey={exportKey} bare/>}
-      {terminal && owner && <button type="button" className="tool" aria-pressed={termOpen} aria-label={tr('chat-view.terminal')} title={termOpen ? tr('chat-view.hideTheTerminal') : 'Terminal (⌃`)'} onClick={() => { if (phone) { setTermOpen(true); setMaximized(true); } else setTermOpen(v => !v); }}><UiIcon name="terminal" size={15}/></button>}
+      {terminal && owner && <button type="button" className="tool chat-term-button" aria-pressed={termOpen} aria-label={tr('chat-view.terminal')} title={termOpen ? tr('chat-view.hideTheTerminal') : 'Terminal (⌃`)'} onClick={() => { if (phone) { setTermOpen(true); setMaximized(true); } else setTermOpen(v => !v); }}><UiIcon name="terminal" size={15}/></button>}
       {onOpenCode && !phone && <button type="button" className="tool" aria-label={tr('chat-view.openInCode')} title={tr('chat-view.openThisProjectInCode')} onClick={()=>void openChatCode()}><UiIcon name="code" size={15}/></button>}
       {canBoard && !phone && <button type="button" className="tool chat-to-board" onClick={() => cardForm ? setCardForm(null) : openCardForm()} aria-pressed={!!cardForm} aria-label={tr('chat-view.addToBoard')} title={tr('chat-view.addToBoardB')}>
         <UiIcon name="board" size={15}/></button>}

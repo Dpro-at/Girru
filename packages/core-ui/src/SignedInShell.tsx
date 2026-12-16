@@ -30,6 +30,7 @@ import {useBackupAlert} from './SettingsBackups';
 import {ApprovalsWorkspace} from './HumanReviewsPage';
 import type {ApprovalsPlaceRequest} from './HumanReviewsPage';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { DRAWER_WINDOW } from './window-size';
 import { FirstRunSetup, useFirstRun } from './FirstRunSetup';
 import type { ReactNode } from 'react';
 import type { SessionClient } from './session';
@@ -240,13 +241,21 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const mode = state.mode === 'mock' ? 'mock' : 'live';
   // Phone boards P27–P29: inside the Girru phone app only the chat page shows; the chat list is a drawer, closed at the start.
   const phone = isPhoneShell();
-  const [rail, setRail] = useState(!phone);
+  // A desktop window under 640px shows the sidebar as a drawer, like the phone: closed at the start and when the window shrinks to that size.
+  const [drawerQuery] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(DRAWER_WINDOW) : null);
+  const [drawer, setDrawer] = useState(() => !!drawerQuery?.matches);
+  const [rail, setRail] = useState(!phone && !drawerQuery?.matches);
+  useEffect(() => { if (!drawerQuery) return; const change = (e: MediaQueryListEvent) => { setDrawer(e.matches); if (e.matches) setRail(false); }; drawerQuery.addEventListener('change', change); return () => drawerQuery.removeEventListener('change', change); }, [drawerQuery]);
   // Inside a GenVR place the left sidebar folds away (Mohamed, 2026-12-11); the sidebar button still brings it back, and it returns as it was when the Studio closes.
   const railBeforeStudio=useRef<boolean|null>(null),inStudio=!phone&&page==='genvr'&&!!worldChat;
   useEffect(()=>{if(inStudio){if(railBeforeStudio.current===null){railBeforeStudio.current=rail;setRail(false);}}else if(railBeforeStudio.current!==null){setRail(railBeforeStudio.current);railBeforeStudio.current=null;}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[inStudio]);
-  useEffect(() => { if (phone) setRail(false); }, [phone, chatState?.activeId]);
+  // As a drawer (window under 640px) the sidebar closes after a row opens a place; menus, disclosures and the search stay open.
+  // A native listener, because pages put their own places into the sidebar through portals.
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  useEffect(() => { const el = sidebarRef.current; if (!el || !drawer || phone) return; const click = (e: MouseEvent) => { const b = (e.target as HTMLElement).closest('button, a'); if (b && !b.closest('label, [role=search]') && !b.hasAttribute('aria-haspopup') && !b.hasAttribute('aria-expanded')) setRail(false); }; el.addEventListener('click', click); return () => el.removeEventListener('click', click); }, [drawer, phone, rail]);
+  useEffect(() => { if (phone || drawer) setRail(false); }, [phone, chatState?.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Live check: the command box shows a project's name, never its id.
   useEffect(() => { paletteMemory?.setProjectNames(Object.fromEntries((chatState?.projects ?? []).flatMap(p => [[p.id, p.name], ...(p.slug ? [[p.slug, p.name]] : [])]))); }, [paletteMemory, chatState?.projects]);
   // With the phone keyboard up the page keeps its place: its height follows the visible part, and it never scrolls (no sideways slide).
@@ -413,7 +422,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {page==='genvr'&&worldChat&&<button type="button" className="tool titlebar-world-chat" aria-pressed={worldChatShown} aria-label={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} title={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} onClick={()=>setWorldChatShown(v=>!v)}><UiIcon name="inspector" size={14}/></button>}
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
-    <aside className="sidebar">
+    <aside className="sidebar" ref={sidebarRef}>
       {phone && chat && page === 'chat' && modeSwitch('titlebar-modes phone-drawer-modes')}
       {/* The open section owns the sidebar: the chat list only in Chat; other sections render their places into the slot. */}
       {/* A place inside a section (Skills in Library, MCP connections in Settings) shows the way back on top, like an open agent's "All staff" (board SH1). */}
@@ -432,7 +441,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {/* Phone board P33: the app's own Settings open from the gear at the foot of the chat drawer. */}
       {phone&&<div className="sidebar-footer phone-drawer-foot"><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
     </aside>
-    {phone && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
+    {(phone || drawer) && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
       {notice}
       <section className="page page-chat" aria-label={tr('shell.chat')} hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat) && !sideWorld}>
