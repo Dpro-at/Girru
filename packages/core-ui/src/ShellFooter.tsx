@@ -49,7 +49,7 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
  const current=shown.find(lit),waiting=shown.some(id=>!!entries[id].badge);
  return <footer className="statusbar shell-footer" data-icons-only={iconsOnly||undefined} onContextMenu={e=>at(e,items())}>
   <button type="button" className="status-item footer-sections" aria-haspopup="menu" title={tr('shell.sections')} aria-label={tr('shell.sections')} onClick={e=>at(e,sections())}>
-   <UiIcon name={current?footerSections[current].icon:'app-menu'} size={14}/><span>{current?footerSections[current].label:tr('shell.sections')}</span><UiIcon name="chevron-down" size={12}/>{waiting&&<span className="footer-sections-dot" aria-hidden="true"/>}
+   <UiIcon name={current?footerSections[current].icon:settingsCurrent?'gear':'app-menu'} size={14}/><span>{current?footerSections[current].label:settingsCurrent?tr('shell.settingsName'):tr('shell.sections')}</span><UiIcon name="chevron-down" size={12}/>{waiting&&<span className="footer-sections-dot" aria-hidden="true"/>}
   </button>
   <span className="statusbar-group" ref={groupRef}>
    {status}

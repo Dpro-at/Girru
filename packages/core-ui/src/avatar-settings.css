@@ -230,3 +230,5 @@
   .av12 .vs-split.av-split { display:flex; flex-direction:column; border-radius:0; box-shadow:none; overflow:visible; }
   .av12 .vs-split.av-split > * { inline-size:100%; max-inline-size:none; }
 }
+/* Under 600px the picked agent's picture is drawn smaller (its engine sizes itself to 240px, so the whole preview scales). */
+@media (max-width: 600px) { .av12 .av-big { zoom: .7; } }
