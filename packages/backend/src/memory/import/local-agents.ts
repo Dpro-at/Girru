@@ -2,8 +2,9 @@ import { discoveryFs, isolatedReadRegularFile } from '../../services/discovery-f
 /**
  * Conversations other coding agents saved on this computer (MEM-IMPORT-01/02):
  *   claude-code   ~/.claude/projects/<project>/<session>.jsonl
- *   codex         ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl and the
+ *   codex         ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl(.zst) and the
  *                 archived ones, ~/.codex/archived_sessions/rollout-*.jsonl(.zst)
+ *                 (Codex compresses rollouts older than a week in place)
  *   antigravity   ~/.gemini/antigravity/conversation_summaries.db (its search
  *                 index holds each conversation's plain user and agent text; the
  *                 per-conversation step stores are binary and are not read)
@@ -15,6 +16,7 @@ import { discoveryFs, isolatedReadRegularFile } from '../../services/discovery-f
  * result goes through the import pipeline's secret scan before anything is
  * stored. Sessions are named by an opaque id, never by their path, in every
  * response.
+ * $CLAUDE_CONFIG_DIR and $CODEX_HOME, when set, take the place of ~/.claude and ~/.codex.
  *
  * MEM-IMPORT-03: every conversation belongs to a project root (its git root;
  * a worktree folder belongs to its repository; a folder that is gone, e.g. from
@@ -49,7 +51,15 @@ export const MAX_SESSION_BYTES = 60 * 1024 * 1024;
 const FULL_READ_BYTES = 1024 * 1024;
 const HEAD_CHARS = 512 * 1024;
 
-export function sourceRoot(source: LocalSource, home = os.homedir()): string {
+/**
+ * Where a source keeps its conversations. Claude Code and Codex move their folder to
+ * $CLAUDE_CONFIG_DIR and $CODEX_HOME when set (an absolute path); a given `home` (a test,
+ * another home folder) always means the default layout under it.
+ */
+export function sourceRoot(source: LocalSource, home?: string): string {
+  const moved = home !== undefined ? undefined : source === 'claude-code' ? process.env.CLAUDE_CONFIG_DIR : source === 'codex' ? process.env.CODEX_HOME : undefined;
+  if (moved && path.isAbsolute(moved)) return source === 'claude-code' ? path.join(moved, 'projects') : moved;
+  home ??= os.homedir();
   if (source === 'claude-code') return path.join(home, '.claude', 'projects');
   if (source === 'codex') return path.join(home, '.codex');
   if (source === 'antigravity') return path.join(home, '.gemini', 'antigravity');
@@ -71,7 +81,7 @@ export const legacySessionId = (source: LocalSource, file: string, key?: string)
  */
 const READABLE: Record<LocalSource, RegExp> = {
   'claude-code': /^[^/]+\/[^/]+\.jsonl$/,
-  codex: /^(?:sessions\/(?:[^/]+\/){0,3}[^/]+\.jsonl|archived_sessions\/[^/]+\.jsonl(?:\.zst)?)$/,
+  codex: /^(?:sessions\/(?:[^/]+\/){0,3}[^/]+\.jsonl(?:\.zst)?|archived_sessions\/[^/]+\.jsonl(?:\.zst)?)$/,
   antigravity: /^conversation_summaries\.db$/,
   'gemini-cli': /^[^/]+\/(?:chats\/[^/]+\.json|logs\.json|\.project_root)$/,
 };

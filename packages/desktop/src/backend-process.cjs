@@ -32,6 +32,8 @@ const PASS_THROUGH = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_AL
   'SystemRoot', 'SYSTEMROOT', 'windir', 'WINDIR', 'ComSpec', 'COMSPEC', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'ProgramData', 'ProgramFiles',
   // Test runs of the app on a copy of the data: background work off, backups kept apart.
   'AGENT_PLAYER_BACKGROUND', 'GIRRU_BACKUPS_DIR',
+  // Where Codex and Claude Code keep their files when moved from ~/.codex and ~/.claude (the local conversation import reads them).
+  'CODEX_HOME', 'CLAUDE_CONFIG_DIR',
   // A test copy of the Girru Store (the backend accepts only https, or http on 127.0.0.1).
   'GIRRU_STORE_URL',
   // The memory switches are on by default; `=0` turns one off (backend services/memory-switches.ts).
