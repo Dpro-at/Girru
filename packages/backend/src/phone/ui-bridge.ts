@@ -156,6 +156,8 @@ export async function phoneMayCall(method: string, target: string): Promise<bool
   if (method === 'GET' && AGENT_FACE.test(target)) return true;
   // The message box's model button lists the models this computer offers (names only; keys never leave the computer).
   if (method === 'GET' && target === '/api/models') return true;
+  // Bot mode's chat list: the agents to chat with (read), and pinning or hiding one in that list.
+  if ((method === 'GET' && target === '/api/chat/agents') || (method === 'PUT' && target === '/api/chat/agents/prefs')) return true;
   if (method === 'POST' && STEER.test(target)) return true;
   // The page's approvals badge reads the pending count.
   if (method === 'GET' && APPROVALS_READ.test(target)) return true;

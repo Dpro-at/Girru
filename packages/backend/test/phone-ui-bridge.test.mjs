@@ -75,6 +75,8 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/agents/main/avatar/face'],
     // The message box's model button: the model list, read only.
     ['GET', '/api/models'],
+    // Bot mode's chat list on the phone.
+    ['GET', '/api/chat/agents'], ['PUT', '/api/chat/agents/prefs'],
     // P57: voice messages from the phone; it only asks whether speech to text is on.
     ['GET', '/api/chat/transcribe'], ['POST', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice'],
     ['GET', '/api/chat/conversations/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b/voice/0123456789abcdef0123456789abcdef'],
@@ -111,7 +113,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['POST', '/api/boards/board-1/columns'], ['PUT', '/api/boards/board-1/columns/col-1'], ['POST', '/api/boards/board-1/labels'], ['PUT', '/api/boards/board-1'],
     ['DELETE', '/api/boards/board-1/cards/card-1'], ['POST', '/api/boards/board-1/cards/card-1/task-sort'], ['PUT', '/api/boards/board-1/cards/card-1/release'], ['PUT', '/api/boards/board-1/cards/card-1/schedule'],
     ['POST', '/api/agents'], ['PUT', '/api/agent-rules'], ['PUT', '/api/personality-library/assigned/main-agent'], ['PUT', '/api/agents/main-agent/avatar'],
-    ['GET', '/api/agents/main-agent/avatar/picture?part=body'], ['GET', '/api/personality-library'], ['GET', '/api/computers'],
+    ['GET', '/api/agents/main-agent/avatar/picture?part=body'], ['GET', '/api/personality-library'], ['GET', '/api/computers'], ['POST', '/api/chat/agents'], ['GET', '/api/chat/agents/prefs'],
     ['PUT', '/api/agents/main-agent/permissions'], ['GET', '/api/skill-library'], ['GET', '/api/agents/main-agent/personality/current'],
   ];
   for (const [m, p] of no) assert.equal(await B.phoneMayCall(m, p), false, `${m} ${p}`);

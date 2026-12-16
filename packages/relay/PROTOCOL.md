@@ -764,7 +764,7 @@ through the session, never from the network. Three signed commands carry them:
   page's event stream (`id: <seq>` / `data: <json>`).
 
 **The phone's short list.** Only the chat page's requests: who is signed in;
-the agents (read); conversations (list, open, create, rename, one page of
+the agents (read), and Bot mode's list of agents to chat with (read, and pinning or hiding one there); conversations (list, open, create, rename, one page of
 messages, the side panel's usage, team and schedule, stop); sending a turn and
 steering or stopping a run; the chat sidebar, panel and settings (read, and
 the sidebar and panel layout; the count of pending approvals for its badge);
