@@ -4285,6 +4285,7 @@ label.setup-kind { display:flex; align-items:center; justify-content:flex-start;
 html:has(.app-shell[data-phone]), body:has(.app-shell[data-phone]) { overflow:hidden; overscroll-behavior:none; }
 .app-shell[data-phone] { position:fixed; inset-block-start:0; inset-inline-start:0; inline-size:100%; block-size:var(--phone-vh, 100%); overflow:hidden;
   grid-template-columns:minmax(0,1fr) !important; grid-template-rows:auto minmax(0,1fr) !important; grid-template-areas:'title' 'page' !important; }
+.app-shell[data-phone] { padding-block-start:env(safe-area-inset-top, 0px); }
 .app-shell[data-phone] > .titlebar { grid-area:title; grid-column:1 / -1 !important; grid-row:1 !important; display:flex; flex-wrap:nowrap; justify-content:flex-start; gap:0; min-block-size:52px; padding:4px 4px; min-inline-size:0; }
 .app-shell[data-phone] > .page-area { grid-area:page; grid-column:1 / -1 !important; grid-row:2 !important; min-inline-size:0; min-block-size:0; overflow:hidden; }
 .app-shell[data-phone] .titlebar-title { flex:1 1 auto; min-inline-size:0; margin:0; padding-inline:4px; font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:start; }
@@ -5240,14 +5241,14 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell[data-rail]:not([data-phone]):has(> .sidebar > .section-sidebar:empty:not([hidden])) > .sidebar { display:none !important; }
 /* Phone phase 1: the drawer's foot holds the sections the phone opens (Chat, Approvals, Board, Agents) above the phone's Settings. */
 .app-shell[data-phone] .phone-drawer-foot { flex-direction:column; gap:4px; }
-/* Android (it keeps its own tab bar for now): the four places sit in the chat drawer's foot. */
+/* The four places in the chat drawer's foot (iPhone and Android; on iPhone Chat has no bottom bar). */
 .app-shell[data-phone] .phone-sections { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; inline-size:100%; align-self:stretch; }
 .app-shell[data-phone] .phone-sections > button { position:relative; display:grid; place-items:center; min-block-size:44px; border:0; border-radius:10px; background:transparent; color:var(--muted); }
 .app-shell[data-phone] .phone-sections > button[aria-current="page"] { background:var(--secondary, rgba(127,127,127,.12)); color:var(--text); }
 .app-shell[data-phone] .phone-sections .footer-sections-dot { position:absolute; inset-block-start:9px; inset-inline-end:calc(50% - 13px); }
 /* The phone's bottom bar: the app's own tab bar is gone (iPhone); it hides while typing so the keyboard has room. */
 .app-shell[data-phone] { grid-template-rows:auto minmax(0,1fr) auto !important; grid-template-areas:'title' 'page' 'tabs' !important; }
-.app-shell[data-phone] > .phone-tabbar { grid-area:tabs; grid-column:1 / -1; grid-row:3; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:4px 8px calc(4px + env(safe-area-inset-bottom)); border-block-start:1px solid var(--border); background:var(--surface, var(--bg)); }
+.app-shell[data-phone] > .phone-tabbar { grid-area:tabs; grid-column:1 / -1; grid-row:3; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:4px 8px calc(4px + env(safe-area-inset-bottom)); background:transparent; }
 html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none; }
 .app-shell[data-phone] > .phone-tabbar > button { position:relative; display:grid; justify-items:center; align-content:center; gap:2px; min-block-size:50px; border:0; border-radius:10px; background:transparent; color:var(--muted); font-size:11px; font-weight:500; }
 .app-shell[data-phone] > .phone-tabbar > button[aria-current="page"] { color:var(--accent); }

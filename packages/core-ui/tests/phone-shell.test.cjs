@@ -75,9 +75,9 @@ test('iPhone: the page draws the bottom bar, the app has no tab bar, and approvi
   const fs = require('node:fs'), path = require('node:path');
   const shell = fs.readFileSync(path.join(__dirname, '../src/SignedInShell.tsx'), 'utf8');
   assert.match(shell, /girruShell\?\.platform === 'ios'/);
-  assert.match(shell, /\{phone&&iosBar&&<nav className="phone-tabbar"/);
-  // Android keeps its own tab bar for now, so its four places stay in the drawer.
-  assert.match(shell, /\{!iosBar&&<nav className="phone-sections"/);
+  assert.match(shell, /\{phone&&iosBar&&page!=='chat'&&<nav className="phone-tabbar"/);
+  // Chat has no bottom bar, so the four places also stay in the chat drawer.
+  assert.match(shell, /<nav className="phone-sections"/);
   const ios = path.join(__dirname, '../../mobile/ios');
   const main = fs.readFileSync(path.join(ios, 'App/Screens/MainTabs.swift'), 'utf8');
   assert.doesNotMatch(main, /TabView/);

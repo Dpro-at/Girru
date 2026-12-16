@@ -38,8 +38,9 @@ struct MainTabs: View {
         }, terminal: data.terminal, confirm: { [model] reason in
             await model.lock.confirmSensitive(reason: reason) != nil
         }, computerId: computer.computerId), opening: opening, language: language)
-        // The page reaches the screen's foot; its bottom bar keeps clear of the home indicator itself.
-        .ignoresSafeArea(.container, edges: .bottom)
+        // The page reaches the screen's top and foot in its own colour; it keeps clear of the status bar and the
+        // home indicator itself. While offline the top stays in place so the offline line shows above the page.
+        .ignoresSafeArea(.container, edges: opening.phase == .ready && !opening.online ? .bottom : [.top, .bottom])
         // E (board P54): the internet went while the page is open; what is on screen stays.
         .safeAreaInset(edge: .top, spacing: 0) {
             if opening.phase == .ready && !opening.online {

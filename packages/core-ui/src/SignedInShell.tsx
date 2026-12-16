@@ -251,8 +251,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([page]));
   useEffect(() => { setOpened(s => s.has(page) ? s : new Set(s).add(page)); }, [page]);
   const mounted = (id: string) => !phone || opened.has(id);
-  // The iPhone app has no tab bar of its own any more: the page draws it at the foot. Android keeps its own for now,
-  // so there the four places stay in the chat drawer.
+  // The iPhone app has no tab bar of its own any more: the page draws it at the foot of every page but Chat
+  // (the owner keeps Chat clear). The four places also sit in the chat drawer, on iPhone and Android.
   const iosBar = phone && (window as { girruShell?: { platform?: unknown } }).girruShell?.platform === 'ios';
   // The phone app opens a page by setting the hash (#approvals after a request banner).
   useEffect(() => {
@@ -460,7 +460,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         {owner && mode === 'live' && <SidebarPhoneButton client={client} onSettings={() => openSettings('phone')}/>}
       </div>}
       {/* Phone board P33: the app's own Settings open from the gear at the foot of the chat drawer. */}
-      {phone&&<div className="sidebar-footer phone-drawer-foot">{!iosBar&&<nav className="phone-sections" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={18}/>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav>}<button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
+      {phone&&<div className="sidebar-footer phone-drawer-foot"><nav className="phone-sections" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={18}/>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
     </aside>
     {(phone || drawer) && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
@@ -520,7 +520,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
     {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
     {/* The phone's bar at the bottom (it replaces the app's own tab bar): Chat, Approvals, Board, Agents. Settings stays in the chat drawer. */}
-    {phone&&iosBar&&<nav className="phone-tabbar" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={22}/><span>{footerSections[id].label}</span>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav>}
+    {phone&&iosBar&&page!=='chat'&&<nav className="phone-tabbar" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={22}/><span>{footerSections[id].label}</span>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav>}
   </div></ComputerDevicesProvider></AgentFacesProvider></LanguageScope>;
 }
 
