@@ -61,7 +61,7 @@ test('the phone list is exactly the chat page (pinned)', async () => {
     ['GET', '/api/chat/conversations/abcdefgh1/usage'], ['GET', '/api/chat/conversations/abcdefgh1/team'],
     ['GET', '/api/chat/conversations/abcdefgh1/schedule'], ['POST', '/api/chat/conversations/abcdefgh1/stop'],
     ['GET', '/api/chat/sidebar'], ['PUT', '/api/chat/sidebar'], ['GET', '/api/chat/panel'], ['PUT', '/api/chat/panel'],
-    ['GET', '/api/chat/last'], ['GET', '/api/chat/settings'], ['GET', '/api/approvals?status=pending&limit=100'],
+    ['GET', '/api/chat/last'], ['PUT', '/api/chat/last'], ['GET', '/api/chat/settings'], ['GET', '/api/approvals?status=pending&limit=100'],
     // Phone board P29: the open chat's meetings, read only.
     ['GET', '/api/meetings?conversationId=abcdefgh1'],
     // The owner's decision (11 November): the desktop side panel, export, delete, Add to board and Remember.

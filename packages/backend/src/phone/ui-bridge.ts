@@ -92,7 +92,8 @@ const CHAT_KINDS: Record<string, Method[]> = {
   'chat-stop': ['POST'],
   sidebar: ['GET', 'PUT'],
   panel: ['GET', 'PUT'],
-  last: ['GET'],
+  // The chat open last, on any device: the phone saves it too, so it reopens the chat the owner left.
+  last: ['GET', 'PUT'],
   'chat-settings': ['GET'],
   // P57: voice messages from the phone (the computer writes out the words) and playing them back;
   // the phone only asks whether speech to text is on, it never sends audio for dictation.
