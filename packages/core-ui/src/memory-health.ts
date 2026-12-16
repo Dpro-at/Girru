@@ -12,6 +12,7 @@ import type { Requester } from './memory-store';
 import type { ContradictionRule, DoctorFix, DoctorKind, DoctorReport, ImportantRule, Retention, RetentionConfig, RoutineRule, RulesChange, ScopeRules } from './memory-pages-contract.js';
 import { queryString } from './memory-pages-contract.js';
 import type { CacheMetrics } from './memory-recall-contract.js';
+import type { ChatReadingHealth } from './local-import-contract.js';
 import { tr } from './i18n';
 
 export type ImportSettings = { enabled: boolean; intervalMinutes: 15 | 30 | 60; status: string; lastRun: number | null };
@@ -24,6 +25,8 @@ export type HealthState = Readonly<{
   importSettings: ImportSettings | null; importDraft: { enabled: boolean; intervalMinutes: 15 | 30 | 60 } | null;
   metrics: CacheMetrics | null; result?: string; stale: boolean;
   rulesScope: string; rules: ScopeRules | null; rulesDraft: RulesDraft | null;
+  /** IMPORT-AGENTS-03: how well chats of coding apps are read (one line). */
+  chats: ChatReadingHealth | null;
 }>;
 
 /** The doctor kinds as the owner reads them. */
@@ -40,23 +43,34 @@ const draftOf = (r: ScopeRules): RulesDraft => ({ routine: r.own.routine ?? 'inh
 
 export class MemoryHealthController extends Store<HealthState> {
   constructor(client: Requester) {
-    super({ phase: 'idle', busy: false, report: null, fixing: false, kinds: [], retention: null, retentionDraft: null, importSettings: null, importDraft: null, metrics: null, stale: false, rulesScope: 'company', rules: null, rulesDraft: null }, client);
+    super({ phase: 'idle', busy: false, report: null, fixing: false, kinds: [], retention: null, retentionDraft: null, importSettings: null, importDraft: null, metrics: null, stale: false, rulesScope: 'company', rules: null, rulesDraft: null, chats: null }, client);
   }
 
   /** Loads the page; the rules shown are those of `scope` (company, department:<id> or project:<slug>). */
   async load(scope = this.getSnapshot().rulesScope) {
     if (this.getSnapshot().phase !== 'ready') this.publish({ phase: 'loading', notice: undefined });
-    const [report, retention, auto, metrics, rules] = await Promise.all([
+    const [report, retention, auto, metrics, rules, chats] = await Promise.all([
       this.read<DoctorReport>('/api/memory/doctor'),
       this.read<Retention>('/api/memory/retention'),
       this.read<{ settings: ImportSettings }>('/api/memory/import/local/automatic'),
       this.read<CacheMetrics>('/api/memory/cache/metrics'),
       this.read<ScopeRules>('/api/memory/scopes/rules' + queryString({ scope })),
+      this.read<{ health: ChatReadingHealth }>('/api/memory/import/local/health'),
     ]);
     if (!report && !retention && !metrics) { this.publish({ phase: 'error', notice: tr('memory.healthAndRulesCouldNotBeLoaded') }); return; }
     this.publish({ phase: 'ready', report, retention, retentionDraft: retention ? { ...retention.config } : null, importSettings: auto?.settings ?? null,
       importDraft: auto ? { enabled: auto.settings.enabled, intervalMinutes: auto.settings.intervalMinutes } : null, metrics,
-      rulesScope: scope, rules, rulesDraft: rules ? draftOf(rules) : null });
+      rulesScope: scope, rules, rulesDraft: rules ? draftOf(rules) : null, chats: chats?.health ?? null });
+  }
+  /** "Read again": chats an older reader imported are read with the current one (a few now, many in the night). */
+  async readChatsAgain() {
+    this.publish({ busy: true, notice: undefined, result: undefined });
+    try {
+      const r = await this.req('POST', '/api/memory/import/local/reread', { confirm: true });
+      if (r.status !== 202) { this.publish({ busy: false, notice: codeOf(r) === 'import_running' ? tr('memory-health.chatsImportRunning') : tr('memory-health.chatsNotStarted') }); return; }
+      const b = r.body as { count: number; queued: boolean; health: ChatReadingHealth };
+      this.publish({ busy: false, chats: b.health, result: b.queued ? tr('memory-health.chatsTonight', { count: String(b.count) }) : tr('memory-health.chatsReadingNow', { count: String(b.count) }) });
+    } catch { this.publish({ busy: false, notice: tr('memory-health.chatsNotStarted') }); }
   }
   async check(keepNotice = false) {
     this.publish({ busy: true, fixed: undefined, ...(keepNotice ? {} : { notice: undefined }) });

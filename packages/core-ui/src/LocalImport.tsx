@@ -34,7 +34,7 @@ export function LocalImportView({ controller: c, active, onReview, client }: { c
   const [onlyNew, setOnlyNew] = useState(true);
   useEffect(() => { if (active && s.phase === 'idle') void c.load(); }, [active, c, s.phase]);
   const q = query.trim().toLowerCase();
-  const shown = s.sessions.filter(x => (source === 'all' || x.source === source) && (!onlyNew || !x.imported) && (!q || [x.title, x.cwd, x.root, x.rootName, x.project?.name].some(t => (t ?? '').toLowerCase().includes(q))));
+  const shown = s.sessions.filter(x => (source === 'all' || x.source === source) && (!onlyNew || !x.imported || x.imported.grown) && (!q || [x.title, x.cwd, x.root, x.rootName, x.project?.name].some(t => (t ?? '').toLowerCase().includes(q))));
   // One group per project folder (a worktree or the same folder on an older computer joins its project), newest first.
   const groups = new Map<string, LocalSession[]>();
   for (const x of shown) { const k = x.root ?? ''; groups.set(k, [...(groups.get(k) ?? []), x]); }
@@ -93,7 +93,7 @@ export function LocalImportView({ controller: c, active, onReview, client }: { c
                 <input type="checkbox" aria-label={tr('discovery.select2', { value: String(x.title || 'conversation') })} checked={s.selected.includes(x.id)} disabled={running} onChange={() => c.toggle(x.id)}/>
                 <button type="button" className="local-import-open" onClick={() => void c.preview(x.id)} aria-label={tr('discovery.preview', { value: String(x.title || 'conversation') })}>
                   <span className="local-import-title" dir="auto">{x.title || tr('discovery.noText')}</span>
-                  <span className="local-import-meta">{SOURCE[x.source]} · {new Date(x.updatedAt).toLocaleDateString()} · {x.turns === null ? size(x.bytes) : tr('discovery.messageCount', { count: x.turns })}{x.cwd && x.root && x.cwd !== x.root ? ` · ${shortPath(x.cwd)}` : ''}{x.imported ? tr('discovery.importedSuggested', { proposed: String(x.imported.proposed) }) : ''} {tr('discovery.preview2')}</span>
+                  <span className="local-import-meta">{SOURCE[x.source]} · {new Date(x.updatedAt).toLocaleDateString()} · {x.turns === null ? size(x.bytes) : tr('discovery.messageCount', { count: x.turns })}{x.cwd && x.root && x.cwd !== x.root ? ` · ${shortPath(x.cwd)}` : ''}{x.imported ? tr('discovery.importedSuggested', { proposed: String(x.imported.proposed) }) : ''}{x.imported?.grown ? tr('discovery.newMessagesSince') : ''} {tr('discovery.preview2')}</span>
                 </button>
               </div>
             </li>)}</ul>

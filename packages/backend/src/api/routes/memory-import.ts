@@ -36,7 +36,8 @@ import { listLocalSessions, findSession, readSession, matchProject, rootDrawerKe
 import { listProjects } from '../../repositories/chat-conversations.js';
 import { automaticImportSettings, configureAutomaticImport, runAutomaticImportNow, runDueAutomaticImports } from '../../memory/import/automatic-project-import.js';
 import { scanProjectDocuments, previewProjectDocument } from '../../memory/import/project-documents.js';
-import { MAX_SESSIONS_PER_IMPORT, getJob, importedSessions, latestImportJob, pauseImport, resumeImport, startImport } from '../../memory/import/local-import.js';
+import { MAX_SESSIONS_PER_IMPORT, chatGrew, getJob, importedSessions, latestImportJob, pauseImport, resumeImport, startImport, startReread } from '../../memory/import/local-import.js';
+import { chatReadingHealth } from '../../memory/import/chat-reading-health.js';
 import { isLoopbackPeer } from './terminal.js';
 import { redactImportText } from '../../memory/import/redact.js';
 import { projectKeyOf } from '../../memory/project-keys.js';
@@ -160,7 +161,28 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
       return projectOf.get(k)!;
     };
     // Titles come from the first message: secrets are removed from them too. Earlier ids stay on the server.
-    return { sessions: sessions.map(({ legacyId, ...x }) => ({ ...x, title: redactImportText(x.title).text, project: linked(x.cwd, x.root, x.rootName), imported: done.get(x.id) ?? done.get(legacyId) ?? null })), archive: '~/.dpro/imports', ...(job ? { job } : {}) };
+    // An import saved under any earlier id of the conversation counts; `grown`: it has more to read since.
+    return { sessions: sessions.map(({ legacyId: _legacy, aliases, fingerprint, ...x }) => {
+      const imp = aliases.map(a => done.get(a)).find(Boolean);
+      return { ...x, title: redactImportText(x.title).text, project: linked(x.cwd, x.root, x.rootName),
+        imported: imp ? { importedAt: imp.importedAt, proposed: imp.proposed, grown: chatGrew(imp, { turns: x.turns, fingerprint }) } : null };
+    }), archive: '~/.dpro/imports', ...(job ? { job } : {}) };
+  });
+  // IMPORT-AGENTS-03: how well the chats of coding apps are read (one plain line for Memory health).
+  fastify.get('/api/memory/import/local/health', { config }, async (request, reply) => {
+    const owner = localOwner(request, reply); if (!owner) return reply;
+    return { health: await chatReadingHealth(owner.userId!) };
+  });
+  // "Read again": chats an older reader imported (owner only, confirmed); many wait for the night work.
+  fastify.post('/api/memory/import/local/reread', { config }, async (request, reply) => {
+    const owner = localOwner(request, reply); if (!owner) return reply;
+    const b = body(request);
+    if (b.confirm !== true || Object.keys(b).length !== 1) return reply.code(400).send({ error: 'Confirm reading the chats again', code: 'invalid_input' });
+    try {
+      const r = await startReread(owner.userId!);
+      audit(request, owner, 'memory_import.reread', r.job?.id ?? '-', { chats: r.count, queued: r.queued ? 1 : 0 });
+      return reply.code(202).send({ count: r.count, queued: r.queued, ...(r.job ? { job: r.job } : {}), health: await chatReadingHealth(owner.userId!) });
+    } catch (err: any) { if (err.code === 'import_running') return reply.code(409).send({ error: 'An import is already running', code: 'import_running' }); throw err; }
   });
   fastify.post('/api/memory/import/local', { config }, async (request, reply) => {
     const owner = localOwner(request, reply);

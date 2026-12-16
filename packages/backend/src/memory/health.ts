@@ -71,7 +71,7 @@ async function counts(ownerId: string, sinceMs: number): Promise<Record<string, 
 }
 
 export type HealthState = 'ok' | 'needs_you';
-export interface HealthRow { id: 'remembering' | 'saving' | 'backups' | 'coding_apps' | 'background' | 'memory_helper'; state: HealthState; word: string; detail: Record<string, unknown> }
+export interface HealthRow { id: 'remembering' | 'saving' | 'backups' | 'coding_apps' | 'coding_chats' | 'background' | 'memory_helper'; state: HealthState; word: string; detail: Record<string, unknown> }
 
 /** The health view (owner only, callers check). */
 export async function memoryHealth(ownerId: string, now: Date = new Date()): Promise<{ checkedAt: string; rows: HealthRow[] }> {
@@ -103,6 +103,11 @@ export async function memoryHealth(ownerId: string, now: Date = new Date()): Pro
   const { cliConfigDir } = await import('../services/instance-identity.js');
   const queued = queuedHandoffs(cliConfigDir());
   rows.push({ id: 'coding_apps', state: queued > 0 ? 'needs_you' : 'ok', word: queued > 0 ? `${queued} handoff${queued === 1 ? '' : 's'} waiting` : 'Up to date', detail: { queuedHandoffs: queued } });
+
+  // IMPORT-AGENTS-03: how well the chats of coding apps are read (plain words; a newer reader can read them again).
+  const { chatReadingHealth } = await import('./import/chat-reading-health.js');
+  const chats = await chatReadingHealth(ownerId).catch(() => null);
+  if (chats) rows.push({ id: 'coding_chats', state: chats.state, word: chats.word, detail: { note: chats.note, ...chats.detail } });
 
   const doctor = await sql().read(one<{ at: string; detail: string | null }>("SELECT at, detail FROM memory_health_events WHERE owner_id = ? AND kind = 'doctor' ORDER BY at DESC LIMIT 1", ownerId)).catch(() => undefined);
   // The doctor's counts per kind (doctor.ts); any issue means something to tidy (the owner confirms fixes).

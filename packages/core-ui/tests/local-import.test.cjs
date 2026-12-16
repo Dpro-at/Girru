@@ -196,3 +196,19 @@ test('a new import while another is unfinished says so plainly', async t => {
   assert.match(c.getSnapshot().notice, /Another import is not finished yet/);
   assert.equal(c.getSnapshot().busy, false);
 });
+
+test('IMPORT-AGENTS-03: chat reading health, Read again (confirmed only) and chats with new messages', () => {
+  const health = { id: 'coding_chats', state: 'ok', word: 'A better reader is ready', note: 'Chats you imported before can be read again.', detail: { read: 3, withSkips: 0, changedFormat: [], canReadAgain: 2, waitingForNight: 0, file: '/secret' } };
+  assert.equal(allowedLocalImport('GET', '/api/memory/import/local/health'), true);
+  assert.equal(allowedLocalImport('POST', '/api/memory/import/local/health'), false);
+  assert.equal(allowedLocalImport('POST', '/api/memory/import/local/reread', { confirm: true }), true);
+  for (const b of [undefined, {}, { confirm: false }, { confirm: true, ids: [SID] }]) assert.equal(allowedLocalImport('POST', '/api/memory/import/local/reread', b), false, JSON.stringify(b));
+  assert.equal(allowed('POST', '/api/memory/import/local/reread', { confirm: true }), true, 'bridge');
+  const h = localImportResponse('/api/memory/import/local/health', 200, { health });
+  assert.equal(h.health.detail.canReadAgain, 2); assert.ok(!JSON.stringify(h).includes('/secret'));
+  assert.throws(() => localImportResponse('/api/memory/import/local/health', 200, { health: { ...health, id: 'other' } }));
+  const r = localImportResponse('/api/memory/import/local/reread', 202, { count: 25, queued: true, health: { ...health, detail: { ...health.detail, waitingForNight: 25 } } });
+  assert.deepEqual([r.count, r.queued, r.health.detail.waitingForNight], [25, true, 25]);
+  const list = localImportResponse('/api/memory/import/local', 200, { archive: '', sessions: [{ id: SID, source: 'codex', title: 't', updatedAt: 'u', bytes: 1, turns: 4, imported: { importedAt: 'i', proposed: 1, grown: true } }] });
+  assert.equal(list.sessions[0].imported.grown, true);
+});

@@ -66,7 +66,7 @@ export class DiscoveryFileSystem {
   readdir(file: string): Promise<string[]>;
   readdir(file: string, options: { withFileTypes: true }): Promise<Dirent[]>;
   async readdir(file: string, options?: { withFileTypes: true }): Promise<string[] | Dirent[]> { const entries: Shape[] = await this.request('readdir', file); return options?.withFileTypes ? entries.map(hydrate) as unknown as Dirent[] : entries.map(entry => entry.name!); }
-  async readRegularFile(file: string, limit: number, options: { truncate?: boolean; root?: string } = {}) {
+  async readRegularFile(file: string, limit: number, options: { truncate?: boolean; root?: string; offset?: number } = {}) {
     const result = await this.request('read', file, { limit, options });
     return { data: Buffer.from(result.data, 'base64'), stat: hydrate(result.stat) as unknown as Stats, truncated: result.truncated as boolean };
   }

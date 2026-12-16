@@ -5,8 +5,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { dataPath } from '../../config/data-root.js';
 import type { ImportJob } from './local-import.js';
 export type PreviewCheckpoint = { id: string; version: number; hash: string; key: string; include: boolean; count?: number; proposals?: string[] };
-export type SessionCheckpoint = { id: string; source: string; archive: string; dropped: number; rebuild?: boolean; previews: PreviewCheckpoint[] };
-export type SavedImport = ImportJob & { v: 1; ids: string[]; cursor: number; skipped: number; automatic?: boolean; current?: SessionCheckpoint };
+/**
+ * A conversation being imported. For a chat: `row` (the id its import row has, an earlier id kept), where the reading stopped
+ * (`turnsRead`, `headHash`), the file's `fingerprint` and what the row held before (`priorProposed`): ids and counts only.
+ */
+export type SessionCheckpoint = { id: string; source: string; archive: string; dropped: number; rebuild?: boolean; previews: PreviewCheckpoint[];
+  row?: string; turnsRead?: number; headHash?: string; fingerprint?: string; priorProposed?: number };
+/** `reread`: the owner asked to read chats again with a newer reader (IMPORT-AGENTS-03). */
+export type SavedImport = ImportJob & { v: 1; ids: string[]; cursor: number; skipped: number; automatic?: boolean; reread?: boolean; current?: SessionCheckpoint };
 const UUID = /^[0-9a-f-]{36}$/;
 const writes = new Map<string, Promise<void>>();
 const folder = () => dataPath('local-import-jobs');

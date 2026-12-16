@@ -63,6 +63,11 @@ export function HealthView({ c, conflicts, onReview, onFiles, part }: { c: Memor
         <div className="mem-card-head"><h3>{tr('memory-health.healthCheck')}</h3><span className="fine-print">{r ? tr('memory-health.checkedMemories', { value: String(ago(r.checkedAt) === 'now' ? 'just now' : `${ago(r.checkedAt)} ago`), total: String(r.total) }) : tr('memory-health.notChecked')}</span></div>
         {CHECKS.map(ch => { const n = c.count(ch.kinds);
           return <div key={ch.label} className="mem-check"><span className="mem-dot" data-health={n ? 'attention' : 'ok'}/><span className="mem-check-label">{ch.label}<small className="fine-print"><span title={ch.kinds.includes('embedding-missing') && r?.embeddingModel ? tr('memory-health.indexedWith', { embeddingModel: String(r.embeddingModel) }) : undefined}>{ch.note}</span></small></span><span className="mem-check-count">{n}</span></div>; })}
+        {s.chats && <div className="mem-check" data-check="coding-chats"><span className="mem-dot" data-health={s.chats.state === 'needs_you' ? 'attention' : 'ok'}/>
+          <span className="mem-check-label">{tr('memory-health.chatsFromCodingApps')}<small className="fine-print">{s.chats.word}. {s.chats.note}</small></span>
+          {s.chats.detail.canReadAgain > 0 && !s.chats.detail.waitingForNight
+            ? <button type="button" className="link-button mem-check-count" disabled={s.busy} title={tr('memory-health.readAgainHint')} onClick={() => void c.readChatsAgain()}>{tr('memory-health.readAgain')}</button>
+            : <span className="mem-check-count" aria-hidden="true"/>}</div>}
         <div className="mem-check"><span className="mem-dot" data-health={conflicts ? 'problem' : 'ok'}/><span className="mem-check-label">{trn('memory-health.openConflicts', { small: <small className="fine-print">{tr('memory-health.waitingInReview')}</small> })}</span><button type="button" className="link-button mem-check-count" onClick={onReview}>{conflicts ?? '…'}</button></div>
         {!s.fixing && <div className="actions mem-push-down">
           <button type="button" disabled={s.busy} onClick={() => void c.check()}>{tr('memory-health.checkAgain')}</button>

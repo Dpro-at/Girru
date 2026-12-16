@@ -233,5 +233,6 @@
   "resultNotShownAgain": "{n} not shown again.",
   "resultMerged": "Shown as one project: {name}. The folders stay where they are.",
   "resultSeparated": "Shown apart again.",
-  "resultNotSuggested": "Not suggested again."
+  "resultNotSuggested": "Not suggested again.",
+  "newMessagesSince": " · new messages since"
 }

@@ -145,6 +145,8 @@ const DEFAULT_STEPS: NightSteps = {
     const before = await pendingProposals(ownerId);
     const seen = new Set((await pendingIdeas(ownerId)).map((i) => i.id));
     try { const { runAutomaticImportNow } = await import('./import/automatic-project-import.js'); await runAutomaticImportNow(ownerId); } catch { /* import off or nothing to do */ }
+    // IMPORT-AGENTS-03: chats the owner asked to read again (many wait for the night).
+    if (!hooks.shouldStop?.()) try { const { runQueuedReread } = await import('./import/local-import.js'); await runQueuedReread(ownerId); } catch { /* nothing queued */ }
     // MemorySearchProject S1e part 3: an owner's file that changed and now says something else than its memory.
     try { const { checkOwnerFileLinks } = await import('./bridge/owner-file-links.js'); await checkOwnerFileLinks(ownerId, { shouldStop: hooks.shouldStop }); } catch { /* nothing linked */ }
     const ideas = (await pendingIdeas(ownerId)).filter((i) => !seen.has(i.id));

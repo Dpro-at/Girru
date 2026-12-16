@@ -17,6 +17,7 @@ const report = (hash, dup) => ({ checkedAt: '2026-10-21T11:54:00.000Z', embeddin
 function backend({ changed = false } = {}) {
   let rules = { scope: 'company', own: { routine: null, important: null, contradiction: null, reviewerAgentId: null, weeklyDay: null, weeklyHour: null, updatedAt: null }, effective: { routine: 'save', important: 'ask', contradiction: 'ask', from: { routine: 'default', important: 'default', contradiction: 'default' }, reviewerAgentId: null, weekly: { day: 1, hour: 9 } } };
   const calls = []; let hash = H1, dup = 4, retention = { enabled: false, taskTtlDays: 90, experienceAfterDays: 180, experienceMinGroup: 3 }, auto = { enabled: true, intervalMinutes: 15, nextRun: 0, lastRun: null, status: 'idle', lastImported: 0, lastProposed: 0, notice: '' };
+  let chats = { id: 'coding_chats', state: 'ok', word: 'A better reader is ready', note: 'Chats you imported before can be read again.', detail: { read: 3, withSkips: 0, changedFormat: [], canReadAgain: 25, waitingForNight: 0 } };
   const client = { request: async r => {
     calls.push(r); assert.ok(allowedRequest(r.method, r.path, r.body), `${r.method} ${r.path}`); assert.ok(allowed(r.method, r.path, r.body), `bridge ${r.method} ${r.path}`);
     const f = (status, x) => memoryPagesRoute(r.path) ? memoryPagesResponse(r.path, status, x) : memoryRecallRoute(r.path) ? memoryRecallResponse(r.path, status, x) : localImportRoute(r.path) ? localImportResponse(r.path, status, x) : x;
@@ -28,6 +29,8 @@ function backend({ changed = false } = {}) {
       return out({ fixed: { duplicate: 4 }, skipped: [], report: report(hash, 0) });
     }
     if (r.path === '/api/memory/retention') { if (r.method === 'PUT') { retention = { ...retention, ...r.body }; return out({ config: retention }); } return out({ config: retention, runs: [] }); }
+    if (r.path === '/api/memory/import/local/health') return out({ health: chats });
+    if (r.path === '/api/memory/import/local/reread') { chats = { ...chats, word: 'Reading again tonight', detail: { ...chats.detail, waitingForNight: 25 } }; return out({ count: 25, queued: true, health: chats }, 202); }
     if (r.path === '/api/memory/import/local/automatic') { if (r.method === 'PUT') auto = { ...auto, ...r.body }; return out({ settings: auto }); }
     if (r.path === '/api/memory/cache/metrics') return out({ process: { caches: { pack: { hits: 8, misses: 2, hitRate: 0.8 } }, ttftMs: { p50: 1400 }, packChars: { avg: 12400 } }, recent: { turns: 10, packHitRate: 0.82, ttftMs: { p50: 1400 } }, budget: { numCtx: 32768, summaryTokens: 600 } });
     if (r.path.startsWith('/api/memory/scopes/rules')) {
@@ -92,4 +95,17 @@ test('rules save only what changed: the scope rules (null = inherit), retention 
   await c.saveRules();
   assert.deepEqual(calls.filter(r => r.method === 'PUT' && r.path === '/api/memory/scopes/rules').pop().body, { scope: 'project:flowxtra', routine: null });
   c.dispose();
+});
+
+test('IMPORT-AGENTS-03: chats from coding apps are one line in the health check; Read again asks once and many wait for the night', async () => {
+  const { client, calls } = backend();
+  const c = new MemoryHealthController(client);
+  await c.load();
+  let html = renderToStaticMarkup(React.createElement(HealthView, { c, conflicts: 0, onReview: () => {}, onFiles: () => {} }));
+  assert.match(html, /Chats from coding apps/); assert.match(html, /A better reader is ready/); assert.match(html, />Read again</);
+  await c.readChatsAgain();
+  assert.deepEqual(calls.find(r => r.path === '/api/memory/import/local/reread').body, { confirm: true });
+  assert.match(c.getSnapshot().result, /25 chats will be read again tonight/);
+  html = renderToStaticMarkup(React.createElement(HealthView, { c, conflicts: 0, onReview: () => {}, onFiles: () => {} }));
+  assert.match(html, /Reading again tonight/); assert.doesNotMatch(html, />Read again</, 'no second button while waiting');
 });

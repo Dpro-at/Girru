@@ -14,6 +14,13 @@ async function read(file, limit, options = {}) {
     const stat = await handle.stat(), entry = await fs.lstat(file);
     if (!stat.isFile() || entry.isSymbolicLink() || entry.dev !== stat.dev || entry.ino !== stat.ino) throw Object.assign(Error(), { code: 'EACCES' });
     if (root) { const relative = path.relative(root, await fs.realpath(file)); if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw Object.assign(Error(), { code: 'EACCES' }); }
+    // A piece of a larger file (a long conversation is read in pieces, never whole).
+    const offset = Number.isSafeInteger(options.offset) && options.offset > 0 ? options.offset : 0;
+    if (offset) {
+      const want = Math.max(0, Math.min(limit, stat.size - offset)); const piece = Buffer.alloc(want); let got = 0;
+      while (got < want) { const chunk = await handle.read(piece, got, want - got, offset + got); if (!chunk.bytesRead) break; got += chunk.bytesRead; }
+      return { data: piece.subarray(0, got).toString('base64'), stat: shape(stat), truncated: offset + got < stat.size };
+    }
     if (stat.size > limit && !options.truncate) throw Object.assign(Error(), { code: 'EFBIG' });
     const bytes = Buffer.alloc(Math.min(stat.size + 1, limit + 1)); let used = 0;
     while (used < bytes.length) { const chunk = await handle.read(bytes, used, bytes.length - used, used); if (!chunk.bytesRead) break; used += chunk.bytesRead; }

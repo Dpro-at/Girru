@@ -77,5 +77,12 @@
   "barSearchByMeaning": "Search by meaning",
   "scopeDefault": "default",
   "scopeCompany": "company",
-  "scopeDepartment": "department {name}"
+  "scopeDepartment": "department {name}",
+  "chatsFromCodingApps": "Chats from coding apps",
+  "readAgain": "Read again",
+  "readAgainHint": "Read the chats you imported before with the newer reader. Facts you forgot or changed stay as they are.",
+  "chatsReadingNow": "Reading {count} chats again. New facts wait for you in Needs you.",
+  "chatsTonight": "{count} chats will be read again tonight, while the computer rests.",
+  "chatsImportRunning": "An import is already running. Try again when it is done.",
+  "chatsNotStarted": "Reading the chats again did not start. Try again."
 }

@@ -77,7 +77,7 @@ test('failures are counted; the second of a kind in a day raises one notice', as
   assert.equal(notices(), before + 1, 'one notice for the burst');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM memory_health_events WHERE ref LIKE '%memory text%'").get().n, 0, 'refs are ids only');
   const h = await H.memoryHealth(OWNER);
-  assert.deepEqual(h.rows.map((r) => r.id), ['remembering', 'saving', 'backups', 'coding_apps', 'background']);
+  assert.deepEqual(h.rows.map((r) => r.id), ['remembering', 'saving', 'backups', 'coding_apps', 'coding_chats', 'background']);
   const saving = h.rows.find((r) => r.id === 'saving');
   assert.equal(saving.state, 'needs_you');
   assert.equal(saving.word, '3 not saved');
@@ -164,7 +164,7 @@ test('routes: off = 404, owner gets health and the support file', async () => {
   process.env.GIRRU_STORE_P9 = '1';
   const h = await call('/api/memory/health');
   assert.equal(h.statusCode, 200, h.body);
-  assert.equal(h.json().rows.length, 5);
+  assert.equal(h.json().rows.length, 6);
   const s = await call('/api/memory/health/support');
   assert.equal(s.statusCode, 200);
   assert.match(s.headers['content-disposition'], /girru-support-/);

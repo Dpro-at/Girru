@@ -47,7 +47,11 @@ call memory_doctor_fix with that reportHash (the owner approves the fix).`,
       // MEM-TRUST-01 (board RT3): the same reply speed lines as Health (times only).
       const { replySpeed, replySpeedText } = await import('../../memory/context/trace.js');
       const speed = await replySpeed(toolMemoryUser(context)!).catch(() => null);
-      return { content: [{ type: 'text', text: `${summary(report)}\n\n${replySpeedText(speed)}` }], data: { success: true, ...report, speed } } as ToolResult;
+      // IMPORT-AGENTS-03: the same "Chats from coding apps" line as Memory health.
+      const { chatReadingHealth } = await import('../../memory/import/chat-reading-health.js');
+      const chats = await chatReadingHealth(toolMemoryUser(context)!).catch(() => null);
+      const chatLine = chats ? `\n\nChats from coding apps: ${chats.word}. ${chats.note}${chats.detail.canReadAgain ? ' The owner can choose Read again in Settings › Memory health.' : ''}` : '';
+      return { content: [{ type: 'text', text: `${summary(report)}\n\n${replySpeedText(speed)}${chatLine}` }], data: { success: true, ...report, speed, chats } } as ToolResult;
     } catch (err) {
       if (err instanceof ScopeError) return fail(err.message);
       throw err;

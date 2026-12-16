@@ -16,7 +16,7 @@
  *               check) into pending memory proposals; nothing is remembered until
  *               the owner approves them
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,10 @@ import { listProjects } from '../../repositories/chat-conversations.js';
 import { createPreview, commitPreview, getImportSettings } from './pipeline.js';
 import { redactImportText } from './redact.js';
 import { readProjectDocument } from './project-documents.js';
-import { SOURCE_NAMES as CONVERSATION_NAMES, findSession, matchProject, projectRoot, readSession, rootDrawerKey, transcriptMarkdown, type LocalSource, type Turn } from './local-agents.js';
+import { SOURCE_NAMES as CONVERSATION_NAMES, findSession, listLocalSessions, matchProject, projectRoot, readSession, rootDrawerKey, transcriptMarkdown, type LocalSource, type Turn } from './local-agents.js';
+import { READER_VERSION, REREAD_NOW_LIMIT, olderReadings, queueReread, recordReading, takeQueuedReread } from './chat-reading-health.js';
+import { discoveryFs } from '../../services/discovery-fs.js';
+import { readLedger, textMac } from '../forget-ledger.js';
 import { projectKeyOf } from '../project-keys.js';
 
 type ImportSource = LocalSource | 'project-files';
@@ -116,8 +119,9 @@ export const ollamaExtract: ExtractFn = async (text, ctx) => {
  */
 export function condensed(turns: Turn[], who: string): string {
   const cut = (t: string, n: number) => (t.length > n ? `${t.slice(0, n).trimEnd()} …` : t);
-  const owner = (t: Turn) => `Owner: ${cut(t.text.replace(/\n{3,}/g, '\n\n'), OWNER_TURN_CHARS)}`;
-  const agent = (t: Turn) => `${who}: ${cut(t.text.replace(/\s+/g, ' '), AGENT_TURN_CHARS)}`;
+  // Earlier context the app shortened away (Gemini CLI) is marked, so the newer turns win over it.
+  const owner = (t: Turn) => `Owner${t.older ? ' (earlier)' : ''}: ${cut(t.text.replace(/\n{3,}/g, '\n\n'), OWNER_TURN_CHARS)}`;
+  const agent = (t: Turn) => `${who}${t.older ? ' (earlier)' : ''}: ${cut(t.text.replace(/\s+/g, ' '), AGENT_TURN_CHARS)}`;
   const budget = CHUNK_CHARS * MAX_CHUNKS;
   let lines = turns.map(t => (t.role === 'user' ? owner(t) : agent(t)));
   if (lines.join('\n\n').length > budget) lines = turns.filter(t => t.role === 'user').map(owner);
@@ -179,8 +183,24 @@ async function knownContents(userId: string): Promise<string[]> {
   const stored = await q.all<{ content: string }>("SELECT content FROM memories WHERE user_id = ? AND (status IS NULL OR status = 'active') ORDER BY created_at DESC", userId).catch(unavailable);
   const pending = await q.all<{ changes: string }>("SELECT changes FROM memory_file_proposals WHERE user_id = ? AND status = 'pending' AND source = 'import'", userId).catch(unavailable);
   const fromPending = pending.flatMap(r => { try { return (JSON.parse(r.changes) as any[]).map(c => c?.after?.content).filter((c): c is string => typeof c === 'string'); } catch { return []; } });
-  return [...stored.map(r => r.content), ...fromPending];
+  // IMPORT-AGENTS-03: every earlier wording of a memory (one the owner changed, one in the trash) counts as known,
+  // so reading a chat again never brings back a fact the owner changed or threw away.
+  const history = await q.all<{ content: string }>('SELECT content FROM memory_versions WHERE user_id = ? AND content IS NOT NULL ORDER BY created_at DESC LIMIT 5000', userId).catch(unavailable);
+  return [...stored.map(r => r.content), ...fromPending, ...history.map(r => r.content)];
 }
+/**
+ * Facts the owner forgot: their text is gone, only a keyed hash is in the forget ledger
+ * (forget-ledger.ts). A memory with exactly that text is never proposed again.
+ */
+export function forgottenFilter(userId: string): (content: string) => boolean {
+  const macs = new Set(readLedger().filter(l => l.userId === userId && l.mac).map(l => l.mac!));
+  if (!macs.size) return () => false;
+  return (content) => { const mac = textMac(content.trim()); return !!mac && macs.has(mac); };
+}
+/** A short hash of a conversation's first message: a different conversation under the same name is never taken for a longer one. */
+export const headHash = (turns: Turn[]) => { const first = turns.find(t => t.role === 'user' && !t.older); return first ? createHash('sha256').update(first.text.slice(0, 2000)).digest('hex').slice(0, 16) : ''; };
+/** A chat changed within this time is still being written: it is read on a later run. */
+const SETTLE_MS = 3000;
 
 /** Steps 4-5 for one conversation: extract per piece, keep only supported memories, merge repeats. */
 export async function extractMemories(extract: ExtractFn, text: string, ctx: { source: ImportSource; cwd: string | null; signal?: AbortSignal }, ownerWords: string, known: string[] = []): Promise<{ memories: Extracted[]; dropped: number }> {
@@ -203,15 +223,21 @@ export async function extractMemories(extract: ExtractFn, text: string, ctx: { s
   return { memories: unique, dropped: dropped + memories.length - unique.length };
 }
 
-export async function importedSessions(userId: string): Promise<Map<string, { importedAt: string; proposed: number }>> {
-  const rows = await q.all<{ session_id: string; imported_at: string; proposed: number }>('SELECT session_id, imported_at, proposed FROM local_agent_imports WHERE user_id = ?', userId);
-  return new Map(rows.map(r => [r.session_id, { importedAt: r.imported_at, proposed: r.proposed }]));
+/** `turnsRead` and `fingerprint` tell whether the chat grew since (null for imports from before IMPORT-AGENTS-03). */
+export async function importedSessions(userId: string): Promise<Map<string, { importedAt: string; proposed: number; turnsRead: number | null; fingerprint: string | null }>> {
+  const rows = await q.all<{ session_id: string; imported_at: string; proposed: number; turns_read: number | null; fingerprint: string | null }>('SELECT session_id, imported_at, proposed, turns_read, fingerprint FROM local_agent_imports WHERE user_id = ?', userId);
+  return new Map(rows.map(r => [r.session_id, { importedAt: r.imported_at, proposed: Number(r.proposed), turnsRead: r.turns_read === null ? null : Number(r.turns_read), fingerprint: r.fingerprint }]));
+}
+/** Whether a listed chat has more to read than its import read (its turns when counted, else its file changed). */
+export function chatGrew(imported: { turnsRead: number | null; fingerprint: string | null }, listed: { turns: number | null; fingerprint: string }): boolean {
+  if (imported.turnsRead === null) return false;
+  return listed.turns !== null ? listed.turns > imported.turnsRead : imported.fingerprint !== listed.fingerprint;
 }
 
 const jobs = new Map<string, SavedImport>();
 const workers = new Map<string, { promise: Promise<void>; abort: AbortController }>();
 let stopping = false;
-type Options = { extract?: ExtractFn; home?: string; automatic?: boolean; resume?: boolean };
+type Options = { extract?: ExtractFn; home?: string; automatic?: boolean; resume?: boolean; reread?: boolean };
 const publicJob = (j: SavedImport): ImportJob => ({ id: j.id, userId: j.userId, total: j.total, done: j.done, proposed: j.proposed, dropped: j.dropped, status: j.status, notice: j.notice, startedAt: j.startedAt, errors: j.errors, automatic: j.automatic === true });
 async function loadJobs() {
   const active = new Set(workers.keys());
@@ -245,7 +271,7 @@ async function admitImport(userId: string, ids: string[], opts: Options = {}): P
   try {
     await loadJobs(); existing = [...jobs.values()].find(j => j.userId === userId && j.cursor < j.ids.length);
     if (existing && !ids.every(id => existing!.ids.includes(id))) throw Object.assign(new Error('An import is already running'), { code: 'import_running' });
-    const job: SavedImport = existing ?? { v: 1, id: randomUUID(), userId, ids: [...ids], automatic: opts.automatic === true, cursor: 0, skipped: 0, total: ids.length, done: 0, proposed: 0, dropped: 0, status: 'running', startedAt: Date.now(), errors: 0 };
+    const job: SavedImport = existing ?? { v: 1, id: randomUUID(), userId, ids: [...ids], automatic: opts.automatic === true, ...(opts.reread ? { reread: true } : {}), cursor: 0, skipped: 0, total: ids.length, done: 0, proposed: 0, dropped: 0, status: 'running', startedAt: Date.now(), errors: 0 };
     jobs.set(job.id, job); stopping = false; await kick(job, opts, release); return publicJob(job);
   } catch (error) { await release(); throw error; }
 }
@@ -286,6 +312,27 @@ export async function resumePendingImports(opts: Options = {}) {
     if (owner?.role === 'owner' && owner.status === 'active') await resumeImport(job.userId, job.id, opts);
   }
 }
+/**
+ * IMPORT-AGENTS-03 "Read again": chats an older reader imported are read with the current one, only when
+ * the owner asks. A few start now; more wait for the night work. The same pipeline runs: Needs you,
+ * duplicate check, contradictions; facts the owner forgot, threw away or changed never come back.
+ */
+export async function startReread(userId: string, opts: Options & { now?: boolean } = {}): Promise<{ count: number; queued: boolean; job?: ImportJob }> {
+  const older = new Set(await olderReadings(userId));
+  if (!older.size) return { count: 0, queued: false };
+  const ids = (await listLocalSessions(opts.home)).filter(s => s.aliases.some(a => older.has(a))).map(s => s.id);
+  if (!ids.length) return { count: 0, queued: false };
+  if (ids.length > REREAD_NOW_LIMIT && !opts.now) { await queueReread(userId, ids); return { count: ids.length, queued: true }; }
+  const job = await startImport(userId, ids.slice(0, MAX_SESSIONS_PER_IMPORT), { ...opts, reread: true });
+  return { count: ids.length, queued: false, job };
+}
+/** Night work: the chats waiting to be read again (one import at a time; the rest stay queued). */
+export async function runQueuedReread(userId: string, opts: Options = {}): Promise<number> {
+  const ids = await takeQueuedReread(userId); if (!ids.length) return 0;
+  const now = ids.slice(0, MAX_SESSIONS_PER_IMPORT);
+  if (ids.length > now.length) await queueReread(userId, ids.slice(now.length));
+  try { await startImport(userId, now, { ...opts, reread: true }); return now.length; } catch { await queueReread(userId, now); return 0; }
+}
 export async function stopLocalImports() {
   stopping = true; for (const w of workers.values()) w.abort.abort();
   await Promise.allSettled([...workers.values()].map(w => w.promise));
@@ -312,22 +359,52 @@ async function runImport(job: SavedImport,extract: ExtractFn, home: string | und
   while (job.cursor < job.ids.length && !halted()) {
     const id = job.ids[job.cursor], startCursor = job.cursor;
     try {
-      // A conversation imported under its earlier id (by file path) counts as imported.
-      const earlier = job.current ? undefined : (await findSession(id, home))?.legacyId;
-      const existing = await q.one<{ proposed: number }>('SELECT proposed FROM local_agent_imports WHERE user_id = ? AND session_id IN (?, ?)', job.userId, id, earlier ?? id);
-      if (existing) { if (job.current) { job.proposed += Number(existing.proposed); job.dropped += job.current.dropped; } else job.skipped++; job.current = undefined; job.cursor++; job.done = job.cursor; await saveImport(job); continue; }
+      type Row = { session_id: string; proposed: number; turns_read: number | null; head_hash: string | null; fingerprint: string | null; reader_version: number | null };
+      const skip = async () => { job.skipped++; job.current = undefined; job.cursor++; job.done = job.cursor; await saveImport(job); };
+      if (job.current && !job.current.rebuild) {
+        // Resumed after this job saved the conversation's row: it is finished (a row from an earlier import is not this job's).
+        const row = await q.one<Row>('SELECT session_id, proposed, turns_read, head_hash, fingerprint, reader_version FROM local_agent_imports WHERE user_id = ? AND session_id = ?', job.userId, job.current.row ?? id);
+        if (row && (job.current.fingerprint === undefined || (row.fingerprint === job.current.fingerprint && Number(row.turns_read) === job.current.turnsRead && Number(row.reader_version) === READER_VERSION))) {
+          job.proposed += Number(row.proposed) - (job.current.priorProposed ?? 0); job.dropped += job.current.dropped;
+          job.current = undefined; job.cursor++; job.done = job.cursor; await saveImport(job); continue;
+        }
+      }
       if (!job.current || job.current.rebuild) {
       const prior = job.current;
       const document = await readProjectDocument(job.userId, id);
-      const found = document ? { source: 'project-files' as const } : await findSession(id, home);
+      const ref = document ? null : await findSession(id, home);
+      // IMPORT-AGENTS-03: every id the conversation was known by (file path, file name, thread) finds its row; the row keeps its id.
+      const aliases = [...new Set([id, ...(ref?.aliases ?? []), ...(ref?.legacyId ? [ref.legacyId] : [])])];
+      const existing = await q.one<Row>(`SELECT session_id, proposed, turns_read, head_hash, fingerprint, reader_version FROM local_agent_imports WHERE user_id = ? AND session_id IN (${aliases.map(() => '?').join(', ')}) ORDER BY imported_at DESC LIMIT 1`, job.userId, ...aliases);
+      if (existing && !prior && (document || !ref)) { await skip(); continue; }
+      const found = document ? { source: 'project-files' as const } : ref;
       if (!found) throw new Error('Session not found');
+      // A chat still being written is read on a later run.
+      const stat = ref && ref.source !== 'antigravity' ? await discoveryFs.stat(ref.file).catch(() => null) : null;
+      if (existing && !prior && stat && Date.now() - stat.mtimeMs < SETTLE_MS) { await skip(); continue; }
       const s = document ? { turns: (document.text.match(/[\s\S]{1,1400}/g) ?? []).map(text => ({ role: 'user' as const, text })), cwd: document.entry.root, startedAt: null } : await readSession(found as Parameters<typeof readSession>[0], home);
+      if (!document && 'stats' in s) void recordReading(found.source as LocalSource, s.stats);
+      const hash = document ? '' : headHash(s.turns);
+      // Which turns to read: all (new, or read again with a newer reader when the owner asked), or only what was added since.
+      let from = 0;
+      if (existing && !document) {
+        const again = job.reread === true && Number(existing.reader_version ?? 1) < READER_VERSION;
+        const grown = existing.turns_read !== null && existing.head_hash === hash && s.turns.length > Number(existing.turns_read);
+        if (!again && !grown && !prior) {
+          // Nothing new to read (the app only added its own records): the list stops showing it as grown.
+          if (stat) await q.run('UPDATE local_agent_imports SET fingerprint = ? WHERE user_id = ? AND session_id = ? AND turns_read IS NOT NULL', `${Math.round(stat.mtimeMs)}:${stat.size}`, job.userId, existing.session_id).catch(() => {});
+          await skip(); continue;
+        }
+        // The last turn read before comes along as context (a reply may have grown); repeats are dropped as known.
+        if (!again && grown) from = Math.max(0, Number(existing.turns_read) - 1);
+      }
+      const used = from ? { ...s, turns: s.turns.slice(from) } : s;
       const who = SOURCE_NAMES[found.source];
       const redactOpts = { emails: settings.redactEmails, phones: settings.redactPhones };
       // 2 redact first: the archive and the model only ever see the sanitized text.
       const clean = redactImportText((document ? document.text : transcriptMarkdown(found.source as LocalSource, s)), redactOpts).text;
-      const input = redactImportText(condensed(s.turns, who), redactOpts).text;
-      const ownerWords = document ? '' : redactImportText(s.turns.filter(t => t.role === 'user').map(t => t.text).join('\n\n'), redactOpts).text;
+      const input = redactImportText(condensed(used.turns, who), redactOpts).text;
+      const ownerWords = document ? '' : redactImportText(used.turns.filter(t => t.role === 'user').map(t => t.text).join('\n\n'), redactOpts).text;
       // 3 private archive
       const day = (s.startedAt ?? new Date().toISOString()).slice(0, 10);
       const sub = path.join(dir, found.source);
@@ -335,7 +412,11 @@ async function runImport(job: SavedImport,extract: ExtractFn, home: string | und
       const archiveName = `${day}-${id.slice(0, 12)}.md`;
       await fs.writeFile(path.join(sub, archiveName), clean, { mode: 0o600 });
       // 4-5 extract (condensed input), keep supported memories, merge repeats
-      const { memories, dropped } = await extractMemories(extract, input, { source: found.source, cwd: s.cwd, signal }, ownerWords, await knownContents(job.userId));
+      const extracted = await extractMemories(extract, input, { source: found.source, cwd: s.cwd, signal }, ownerWords, await knownContents(job.userId));
+      // A fact the owner forgot never comes back, from any reading.
+      const forgotten = forgottenFilter(job.userId);
+      const memories = extracted.memories.filter(m => !forgotten(m.content));
+      const dropped = extracted.dropped + extracted.memories.length - memories.length;
 
       if (halted()) return;
       // 6 propose: project facts go to the drawer of the owner's project this conversation's folder belongs to
@@ -345,7 +426,8 @@ async function runImport(job: SavedImport,extract: ExtractFn, home: string | und
       const root = (await projectRoot(s.cwd, home ?? os.homedir()))?.root ?? null;
       const project = matchProject(realCwd, root, projects);
       const projectKey = (project ? projectKeyOf(project) : null) ?? rootDrawerKey(root, home ?? os.homedir());
-      const checkpoint: SessionCheckpoint = { id, source: found.source, archive: archiveName, dropped: dropped + (prior?.dropped ?? 0), previews: prior?.previews.filter(p => p.count !== undefined) ?? [] };
+      const checkpoint: SessionCheckpoint = { id, source: found.source, archive: archiveName, dropped: dropped + (prior?.dropped ?? 0), previews: prior?.previews.filter(p => p.count !== undefined) ?? [],
+        ...(document ? {} : { row: prior?.row ?? existing?.session_id ?? id, turnsRead: s.turns.length, headHash: hash, fingerprint: stat ? `${Math.round(stat.mtimeMs)}:${stat.size}` : (prior?.fingerprint ?? ''), priorProposed: prior?.priorProposed ?? Number(existing?.proposed ?? 0) }) };
       // MEMORY-SCOPE-01 (owner decision 2026-12-02): About you gets only what really reads as being about the person;
       // the rest (a project's rules, tasks, releases…) goes to that project, or is left out when no project folder is known.
       // Every group names its drawer, so nothing from an import ever lands in Lessons (only a real outcome makes a lesson).
@@ -388,9 +470,12 @@ async function runImport(job: SavedImport,extract: ExtractFn, home: string | und
       }
       const proposed = checkpoint.previews.reduce((n,p) => n + (p.count ?? 0), 0);
       const batchId = checkpoint.previews.at(-1)?.id ?? null;
-      await q.run(`INSERT INTO local_agent_imports (user_id, session_id, source, batch_id, proposed, archive_name) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (user_id, session_id) DO UPDATE SET batch_id = excluded.batch_id, proposed = excluded.proposed, archive_name = excluded.archive_name, imported_at = CURRENT_TIMESTAMP`,
-        job.userId, id, checkpoint.source, batchId, proposed, checkpoint.archive);
+      // A conversation read again keeps its row (and its earlier id); a reading that found nothing new keeps the earlier batch.
+      await q.run(`INSERT INTO local_agent_imports (user_id, session_id, source, batch_id, proposed, archive_name, turns_read, head_hash, fingerprint, reader_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, session_id) DO UPDATE SET batch_id = COALESCE(excluded.batch_id, local_agent_imports.batch_id), proposed = excluded.proposed, archive_name = excluded.archive_name,
+          turns_read = excluded.turns_read, head_hash = excluded.head_hash, fingerprint = excluded.fingerprint, reader_version = excluded.reader_version, imported_at = CURRENT_TIMESTAMP`,
+        job.userId, checkpoint.row ?? id, checkpoint.source, batchId, (checkpoint.priorProposed ?? 0) + proposed, checkpoint.archive,
+        checkpoint.turnsRead ?? null, checkpoint.headHash ?? null, checkpoint.fingerprint ?? null, checkpoint.source === 'project-files' ? 1 : READER_VERSION);
       job.proposed += proposed; job.dropped += checkpoint.dropped;
       unreadableInRow = 0;
     } catch (err) {

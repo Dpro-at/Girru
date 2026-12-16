@@ -65,7 +65,9 @@ test('Gemini CLI: a session event log is replayed ($patch, $rewindTo, removeIds,
   ]).replace('"not json"', 'not json'));
   assert.equal(c.key, 'g-1');
   assert.equal(c.startedAt, '2026-12-02T08:00:00Z');
+  // IMPORT-AGENTS-03: text removeIds takes out is Gemini shortening its context: kept, first, as earlier context.
   assert.deepEqual(c.turns, [
+    { role: 'user', text: 'Removed later.', older: true },
     { role: 'user', text: 'Use pnpm.' }, { role: 'assistant', text: 'OK, pnpm.' },
     { role: 'user', text: 'Run tests with node --test.' }, { role: 'assistant', text: 'Will do.' },
   ]);
