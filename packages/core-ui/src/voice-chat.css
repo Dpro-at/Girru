@@ -95,3 +95,8 @@
 .app-shell .live-talk-submenu button > span { flex:1; }
 .app-shell .live-talk-submenu button[aria-checked=true] { background:var(--secondary); }
 .app-shell[data-phone] .live-talk-submenu { inset-inline-start:auto; inset-inline-end:8px; inset-block-end:calc(100% + 240px); }
+/* LIVE-TALK-02: the character fills the room above the state word, captions and controls, and is clipped to it. */
+.app-shell .live-talk-stage { justify-content:flex-start; }
+.app-shell .live-talk-stage > .live-talk-avatar { flex:1 1 auto; min-block-size:96px; align-self:stretch; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.app-shell .live-talk-stage > .live-talk-word, .app-shell .live-talk-stage > .live-talk-captions { flex:none; }
+.app-shell .live-talk-avatar .avatar-face.avatar-stage { overflow:hidden; }

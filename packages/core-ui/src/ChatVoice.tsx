@@ -56,6 +56,9 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  // LIVE-TALK-02: Mood and Moves open as submenus of the look menu; the body view is the agent's own (Settings › Avatar › Show).
  const [sub,setSub]=useState<'mood'|'moves'|null>(null),[view,setView]=useState<'head'|'half'|'full'>('half'),[level,setLevel]=useState(0);
  const startKeys=useRef(new Set<string>());
+ // LIVE-TALK-02: the character takes the room left above the words and controls, never behind them.
+ const [faceSize,setFaceSize]=useState(260);const roomObserver=useRef<ResizeObserver|null>(null);
+ const room=(el:HTMLElement|null)=>{roomObserver.current?.disconnect();roomObserver.current=null;if(!el||typeof ResizeObserver==='undefined')return;const fit=()=>{const r=el.getBoundingClientRect();setFaceSize(Math.max(96,Math.min(560,Math.floor(Math.min(r.width,r.height)))));};const o=new ResizeObserver(fit);o.observe(el);roomObserver.current=o;fit();};
  const [heard,setHeard]=useState(''),[said,setSaid]=useState(''),[startedAt,setStartedAt]=useState(0),[now,setNow]=useState(0);
  const [menu,setMenu]=useState<{x:number;y:number}|null>(null);
  // AV7: live talk is with the agent of this chat (the one answering, else the chat's lead, else Main Agent),
@@ -219,7 +222,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     <div className="live-talk-top"><span>{tr('chat.liveWithAgent', { name:primary?.name??'', clock: clock((now-startedAt)/1000) })}</span><button type="button" className="tool" aria-label={tr('chat.makeSmall')} title={tr('chat.makeSmallKeepTalking')} onClick={()=>setSmall(true)}><UiIcon name="minus" size={15}/></button></div>
     <div className="live-talk-body">
     <div className="live-talk-stage">
-     {showFace?<span className="live-talk-avatar" aria-label={word}><AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={260} className="avatar-stage" mood={mood!=='auto'?mood:shownLook.expression??(orbState==='thinking'?'thinking':undefined)} gesture={shownLook.gesture??undefined} motion={moveId!=='auto'?moveId:shownLook.motion} working={orbState==='thinking'}/></span>:<span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>}
+     {showFace?<span className="live-talk-avatar" ref={room} aria-label={word}><AvatarFace client={client} agentId={primary!.id} name={primary!.name} size={faceSize} className="avatar-stage" mood={mood!=='auto'?mood:shownLook.expression??(orbState==='thinking'?'thinking':undefined)} gesture={shownLook.gesture??undefined} motion={moveId!=='auto'?moveId:shownLook.motion} working={orbState==='thinking'}/></span>:<span className="live-talk-orb"><Orb finish="vessel" palette="spectrum" field="dark" state={orbState} outputLevelRef={outLevel} inputLevelRef={inLevel} pointerReactive={false} style={{width:'100%',height:'100%'}} label={word}/></span>}
      <p className="live-talk-word" role="status">{orbState==='listening'&&!problem&&meter}{problem || word}</p>
      {captions && <div className="live-talk-captions" aria-live="polite">{(heard||m.phase==='transcribing') && <p className="live-talk-you"><b>{tr('chat.you2')}</b> {m.phase==='transcribing'&&!heard?'…':heard}</p>}{(shownReply||said) && <p className="live-talk-reply" dir="auto"><b>{primary?.name}</b> {shownReply||said}{writing&&<i className="live-talk-caret"/>}</p>}</div>}
     </div>
