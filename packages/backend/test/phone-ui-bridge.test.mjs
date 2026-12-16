@@ -168,7 +168,9 @@ test('api.call stops when the owner is no longer an active owner', async () => {
 
 test('api.call is limited per phone', async () => {
   const c = ctx();
-  for (let i = 0; i < B.LIMITS.call; i++) await B.apiCall(c, { type: 'api.call', method: 'GET', path: '/api/auth/me' });
+  // Reads have their own, larger budget: an open page reads more than 120 times a minute.
+  assert.ok(B.LIMITS.read > B.LIMITS.call);
+  for (let i = 0; i < B.LIMITS.read; i++) await B.apiCall(c, { type: 'api.call', method: 'GET', path: '/api/auth/me' });
   assert.equal(await code(B.apiCall(c, { type: 'api.call', method: 'GET', path: '/api/auth/me' })), 'rate_limited');
   // Another phone is not held back.
   assert.equal((await B.apiCall(ctx(), { type: 'api.call', method: 'GET', path: '/api/auth/me' })).status, 200);

@@ -796,8 +796,8 @@ view and second-factor rules). The list lives in one file on the computer with
 a test that fails when anything outside it is answered.
 
 Each of the three counts as authenticated use, is refused for an expired or
-forgotten phone, and is limited per phone (120 `api.call` and 600 `ui.get` a
-minute, 4 open streams).
+forgotten phone, and is limited per phone (a minute: 600 `api.call` reads
+(GET), 120 `api.call` changes and 600 `ui.get`; 4 open streams).
 
 ## Relay wire protocol
 

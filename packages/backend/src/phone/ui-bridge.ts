@@ -36,7 +36,8 @@ export const VOICE_BODY_BYTES = 640 * 1024;
 export const API_ANSWER_BYTES = 700 * 1024;
 /** A terminal reader ends after this long (terminal-contract.js › TERMINAL_STREAM_MS). */
 const TERMINAL_STREAM_MS = 10 * 60_000;
-export const LIMITS = { call: 120, get: 600, streams: 4, windowMs: 60_000 };
+/** Per phone and minute: `get` page files, `read` api GETs (the page reads a lot while it is open), `call` api changes. */
+export const LIMITS = { call: 120, read: 600, get: 600, streams: 4, windowMs: 60_000 };
 
 type Body = Record<string, unknown>;
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -186,12 +187,12 @@ export async function phoneMayCall(method: string, target: string): Promise<bool
 
 // ---------- limits ----------
 
-const used = new Map<string, { at: number; call: number; get: number }>();
+const used = new Map<string, { at: number; call: number; read: number; get: number }>();
 const streams = new Map<string, number>();
 
-function spend(deviceId: string, what: 'call' | 'get', now: number): void {
+function spend(deviceId: string, what: 'call' | 'read' | 'get', now: number): void {
   let u = used.get(deviceId);
-  if (!u || now - u.at >= LIMITS.windowMs) { u = { at: now, call: 0, get: 0 }; used.set(deviceId, u); }
+  if (!u || now - u.at >= LIMITS.windowMs) { u = { at: now, call: 0, read: 0, get: 0 }; used.set(deviceId, u); }
   if (++u[what] > LIMITS[what]) throw new CommandError('rate_limited');
 }
 
@@ -307,7 +308,7 @@ export async function apiCall(ctx: CommandContext, body: Body) {
   const voiceNote = method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(target);
   if (body.body !== undefined && (method === 'GET' || Buffer.byteLength(JSON.stringify(body.body)) > (voiceNote ? VOICE_BODY_BYTES : API_BODY_BYTES))) throw new CommandError(method === 'GET' ? 'bad_format' : 'too_large');
   if (!(await phoneMayCall(method, target))) throw new CommandError('not_allowed');
-  spend(ctx.deviceId, 'call', ctx.now());
+  spend(ctx.deviceId, method === 'GET' ? 'read' : 'call', ctx.now());
   const g = await desktopGate();
   if (!g.allowed(method, target, body.body)) return { status: 400, body: null };
   if (!api) throw new CommandError('ui_unavailable');
