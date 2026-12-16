@@ -775,8 +775,8 @@ and, by the owner's decision, the terminal
 lock; opening and closing are audited by the terminal itself, and keystrokes
 from a phone get one audit row per terminal a minute.
 
-**Approvals, Board and Agents pages on the phone.** The phone's drawer also opens
-these three desktop pages, with only what they ask: the approvals list and one
+**Approvals, Board and Agents pages on the phone.** The iPhone page's bottom bar
+(the Android drawer) also opens these three desktop pages, with only what they ask: the approvals list and one
 approval (read), Approve and Deny with the owner's own check when a request
 needs it (changing a hand-off's task stays on the computer); the boards and a
 task's page (read), adding a task, editing or moving it, its comments,
@@ -784,8 +784,9 @@ checklist, sub-tasks, followers and people, and Continue (which hands the task
 to its agent like a chat message); the team, its chart and each agent's facts
 (read only: hiring, editing, moving and avatars stay on the computer). Board
 structure (columns, labels, board settings), releases and schedules stay on the
-computer. The phone's own Tasks, Approvals and Team screens keep their own
-commands above. **Never**
+computer. On iPhone, Approve from the page asks Face ID / Touch ID first, and the
+app's own Tasks, Approvals and Team screens are gone; Android keeps them for now
+with their own commands above. **Never**
 on the phone, whatever the desktop gate allows: phones and the relay
 (`/api/phone/*`), files and folders of projects, project variables, credentials, keys and
 secrets, sign-in, users, roles, two-step sign-in and security settings,

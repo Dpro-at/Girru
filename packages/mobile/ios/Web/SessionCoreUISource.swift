@@ -24,6 +24,10 @@ struct SessionCoreUISource: CoreUISource {
             return try await page(file)
         case .api(let m, let p):
             guard await terminalAllowed(method: m, path: p) else { return response(PageBridge.json(status: 403, ["code": "forbidden"])) }
+            // Approving from the page asks Face ID / Touch ID first, as the app's own approval did.
+            if Self.isApprove(method: m, path: p), !(await confirm("Approve the request")) {
+                return response(PageBridge.json(status: 403, ["code": "forbidden"]))
+            }
             let json: Any?
             do { json = try PageBridge.jsonBody(body) } catch PageError.tooLarge { return response(PageBridge.json(status: 413, ["code": "too_large"])) }
             let r = try await send(try CommandBody.apiCall(method: m, path: p, body: json, ref: Self.ref()), nil)
@@ -71,6 +75,13 @@ struct SessionCoreUISource: CoreUISource {
             }
             c.onTermination = { _ in task.cancel() }
         }
+    }
+
+    /// POST /api/approvals/<id>/approve: the one page request that says Yes to an agent.
+    static func isApprove(method: String, path: String) -> Bool {
+        guard method == "POST", path.hasPrefix("/api/approvals/"), path.hasSuffix("/approve") else { return false }
+        let id = path.dropFirst("/api/approvals/".count).dropLast("/approve".count)
+        return !id.isEmpty && !id.contains("/") && !id.contains("?")
     }
 
     private func terminalAllowed(method: String, path: String) async -> Bool {

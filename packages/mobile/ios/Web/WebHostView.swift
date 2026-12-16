@@ -52,7 +52,7 @@ struct WebHostView: UIViewRepresentable {
         context.coordinator.reloads = opening?.reloads ?? 0
         context.coordinator.language = language
         context.coordinator.load(in: web)
-        context.coordinator.watchTerminal(web)
+        context.coordinator.watchPages(web)
         return web
     }
 
@@ -90,17 +90,18 @@ struct WebHostView: UIViewRepresentable {
             self.opening = opening
         }
 
-        private var terminalWatch: NSObjectProtocol?
+        private var pageWatch: NSObjectProtocol?
 
-        /// The terminal button (after its fingerprint check) asks the page to open its terminal.
-        func watchTerminal(_ web: WKWebView) {
-            terminalWatch = NotificationCenter.default.addObserver(forName: .girruOpenTerminal, object: nil, queue: .main) { [weak web, weak self] _ in
-                guard let web, self?.policy.paired == true else { return }
-                web.evaluateJavaScript("location.hash = 'terminal'")
+        /// The app asks the page to open one of its places (a request banner opens Approvals).
+        func watchPages(_ web: WKWebView) {
+            pageWatch = NotificationCenter.default.addObserver(forName: .girruOpenPage, object: nil, queue: .main) { [weak web, weak self] note in
+                guard let web, self?.policy.paired == true, let name = note.object as? String,
+                      ["chat", "approvals", "board", "agents"].contains(name) else { return }
+                web.evaluateJavaScript("location.hash = '\(name)'")
             }
         }
 
-        deinit { if let terminalWatch { NotificationCenter.default.removeObserver(terminalWatch) } }
+        deinit { if let pageWatch { NotificationCenter.default.removeObserver(pageWatch) } }
 
         /// Failed loads in a row; the page is tried again with a growing pause until it loads.
         var failedLoads = 0

@@ -251,6 +251,15 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set([page]));
   useEffect(() => { setOpened(s => s.has(page) ? s : new Set(s).add(page)); }, [page]);
   const mounted = (id: string) => !phone || opened.has(id);
+  // The iPhone app has no tab bar of its own any more: the page draws it at the foot. Android keeps its own for now,
+  // so there the four places stay in the chat drawer.
+  const iosBar = phone && (window as { girruShell?: { platform?: unknown } }).girruShell?.platform === 'ios';
+  // The phone app opens a page by setting the hash (#approvals after a request banner).
+  useEffect(() => {
+    if (!phone) return;
+    const go = () => { const id = window.location.hash.slice(1); if (id !== 'terminal' && PHONE_PAGES.includes(id)) { setPage(id as typeof page); setRail(false); history.replaceState(null, '', window.location.pathname + window.location.search); } };
+    go(); window.addEventListener('hashchange', go); return () => window.removeEventListener('hashchange', go);
+  }, [phone]);
   // A desktop window under 640px shows the sidebar as a drawer, like the phone: closed at the start and when the window shrinks to that size.
   const [drawerQuery] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(DRAWER_WINDOW) : null);
   const [drawer, setDrawer] = useState(() => !!drawerQuery?.matches);
@@ -271,9 +280,11 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // With the phone keyboard up the page keeps its place: its height follows the visible part, and it never scrolls (no sideways slide).
   useEffect(() => {
     const vv = phone ? window.visualViewport : null; if (!vv) return;
-    const fit = () => { document.documentElement.style.setProperty('--phone-vh', `${Math.round(vv.height)}px`); if (window.scrollX || window.scrollY) window.scrollTo(0, 0); };
+    // The keyboard is open when the visible height is well below the screen's (inside the app the window
+    // shrinks with the keyboard too): the bottom bar steps aside then.
+    const fit = () => { document.documentElement.style.setProperty('--phone-vh', `${Math.round(vv.height)}px`); document.documentElement.toggleAttribute('data-phone-keyboard', vv.height < window.screen.height * 0.75); if (window.scrollX || window.scrollY) window.scrollTo(0, 0); };
     fit(); vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
-    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); document.documentElement.style.removeProperty('--phone-vh'); };
+    return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); document.documentElement.style.removeProperty('--phone-vh'); document.documentElement.removeAttribute('data-phone-keyboard'); };
   }, [phone]);
   const [palette, setPalette] = useState(false);
   const [settingsTab,setSettingsTab]=useState<SettingsTab>('general');
@@ -449,7 +460,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         {owner && mode === 'live' && <SidebarPhoneButton client={client} onSettings={() => openSettings('phone')}/>}
       </div>}
       {/* Phone board P33: the app's own Settings open from the gear at the foot of the chat drawer. */}
-      {phone&&<div className="sidebar-footer phone-drawer-foot"><nav className="phone-sections" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={18}/>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav><button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
+      {phone&&<div className="sidebar-footer phone-drawer-foot">{!iosBar&&<nav className="phone-sections" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={18}/>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav>}<button type="button" className="phone-settings-button" onClick={()=>{if(openPhoneSettings())setRail(false);}}><UiIcon name="gear" size={18}/><span>{tr('shell.settings2')}</span></button></div>}
     </aside>
     {(phone || drawer) && sidebarShown && <button type="button" className="phone-scrim" aria-label={tr('shell.closeTheChatList')} onClick={() => setRail(false)}/>}
     <main id="content" className="page-area">
@@ -508,6 +519,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       memory={paletteMemory && !phone && user.role !== 'guest' ? { controller: paletteMemory, onOpen: h => { setMemoryFocus(f => ({ drawerId: h.drawerId, memoryId: h.id, n: (f?.n ?? 0) + 1 })); setPage('memory'); }, onShowAll: q => { setMemoryFocus(f => ({ query: q, n: (f?.n ?? 0) + 1 })); setPage('memory'); } } : undefined}/>
     {connect && <ConnectSheet onClose={() => setConnect(false)}/>}
     {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
+    {/* The phone's bar at the bottom (it replaces the app's own tab bar): Chat, Approvals, Board, Agents. Settings stays in the chat drawer. */}
+    {phone&&iosBar&&<nav className="phone-tabbar" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={22}/><span>{footerSections[id].label}</span>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav>}
   </div></ComputerDevicesProvider></AgentFacesProvider></LanguageScope>;
 }
 

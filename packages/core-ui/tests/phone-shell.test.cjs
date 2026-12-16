@@ -70,3 +70,18 @@ test('phone phase 1: the phone opens Chat, Approvals, Board and Agents, and noth
   const staff = fs.readFileSync(path.join(__dirname, '../src/StaffDirectory.tsx'), 'utf8');
   assert.match(staff, /owner=viewer&&!isPhoneShell\(\),hire=owner\?onHire:undefined/);
 });
+
+test('iPhone: the page draws the bottom bar, the app has no tab bar, and approving asks Face ID', () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const shell = fs.readFileSync(path.join(__dirname, '../src/SignedInShell.tsx'), 'utf8');
+  assert.match(shell, /girruShell\?\.platform === 'ios'/);
+  assert.match(shell, /\{phone&&iosBar&&<nav className="phone-tabbar"/);
+  // Android keeps its own tab bar for now, so its four places stay in the drawer.
+  assert.match(shell, /\{!iosBar&&<nav className="phone-sections"/);
+  const ios = path.join(__dirname, '../../mobile/ios');
+  const main = fs.readFileSync(path.join(ios, 'App/Screens/MainTabs.swift'), 'utf8');
+  assert.doesNotMatch(main, /TabView/);
+  for (const gone of ['TasksScreen', 'TeamScreen', 'ApprovalsScreen']) assert.ok(!fs.existsSync(path.join(ios, `App/Screens/${gone}.swift`)), gone);
+  const source = fs.readFileSync(path.join(ios, 'Web/SessionCoreUISource.swift'), 'utf8');
+  assert.match(source, /isApprove\(method: m, path: p\), !\(await confirm\("Approve the request"\)\)/);
+});
