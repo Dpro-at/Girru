@@ -215,7 +215,8 @@ export const SHIPPED_RULES: readonly ShippedRule[] = [
   { key: 'girru:ask-first', text: 'Ask the owner before you delete files or data, install software, pay, or contact an outside service.', when: null, locked: true, version: 1 },
   { key: 'girru:language', text: 'Reply in the language the owner writes in; write code, comments, docs, commits and file names in English.', when: null, locked: false, version: 1 },
   { key: 'girru:handoff', text: 'Write a handoff note: what is done, what is left, what comes next.', when: 'you stop in the middle of a task', locked: false, version: 1 },
-  { key: 'girru:checked', text: 'Say what you checked and what you did not; never say a task is done before it is.', when: null, locked: false, version: 1 },
+  // v2 (Mohamed 2026-12-16): only in reports on work; with no case agents wrote "what I checked / did not" into plain chat.
+  { key: 'girru:checked', text: 'Say what you checked and what you did not; never say a task is done before it is.', when: 'you report on work you did (a task, a change or a check)', locked: false, version: 2 },
 ];
 const LOCKED = new Set(SHIPPED_RULES.filter((r) => r.locked).map((r) => r.key));
 /** TASKLOG-01: the project rule that makes every agent and app keep the project's task file. */

@@ -256,3 +256,13 @@ test('RULES-03: coding app files — one source, a pointer line for Claude Code 
   assert.equal((await call('r-owner', 'POST', '/api/agent-rules/files/p-dpro', { mode: 'private' })).json().code, 'no_folder');
   assert.equal((await call('r-user', 'POST', '/api/agent-rules/files/p-files', { mode: 'private' })).statusCode, 403);
 });
+
+test('the shipped "what I checked" rule applies only to reports on work, not to plain chat (v2)', async () => {
+  const shipped = rules.SHIPPED_RULES.find((r) => r.key === 'girru:checked');
+  assert.equal(shipped.version, 2);
+  assert.equal(shipped.when, 'you report on work you did (a task, a change or a check)');
+  await rules.ensureShipped();
+  const row = (await call('r-owner', 'GET', '/api/agent-rules')).json().rules.find((r) => r.source === 'girru' && /what you checked/.test(r.text));
+  assert.equal(row.when, shipped.when);
+  assert.equal(rules.ruleLine(row), 'When you report on work you did (a task, a change or a check): Say what you checked and what you did not; never say a task is done before it is.');
+});
