@@ -11,6 +11,7 @@ Items that contributors built and published in Girru Store.
 <!-- COMMUNITY-ROWS:START -->
 | Item | Kind | What it does | Built by |
 |---|---|---|---|
+| [AI/ML API](https://github.com/Dpro-at/girru-store/tree/main/mcp/aimlapi) | MCP | A remote MCP server for web search, document parsing, social and SEO data, and AI models, with usage billed pay-as-you-go to your own AI/ML API account. | [@afzalsag](https://github.com/afzalsag) |
 <!-- COMMUNITY-ROWS:END -->
 
 ### Add your item to this list
