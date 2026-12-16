@@ -58,6 +58,23 @@ const FFMPEG_FORMAT: Record<string, string> = { webm: 'matroska', ogg: 'ogg', mp
 
 let busy = false;
 /** Text of one recorded clip. */
+/**
+ * The owner's own writing names the language of a short recording: Whisper's own guess on a
+ * few seconds of a dialect is often wrong (3 s of Iraqi Arabic came back as English). Only
+ * scripts that name one language count; Latin text leaves the guess to Whisper.
+ */
+const SCRIPT_LANGUAGE: [RegExp, SttLanguage][] = [[/[\u0600-\u06FF]/g, 'ar' as SttLanguage], [/[\u0590-\u05FF]/g, 'he' as SttLanguage], [/[\u0370-\u03FF]/g, 'el' as SttLanguage], [/[\uAC00-\uD7AF]/g, 'ko' as SttLanguage], [/[\u3040-\u30FF]/g, 'ja' as SttLanguage]];
+export function languageFromWriting(texts: string[]): SttLanguage {
+  const all = texts.join(' ');
+  const letters = (all.match(/\p{L}/gu) ?? []).length;
+  if (letters < 6) return 'auto';
+  for (const [re, lang] of SCRIPT_LANGUAGE) {
+    if (!(STT_LANGUAGES as readonly string[]).includes(lang)) continue;
+    if ((all.match(re) ?? []).length / letters >= 0.5) return lang;
+  }
+  return 'auto';
+}
+
 export async function transcribe(audio: Buffer, language: SttLanguage = 'auto'): Promise<{ text: string; ms: number }> {
   const setup = sttSetup();
   if (!setup.available) throw new SttError('unavailable', `Speech-to-text is not set up on this computer (missing ${setup.missing.join(', ')})`);

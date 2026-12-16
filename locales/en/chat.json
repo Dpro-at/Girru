@@ -392,7 +392,6 @@
   "audioLoading": "Loading…",
   "gifLoading": "Loading…",
   "gifPlay": "Play GIF",
-  "agentAnsweredInText": "{name} answered in text: give it a voice on its page › Voice to get voice answers.",
   "liveTalkWithAgent": "Live talk with {name}",
   "liveWithAgent": "Live with {name} · {clock}",
   "howAgentLooks": "How {name} looks",

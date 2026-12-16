@@ -69,7 +69,8 @@ export class VoiceRecorder {
       const id = chosenMicrophoneId();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, ...(id ? { deviceId: { ideal: id } } : {}) } });
       if (epoch !== this.#epoch) { stream.getTracks().forEach(t => t.stop()); return; }
-      const type = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(t => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t));
+      // The phone records MP4: the iPhone can record WebM but cannot play it back, and the computer plays both.
+      const type = (isPhoneShell() ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/ogg;codecs=opus'] : ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']).find(t => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(t));
       const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: isPhoneShell() ? 20_000 : 32_000 }); // P57: 3 minutes from the phone fit one message to the computer
       this.#parts = [];
       rec.ondataavailable = e => { if (e.data.size) this.#parts.push(e.data); };

@@ -130,7 +130,8 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
  /** CHAT-VOICE-01 (CV1): a voice message gets a voice message back, kept with the answer and played. */
  async function replyInVoice(t:Turn){
   const text=speakable(t.content,MAX_SPOKEN_CHARS);if(!text||!t.runId)return;
-  if(!available||!speakWith){setError(tr('chat.agentAnsweredInText',{name:primary?.name??''}));return;}
+  // No voice yet: the answer simply stays text (the owner asked for no notice about it).
+  if(!available||!speakWith)return;
   stop();const token=epoch.current;pending.current=true;setPhase('chat.recordingTheAnswer');setError('');mic.sync();
   try{
    const wav=await synthAll(text,token);if(token!==epoch.current)return;

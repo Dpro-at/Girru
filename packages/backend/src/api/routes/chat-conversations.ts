@@ -57,7 +57,7 @@ import {
 } from '../../repositories/chat-conversations.js';
 import { createProjectWithProfile, projectOptions, proposeProject, updateProjectProfile } from '../../services/project-proposal.js';
 import { ProjectPathError, gitChanges, gitFileDiff, listFolder, readFolderFile, readFolderPdf, readFolderMedia, readFolderOffice } from '../../repositories/project-files.js';
-import { MAX_AUDIO_BYTES, STT_LANGUAGES, SttError, sttSetup, transcribe } from '../../services/local-stt.js';
+import { MAX_AUDIO_BYTES, STT_LANGUAGES, SttError, languageFromWriting, sttSetup, transcribe, type SttLanguage } from '../../services/local-stt.js';
 import { QueuedTurnChangedError, acceptChatRun, approvalResultsSince, recoverChatRuns, recoverStaleRun, needsRecoveryReview, journalContext, finishChatRun, recoveryApprovalResults } from '../../repositories/chat-recovery.js';
 import { withChatRun, type ChatRunContext } from '../../services/chat-run-context.js';
 import { chatRuns, MAX_RUNNING_PER_USER, type RunEvent } from '../../services/chat-runs.js';
@@ -119,6 +119,14 @@ type Req = FastifyRequest<{ Params: { id?: string; runId?: string }; Querystring
 const cleanTitle = (t: unknown) => (typeof t === 'string' ? redactImportText(t).text : t as null | undefined);
 
 function caller(request: FastifyRequest): string { return (request as any).chatUserId as string; }
+/** The language the owner writes in, from their latest typed messages (this chat first): names the language of a recording. */
+async function ownerLanguage(userId: string, conversationId?: string): Promise<SttLanguage> {
+  const recent = (sql: string, ...args: string[]) => q.all<{ content: string | null }>(sql, ...args).then(r => r.map(x => x.content ?? '').filter(Boolean)).catch(() => [] as string[]);
+  const own = conversationId ? await recent("SELECT content FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT 12", conversationId) : [];
+  const lang = languageFromWriting(own);
+  if (lang !== 'auto') return lang;
+  return languageFromWriting(await recent("SELECT m.content FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id WHERE s.user_id = ? AND m.role = 'user' ORDER BY m.created_at DESC LIMIT 20", userId));
+}
 
 /** The team's agents by id (name), for choosing who answers and naming earlier replies. */
 async function agentNames(): Promise<Map<string, string>> {
@@ -1304,7 +1312,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
       return reply.code(201).send({ voice, text: null, messageId: target.id });
     }
     // The owner's recording becomes the message text on this computer; without speech-to-text it is still kept.
-    try { const out = await transcribe(Buffer.from(b.data, 'base64'), b.language ?? 'auto'); return reply.code(201).send({ voice, text: out.text.trim() || null }); }
+    try { const out = await transcribe(Buffer.from(b.data, 'base64'), b.language ?? await ownerLanguage(caller(request), c.id)); return reply.code(201).send({ voice, text: out.text.trim() || null }); }
     catch (err) { if (err instanceof SttError) return reply.code(201).send({ voice, text: null, sttError: `stt_${err.code}` }); throw err; }
   });
   fastify.get('/api/chat/conversations/:id/voice/:voiceId', async (request: Req, reply) => {
@@ -1333,7 +1341,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.post('/api/chat/transcribe', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_AUDIO_BYTES * 1.4) + 1024 }, async (request: Req, reply) => {
     const b: any = request.body ?? {};
     if (typeof b.audio !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(b.audio) || (b.language !== undefined && !(STT_LANGUAGES as readonly string[]).includes(b.language))) return bad(reply, 'audio must be base64 text; language must be auto, ar, en or de');
-    try { return await transcribe(Buffer.from(b.audio, 'base64'), b.language ?? 'auto'); }
+    try { return await transcribe(Buffer.from(b.audio, 'base64'), b.language ?? await ownerLanguage(caller(request))); }
     catch (err) {
       if (err instanceof SttError) return reply.code(err.code === 'unavailable' ? 503 : err.code === 'busy' ? 429 : err.code === 'invalid' ? 400 : 500).send({ error: err.message, code: `stt_${err.code}` });
       throw err;
