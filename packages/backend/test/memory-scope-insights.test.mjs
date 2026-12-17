@@ -353,6 +353,13 @@ test('5. agents with access to a scope: list, counts, readers of a memory (API +
   const who = await ok('GET', `/api/memory/access/agents?scope=${PD}&column=project`);
   assert.deepEqual([who.count, who.total, who.agents.map((a) => a.id)], [1, TOTAL, ['ms-designer']]);
   assert.equal(who.agents[0].exception, true);
+  assert.equal(who.agents[0].until, null, 'no end date');
+  // CH18 "Read · until Dec 20": the soonest end of the agent's own exception here; back to no end afterwards.
+  const until = new Date(Date.now() + 5 * 86_400_000).toISOString();
+  await access([{ op: 'set_rule', scope: PD, agentId: 'ms-designer', drawerKind: 'project', read: 'allow', write: 'deny', endsAt: until }]);
+  const timed = (await ok('GET', `/api/memory/access/agents?scope=${PD}&column=project`)).agents[0];
+  assert.deepEqual([timed.id, timed.write, Date.parse(timed.until)], ['ms-designer', false, Date.parse(until)]);
+  await access([{ op: 'set_rule', scope: PD, agentId: 'ms-designer', drawerKind: 'project', read: 'allow', write: 'allow' }]);
   assert.equal((await ok('GET', `/api/memory/access/agents?scope=department:${mkt.id}&column=project`)).count, 0);
   assert.equal((await ok('GET', '/api/memory/access/agents?scope=company&column=owner&mode=write')).count, TOTAL);
   const page1 = await ok('GET', `/api/memory/access/agents?scope=company&column=owner&limit=${TOTAL - 1}`);

@@ -102,7 +102,7 @@ export type MemoryDetail = {
   validity?: MemoryValidity | null;
 };
 export type MemoryValidity = { source: 'owner' | 'agent' | 'coding_app' | 'import' | 'channel' | 'system' | null; sourceRef: string | null; trust: 'checked' | 'unchecked' | 'imported' | null; validFrom: string | null; validTo: string | null; supersededBy: string | null; replaces: string[]; version: number };
-export type ScopeAgents = { scope: string; column: AccessColumn; mode: 'read' | 'write'; count: number; total: number; agents: Array<{ id: string; name: string; read: boolean; write: boolean; template: string | null; exception: boolean }>; nextCursor: string | null };
+export type ScopeAgents = { scope: string; column: AccessColumn; mode: 'read' | 'write'; count: number; total: number; agents: Array<{ id: string; name: string; read: boolean; write: boolean; template: string | null; exception: boolean; until?: string | null }>; nextCursor: string | null };
 export type AccessCounts = { column: AccessColumn; mode: 'read' | 'write'; total: number; company: number; departments: Record<string, number>; projects: Record<string, number> };
 export type TemplateDetail = { template: RoleTemplate; agents: Array<{ id: string; name: string }>; nextCursor: string | null };
 export type ReviewGroup = { key: string; count: number; conflicts: number; routine: number; reviewerAgentId: string | null; proposalIds: string[] };

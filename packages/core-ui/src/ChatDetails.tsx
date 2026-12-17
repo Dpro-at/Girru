@@ -144,13 +144,15 @@ function useChatRules(client: SessionClient | undefined, owner: boolean, agentId
   return rules;
 }
 
-export function ChatDetails({ controller, client, recall, memoryCard, face, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onOpenRules, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
+export function ChatDetails({ controller, client, recall, memoryCard, readBy, face, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onOpenRules, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
   /** CHAT-FOLDER-ASK-01 (CH15a): folders an agent asked for that wait for the owner, and Review (shows that ask above the message box). */
   folderAsks?: readonly { id: string; path: string; who: string }[]; onReviewAsk?: (id: string) => void;
   switcher?: ReactNode; onSignIn?: () => void; onContinue?: () => void; focusPart?: { id: PanelPart; n: number } | null;
   onChooseFolder?: () => void; onOpenMemory?: () => void;
   /** CH18: Library › Rules filtered to this chat's project and agent. */
   onOpenRules?: () => void;
+  /** CH18: the agents that read this chat project's memory (From memory › Read by). */
+  readBy?: ReactNode;
   controller: ConversationsController; client?: SessionClient; recall?: ChatRecallController | null; memoryCard?: ReactNode; face?: ReactNode; placeExtra?: ReactNode; resultsExtra?: ReactNode;
   onOpenPane: (pane: 'changes' | 'files' | 'terminal', file?: string) => void; onSettings?: () => void; onClose: () => void; onStop: () => void;
   onSchedule: () => void; onAddFolder: () => void;
@@ -279,9 +281,9 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
           onMenu={menu.at} items={[{ label: tr('chat-details.openInFiles'), icon: 'folder', run: () => onOpenPane('files', o.path) }, { label: tr('chat-details.copyPath'), icon: 'copy', run: () => copy(o.path) }]}/>)}
         {resultsExtra}
       </>, more: outputs.length > 3 && !more.has('results') ? <ShowMore n={outputs.length - 3} onClick={() => setMore(new Set([...more, 'results']))}/> : undefined },
-    memory: { has: !!memoryCard || !!trace, summary: trace?.items?.length ? tr('chat-details.countUsed', { n: String(trace.items.length) }) : '',
+    memory: { has: !!memoryCard || !!trace || !!readBy, summary: trace?.items?.length ? tr('chat-details.countUsed', { n: String(trace.items.length) }) : '',
       side: onOpenMemory ? <button type="button" className="link-button" onClick={onOpenMemory}>{tr('chat-details.openMemory')}</button> : undefined,
-      body: <>{trace && recall ? <ContextCard trace={trace} c={recall}/> : null}{memoryCard}</> },
+      body: <>{trace && recall ? <ContextCard trace={trace} c={recall}/> : null}{readBy}{memoryCard}</> },
     // CH18: the rules this chat's agent follows here; Open in Library shows the same list in Library › Rules.
     rules: { has: rules !== null, summary: tr('chat-details.rulesCount', { n: String(rules?.length ?? 0) }),
       side: onOpenRules ? <button type="button" className="link-button" onClick={onOpenRules}>{tr('chat-details.openInLibrary')}</button> : undefined,

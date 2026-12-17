@@ -17,7 +17,7 @@ import { UiIcon } from './ui-icons';
 import { StaffDirectory } from './StaffDirectory';
 import { tr, trn } from './i18n';
 
-export function AgentsDestination({ client, active = false, onOpenMemory, sidebarSlot,focusAgent,onChat,onPersonalities,onSpecialties,onSkills,onOpenMcp,onOpenApprovals,onBrowserRules,onOpenVoiceSettings }: { onOpenVoiceSettings?: (newVoice: boolean) => void; client: SessionClient; active?: boolean; onOpenMemory?: (agentId?: string) => void; sidebarSlot?: HTMLElement | null;focusAgent?:{id:string;n:number}|null;onChat?:(agentId:string)=>void;onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void;onOpenMcp?:()=>void;onOpenApprovals?:()=>void;onBrowserRules?:(agentId:string)=>void }) {
+export function AgentsDestination({ client, active = false, onOpenMemory, sidebarSlot,focusAgent,onChat,onPersonalities,onSpecialties,onSkills,onOpenMcp,onOpenApprovals,onBrowserRules,onOpenVoiceSettings }: { onOpenVoiceSettings?: (newVoice: boolean) => void; client: SessionClient; active?: boolean; onOpenMemory?: (agentId?: string) => void; sidebarSlot?: HTMLElement | null;focusAgent?:{id:string;n:number;tab?:'memory'}|null;onChat?:(agentId:string)=>void;onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void;onOpenMcp?:()=>void;onOpenApprovals?:()=>void;onBrowserRules?:(agentId:string)=>void }) {
   const [department,setDepartment]=useState('all'),[query,setQuery]=useState(''),[notice,setNotice]=useState<{id:number;text:string}|null>(null);
   const [hired,setHired]=useState<{id:number;agentId:string;name:string}|null>(null);
   const [initialSection,setInitialSection]=useState<CardTab>('profile');
@@ -42,7 +42,7 @@ export function AgentsDestination({ client, active = false, onOpenMemory, sideba
     return () => { unsubscribe(); c.dispose(); p.dispose(); h.dispose(); w.dispose(); };
   }, [client]);
   // Members stay on the staff list and its read-only inspector (AG1); only the owner opens the agent page.
-  useEffect(()=>{if(active&&focusAgent&&owner){setInitialSection('profile');setOpen(focusAgent.id);}},[active,focusAgent?.n,owner]);
+  useEffect(()=>{if(active&&focusAgent&&owner){setInitialSection(focusAgent.tab??'profile');setOpen(focusAgent.id);}},[active,focusAgent?.n,owner]);
   // Opening the page shows the team at once (one read the first time the page is shown).
   useEffect(() => { if (active && session.phase === 'authenticated' && controller && controller.getSnapshot().phase === 'idle' && !controller.getSnapshot().agents.length) void controller.list(); }, [active, session.phase, controller]);
   // The Agents section owns the sidebar: the team only (search, All staff, Main agent). Departments live in

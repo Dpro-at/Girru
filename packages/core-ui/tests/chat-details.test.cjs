@@ -167,3 +167,62 @@ test('CH18 Rules: not for members, and a failed read shows nothing', async t => 
     else assert.ok(asked.includes('/api/agent-rules/effective?agentId=main'), 'a chat with no agent of its own reads the Main Agent\'s rules');
   }
 });
+
+test('CH18 Read by: who reads the chat project, with its access; click opens the agent, right-click changes access at once with Undo', async t => {
+  const { JSDOM } = require('../../backend/node_modules/jsdom');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+  const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+  const React = require('../node_modules/react');
+  const { createRoot } = require('../node_modules/react-dom/client');
+  const { ChatReadBy, readerChanges, readerWords } = require('../src/ChatReadBy.tsx');
+  assert.equal(readerWords({ id: 'a', name: 'A', write: true, until: null }), 'Read + write');
+  assert.match(readerWords({ id: 'a', name: 'A', write: false, until: '2026-12-20T12:00:00Z' }), /^Read · until Dec 2\d$/);
+  const rule = { id: 'r1', scope: 'project:p-1', agentId: 'bailey', drawerKind: 'project', read: 'allow', write: 'deny', endsAt: '2026-12-20T00:00:00Z', expired: false, reason: 'trial', createdAt: '' };
+  assert.deepEqual(readerChanges('project:p-1', 'bailey', 'write', [rule]).undo, { op: 'set_rule', scope: 'project:p-1', agentId: 'bailey', drawerKind: 'project', read: 'allow', write: 'deny', endsAt: '2026-12-20T00:00:00Z', reason: 'trial' }, 'Undo puts the old rule back with its end date');
+  assert.deepEqual(readerChanges('project:p-1', 'coder', 'none', [rule]), { change: { op: 'set_rule', scope: 'project:p-1', agentId: 'coder', drawerKind: 'project', read: 'deny', write: 'deny', endsAt: null, reason: null }, undo: { op: 'clear_rule', scope: 'project:p-1', agentId: 'coder', drawerKind: 'project' } });
+
+  const sent = [];
+  let agents = [{ id: 'coder', name: 'Coder', read: true, write: true, template: null, exception: false, until: null }, { id: 'bailey', name: 'Bailey', read: true, write: false, template: null, exception: true, until: '2026-12-20T00:00:00Z' }, { id: 'nope', name: 'Nope', read: false, write: false, template: null, exception: false }];
+  const client = { request: async r => {
+    if (r.path.startsWith('/api/memory/access/agents')) return r.path.includes('scope=project%3Ap-1') ? { status: 200, body: { scope: 'project:p-1', column: 'project', mode: 'read', count: 2, total: 3, agents, nextCursor: null } } : { status: 404, body: {} };
+    if (r.path === '/api/memory/access') return { status: 200, body: { version: 1, rules: [], templates: [] } };
+    if (r.path === '/api/memory/access/preview') { sent.push(['preview', r.body.changes]); return { status: 200, body: { previewHash: 'h'.repeat(64) } }; }
+    if (r.path === '/api/memory/access/apply') { sent.push(['apply', r.body.changes, r.body.confirm]); agents = agents.filter(a => a.id !== 'coder'); return { status: 200, body: { version: 2 } }; }
+    return { status: 404, body: {} }; } };
+  const opened = [];
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  t.after(async () => { await React.act(async () => root.unmount()); container.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
+  await React.act(async () => { root.render(React.createElement(ChatReadBy, { client, project: { id: 'p-1', slug: 'helios' }, onOpenAgentMemory: id => opened.push(id) })); });
+  const rows = () => [...container.querySelectorAll('.details-row')];
+  const text = r => r.querySelector('b').textContent + ' | ' + r.querySelector('.panel-end').textContent;
+  assert.equal(rows().length, 2, 'only agents that read');
+  assert.equal(text(rows()[0]), 'Coder | Read + write');
+  assert.match(text(rows()[1]), /^Bailey \| Read · until Dec/);
+  await React.act(async () => { rows()[0].click(); });
+  assert.deepEqual(opened, ['coder']);
+  {
+    const many = { request: async r => r.path.startsWith('/api/memory/access/agents') ? { status: 200, body: { scope: 'project:p-2', column: 'project', mode: 'read', count: 6, total: 6, agents: [1, 2, 3, 4, 5, 6].map(i => ({ id: `a${i}`, name: `Agent ${i}`, read: true, write: true, template: null, exception: false })), nextCursor: null } } : { status: 404, body: {} } };
+    const box = document.createElement('div'); document.body.append(box); const r2 = createRoot(box);
+    await React.act(async () => { r2.render(React.createElement(ChatReadBy, { client: many, project: { id: 'p-2', slug: 'p-2' } })); });
+    assert.equal(box.querySelectorAll('.details-row').length, 4, 'four first');
+    const more = [...box.querySelectorAll('button')].find(b => /2 more/.test(b.textContent));
+    await React.act(async () => { more.click(); });
+    assert.equal(box.querySelectorAll('.details-row').length, 6);
+    await React.act(async () => r2.unmount()); box.remove();
+  }
+  await React.act(async () => { rows()[0].dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 })); });
+  const item = [...document.querySelectorAll('[role=menuitem]')].find(b => b.textContent.includes('Remove access'));
+  assert.ok(item, 'right-click offers Remove access');
+  await React.act(async () => { item.click(); });
+  await React.act(async () => {});
+  assert.deepEqual(sent.map(x => x[0]), ['preview', 'apply']);
+  assert.deepEqual(sent[1][1], [{ op: 'set_rule', scope: 'project:p-1', agentId: 'coder', drawerKind: 'project', read: 'deny', write: 'deny', endsAt: null, reason: null }]);
+  assert.match(container.textContent, /Coder no longer reads this project\./);
+  assert.ok(!rows().some(r => text(r).startsWith('Coder')), 'the list is read again');
+  const undo = [...container.querySelectorAll('button')].find(b => b.textContent === 'Undo');
+  await React.act(async () => { undo.click(); });
+  await React.act(async () => {});
+  assert.deepEqual(sent.at(-1)[1], [{ op: 'clear_rule', scope: 'project:p-1', agentId: 'coder', drawerKind: 'project' }]);
+});

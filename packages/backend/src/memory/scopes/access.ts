@@ -757,7 +757,8 @@ export interface ScopeAgents {
   count: number;
   /** Every agent. */
   total: number;
-  agents: Array<{ id: string; name: string; read: boolean; write: boolean; template: string | null; exception: boolean }>;
+  /** until: the soonest end of the agent's own exceptions on this column here (CH18 "Read · until Dec 20"), or null. */
+  agents: Array<{ id: string; name: string; read: boolean; write: boolean; template: string | null; exception: boolean; until: string | null }>;
   nextCursor: string | null;
 }
 
@@ -793,11 +794,14 @@ export async function agentsWithAccess(ownerId: string, input: { scope?: unknown
   const page = hits.slice(offset, offset + limit);
   return {
     scope: scopeKey(scope.kind, scope.id), column, mode, count: hits.length, total: agents.length,
-    agents: page.map(({ a, m }) => ({
-      id: a.id, name: a.name, read: !!(m & READ_BIT(column)), write: !!(m & WRITE_BIT(column)),
-      template: snap.roles.get(a.id) ?? null,
-      exception: keys.some((k) => (exceptions.get(a.id)?.get(k) ?? []).some((r) => r.drawer_kind === column && !ended(r, now))),
-    })),
+    agents: page.map(({ a, m }) => {
+      const own = keys.flatMap((k) => exceptions.get(a.id)?.get(k) ?? []).filter((r) => r.drawer_kind === column && !ended(r, now));
+      const ends = own.map((r) => r.ends_at).filter((x): x is string => !!x).sort();
+      return {
+        id: a.id, name: a.name, read: !!(m & READ_BIT(column)), write: !!(m & WRITE_BIT(column)),
+        template: snap.roles.get(a.id) ?? null, exception: own.length > 0, until: ends[0] ?? null,
+      };
+    }),
     nextCursor: offset + limit < hits.length ? (offset + limit).toString(36) : null,
   };
 }

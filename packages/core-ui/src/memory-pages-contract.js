@@ -769,7 +769,7 @@ export function memoryPagesResponse(path, status, body) {
     case 'access-agents':
       return {
         scope: idOr(body.scope, validRuleScope, 'company'), column: ACCESS_COLUMNS.includes(body.column) ? body.column : 'owner', mode: body.mode === 'write' ? 'write' : 'read', count: count(body.count), total: count(body.total),
-        agents: list(body.agents, 500).filter(a => record(a) && agentId(a.id)).map(a => ({ id: a.id, name: clip(a.name, 120) || a.id, read: a.read === true, write: a.write === true, template: typeof a.template === 'string' ? clip(a.template, 80) : null, exception: a.exception === true })),
+        agents: list(body.agents, 500).filter(a => record(a) && agentId(a.id)).map(a => ({ id: a.id, name: clip(a.name, 120) || a.id, read: a.read === true, write: a.write === true, template: typeof a.template === 'string' ? clip(a.template, 80) : null, exception: a.exception === true, until: typeof a.until === 'string' && a.until.length <= 40 && !Number.isNaN(Date.parse(a.until)) ? a.until : null })),
         nextCursor: cursor(body.nextCursor) ? body.nextCursor : null,
       };
     case 'access-counts': {

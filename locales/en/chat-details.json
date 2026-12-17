@@ -125,5 +125,19 @@
   "noRuleReachesThisChat": "No rule reaches this chat yet.",
   "rulesMore": "+{n} more in Library",
   "rulesCount": "{n} this chat follows",
-  "copyText": "Copy text"
+  "copyText": "Copy text",
+  "readBy": "Read by",
+  "readerTip": "Click: its page › Memory. Right-click: change its access.",
+  "accessReadWrite": "Read + write",
+  "accessRead": "Read",
+  "accessUntil": "{access} · until {date}",
+  "menuReadOnly": "Read only",
+  "menuReadWrite": "Read + write",
+  "menuRemoveAccess": "Remove access",
+  "openAgentMemory": "Open {name}'s memory",
+  "accessNow": "{name} now has {access}.",
+  "accessRemoved": "{name} no longer reads this project.",
+  "accessNotChanged": "Access did not change. Try again.",
+  "noReaders": "No agent reads this project's memory yet.",
+  "undo": "Undo"
 }
