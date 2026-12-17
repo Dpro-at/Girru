@@ -1,0 +1,23 @@
+{
+  "whatReads": "ما يقرؤه {name} قبل كل مهمة",
+  "editInLibrary": "عدّل في المكتبة",
+  "rulesCouldNotBeRead": "تعذّرت قراءة القواعد.",
+  "noRuleReaches": "لا توجد قاعدة تصل إلى هذا الوكيل بعد.",
+  "projectsItCanReach": "المشاريع التي يصل إليها",
+  "reading": "جارٍ القراءة…",
+  "noProjects": "لا يوجد مشروع بعد.",
+  "why": "السبب: {why}",
+  "levelIn": "الوصول في {project}",
+  "none": "لا شيء",
+  "hint": "إضافة وكيل إلى مشروع تمنحه القراءة فيه تلقائيًا. مرّر المؤشر فوق مشروع لترى السبب.",
+  "noLonger": "لم يعد {name} يقرأ ذاكرة {project}",
+  "nowReads": "أصبح لدى {name} وصول {access} في {project}",
+  "whyException": "استثناء وضعته أنت",
+  "whyInProject": "ضمن هذا المشروع",
+  "whyNotInProject": "ليس ضمن هذا المشروع",
+  "whyDepartment": "قاعدة القسم",
+  "whyCompany": "قاعدة الشركة: الجميع يقرأ",
+  "whyCompanyNo": "قاعدة الشركة: لا أحد يقرأ",
+  "whyRole": "دوره: {name}",
+  "whyDefault": "الجميع يقرأ افتراضيًا"
+}
