@@ -460,7 +460,6 @@
   "talkLiveWithAgentNoVoice": "تحدّث مباشرة مع {name}: اضبط صوتًا أولًا",
   "talkLiveWithAgentKeys": "تحدّث مباشرة مع {name} (⇧⌘V) · انقر بزر الفأرة الأيمن للمزيد",
   "talkLiveWithAgentSetUp": "تحدّث مباشرة مع {name} · اضبط صوتًا أولًا (يفتح الإعدادات › الصوت)",
-  "liveMovesAndMood": "الحركات والمزاج",
   "liveMoves": "الحركات",
   "liveMood": "المزاج",
   "liveAutoNote": "تلقائي: يختارها {name} أثناء الحديث. اختر واحدة لتجربتها الآن.",

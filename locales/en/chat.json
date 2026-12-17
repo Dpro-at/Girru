@@ -400,7 +400,6 @@
   "talkLiveWithAgentNoVoice": "Talk live with {name}: set up a voice first",
   "talkLiveWithAgentKeys": "Talk live with {name} (⇧⌘V) · right-click for more",
   "talkLiveWithAgentSetUp": "Talk live with {name} · set up a voice first (opens Settings › Voice)",
-  "liveMovesAndMood": "Moves and mood",
   "liveMoves": "Moves",
   "liveMood": "Mood",
   "liveAutoNote": "Auto: {name} picks them while talking. Pick one to try it now.",
