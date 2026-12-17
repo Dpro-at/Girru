@@ -1291,7 +1291,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   // VOICE-PARTS-01: a long recording arrives in parts (the phone link takes 256 KiB a request); kept in memory
   // for 10 minutes, per chat and upload id, and joined by the voice route below.
   const VOICE_PART_CHARS = 180_000, MAX_VOICE_PARTS = Math.ceil((Math.ceil(MAX_VOICE_BYTES / 3) * 4) / VOICE_PART_CHARS);
-  const voiceUploads = new Map<string, { parts: (string | undefined)[]; at: number }>();
+  // Parts sit in a Map by number (never an array sized or indexed by the request), so a request cannot make the server allocate or write by its own numbers.
+  const voiceUploads = new Map<string, { parts: Map<number, string>; total: number; at: number }>();
   const dropOldUploads = () => { const now = Date.now(); for (const [k, u] of voiceUploads) if (now - u.at > 600_000) voiceUploads.delete(k); };
   fastify.post('/api/chat/conversations/:id/voice/parts', { config: { access: 'owner' }, bodyLimit: VOICE_PART_CHARS + 4096 }, async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
@@ -1305,12 +1306,12 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const key = `${c.id}:${b.upload}`;
     let u = voiceUploads.get(key);
     if (!u) {
-      if ([...voiceUploads.keys()].filter((k) => k.startsWith(c.id + ':')).length >= 4) return reply.code(429).send({ code: 'busy', error: 'Too many voice messages are being sent to this chat at once.' });
-      u = { parts: new Array(b.total).fill(undefined), at: Date.now() };
+      if ([...voiceUploads.keys()].filter((k) => k.startsWith(c.id + ':')).length >= 4) return reply.code(429).send({ code: 'busy', error: getTranslator('en')('server-chat.voiceUploadsBusy') });
+      u = { parts: new Map(), total: Math.min(b.total, MAX_VOICE_PARTS), at: Date.now() };
       voiceUploads.set(key, u);
     }
-    if (u.parts.length !== b.total) return bad(reply, 'total changed during the upload');
-    u.parts[b.index] = b.data; u.at = Date.now();
+    if (u.total !== b.total) return bad(reply, 'total changed during the upload');
+    u.parts.set(Number(b.index), String(b.data)); u.at = Date.now();
     return { received: b.index };
   });
   fastify.post('/api/chat/conversations/:id/voice', { config: { access: 'owner' }, bodyLimit: Math.ceil(MAX_VOICE_BYTES / 3) * 4 + 4096 }, async (request: Req, reply) => {
@@ -1323,9 +1324,10 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
       if (b.data !== undefined || typeof b.upload !== 'string' || !/^[a-f0-9]{32}$/.test(b.upload)) return bad(reply, 'data or upload, not both');
       dropOldUploads();
       const u = voiceUploads.get(`${c.id}:${b.upload}`);
-      if (!u || u.parts.some((p) => p === undefined)) return bad(reply, 'the voice message did not arrive whole; send it again');
+      if (!u || u.parts.size !== u.total) return bad(reply, 'the voice message did not arrive whole; send it again');
       voiceUploads.delete(`${c.id}:${b.upload}`);
-      b.data = u.parts.join(''); delete b.upload;
+      let joined = ''; for (let i = 0; i < u.total; i++) joined += u.parts.get(i) ?? '';
+      b.data = joined; delete b.upload;
     }
     if (b.language !== undefined && !(STT_LANGUAGES as readonly string[]).includes(b.language)) return bad(reply, 'unknown language');
     let target: { id: string; parts: unknown[] } | null = null;
