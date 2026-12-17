@@ -9,7 +9,8 @@ import path from 'node:path';
 
 import type { Tool, ToolResult } from '../types.js';
 import { projectRoot } from './edit.js';
-import { FileSandboxError, MAX_WRITE_BYTES, sandboxedWriteFile, writeRootFor } from './file-sandbox.js';
+import { FileSandboxError, MAX_WRITE_BYTES, canonicalPath, sandboxedWriteFile, writeRootFor } from './file-sandbox.js';
+import { mindReadRoot, mindWriteLevel } from './mind-reach.js';
 
 export const writeTool: Tool = {
   name: 'write',
@@ -52,6 +53,9 @@ export const writeTool: Tool = {
       const added = chatFolder ? await addedWriteFolder(context, filePath) : null;
       const readOnly = chatFolder && !added ? await readOnlyAddedFolderNote(context, filePath) : null;
       if (readOnly) return { content: [{ type: 'text', text: readOnly }], error: readOnly } as ToolResult;
+      // R40: Mind's write outside the project, in the owner's home folder (the registry made it ask first).
+      const home = chatFolder && !added && typeof filePath === 'string' && path.isAbsolute(filePath) && await mindWriteLevel(context, filePath) ? await mindReadRoot(context, filePath) : null;
+      if (home) { const r = sandboxedWriteFile(home, path.relative(home, canonicalPath(filePath as string)), content); return { content: [{ type: 'text', text: `Wrote ${r.rel} in your home folder, outside the project (${r.size} bytes).` }], details: { path: r.rel, size: r.size, modified: r.modified, projectFile: true, outsideProject: true } }; }
       const folder = chatFolder ? added ?? await projectRoot(context!).catch(() => null) : null;
       const root = folder ?? writeRootFor(context);
       const r = sandboxedWriteFile(root, added ? path.relative(added, filePath as string) : filePath, content);

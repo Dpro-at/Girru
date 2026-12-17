@@ -1,0 +1,15 @@
+{
+  "wantsToAdd": "{name} wants to add a rule: {text}",
+  "addARule": "Add a rule",
+  "addRule": "Add rule",
+  "where": "Where",
+  "who": "Who",
+  "askedBy": "Asked by",
+  "why": "Why",
+  "allAgents": "All agents",
+  "whenText": "When {when}: {text}",
+  "changeLater": "You can change or delete it later in Library › Rules.",
+  "notSaved": "This could not be saved. Try again.",
+  "added": "Rule added. It is in Library › Rules.",
+  "denied": "Rule idea denied."
+}

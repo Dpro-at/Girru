@@ -37,3 +37,28 @@ export function folderAskRefusal(p: string, home = os.homedir()): string | null 
   if (protectedDataDirs().some(d => inside(p, d) || inside(d, p))) return 'that folder holds Girru’s own data';
   return null;
 }
+
+/**
+ * R40 (What Mind can reach): may Mind read this path anywhere in the owner's home folder? Never key or password
+ * folders, the app-config folders (Library, .config, AppData: Keychain and tokens live there), Girru's own data,
+ * or anything outside this user's home (other people's folders, system folders). `p` must be absolute; the
+ * real path (links followed) is checked too. Returns why not, or null when it may. Files are checked again by
+ * the file sandbox (.env, keys, databases).
+ */
+export function homeReadRefusal(p: string, home = os.homedir()): string | null {
+  if (!home || !path.isAbsolute(p)) return 'the path must be a full path in your home folder';
+  const rh = real(home), rp = real(p);
+  if (!(inside(rp, rh) && (inside(p, home) || inside(p, rh)))) return 'that is outside your home folder';
+  for (const x of [p, rp]) {
+    const parts = x.split(/[\\/]+/);
+    for (let i = 0; i < parts.length; i++) if (SECRET_PARTS.has(parts[i]) || SECRET_PARTS.has(`${parts[i]}/${parts[i + 1] ?? ''}`)) return 'that folder holds keys or passwords';
+  }
+  if (HOME_SECRETS.some(s => [path.join(home, s), path.join(rh, s)].some(x => inside(p, x) || inside(rp, x)))) return 'that folder holds keys, passwords or app settings';
+  if (protectedDataDirs().some(d => inside(rp, d) || inside(p, d))) return 'that folder holds Girru’s own data';
+  return null;
+}
+/** R40: a folder that holds key folders, app-config folders or Girru's data inside it (a search there would walk into them). */
+export function holdsSecretFolders(p: string, home = os.homedir()): boolean {
+  const rp = real(p);
+  return HOME_SECRETS.some(s => [path.join(home, s), path.join(real(home), s)].some(x => inside(x, rp) || inside(x, p))) || protectedDataDirs().some(d => inside(d, rp) || inside(d, p));
+}

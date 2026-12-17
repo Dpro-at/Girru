@@ -12,12 +12,11 @@ import { namingLanguages, validatedDisplayName } from './naming';
 import type { NamingLanguage } from './naming';
 import type { SessionClient } from './session';
 import { createPortal } from 'react-dom';
-import { AgentRules } from './AgentRules';
 import { UiIcon } from './ui-icons';
 import { StaffDirectory } from './StaffDirectory';
 import { tr, trn } from './i18n';
 
-export function AgentsDestination({ client, active = false, onOpenMemory, sidebarSlot,focusAgent,onChat,onPersonalities,onSpecialties,onSkills,onOpenMcp,onOpenApprovals,onBrowserRules,onOpenVoiceSettings }: { onOpenVoiceSettings?: (newVoice: boolean) => void; client: SessionClient; active?: boolean; onOpenMemory?: (agentId?: string) => void; sidebarSlot?: HTMLElement | null;focusAgent?:{id:string;n:number;tab?:'memory'}|null;onChat?:(agentId:string)=>void;onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void;onOpenMcp?:()=>void;onOpenApprovals?:()=>void;onBrowserRules?:(agentId:string)=>void }) {
+export function AgentsDestination({ client, active = false, onOpenMemory, sidebarSlot,focusAgent,onChat,onPersonalities,onSpecialties,onSkills,onRules,onOpenMcp,onOpenApprovals,onBrowserRules,onOpenVoiceSettings }: { onOpenVoiceSettings?: (newVoice: boolean) => void; client: SessionClient; active?: boolean; onOpenMemory?: (agentId?: string) => void; sidebarSlot?: HTMLElement | null;focusAgent?:{id:string;n:number;tab?:'memory'}|null;onChat?:(agentId:string)=>void;onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void;onRules?:()=>void;onOpenMcp?:()=>void;onOpenApprovals?:()=>void;onBrowserRules?:(agentId:string)=>void }) {
   const [department,setDepartment]=useState('all'),[query,setQuery]=useState(''),[notice,setNotice]=useState<{id:number;text:string}|null>(null);
   const [hired,setHired]=useState<{id:number;agentId:string;name:string}|null>(null);
   const [initialSection,setInitialSection]=useState<CardTab>('profile');
@@ -30,7 +29,6 @@ export function AgentsDestination({ client, active = false, onOpenMemory, sideba
   const [company, setCompany] = useState<CompanyController>();
   const [building, setBuilding] = useState(false);
   // RULES-01: how many agent suggestions wait in Rules (the sidebar badge).
-  const [ruleSuggestions, setRuleSuggestions] = useState(0);
   const session = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const owner = session.phase === 'authenticated' && session.user?.role === 'owner';
   useEffect(() => {
@@ -47,17 +45,14 @@ export function AgentsDestination({ client, active = false, onOpenMemory, sideba
   useEffect(() => { if (active && session.phase === 'authenticated' && controller && controller.getSnapshot().phase === 'idle' && !controller.getSnapshot().agents.length) void controller.list(); }, [active, session.phase, controller]);
   // The Agents section owns the sidebar: the team only (search, All staff, Main agent). Departments live in
   // Settings › Departments; Personalities, Specialties and Skills in Library (each row still shows its department).
-  useEffect(() => { if (!active || !owner) return; void client.request({ method: 'GET', path: '/api/agent-rules' } as never).then(r => { const n = (r.body as { suggestions?: unknown[] } | null)?.suggestions?.length; if (r.status === 200 && typeof n === 'number') setRuleSuggestions(n); }).catch(() => undefined); }, [active, owner, client]);
+  // R40: Rules has one home in Library › Rules (the Agents › Rules row went away); agents' rule ideas wait in Approvals.
   const sidebar = sidebarSlot && active && controller ? createPortal(<AgentsSidebar controller={controller} open={open} query={query} onQuery={setQuery} onTeam={() => setOpen(null)}
-    department={department} onDepartment={d=>{setDepartment(d);setOpen(null);}} rules={owner ? ruleSuggestions : undefined}/>, sidebarSlot) : null;
+    department={department} onDepartment={d=>{setDepartment(d);setOpen(null);}}/>, sidebarSlot) : null;
   if (open && controller && personality && owner) return <section aria-label={tr('agent.agents')}>
-    <AgentCard sidebarSlot={active?sidebarSlot:null} client={client} agentId={open} initialSection={initialSection} agents={controller} personality={personality} onBack={() => { setOpen(null); void controller.list(); }} onOpenMemory={onOpenMemory} onChat={onChat} onOpenMcp={onOpenMcp} onOpenApprovals={onOpenApprovals} onBrowserRules={onBrowserRules} library={{onPersonalities,onSpecialties,onSkills}} onOpenAgent={id=>{setInitialSection('profile');setOpen(id);}} onGone={text => { setOpen(null); setNotice({ id: Date.now(), text }); void controller.list(); }} onOpenVoiceSettings={onOpenVoiceSettings}/>
+    <AgentCard sidebarSlot={active?sidebarSlot:null} client={client} agentId={open} initialSection={initialSection} agents={controller} personality={personality} onBack={() => { setOpen(null); void controller.list(); }} onOpenMemory={onOpenMemory} onChat={onChat} onOpenMcp={onOpenMcp} onOpenApprovals={onOpenApprovals} onBrowserRules={onBrowserRules} library={{onPersonalities,onSpecialties,onSkills,onRules}} onOpenAgent={id=>{setInitialSection('profile');setOpen(id);}} onGone={text => { setOpen(null); setNotice({ id: Date.now(), text }); void controller.list(); }} onOpenVoiceSettings={onOpenVoiceSettings}/>
   </section>;
   const newHire=()=>{if(hire){hire.restart();setHiring(true);}};
   const newCompany=()=>{if(company){company.restart();setBuilding(true);}};
-  if (department === 'rules' && owner && controller) return <section aria-label={tr('agent.agents')} className="agents-destination">{sidebar}
-    <AgentRules client={client} active={active} onCount={setRuleSuggestions} agents={controller.getSnapshot().agents.map(a => ({ id: a.id, name: a.name ?? tr('agent.agent'), department: a.department ?? null }))}/>
-  </section>;
   return <section aria-label={tr('agent.agents')} className="agents-destination">{sidebar}
     {owner && company && building && <CompanyWizard controller={company} onClose={() => { setBuilding(false); void controller?.list(); }}/>}
     {owner && hire && hiring && !building && <HireSheet onClose={()=>{setHiring(false);void controller?.list();}}><HireAgent controller={hire} onClose={() => { setHiring(false); void controller?.list(); }} onOpen={id => { setHiring(false); void controller?.list(); setInitialSection('profile'); setOpen(id); }} onHired={a => { setHiring(false); void controller?.list(); setHired({ id: Date.now(), agentId: a.id, name: a.name }); }}/></HireSheet>}
@@ -105,14 +100,13 @@ export function AgentsReview({ controller }: { controller: AgentsController }) {
 }
 
 /** The Agents section's sidebar (board AG1): search, All staff, Main agent; Rules for the owner (RULES-01). */
-function AgentsSidebar({controller,open,query,onQuery,onTeam,department,onDepartment,rules}:{controller:AgentsController;open:string|null;query:string;onQuery:(q:string)=>void;onTeam:()=>void;department:string;onDepartment:(value:string)=>void;rules?:number}){
+function AgentsSidebar({controller,open,query,onQuery,onTeam,department,onDepartment}:{controller:AgentsController;open:string|null;query:string;onQuery:(q:string)=>void;onTeam:()=>void;department:string;onDepartment:(value:string)=>void}){
  const s=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
  const here=(d:string)=>!open&&department===d?'page':undefined;
  return <nav className="dk-sidebar ag-places" aria-label={tr('agent.agentPlaces')}>
  <label className="dk-search ag-search"><UiIcon name="search" size={13}/><input id="ag-staff-search" type="search" aria-label={tr('agent.searchStaff')} placeholder={tr('agent.searchF')} value={query} onChange={e=>{onQuery(e.target.value);if(open)onTeam();}}/></label>
  <button className="nav-item dk-place" aria-current={here('all')} onClick={()=>{onDepartment('all');onTeam();}}><span className="ag-tile ag-tile-plain"><UiIcon name="users" size={13}/></span><span className="dk-place-name">{tr('agent.allStaff')}</span></button>
  {s.agents.some(a=>a.isPrimary)&&<button className="nav-item dk-place" aria-current={here('main')} onClick={()=>onDepartment('main')}><span className="ag-tile ag-tile-plain"><UiIcon name="sparkle" size={13}/></span><span className="dk-place-name">{tr('agent.mainAgent')}</span></button>}
- {rules!==undefined&&<button className="nav-item dk-place" aria-current={here('rules')} onClick={()=>onDepartment('rules')}><span className="ag-tile ag-tile-plain"><UiIcon name="scale" size={13}/></span><span className="dk-place-name">{tr('agent.rules')}</span>{rules>0&&<span className="dk-place-badge" title={tr('agent.suggestedForYou', { rules: String(rules), value: String(rules===1?'rule waits':'rules wait') })} aria-label={tr('agent.rulesWaiting', { rules: String(rules) })}>{rules}</span>}</button>}
  </nav>;
 }
 function HireSheet({children,onClose}:{children:React.ReactNode;onClose:()=>void}){

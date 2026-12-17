@@ -26,13 +26,14 @@ addUser('cr-user', 'user');
 const { createProject } = await import('../src/repositories/chat-conversations.ts');
 const p = await createProject('cr-owner', { name: 'Demo', folder: project });
 const { registerAuthGate } = await import('../src/auth/auth-gate.ts');
-const { agentCommandRunRoutes, agentCommandsRoutes } = await import('../src/api/routes/ui-footer.ts');
+const { agentCommandRunRoutes, agentCommandsRoutes, mindReachRoutes } = await import('../src/api/routes/ui-footer.ts');
 const { generateToken } = await import('../src/auth/jwt.ts');
 const { default: Fastify } = await import('fastify');
 const app = Fastify();
 registerAuthGate(app);
 await app.register(agentCommandsRoutes);
 await app.register(agentCommandRunRoutes);
+await app.register(mindReachRoutes);
 await app.ready();
 console.log = quiet.log; console.warn = quiet.warn;
 test.after(async () => { await app.close(); closeDatabase(); rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
@@ -87,4 +88,16 @@ test('a command that cannot run never shows a Run card: commands off, or longer 
   const asks = await registry.execute('run_command_owner', { command: 'rm -rf build' });
   assert.equal(asks.details?.status, 'pending_approval', JSON.stringify(asks));
   assert.equal(rows(), before + 1, 'a command that can run still waits for the owner');
+});
+
+test('R40: What Mind can reach — everyone signed in reads it, only the owner changes it, only the three levels', async () => {
+  assert.equal((await call(null, undefined, '/api/me/mind-reach', 'GET')).statusCode, 401);
+  const seen = (await call('cr-user', undefined, '/api/me/mind-reach', 'GET')).json();
+  assert.equal(seen.canChange, false); assert.ok(['projects', 'read', 'change'].includes(seen.level));
+  assert.equal((await call('cr-user', { level: 'change' }, '/api/me/mind-reach', 'PUT')).statusCode, 403);
+  assert.equal((await call('cr-owner', { level: 'all' }, '/api/me/mind-reach', 'PUT')).statusCode, 400);
+  assert.equal((await call('cr-owner', { level: 'read', extra: 1 }, '/api/me/mind-reach', 'PUT')).statusCode, 400);
+  assert.equal((await call('cr-owner', { level: 'change' }, '/api/me/mind-reach', 'PUT')).json().level, 'change');
+  const owner = (await call('cr-owner', undefined, '/api/me/mind-reach', 'GET')).json();
+  assert.equal(owner.level, 'change'); assert.equal(owner.canChange, true); assert.deepEqual(owner.projects, ['Demo']);
 });

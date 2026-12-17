@@ -28,10 +28,11 @@ import { DepartmentTile } from './StaffDirectory';
 import { ROLE_CARDS, departmentName, roleWord } from './agent-look';
 import { forgetFacts } from './agent-facts';
 import { tr, trn } from './i18n';
+import { AgentReach, AgentRulesPart } from './AgentReach';
 
 export const AGENT_SECTIONS: {key:CardTab;label:string;icon:UiIconName}[]=[
  {key:'profile',get label() { return tr('agent-card.general'); },icon:'info'},{key:'persona',get label() { return tr('agent-card.personality'); },icon:'smile'},{key:'voice',get label() { return tr('agent-voice.voice'); },icon:'waveform'},
- {key:'skills',get label() { return tr('agent-card.specialtiesAndSkills'); },icon:'layers'},{key:'memory',get label() { return tr('agent-card.memory'); },icon:'database'},{key:'files',get label() { return tr('agent-card.files'); },icon:'file'},
+ {key:'skills',get label() { return tr('agent-card.specialtiesAndSkills'); },icon:'layers'},{key:'rules',get label() { return tr('agent-rules.rules'); },icon:'scale'},{key:'memory',get label() { return tr('agent-card.memory'); },icon:'database'},{key:'files',get label() { return tr('agent-card.files'); },icon:'file'},
  {key:'permissions',get label() { return tr('agent-card.permissions'); },icon:'lock'},{key:'activity',get label() { return tr('agent-card.activity'); },icon:'clock'},{key:'subs',get label() { return tr('agent-card.subAgents'); },icon:'sub-agent'}
 ];
 export const CATEGORY: Record<string, string> = { get browser() { return tr('agent-card.useTheBrowser'); }, get network() { return tr('agent-card.reachTheInternet'); }, get message() { return tr('agent-card.sendMessages'); }, get delete() { return tr('agent-card.deleteThings'); }, get install() { return tr('agent-card.installSoftware'); }, get money() { return tr('agent-card.spendMoney'); }, get settings() { return tr('agent-card.changeSettings'); } };
@@ -42,7 +43,7 @@ export const CATEGORY: Record<string, string> = { get browser() { return tr('age
  * (Undo in the notice or ⌘Z). Every save still carries the version it read.
  */
 /** Links from the agent page to the Library places (Personalities, Specialties, Skills). */
-export type LibraryLinks={onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void};
+export type LibraryLinks={onPersonalities?:()=>void;onSpecialties?:()=>void;onSkills?:()=>void;onRules?:()=>void};
 export function AgentCard({ client, agentId, agents, personality, onBack, onOpenMemory, sidebarSlot, initialSection = 'profile', onChat, onGone, onOpenMcp, onOpenApprovals, library, onOpenAgent, onBrowserRules, onOpenVoiceSettings }: { onOpenVoiceSettings?: (newVoice: boolean) => void;
   client: ConstructorParameters<typeof AgentCardController>[0]; agentId: string; agents: AgentsController; personality: PersonalityController;
   initialSection?:CardTab; onBack: () => void; onOpenMemory?: (agentId?: string) => void; sidebarSlot?:HTMLElement|null; onChat?: (agentId: string) => void; onGone?: (notice: string) => void; onOpenMcp?: () => void; onOpenApprovals?: () => void; library?: LibraryLinks; onOpenAgent?: (agentId: string) => void; onBrowserRules?: (agentId: string) => void;
@@ -80,6 +81,7 @@ export function CardView({ card, agents, personality, onBack, onOpenMemory, side
       {tab === 'files' && <AgentFiles key={s.agentId} client={card.client as never} agentId={s.agentId} name={name} onDone={onDone} onPersonality={() => void card.openTab('persona')}/>}
       {tab === 'subs' && agents && <AgentSubAgents key={s.agentId} client={card.client as never} agentId={s.agentId} agents={agents} onDone={onDone} onOpenAgent={onOpenAgent}/>}
       {tab === 'memory' && <MemoryPart card={card} name={name} onDone={onDone} onOpenMemory={onOpenMemory}/>}
+      {tab === 'rules' && <AgentRulesPart key={s.agentId} client={card.client as never} agent={{ id: s.agentId, name, department: a?.department ?? null }} onOpenLibrary={library?.onRules}/>}
     </>}
     </div>
     <Notice toast={toast} onUndo={runUndo} onDone={id=>setToast(t=>t?.id===id?null:t)}/>
@@ -199,6 +201,7 @@ function MemoryPart({card,name,onDone}:{card:AgentCardController;name:string;onD
  return <div className="ag-part ag-memory">
   <div className="ag-head-row"><h3>{tr('agent-card.memory')}</h3><small className="ag-muted">{trn('agent-card.whatRemembersSavedMemoriesFrom', { bdi: <bdi>{name}</bdi> })}</small></div>
   <div className="ag-rules-line"><UiIcon name="database" size={15}/><span>{line}</span><button type="button" className="link-button" disabled={!d} onClick={()=>setRules(true)}>{tr('agent-card.change')}</button></div>
+  <AgentReach client={card.client as never} agentId={s.agentId} name={name} onDone={onDone}/>
   <AgentNotesRow client={card.client as never} agentId={s.agentId} name={name} onDone={onDone}/>
   {explorer?<AgentMemoryList c={explorer}/>:<p className="ag-muted" role="status">{tr('agent-card.readingMemories')}</p>}
   {rules&&<MemoryRules card={card} onDone={onDone} onClose={()=>setRules(false)}/>}

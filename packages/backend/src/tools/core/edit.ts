@@ -7,7 +7,8 @@ import { q } from '../../repositories/sql-steps.js';
 import { findConversation, findProject } from '../../repositories/chat-conversations.js';
 import { chatWorkspace } from '../../services/subscription-chat.js';
 import { workFolderFor } from '../../services/task-worktree.js';
-import { FileSandboxError, realPath, resolveReadPath } from './file-sandbox.js';
+import { FileSandboxError, canonicalPath, realPath, resolveReadPath } from './file-sandbox.js';
+import { mindReadRoot, mindWriteLevel } from './mind-reach.js';
 import type { Tool, ToolExecutionContext } from '../types.js';
 
 export const MAX_EDIT_BYTES = 24_000;
@@ -59,7 +60,9 @@ export const editTool: Tool = {
       const added = await addedWriteFolder(context, params.path);
       const readOnly = added ? null : await readOnlyAddedFolderNote(context, params.path);
       if (readOnly) return { content: [{ type: 'text', text: readOnly }], error: readOnly };
-      const result = added ? checkedFileEdit(added, path.relative(added, params.path as string), params.before, params.after) : checkedFileEdit(await projectRoot(context), params.path, params.before, params.after);
+      // R40: Mind's edit outside the project, in the owner's home folder (the registry made it ask first).
+      const home = !added && typeof params.path === 'string' && path.isAbsolute(params.path) && await mindWriteLevel(context, params.path) ? await mindReadRoot(context, params.path) : null;
+      const result = added ? checkedFileEdit(added, path.relative(added, params.path as string), params.before, params.after) : home ? checkedFileEdit(home, path.relative(home, canonicalPath(params.path as string)), params.before, params.after) : checkedFileEdit(await projectRoot(context), params.path, params.before, params.after);
       return { content: [{ type: 'text', text: `Updated ${result.path}` }], details: result };
     } catch (error) {
       const message = error instanceof FileSandboxError ? error.message : error instanceof Error ? error.message : 'The edit was refused';

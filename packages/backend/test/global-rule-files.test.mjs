@@ -1,5 +1,5 @@
 // INSTR-01 (board IN): the everywhere rules reach the coding apps' own home files (Claude Code,
-// Codex, Gemini/Antigravity) with Undo; the owner's own instructions become suggested rules once.
+// Codex, Gemini/Antigravity) with Undo; the owner's own instructions come in as rules once (R40).
 // Throwaway DB + HOME; no network. Run: node --import tsx --test test/global-rule-files.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -67,18 +67,24 @@ test('the everywhere rules are written into the three home files; the owner text
   await assert.rejects(G.undoGlobalFiles(), /Nothing to undo/);
 });
 
-test('the owner text becomes suggested rules once, merged across files, never again after a decision', async () => {
+test('R40: the owner text comes in as rules by itself, once, merged across files; an old waiting file suggestion is adopted', async () => {
   writeFileSync(join(proj, 'CLAUDE.md'), '- Read the backlog before every task please\n');
   assert.deepEqual(G.ownInstructions(MINE), ['Chat with me in Arabic; code in English.', 'Do not start implementing until I give the go signal.']);
+  // A file suggestion left from before R40 waits no longer.
+  const old = await rules.suggestRule({ text: 'An old line from a file.' }, null, 'From ~/.codex/AGENTS.md', 'file');
   const n = await G.suggestFromOwnFiles('g-owner', true);
   assert.equal(n, 3);
-  const { suggestions } = await rules.listRules();
-  const go = suggestions.find((s) => s.text.startsWith('Do not start'));
+  const { rules: all, suggestions } = await rules.listRules();
+  assert.equal(suggestions.filter((s) => s.source === 'file').length, 0, 'no Suggested step for file lines');
+  assert.equal(all.find((r) => r.id === old.id).status, 'active');
+  const go = all.find((s) => s.text.startsWith('Do not start'));
   assert.equal(go.projectId, null); assert.equal(go.reason, 'From ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md');
   assert.equal(go.source, 'file', 'the server marks where it came from');
+  assert.equal(go.status, 'active'); assert.equal(go.paused, false);
   const fake = await rules.suggestRule({ text: 'An agent pretending to be a file.' }, null, 'From ~/.claude/CLAUDE.md');
   assert.equal(fake.source, 'agent', 'a reason that starts with "From" never makes a suggestion look like a file');
-  assert.equal(suggestions.find((s) => s.text.startsWith('Read the backlog')).projectId, 'p-shop');
-  await rules.decideSuggestion(go.id, false);
-  assert.equal(await G.suggestFromOwnFiles('g-owner', true), 0, 'nothing is offered twice, dismissed included');
+  assert.equal(fake.status, 'suggested', 'an agent idea still waits for the owner (in Approvals)');
+  assert.equal(all.find((s) => s.text.startsWith('Read the backlog')).projectId, 'p-shop');
+  await rules.deleteRule(go.id);
+  assert.equal(await G.suggestFromOwnFiles('g-owner', true), 0, 'nothing comes in twice');
 });

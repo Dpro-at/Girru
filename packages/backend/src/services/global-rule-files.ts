@@ -11,7 +11,7 @@
  * Girru runs from source (a developer copy never rewrites the real home files on its own).
  *
  * IN2 — what the owner already wrote in those files (and in linked projects' CLAUDE.md, AGENTS.md
- * and GEMINI.md, outside Girru's parts) is offered as suggested rules: one per list item, the same
+ * and GEMINI.md, outside Girru's parts) comes in as rules by itself (R40): one per list item, the same
  * text once even when it is in several files. Girru never edits the owner's own text (Q-IN-1).
  */
 import { promises as fs } from 'node:fs';
@@ -19,7 +19,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { q } from '../repositories/sql-steps.js';
-import { listRules, suggestRule, type AgentRule } from './agent-rules.js';
+import { adoptFileRule, adoptWaitingFileSuggestions, listRules, type AgentRule } from './agent-rules.js';
 import { appPart, readPlain, rulesText, withPart, writeAtomic, RuleFilesError, type FileAction } from './agent-rule-files.js';
 import { outsideManaged } from '../memory/bridge/managed-files.js';
 
@@ -149,8 +149,8 @@ const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tri
 
 let lastLook = 0;
 /**
- * Offer the owner's own instructions as suggested rules (at most every 10 minutes). Returns how
- * many were offered. A text the owner accepted or dismissed is never offered again.
+ * Bring the owner's own instructions in as rules (at most every 10 minutes). Returns how
+ * many came in. A text the owner already has, deleted or dismissed never comes in again.
  */
 export async function suggestFromOwnFiles(ownerId: string, force = false): Promise<number> {
   if (!force && Date.now() - lastLook < 10 * 60_000) return 0;
@@ -170,18 +170,15 @@ export async function suggestFromOwnFiles(ownerId: string, force = false): Promi
       else found.set(key, { text: line, projectId: s.projectId, from: [s.shown] });
     }
   }
+  await adoptWaitingFileSuggestions();
   const existing = new Set((await q.all<{ text: string }>("SELECT text FROM agent_rules WHERE status IN ('active','suggested','dismissed')")).map((r) => norm(r.text)));
   let offered = 0;
   for (const [key, f] of found) {
     const hash = createHash('sha256').update(key).digest('hex');
     if (existing.has(norm(f.text)) || await q.one('SELECT hash FROM agent_rule_file_seen WHERE hash = ?', hash)) continue;
-    try {
-      await suggestRule({ text: f.text, projectId: f.projectId }, null, `From ${f.from.slice(0, 3).join(' and ')}`, 'file');
-      offered++;
-    } catch (e) {
-      if (/20 suggestions/.test((e as Error).message)) break; // the owner's queue is full: try again later
-      // Refused (an Outside project, a rule that does not pass the checks): never offered, never retried.
-    }
+    // R40: the owner's own line comes in as a rule by itself (no Suggested step).
+    try { if (await adoptFileRule({ text: f.text, projectId: f.projectId }, `From ${f.from.slice(0, 3).join(' and ')}`)) offered++; }
+    catch { /* Refused (a rule that does not pass the checks): never added, never retried. */ }
     await q.run('INSERT INTO agent_rule_file_seen (hash, seen_at) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING', hash, new Date().toISOString());
   }
   return offered;

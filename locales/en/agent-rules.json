@@ -149,5 +149,9 @@
   "codingAppFilesEverywhere": "Coding app files · Everywhere",
   "undo": "Undo",
   "claudeCodeCodexAndGemini2": "Claude Code, Codex and Gemini read these files in every folder, also when they run without Girru. Girru adds only its own part with the everywhere rules; your own text stays as it is. A rule change re-writes the part by itself. Undo puts the files back as they were.",
-  "readingTheFiles": "Reading the files…"
+  "readingTheFiles": "Reading the files…",
+  "cameFromYourFiles": "came from your files",
+  "placeEverywhereWords": "All agents, every project",
+  "placeAgentsWords": "Only the agents each rule names",
+  "placeProjectWords": "All agents in this project"
 }

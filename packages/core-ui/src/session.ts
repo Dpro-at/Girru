@@ -1,3 +1,4 @@
+import { MIND_REACH_PATH, allowedMePrefs, mePrefsResponse, mindReachView } from './me-prefs-contract.js';
 import {marketingRoute,allowedMarketing,marketingResponse} from './marketing-contract.js';
 import {parseLegalPolicy,type LegalAcceptance} from './legal-policy-contract.js';
 import type {LegalConsentState} from './LegalConsent';
@@ -178,6 +179,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (footerRoute(path)) return allowedFooter(method, path, body);
   if (noticeRoute(path)) return allowedNotice(method, path, body);
   if (path === '/api/me/agent-commands') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'on' && typeof body.on === 'boolean';
+  if (path === MIND_REACH_PATH) return allowedMePrefs(method, path, body);
   if (path === THEME_PATH) return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'theme' && ['system', 'light', 'dark'].includes(body.theme as string);
   if (memoryHelperRoute(path)) return allowedMemoryHelper(method, path, body);
   if (docIndexRoute(path)) return allowedDocIndex(method, path, body);
@@ -306,6 +308,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (footerRoute(path)) return { status: response.status, body: footerResponse(response.status, response.body) };
   if (noticeRoute(path)) return { status: response.status, body: noticeResponse(response.status, response.body, path) };
   if (path === '/api/me/agent-commands') return { status: response.status, body: record(response.body) && typeof response.body.on === 'boolean' ? { on: response.body.on } : {} };
+  if (path === MIND_REACH_PATH) return { status: response.status, body: response.status === 200 ? mindReachView(response.body) : mePrefsResponse(path, response.status, response.body) };
   if (path === THEME_PATH) return { status: response.status, body: record(response.body) && ['system', 'light', 'dark', null].includes(response.body.theme as string) ? { theme: response.body.theme } : {} };
   if (memoryHelperRoute(path)) return { status: response.status, body: memoryHelperResponse(path, response.status, response.body) };
   if (docIndexRoute(path)) return { status: response.status, body: docIndexResponse(path, response.status, response.body) };
@@ -924,3 +927,6 @@ export function bindMemorySession(client: SessionClient, controller: MemoryContr
   const unsubscribe = client.subscribe(sync);
   return () => { unsubscribe(); controller.invalidate(); };
 }
+
+/** R40: What Mind can reach, as the page needs it (anything else is dropped). */
+export function mindReachResponse(b: unknown): Record<string, unknown> { return mindReachView(b); }

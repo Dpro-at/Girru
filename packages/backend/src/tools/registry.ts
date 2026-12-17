@@ -1,3 +1,4 @@
+import { mindWriteLevel } from './core/mind-reach.js';
 import {storedRunAllowsTool} from '../memory/encryption/stored-run-tool-policy.js';
 import { readOnlyCommand } from './core/run-command.js';
 import {computerSyncApplyTool} from '../devices/sync-tool.js';
@@ -278,11 +279,16 @@ export class ToolsRegistry {
     if (!ownRules && (chatMode === 'ask' || chatMode === 'plan' || (chatMode === 'accept_edits' && !isFileEdit(tool))) && changesSomething(tool)) category = category ?? modeCategory ?? 'other';
     // CHAT-LIVE-01 (LW6): "Auto" changes the chat folder's real files only after the owner allows it (the mode text promises it).
     if (chatMode !== 'accept_edits' && chatFolderFile(tool, this.context)) category = category ?? modeCategory ?? 'other';
+    // R40 What Mind can reach: a write or edit outside the project in the owner's home folder. "Read everywhere"
+    // asks every time (set below, after Auto, so no mode lifts it); "Read and change everywhere" follows the mode.
+    const outside = isFileEdit(tool) ? await mindWriteLevel(this.context, (params as { path?: unknown }).path).catch(() => null) : null;
+    if (outside === 'mode' && chatMode !== 'accept_edits') category = category ?? modeCategory ?? 'other';
     // TEAM-CONTROL-01: permissions, MCP and delete keep 'other' so no permission mode lifts them.
     if(isTeamAdminTool(tool)&&TEAM_ADMIN_WRITES.has(toolName))category=TEAM_ADMIN_OTHER.has(toolName)?'other':'settings';
     // AUTO-MODE-01: the owner's "Auto" already approved Girru's own work; the hard list, the agent's own "ask" rules,
     // human-review rules and saved secrets still ask.
     if (category && mode !== 'ask' && !reviewerRequired && !usesSecret && ownerAutoTurn(this.context, chatMode) && autoLifts(tool, category)) category = null;
+    if (outside === 'ask') category = 'other';
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}

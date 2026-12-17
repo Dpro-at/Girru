@@ -1,0 +1,23 @@
+{
+  "whatReads": "What {name} reads before every task",
+  "editInLibrary": "Edit in Library",
+  "rulesCouldNotBeRead": "The rules could not be read.",
+  "noRuleReaches": "No rule reaches this agent yet.",
+  "projectsItCanReach": "Projects it can reach",
+  "reading": "Reading…",
+  "noProjects": "No project yet.",
+  "why": "Why: {why}",
+  "levelIn": "Access in {project}",
+  "none": "None",
+  "hint": "Adding an agent to a project gives it Read there by itself. Hover a project to see why.",
+  "noLonger": "{name} no longer reads {project}’s memory",
+  "nowReads": "{name} now has {access} in {project}",
+  "whyException": "Exception you set",
+  "whyInProject": "In this project",
+  "whyNotInProject": "Not in this project",
+  "whyDepartment": "Department rule",
+  "whyCompany": "Company rule: everyone reads",
+  "whyCompanyNo": "Company rule: no one reads",
+  "whyRole": "Its role: {name}",
+  "whyDefault": "Everyone reads by default"
+}

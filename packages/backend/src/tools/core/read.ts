@@ -15,7 +15,9 @@ import {assertMemoryFilesystemAccess} from '../../memory/encryption/protected-fi
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Tool, ToolResult } from '../types.js';
-import { FileSandboxError, denyReason, readRootFor, resolveReadPath, sandboxedReadText } from './file-sandbox.js';
+import { FileSandboxError, canonicalPath, denyReason, readRootFor, resolveReadPath, sandboxedReadText } from './file-sandbox.js';
+import { mindReadRoot } from './mind-reach.js';
+import { holdsSecretFolders } from '../folder-guard.js';
 
 /** Most text one call returns (characters). */
 export const READ_OUTPUT_CHARS = 16_000;
@@ -122,15 +124,20 @@ export const readTool: Tool = {
     try {
       let root = readRootFor(context);
       let rel = filePath;
+      let homeReach = false;
       // CHAT-BUILD-01 stage 3: an absolute path inside the main folder or one of the project's added folders.
       if (typeof filePath === 'string' && path.isAbsolute(filePath)) {
         // An added folder itself counts too (listing it), not only paths inside it.
         const hit = [root, ...(context?.extraReadRoots ?? [])].find((r) => { const x = path.relative(r, filePath); return !x.startsWith('..') && !path.isAbsolute(x); });
         if (hit) { root = hit; rel = path.relative(hit, filePath) || '.'; }
+        // R40: Mind may read anywhere in the owner's home folder when the owner chose so (never key folders,
+        // app settings, Girru's data or other people's folders; the sandbox still refuses .env, keys and databases).
+        else { const home = await mindReadRoot(context, filePath); if (home) { root = home; rel = path.relative(home, canonicalPath(filePath)) || '.'; homeReach = true; } }
       }
       const { real, rel: relPath } = resolveReadPath(root, rel);
       const st = fs.statSync(real);
       const pattern = typeof params?.pattern === 'string' && params.pattern.trim() ? params.pattern.trim().slice(0, 200) : null;
+      if (pattern && homeReach && st.isDirectory() && holdsSecretFolders(real)) throw new FileSandboxError('This folder holds key or app-settings folders; search a smaller folder inside it', 'outside_workspace');
       if (pattern) return searchText(pattern, real, relPath, st.isDirectory());
       if (st.isDirectory()) return listFolder(real, relPath);
       if (!st.isFile()) throw new FileSandboxError('Not a regular file', 'not_a_file');

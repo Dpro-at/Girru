@@ -182,6 +182,30 @@ export async function suggestRule(input: unknown, agentId: string | null, reason
   await q.run("INSERT INTO agent_rules(id,text,condition,project_id,who,targets,paused,status,source,suggested_by,reason,created_at) VALUES(?,?,?,?,?,?,0,'suggested',?,?,?,?)", id, v.text, v.when, v.projectId, v.who, JSON.stringify(targets), origin === 'file' ? 'file' : 'agent', agentId, why || null, stamp());
   return (await getRule(id))!;
 }
+/**
+ * R40: a line from the owner's own CLAUDE.md / AGENTS.md / GEMINI.md comes in as an active rule by itself
+ * (source 'file', "From …" as its reason): the owner already wrote it. The same line once; never in an
+ * Outside project; never past the rule limit. Returns null when nothing was added.
+ */
+export async function adoptFileRule(input: { text: string; projectId: string | null }, reason: string): Promise<AgentRule | null> {
+  const v = checkRule(input) as RuleInput;
+  await projectExists(v.projectId);
+  if (v.projectId) {
+    const owner = await q.one<{ user_id: string }>('SELECT user_id FROM chat_projects WHERE id = ?', v.projectId);
+    if (owner && await isOutsideProject(owner.user_id, v.projectId)) return null;
+  }
+  if (await q.one("SELECT id FROM agent_rules WHERE status IN ('active','suggested','dismissed') AND text = ?", v.text)) return null;
+  const n = await q.one<{ n: number }>("SELECT COUNT(*) AS n FROM agent_rules WHERE status IN ('active','suggested')");
+  if (Number(n?.n) >= MAX_RULES) return null;
+  const id = randomUUID();
+  const why = [...clean(reason)].slice(0, REASON_CHARS).join('');
+  await q.run("INSERT INTO agent_rules(id,text,condition,project_id,who,targets,paused,status,source,reason,created_at) VALUES(?,?,NULL,?,'all','[]',0,'active','file',?,?)", id, v.text, v.projectId, why || null, stamp());
+  return getRule(id);
+}
+/** R40: suggestions read from files before this change wait no longer: they become rules (agents' ideas stay for Approvals). */
+export async function adoptWaitingFileSuggestions(): Promise<number> {
+  return (await q.run("UPDATE agent_rules SET status='active',updated_at=CURRENT_TIMESTAMP WHERE status='suggested' AND source='file'")).changes ?? 0;
+}
 /** The owner decides a suggestion: use it (optionally changed first) or dismiss it. */
 export async function decideSuggestion(id: string, use: boolean): Promise<AgentRule | null> {
   const r = await q.run(`UPDATE agent_rules SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='suggested'`, use ? 'active' : 'dismissed', id);

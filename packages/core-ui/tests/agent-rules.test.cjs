@@ -70,11 +70,11 @@ test('controller: delete shows Undo and Undo puts the rule back; a refused save 
   assert.equal(c.getSnapshot().notice, 'Choose at least one department');
 });
 
-test('wiring: Rules is the owner\'s place in the Agents sidebar with a "needs you" badge; one main button; Undo, keyboard and right-click', () => {
+test('wiring (R40): Rules has one home in Library › Rules; the Agents › Rules row is gone; one main button; Undo, keyboard and right-click', () => {
   const d = src('src/AgentsDestination.tsx');
-  assert.match(d, /rules=\{owner \? ruleSuggestions : undefined\}/);
-  assert.match(d, /if \(department === 'rules' && owner && controller\)/);
-  assert.match(d, /<span className="dk-place-name">Rules<\/span>\{rules>0&&<span className="dk-place-badge"/);
+  assert.doesNotMatch(d, /department === 'rules'/);
+  assert.doesNotMatch(d, /ruleSuggestions/);
+  assert.match(src('src/RulesLibrary.tsx'), /<AgentRules client=\{client\} active=\{active\} agents=\{agents\} focus=\{focus\} place=\{place\} onPlaces=\{setPlaces\}\/>/);
   const p = src('src/AgentRules.tsx');
   assert.equal((p.match(/className="primary"/g) ?? []).length, 5, 'New rule; Use this rule (only for a suggestion); Done, Write the files and the everywhere Write the files, each in its own sheet');
   for (const re of [/onContextMenu=/, /e\.key === 'Delete' \|\| e\.key === 'Backspace'/, /e\.key\.toLowerCase\(\) === 'z' && s\.lastDeleted/, /<Notice toast=\{s\.toast\} onUndo=/, /What an agent sees/, /Two rules disagree/, /\{byGroup \? 'The stronger one' : 'The later one'\}, “\{textOf\(winner\(x\.a, x\.b\)\)\}”, wins/, /Start with our usual rules/, /DocumentEditor/]) assert.match(p, re);

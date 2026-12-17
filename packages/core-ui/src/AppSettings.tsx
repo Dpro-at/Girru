@@ -1,3 +1,4 @@
+import {MindReachSettings} from './MindReachSettings';
 import {ComputerSettings,ComputerAccountPart} from './ComputerSettings';
 import { AvatarPage } from './AvatarSettings';
 import { VoiceSettings } from './VoiceSettings';
@@ -142,6 +143,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
       {active_==='avatar'&&owner&&<AvatarPage client={client!} onOpenChat={onOpenDeviceChat} onOpenGenvr={onOpenGenvr}/>}
       {active_==='permissions'&&owner&&<>
+        <MindReachSettings client={client!}/>
         <AgentCommandsSwitch client={client!}/>
         <AgentPermissionsGrid client={client!} active={active} onAgent={id=>setPermAgent(id)}/>
         <h3 className="settings-sub-title">{tr('app.oneAgentSToolsAnd')}</h3>

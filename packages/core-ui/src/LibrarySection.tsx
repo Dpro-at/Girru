@@ -13,10 +13,10 @@ export const LIBRARY_PLACES:ReadonlyArray<{id:LibraryPlace;label:string;icon:UiI
 ];
 
 export const libraryPlaces=(canManageRules=false)=>LIBRARY_PLACES.filter(place=>canManageRules||place.id!=='rules');
-export function LibraryPlaces({onOpen,selected,canManageRules=false}:{onOpen:(place:LibraryPlace)=>void;selected?:LibraryPlace;canManageRules?:boolean}){
+export function LibraryPlaces({onOpen,selected,canManageRules=false,after}:{onOpen:(place:LibraryPlace)=>void;selected?:LibraryPlace;canManageRules?:boolean;/** R40: rows nested under a place (Rules › its places). */ after?:Partial<Record<LibraryPlace,import('react').ReactNode>>}){
  return <nav className="dk-sidebar library-places" aria-label={tr('skills.libraryPlaces')}>
   <p className="section-label dk-label"><span>{tr('skills.library')}</span></p>
-  {libraryPlaces(canManageRules).map(p=><button key={p.id} type="button" className="nav-item dk-place" aria-current={selected===p.id?'page':undefined} title={tr('skills.open', { label: String(p.label) })} onClick={()=>onOpen(p.id)}><UiIcon name={p.icon} size={15}/><span className="dk-place-name">{p.label}</span><UiIcon name="chevron" size={11}/></button>)}
+  {libraryPlaces(canManageRules).map(p=><button key={p.id} type="button" className="nav-item dk-place" aria-current={selected===p.id?'page':undefined} title={tr('skills.open', { label: String(p.label) })} onClick={()=>onOpen(p.id)}><UiIcon name={p.icon} size={15}/><span className="dk-place-name">{p.label}</span><UiIcon name="chevron" size={11}/></button>).flatMap((b,i)=>{const id=libraryPlaces(canManageRules)[i].id;return selected===id&&after?.[id]?[b,<div key={id+'-places'} className="library-subplaces">{after[id]}</div>]:[b];})}
  </nav>;
 }
 /** Library destinations share their names, icons and navigation. */

@@ -121,3 +121,41 @@ export async function uiFooterRoutes(fastify: FastifyInstance) {
     return { footer };
   });
 }
+
+/**
+ * R40 What Mind can reach: GET (any signed-in person sees it; only the owner can change it) and PUT { level }.
+ * GET also says which folders Mind can open now and whether macOS lets Girru open Documents, Desktop and Downloads.
+ */
+export async function mindReachRoutes(fastify: FastifyInstance) {
+  const { mindReach, setMindReach, MIND_REACH_LEVELS } = await import('../../tools/core/mind-reach.js');
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const macAccess = (): 'given' | 'missing' | 'not-mac' => {
+    if (process.platform !== 'darwin') return 'not-mac';
+    for (const d of ['Documents', 'Desktop', 'Downloads']) { try { fs.readdirSync(path.join(os.homedir(), d)); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'EPERM' || (e as NodeJS.ErrnoException).code === 'EACCES') return 'missing'; } }
+    return 'given';
+  };
+  fastify.get('/api/me/mind-reach', async (request, reply) => {
+    const actor = actorOrReply(reply, actorOf(request), requireAccount); if (!actor?.userId) return reply;
+    const { q } = await import('../../repositories/sql-steps.js');
+    const owner = actor.role === 'owner' ? actor.userId : (await q.one<{ id: string }>("SELECT id FROM users WHERE role = 'owner' AND status = 'active' ORDER BY created_at LIMIT 1"))?.id;
+    if (!owner) return reply.code(404).send({ error: 'No owner', code: 'not_found' });
+    const level = await mindReach(owner);
+    const projects = (await q.all<{ name: string }>('SELECT name FROM chat_projects WHERE user_id = ? AND folder IS NOT NULL ORDER BY name LIMIT 50', owner).catch(() => [])).map((p) => p.name);
+    return { level, levels: MIND_REACH_LEVELS, canChange: actor.role === 'owner', projects, mac: level === 'projects' ? 'not-needed' : macAccess() };
+  });
+  fastify.put<{ Body: unknown }>('/api/me/mind-reach', async (request, reply) => {
+    const actor = actorOrReply(reply, actorOf(request), requireAccount); if (!actor) return reply;
+    if (!actor.userId || actor.role !== 'owner') return reply.code(403).send({ error: 'Only the owner can change this', code: 'forbidden' });
+    const body = request.body as { level?: unknown } | null;
+    if (!body || typeof body !== 'object' || Object.keys(body).join() !== 'level') return reply.code(400).send({ error: 'Send level: projects, read or change', code: 'invalid' });
+    try {
+      const before = await mindReach(actor.userId);
+      const level = await setMindReach(actor.userId, body.level);
+      // A security choice: kept in the audit log (who, from, to).
+      const { repositories } = await import('../../repositories/index.js'); const { requestMeta } = await import('../../repositories/audit.js');
+      void repositories.audit.record(actor, { event_type: 'data.update', event_category: 'data_modification', severity: 'warning', resource_type: 'mind_reach', resource_id: actor.userId, action: 'mind_reach.set', success: true, metadata: { from: before, to: level } }, requestMeta(request));
+      return { level };
+    }
+    catch { return reply.code(400).send({ error: 'Send level: projects, read or change', code: 'invalid' }); }
+  });
+}

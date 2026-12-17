@@ -1,0 +1,109 @@
+// R40 What Mind can reach: the owner's choice lets Mind (the primary agent, in the owner's own chat) read the
+// home folder; key folders, app settings, Girru's data, .env files and other people's folders stay closed; a
+// write outside the project always asks the owner in "Read everywhere"; other agents keep their projects.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+const backend = process.cwd();
+const dir = realpathSync(mkdtempSync(join(tmpdir(), 'mind-reach-')));
+const home = join(dir, 'home'); mkdirSync(join(home, '.data'), { recursive: true });
+process.chdir(home);
+process.env.HOME = home;
+process.env.DATABASE_PATH = join(home, '.data', 'agent-player.db');
+process.env.JWT_SECRET = randomBytes(64).toString('hex');
+process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');
+process.env.AGENT_PLAYER_BACKGROUND = 'off';
+console.log = () => {}; console.warn = () => {};
+const app = join(home, 'app'), notes = join(home, 'Notes'), ssh = join(home, '.ssh'), lib = join(home, 'Library', 'Keychains'), otherUser = join(dir, 'someone-else');
+for (const f of [app, notes, ssh, lib, otherUser]) mkdirSync(f, { recursive: true });
+writeFileSync(join(notes, 'plan.md'), 'old plan\n');
+writeFileSync(join(notes, '.env'), 'SECRET=tok-env\n');
+writeFileSync(join(ssh, 'id_ed25519'), 'tok-ssh\n');
+writeFileSync(join(lib, 'login.keychain-db'), 'tok-keychain');
+writeFileSync(join(otherUser, 'diary.md'), 'tok-diary\n');
+writeFileSync(join(home, '.data', 'note.txt'), 'tok-girru\n');
+const { getDatabase, closeDatabase } = await import(join(backend, 'src/db/database.ts'));
+const db = getDatabase(); await db.initialize();
+db.prepare("INSERT INTO users(id,email,username,password_hash,role,status) VALUES('owner','owner@example.test','owner','x','owner','active')").run();
+db.prepare("INSERT INTO users(id,email,username,password_hash,role,status) VALUES('member','m@example.test','member','x','user','active')").run();
+db.prepare('UPDATE agents_config SET is_primary=0').run();
+db.prepare("INSERT INTO agents_config(id,name,is_primary,provider,model) VALUES('mind','Mind',1,'ollama','qwen3:4b')").run();
+db.prepare("INSERT INTO agents_config(id,name,is_primary,provider,model) VALUES('coder','Coder',0,'ollama','qwen3:4b')").run();
+const { mindReach, setMindReach } = await import(join(backend, 'src/tools/core/mind-reach.ts'));
+const { readTool } = await import(join(backend, 'src/tools/core/read.ts'));
+const { createAgentToolsRegistry } = await import(join(backend, 'src/tools/index.ts'));
+const { homeReadRefusal } = await import(join(backend, 'src/tools/folder-guard.ts'));
+const text = (r) => r.content.map((b) => b.text ?? '').join('\n');
+test.after(() => { closeDatabase(); process.chdir(backend); rmSync(dir, { recursive: true, force: true }); });
+
+test('a fresh install starts with Read everywhere; an install with chats keeps Projects only', async () => {
+  assert.equal(await mindReach('owner'), 'read');
+  db.prepare("INSERT INTO chat_sessions(id,user_id,title,model) VALUES('old-chat','member','Old','qwen3:4b')").run();
+  assert.equal(await mindReach('member'), 'projects', 'someone who already chatted keeps projects');
+  assert.equal(await mindReach('owner'), 'read', 'the first answer is kept');
+  await assert.rejects(setMindReach('owner', 'everything'));
+});
+
+test('the guard: home folders yes; keys, Library, Girru data, other users and system folders never', () => {
+  assert.equal(homeReadRefusal(notes), null);
+  assert.equal(homeReadRefusal(join(notes, 'plan.md')), null);
+  assert.match(homeReadRefusal(ssh), /keys/);
+  assert.match(homeReadRefusal(lib), /keys|settings/);
+  assert.match(homeReadRefusal(join(home, '.data', 'note.txt')), /Girru/);
+  assert.match(homeReadRefusal(otherUser), /outside your home/);
+  assert.match(homeReadRefusal('/etc/hosts'), /outside your home/);
+});
+
+const { createConversation, createProject } = await import(join(backend, 'src/repositories/chat-conversations.ts'));
+const p = await createProject('owner', { name: 'App', folder: app });
+const chat = await createConversation('owner', { title: 'App', agentId: 'mind', projectId: p.id });
+const ctx = (extra = {}) => ({ workspaceDir: app, fileReadRoot: app, agentId: 'mind', userId: 'owner', sessionId: chat.id, chatPlan: true, memoryDrawers: [], ...extra });
+
+test('Read everywhere: Mind reads a home file; never .env, keys, Keychain, Girru data or another user', async () => {
+  await setMindReach('owner', 'read');
+  assert.match(text(await readTool.execute({ path: join(notes, 'plan.md') }, ctx())), /old plan/);
+  assert.match(text(await readTool.execute({ path: notes }, ctx())), /plan\.md/);
+  for (const bad of [join(notes, '.env'), join(ssh, 'id_ed25519'), join(lib, 'login.keychain-db'), join(home, '.data', 'note.txt'), join(otherUser, 'diary.md')]) {
+    const r = await readTool.execute({ path: bad }, ctx());
+    assert.doesNotMatch(text(r), /tok-/, bad);
+    assert.ok(r.error, 'refused: ' + bad);
+  }
+  const search = await readTool.execute({ path: home, pattern: 'key' }, ctx());
+  assert.ok(search.error, 'a search over the whole home folder (it holds .ssh) is refused');
+});
+
+test('other agents, members, hand-offs and Projects only keep the project folder', async () => {
+  for (const c of [ctx({ agentId: 'coder' }), ctx({ userId: 'member' }), ctx({ delegatedFrom: ['x'] }), ctx({ taskId: 't1' })]) {
+    assert.ok((await readTool.execute({ path: join(notes, 'plan.md') }, c)).error);
+  }
+  await setMindReach('owner', 'projects');
+  assert.ok((await readTool.execute({ path: join(notes, 'plan.md') }, ctx())).error);
+});
+
+test('a change outside the project waits for the owner (Read everywhere, also Read and change)', async () => {
+  for (const level of ['read', 'change']) {
+    await setMindReach('owner', level);
+    const registry = await createAgentToolsRegistry(ctx());
+    const w = await registry.execute('write', { path: join(notes, 'plan.md'), content: 'new plan' });
+    assert.equal(w.details?.status, 'pending_approval', `${level}: ${text(w)}`);
+    assert.equal(readFileSync(join(notes, 'plan.md'), 'utf8'), 'old plan\n');
+  }
+  await setMindReach('owner', 'projects');
+  const { writeTool } = await import(join(backend, 'src/tools/core/write.ts'));
+  await writeTool.execute({ path: join(notes, 'plan.md'), content: 'new plan' }, ctx()).catch(() => null);
+  assert.equal(readFileSync(join(notes, 'plan.md'), 'utf8'), 'old plan\n', 'Projects only never writes outside');
+});
+
+test('after the owner allows it, the write lands in the home file (never a key file)', async () => {
+  await setMindReach('owner', 'read');
+  const { writeTool } = await import(join(backend, 'src/tools/core/write.ts'));
+  const ok = await writeTool.execute({ path: join(notes, 'plan.md'), content: 'new plan' }, ctx());
+  assert.equal(ok.error, undefined, text(ok));
+  assert.equal(readFileSync(join(notes, 'plan.md'), 'utf8'), 'new plan');
+  const bad = await writeTool.execute({ path: join(ssh, 'config'), content: 'Host *' }, ctx());
+  assert.ok(bad.error || !/home folder/.test(text(bad)));
+});

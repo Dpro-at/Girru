@@ -16,6 +16,7 @@ import { PRECEDENCE_ORDER, PRECEDENCE_TITLES, RulesController, followers, reache
 import type { FilesState, GlobalFilesState, Rule, RuleAgent, RuleChange, RuleVersion, RuleWho } from './agent-rules';
 import type { SessionClient } from './session';
 import { tr, trn } from './i18n';
+import { AppLogo } from './BoardTaskFile';
 
 const NEW = 'new';
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
@@ -27,7 +28,15 @@ const WHERE_TIP = (r: Rule) => (fromFile(r) ? 'Found in an instructions file' : 
 
 /** CH18: open the list filtered to one project and agent (from a chat's Rules part); n repeats the same request. */
 export type RulesFocus = { projectId: string | null; agentId: string | null; n: number };
-export function AgentRules({ client, agents, active, onCount, focus }: { client: SessionClient; agents: readonly RuleAgent[]; active: boolean; onCount?: (suggestions: number) => void; focus?: RulesFocus | null }) {
+/** R40: a place in Library › Rules (Everywhere, one project, Chosen agents) with its rule count. */
+export type RulesPlace = { id: string; title: string; icon: UiIconName; count: number };
+/** R40: the coding apps a file rule came from ("From ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md"). */
+export function fileApps(reason: string | null): string[] {
+  const r = reason ?? '';
+  return [/CLAUDE\.md|\.claude\//.test(r) && 'Claude Code', /AGENTS\.md/.test(r) && 'Codex', /GEMINI\.md|\.agents\//.test(r) && 'Gemini'].filter((x): x is string => !!x);
+}
+export function AgentRules({ client, agents, active, onCount, focus, place, onPlaces }: { client: SessionClient; agents: readonly RuleAgent[]; active: boolean; onCount?: (suggestions: number) => void; focus?: RulesFocus | null; /** R40 (Library): show one place; agents' ideas wait in Approvals, not here. */ place?: string | null; onPlaces?: (places: RulesPlace[]) => void }) {
+  const library = place !== undefined;
   const [c] = useState(() => new RulesController(client));
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
   const menu = useMenu();
@@ -41,7 +50,11 @@ export function AgentRules({ client, agents, active, onCount, focus }: { client:
   useEffect(() => { onCount?.(s.suggestions.length); }, [s.suggestions.length]);
   const agent = agents.find(a => a.id === filter.agentId) ?? null;
   const shown = (r: Rule) => reaches(r, agent, filter.projectId || null) && (!filter.projectId || r.projectId === filter.projectId || !r.projectId);
-  const groups = useMemo(() => ruleGroups(s.rules.filter(shown), s.suggestions, s.projects), [s.rules, s.suggestions, s.projects, filter, agents]);
+  const allGroups = useMemo(() => ruleGroups(s.rules.filter(shown), library ? [] : s.suggestions, s.projects), [s.rules, s.suggestions, s.projects, filter, agents, library]);
+  const groups = library && place ? allGroups.filter(g => g.id === place) : allGroups;
+  const placesKey = allGroups.map(g => `${g.id}:${g.title}:${g.rules.length}`).join('|');
+  useEffect(() => { if (s.phase === 'ready') onPlaces?.(allGroups.map(g => ({ id: g.id, title: g.title, icon: g.icon as UiIconName, count: g.rules.length }))); }, [placesKey, s.phase]);
+  const here = library && place ? allGroups.find(g => g.id === place) ?? null : null;
   const order = groups.flatMap(g => g.rules.map(r => r.id));
   const [filesFor, setFilesFor] = useState<string | null>(null);
   const filesWords = (id: string) => { const f = s.files[id]; return !f ? tr('agent-rules.filesForCodingAppsLoading') : f.upToDate ? tr('agent-rules.filesForCodingAppsUpToDate') : f.written ? tr('agent-rules.filesForCodingAppsWillUpdate') : tr('agent-rules.filesForCodingAppsNotWritten'); };
@@ -76,13 +89,13 @@ export function AgentRules({ client, agents, active, onCount, focus }: { client:
   return <section className="dk-mem rules-page" aria-label={tr('agent-rules.rules')} data-inspector={s.selected ? 'open' : undefined} onKeyDown={listKey}>
     <div className="dk-content">
       <header className="dk-toolbar">
-        <div className="dk-title"><h2>{tr('agent-rules.rules')}</h2><span className="dk-sub">{tr('agent-rules.howYourAgentsWorkThey')}</span></div>
+        <div className="dk-title"><h2>{here ? placeName(here.id, here.title) : tr('agent-rules.rules')}</h2><span className="dk-sub">{here ? placeWords(here.id) : tr('agent-rules.howYourAgentsWorkThey')}</span></div>
         <span className="dk-toolbar-gap"/>
         <IconButton icon="eye" label={tr('agent-rules.whatAnAgentSees')} shortcut={`${mod}⇧E`} onClick={() => setSees(true)}/>
         <span className="dk-anchor" data-popover-anchor><IconButton icon="filter" label={tr('agent-rules.showRulesForAProject')} pressed={filtering || filters > 0} badge={filters || undefined} onClick={() => setFiltering(v => !v)}/>
           <Popover open={filtering} onClose={() => setFiltering(false)} label={tr('agent-rules.showRulesFor')}>
             <div className="rules-filter">
-              <label className="dk-field">{tr('agent-rules.project')}<select value={filter.projectId} onChange={e => setFilter({ ...filter, projectId: e.target.value })}><option value="">{tr('agent-rules.everyProject')}</option>{s.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+              {!library && <label className="dk-field">{tr('agent-rules.project')}<select value={filter.projectId} onChange={e => setFilter({ ...filter, projectId: e.target.value })}><option value="">{tr('agent-rules.everyProject')}</option>{s.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
               <label className="dk-field">{tr('agent-rules.agent')}<select value={filter.agentId} onChange={e => setFilter({ ...filter, agentId: e.target.value })}><option value="">{tr('agent-rules.everyAgent')}</option>{agents.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
               {filters > 0 && <button type="button" className="link-button" onClick={() => setFilter({ agentId: '', projectId: '' })}>{tr('agent-rules.showAll')}</button>}
             </div>
@@ -96,16 +109,17 @@ export function AgentRules({ client, agents, active, onCount, focus }: { client:
             <span className="rules-empty-actions"><button type="button" disabled={s.busy} onClick={() => void c.starter()}>{tr('agent-rules.startWithOurUsualRules')}</button><button type="button" onClick={() => c.select(NEW)}><UiIcon name="plus" size={13}/>{tr('agent-rules.newRule')}</button></span>
             <small className="fine-print">{tr('agent-rules.ourUsualRulesAddsThem')}</small></div>
           : <div className="dk-list" role="listbox" aria-label={tr('agent-rules.rules')} tabIndex={0} ref={listRef}>
-            {groups.map(g => <div key={g.id} className="dk-list-group" role="group" aria-label={g.title}><h3>{g.title}{g.id.startsWith('project:') && <span className="rules-group-side">{filesLink(g.id.slice(8))}</span>}{g.id === 'everywhere' && <span className="rules-group-side">{globalLink}</span>}</h3>
+            {groups.map(g => <div key={g.id} className="dk-list-group" role="group" aria-label={g.title}>{!here && <h3>{g.title}{g.id.startsWith('project:') && <span className="rules-group-side">{filesLink(g.id.slice(8))}</span>}{g.id === 'everywhere' && <span className="rules-group-side">{globalLink}</span>}</h3>}
               {!g.rules.length && <p className="dk-pad fine-print">{tr('agent-rules.noRulesOfItsOwn')}</p>}
               {g.rules.map(r => <div key={r.id} role="option" className="dk-row rules-row" aria-selected={s.selected === r.id} data-paused={r.paused || undefined} data-suggested={r.status === 'suggested' || undefined}
                 onClick={() => { c.select(r.id); listRef.current?.focus(); }} onContextMenu={(e: ReactMouseEvent) => { c.select(r.id); if (itemsFor(r).length) menu.at(e, itemsFor(r)); else e.preventDefault(); }}>
                 <span className="dk-row-icon" title={WHERE_TIP(r)}><UiIcon name={WHERE_ICON(r)} size={15}/></span>
                 <span className="dk-row-text"><span className="dk-row-main" dir="auto">{r.text}</span>
-                  <span className="dk-row-sub">{r.when && <><span className="rules-when" title={tr('agent-rules.onlyInThisCase')}><UiIcon name="branch" size={11}/>{trn('agent-rules.when', { when: r.when })}</span> · </>}{fromFile(r) ? `${r.reason} · ${whoWords(r, agents, s.projects)}${r.projectId ? '' : ' · everywhere'}` : r.status === 'suggested' ? tr('agent-rules.suggests', { value: String(agents.find(a => a.id === r.suggestedBy)?.name ?? 'An agent'), whoWords: String(whoWords(r, agents, s.projects)), value2: String(r.projectId ? '' : ' · everywhere') }) : whoWords(r, agents, s.projects)}</span></span>
+                  <span className="dk-row-sub">{r.source === 'file' && r.status === 'active' && <span className="rules-from-files" title={r.reason ?? undefined}>{fileApps(r.reason).map(a => <AppLogo key={a} name={a} size={12}/>)}{tr('agent-rules.cameFromYourFiles')} · </span>}{r.when && <><span className="rules-when" title={tr('agent-rules.onlyInThisCase')}><UiIcon name="branch" size={11}/>{trn('agent-rules.when', { when: r.when })}</span> · </>}{fromFile(r) ? `${r.reason} · ${whoWords(r, agents, s.projects)}${r.projectId ? '' : ' · everywhere'}` : r.status === 'suggested' ? tr('agent-rules.suggests', { value: String(agents.find(a => a.id === r.suggestedBy)?.name ?? 'An agent'), whoWords: String(whoWords(r, agents, s.projects)), value2: String(r.projectId ? '' : ' · everywhere') }) : whoWords(r, agents, s.projects)}</span></span>
                 {r.locked && r.projectId ? <span className="rules-paused" title={tr('agent-rules.comesWithTheProjectS')}><UiIcon name="lock" size={11}/>{r.paused ? tr('agent-rules.taskFileOff') : tr('agent-rules.withTheTaskFile')}</span>
                   : r.locked ? <span className="rules-paused" title={tr('agent-rules.safetyRuleAlwaysOn')}><UiIcon name="lock" size={11}/>{tr('agent-rules.alwaysOn')}</span> : r.paused && <span className="rules-paused"><UiIcon name="pause" size={11}/>{tr('agent-rules.paused')}</span>}
               </div>)}</div>)}
+            {here && (here.id === 'everywhere' || here.id.startsWith('project:')) && <p className="rules-place-files">{here.id === 'everywhere' ? globalLink : filesLink(here.id.slice(8))}</p>}
             {!groups.length && s.phase === 'ready' && <p className="dk-empty">{tr('agent-rules.noRuleReaches')} {agent?.name ?? tr('agent-rules.thisChoice')} here. <button type="button" className="link-button" onClick={() => setFilter({ agentId: '', projectId: '' })}>{tr('agent-rules.showAll')}</button></p>}
           </div>}
       </div>
@@ -121,6 +135,9 @@ export function AgentRules({ client, agents, active, onCount, focus }: { client:
     <Notice toast={s.toast} onUndo={() => void c.undo()} onDone={id => c.dismiss(id)}/>
   </section>;
 }
+
+const placeName = (id: string, title: string) => (id === 'everywhere' ? tr('agent-rules.everywhere') : id === 'agents' ? tr('agent-rules.chosenAgents') : title.replace(/^[^·]*·\s*/, ''));
+const placeWords = (id: string) => (id === 'everywhere' ? tr('agent-rules.placeEverywhereWords') : id === 'agents' ? tr('agent-rules.placeAgentsWords') : tr('agent-rules.placeProjectWords'));
 
 /** The selected rule (or a new one): its words, where, who, on/off, from, versions. Saves by itself. */
 function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesController; rule: Rule | null; agents: readonly RuleAgent[]; onHistory: () => void; onMenu: (e: ReactMouseEvent) => void }) {

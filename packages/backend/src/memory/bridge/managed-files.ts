@@ -75,7 +75,7 @@ export function unifiedBlock(brief: ProjectBrief | null, extras: SectionExtras):
   const parts: string[] = [];
   if (brief) parts.push(briefMarkdown(brief));
   else parts.push('## Girru project instructions');
-  if (extras.rules.trim()) parts.push(`### Rules from the owner (Agents › Rules)\n\n${extras.rules.trim()}`);
+  if (extras.rules.trim()) parts.push(`### Rules from the owner (Library › Rules)\n\n${extras.rules.trim()}`);
   if (extras.tasks) parts.push('### Tasks\n\nThe project\'s tasks are in `.girru/tasks.md`: one `## T-n · title` block per task. Keep that format when you update a task; finished tasks move to `.girru/tasks-done.md`.');
   if (extras.openTasks?.length) parts.push(`## Open tasks (from Girru)\n\n${extras.openTasks.join('\n')}`);
   return parts.join('\n\n');
