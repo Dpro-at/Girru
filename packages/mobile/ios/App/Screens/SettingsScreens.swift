@@ -457,6 +457,7 @@ enum PhoneLook {
     static let languages: [(code: String, own: String, english: String)] = [
         ("en", "English", "English"),
         ("ar", "العربية", "Arabic"),
+        ("fa", "فارسی", "Persian"),
         ("fil", "Filipino", "Filipino"),
         ("ja", "日本語", "Japanese"),
         ("ko", "한국어", "Korean"),
