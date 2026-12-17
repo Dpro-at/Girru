@@ -29,7 +29,7 @@ import { createPreview, commitPreview, getImportSettings } from './pipeline.js';
 import { redactImportText } from './redact.js';
 import { readProjectDocument } from './project-documents.js';
 import { SOURCE_NAMES as CONVERSATION_NAMES, findSession, listLocalSessions, matchProject, projectRoot, readSession, rootDrawerKey, transcriptMarkdown, type LocalSource, type Turn } from './local-agents.js';
-import { READER_VERSION, REREAD_NOW_LIMIT, olderReadings, queueReread, recordReading, takeQueuedReread } from './chat-reading-health.js';
+import { READER_VERSION, REREAD_NOW_LIMIT, markGone, readableAgain, queueReread, recordReading, takeQueuedReread } from './chat-reading-health.js';
 import { discoveryFs } from '../../services/discovery-fs.js';
 import { readLedger, textMac } from '../forget-ledger.js';
 import { projectKeyOf } from '../project-keys.js';
@@ -317,14 +317,18 @@ export async function resumePendingImports(opts: Options = {}) {
  * the owner asks. A few start now; more wait for the night work. The same pipeline runs: Needs you,
  * duplicate check, contradictions; facts the owner forgot, threw away or changed never come back.
  */
-export async function startReread(userId: string, opts: Options & { now?: boolean } = {}): Promise<{ count: number; queued: boolean; job?: ImportJob }> {
-  const older = new Set(await olderReadings(userId));
-  if (!older.size) return { count: 0, queued: false };
-  const ids = (await listLocalSessions(opts.home)).filter(s => s.aliases.some(a => older.has(a))).map(s => s.id);
-  if (!ids.length) return { count: 0, queued: false };
-  if (ids.length > REREAD_NOW_LIMIT && !opts.now) { await queueReread(userId, ids); return { count: ids.length, queued: true }; }
+export async function startReread(userId: string, opts: Options & { now?: boolean } = {}): Promise<{ count: number; queued: boolean; gone: number; job?: ImportJob }> {
+  const older = new Set(await readableAgain(userId));
+  if (!older.size) return { count: 0, queued: false, gone: 0 };
+  const found = new Set<string>();
+  const ids = (await listLocalSessions(opts.home)).filter(s => { const hit = s.aliases.filter(a => older.has(a)); hit.forEach(a => found.add(a)); return hit.length > 0; }).map(s => s.id);
+  // Chats whose files are no longer here (removed, or imported on another computer) are not offered again.
+  const missing = [...older].filter(id => !found.has(id));
+  await markGone(userId, missing);
+  if (!ids.length) return { count: 0, queued: false, gone: missing.length };
+  if (ids.length > REREAD_NOW_LIMIT && !opts.now) { await queueReread(userId, ids); return { count: ids.length, queued: true, gone: missing.length }; }
   const job = await startImport(userId, ids.slice(0, MAX_SESSIONS_PER_IMPORT), { ...opts, reread: true });
-  return { count: ids.length, queued: false, job };
+  return { count: ids.length, queued: false, gone: missing.length, job };
 }
 /** Night work: the chats waiting to be read again (one import at a time; the rest stay queued). */
 export async function runQueuedReread(userId: string, opts: Options = {}): Promise<number> {

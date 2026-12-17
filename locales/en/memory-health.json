@@ -84,5 +84,6 @@
   "chatsReadingNow": "Reading {count} chats again. New facts wait for you in Needs you.",
   "chatsTonight": "{count} chats will be read again tonight, while the computer rests.",
   "chatsImportRunning": "An import is already running. Try again when it is done.",
-  "chatsNotStarted": "Reading the chats again did not start. Try again."
+  "chatsNotStarted": "Reading the chats again did not start. Try again.",
+  "chatsNoLongerHere": "Those chats are no longer on this computer, so there is nothing to read again."
 }

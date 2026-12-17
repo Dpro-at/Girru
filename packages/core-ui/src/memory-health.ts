@@ -68,8 +68,9 @@ export class MemoryHealthController extends Store<HealthState> {
     try {
       const r = await this.req('POST', '/api/memory/import/local/reread', { confirm: true });
       if (r.status !== 202) { this.publish({ busy: false, notice: codeOf(r) === 'import_running' ? tr('memory-health.chatsImportRunning') : tr('memory-health.chatsNotStarted') }); return; }
-      const b = r.body as { count: number; queued: boolean; health: ChatReadingHealth };
-      this.publish({ busy: false, chats: b.health, result: b.queued ? tr('memory-health.chatsTonight', { count: String(b.count) }) : tr('memory-health.chatsReadingNow', { count: String(b.count) }) });
+      const b = r.body as { count: number; queued: boolean; gone?: number; health: ChatReadingHealth };
+      const result = !b.count ? tr('memory-health.chatsNoLongerHere') : b.queued ? tr('memory-health.chatsTonight', { count: String(b.count) }) : tr('memory-health.chatsReadingNow', { count: String(b.count) });
+      this.publish({ busy: false, chats: b.health, result });
     } catch { this.publish({ busy: false, notice: tr('memory-health.chatsNotStarted') }); }
   }
   async check(keepNotice = false) {

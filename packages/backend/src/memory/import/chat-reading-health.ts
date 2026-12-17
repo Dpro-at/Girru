@@ -23,7 +23,8 @@ export const READER_VERSION = 2;
 export const REREAD_NOW_LIMIT = 20;
 
 type SourceHealth = { chats: number; skipped: number; unknown: Record<string, number>; at: string };
-type Saved = { v: 1; reader: number; sources: Partial<Record<LocalSource, SourceHealth>>; queued?: Record<string, string[]> };
+// gone: chats an older reader imported whose files are no longer on this computer (found by Read again), so they are not offered again.
+type Saved = { v: 1; reader: number; sources: Partial<Record<LocalSource, SourceHealth>>; queued?: Record<string, string[]>; gone?: Record<string, string[]> };
 const file = () => dataPath('chat-reading-health.json');
 let tail: Promise<unknown> = Promise.resolve();
 
@@ -62,6 +63,16 @@ export async function olderReadings(userId: string): Promise<string[]> {
   return rows.map(r => r.session_id).filter(id => /^[0-9a-f]{32}$/.test(id));
 }
 
+/** Older readings whose chat is still on this computer as far as Girru knows (Read again found the rest gone). */
+export async function readableAgain(userId: string): Promise<string[]> {
+  const gone = new Set((await load()).gone?.[userId] ?? []);
+  return (await olderReadings(userId)).filter(id => !gone.has(id));
+}
+/** Read again found no chat file for these older readings: stop offering them. */
+export async function markGone(userId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  await change((s) => { s.gone = { ...(s.gone ?? {}), [userId]: [...new Set([...(s.gone?.[userId] ?? []), ...ids])].slice(-5000) }; });
+}
 /** Chats waiting for the night work to be read again. */
 export async function queueReread(userId: string, ids: string[]): Promise<void> { await change((s) => { s.queued = { ...(s.queued ?? {}), [userId]: [...new Set([...(s.queued?.[userId] ?? []), ...ids])] }; }); }
 export async function takeQueuedReread(userId: string): Promise<string[]> {
@@ -74,7 +85,7 @@ export type ChatReadingRow = { id: 'coding_chats'; state: 'ok' | 'needs_you'; wo
 /** The Memory health line: plain words, at most one thing to do. */
 export async function chatReadingHealth(userId: string): Promise<ChatReadingRow> {
   const s = await load();
-  const older = (await olderReadings(userId)).length;
+  const older = (await readableAgain(userId)).length;
   const waiting = s.queued?.[userId]?.length ?? 0;
   let read = 0, withSkips = 0; const changed: string[] = [];
   for (const source of LOCAL_SOURCES) {

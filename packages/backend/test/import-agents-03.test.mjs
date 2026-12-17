@@ -187,6 +187,20 @@ test('Read again: only when asked; facts the owner forgot or changed never come 
   fs.rmSync(path.join(home, '.claude'), { recursive: true });
 });
 
+test('Read again: chats no longer on this computer are said once and not offered again', async () => {
+  // Imported by an older reader on another computer (or since removed): no file here matches the id.
+  const goneId = randomBytes(16).toString('hex');
+  db.prepare("INSERT INTO local_agent_imports(user_id,session_id,source,proposed) VALUES('i3-owner',?,'codex',1)").run(goneId);
+  assert.equal((await H.chatReadingHealth('i3-owner')).word, 'A better reader is ready');
+  const r = await L.startReread('i3-owner', { home });
+  assert.equal(r.count, 0); assert.equal(r.gone, 1); assert.equal(r.job, undefined);
+  const health = await H.chatReadingHealth('i3-owner');
+  assert.equal(health.detail.canReadAgain, 0, 'the line stops offering Read again');
+  assert.notEqual(health.word, 'A better reader is ready');
+  const again = await L.startReread('i3-owner', { home });
+  assert.equal(again.count, 0); assert.equal(again.gone, 0, 'counted once');
+});
+
 test('Memory health: a record type a coding app started to write is one plain line', async () => {
   await H.recordReading('claude-code', { lines: 3, bad: 0, long: 0, unknown: { 'brand-new-record': 1 } });
   const h = await H.chatReadingHealth('i3-owner');

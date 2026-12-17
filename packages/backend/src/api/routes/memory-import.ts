@@ -180,8 +180,8 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
     if (b.confirm !== true || Object.keys(b).length !== 1) return reply.code(400).send({ error: 'Confirm reading the chats again', code: 'invalid_input' });
     try {
       const r = await startReread(owner.userId!);
-      audit(request, owner, 'memory_import.reread', r.job?.id ?? '-', { chats: r.count, queued: r.queued ? 1 : 0 });
-      return reply.code(202).send({ count: r.count, queued: r.queued, ...(r.job ? { job: r.job } : {}), health: await chatReadingHealth(owner.userId!) });
+      audit(request, owner, 'memory_import.reread', r.job?.id ?? '-', { chats: r.count, queued: r.queued ? 1 : 0, gone: r.gone });
+      return reply.code(202).send({ count: r.count, queued: r.queued, gone: r.gone, ...(r.job ? { job: r.job } : {}), health: await chatReadingHealth(owner.userId!) });
     } catch (err: any) { if (err.code === 'import_running') return reply.code(409).send({ error: 'An import is already running', code: 'import_running' }); throw err; }
   });
   fastify.post('/api/memory/import/local', { config }, async (request, reply) => {
