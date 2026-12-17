@@ -73,6 +73,7 @@ Use these MCP tools through the owner's authenticated local session.
 - `pull_request` (projectId) reads the pull request of the project's branch on GitHub: number, title, state (open, merged, closed, draft) and checks (passing, pending, failing). It only reads, at most a minute old; "PR state unavailable" means GitHub could not be asked now (offline or rate limited). Opening, merging or closing a pull request is the owner's call.
 - `variables` lists a project's variable names. Values are encrypted, go only to that project's terminal, and are never shown to you or any model.
 - `ui_open_panel` shows the owner a tab of this chat's side panel (tasks, details, changes, files) or, for a chat in a project, `rules` (Library › Rules for the project) or `memory` (the project's Memory page): the same places as the Rules and Memory rows in the chat's Details. It only opens a view; use it once instead of pasting the list into your reply.
+- The chats MCP tool's `panel` / `set_panel` read and change the Details panel layout for the owner (the same in every chat): `order` (top first), `folded`, `hidden` (lists of `places` = the Rules and Memory rows, `place`, `team`, `results`, `mcp`, `memory`). A hidden part comes back with the panel's Arrange the panel menu or `set_panel` `hidden: []`. Change it only on the owner's explicit instruction.
 - Reading messages, deleting a chat and the owner's sidebar layout (which sections show, their order) are not available to agents.
 
 ## Footer (tool `workspace_footer`)

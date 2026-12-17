@@ -67,7 +67,7 @@ export const STT_LANGUAGES = ['auto', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 
 
 /** CHAT-BUILD-01 stage 2 (CH9): the chat sidebar's sections, order and folded projects, per person. */
 export const SIDEBAR_PATH = '/api/chat/sidebar';
-const PANEL_PARTS = ['place', 'team', 'results', 'memory', 'rules', 'mcp'];
+const PANEL_PARTS = ['places', 'place', 'team', 'results', 'mcp', 'memory', 'rules'];
 const DIFF_VIEWS = ['unified', 'split'];
 const partList = x => Array.isArray(x) && x.length <= PANEL_PARTS.length && x.every(p => PANEL_PARTS.includes(p)) && new Set(x).size === x.length;
 const scheduleOk = x => record(x) && onlyKeys(x, ['every', 'at', 'weekday', 'message', 'paused']) && ['hourly', 'daily', 'weekly'].includes(x.every) && typeof x.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.at)
@@ -208,7 +208,7 @@ export function allowedConversation(method, path, body) {
   if (p.kind === 'chat-usage' || p.kind === 'chat-team' || p.kind === 'chat-tasks' || p.kind === 'chat-branches') return method === 'GET' && body === undefined;
   if (p.kind === 'chat-stop' || p.kind === 'app-stop') return method === 'POST' && body === undefined;
   if (p.kind === 'chat-schedule') return method === 'GET' || method === 'DELETE' ? body === undefined : method === 'PUT' && scheduleOk(body);
-  if (p.kind === 'panel') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['order', 'folded', 'diff']) && (body.order === undefined || partList(body.order)) && (body.folded === undefined || partList(body.folded)) && (body.diff === undefined || DIFF_VIEWS.includes(body.diff));
+  if (p.kind === 'panel') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['order', 'folded', 'hidden', 'diff']) && (body.order === undefined || partList(body.order)) && (body.folded === undefined || partList(body.folded)) && (body.hidden === undefined || partList(body.hidden)) && (body.diff === undefined || DIFF_VIEWS.includes(body.diff));
   if (p.kind === 'chat-settings') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['notifyDone']) && typeof body.notifyDone === 'boolean';
   if (p.kind === 'last') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['last']) && (body.last === null || uuid(body.last));
   if (p.kind === 'sidebar') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['order', 'hidden', 'folded'])
@@ -427,7 +427,7 @@ export function conversationResponse(path, status, body) {
   if (p.kind === 'app-stop') { if (body.ok !== true) throw Error('protocol'); return { ok: true }; }
   if (p.kind === 'chat-stop') return { ok: body.ok === true, stopped: num(body.stopped) ?? 0 };
   if (p.kind === 'chat-schedule') return body.ok === true ? { ok: true } : { schedule: scheduleView(body.schedule) };
-  if (p.kind === 'panel') { const v = record(body.panel) ? body.panel : {}; return { panel: { order: partList(v.order) ? v.order : PANEL_PARTS, folded: partList(v.folded) ? v.folded : [], diff: v.diff === 'split' ? 'split' : 'unified' } }; }
+  if (p.kind === 'panel') { const v = record(body.panel) ? body.panel : {}; return { panel: { order: partList(v.order) ? v.order : PANEL_PARTS, folded: partList(v.folded) ? v.folded : [], hidden: partList(v.hidden) ? v.hidden : [], diff: v.diff === 'split' ? 'split' : 'unified' } }; }
   if (p.kind === 'voice-parts') { if (!Number.isInteger(body.received)) throw Error('protocol'); return { received: body.received }; }
   if (p.kind === 'voices') { const v = record(body.voice) ? body.voice : {}; if (typeof v.id !== 'string' || !VOICE_ID.test(v.id) || !VOICE_TYPES.includes(v.type)) throw Error('protocol'); return { voice: { id: v.id, type: v.type, seconds: num(v.seconds) ?? 0, from: v.from === 'agent' ? 'agent' : 'owner' }, text: typeof body.text === 'string' ? body.text.slice(0, MAX_MESSAGE) : null, ...(typeof body.messageId === 'string' && uuid(body.messageId) ? { messageId: body.messageId } : {}), ...(typeof body.sttError === 'string' && /^stt_[a-z_]{1,30}$/.test(body.sttError) ? { sttError: body.sttError } : {}) }; }
   if (p.kind === 'voice') { const v = record(body.voice) ? body.voice : {}; if (typeof v.id !== 'string' || !VOICE_ID.test(v.id) || !VOICE_TYPES.includes(v.type) || typeof v.data !== 'string' || v.data.length > MAX_VOICE_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(v.data)) throw Error('protocol'); return { voice: { id: v.id, type: v.type, seconds: num(v.seconds) ?? 0, from: v.from === 'agent' ? 'agent' : 'owner', data: v.data } }; }

@@ -141,5 +141,14 @@
   "envRules": "Rules",
   "envRulesTip": "Open Library › Rules for {name}",
   "envMemory": "Memory",
-  "envMemoryTip": "Open the memory of {name}"
+  "envMemoryTip": "Open the memory of {name}",
+  "partPlaces": "Rules and Memory",
+  "arrangePanel": "Arrange the panel",
+  "arrangePanelEllipsis": "Arrange the panel…",
+  "arrangeTitle": "Show and arrange the panel parts",
+  "originalOrder": "Original order",
+  "hidePart": "Hide this part",
+  "allPartsHidden": "Every part of the panel is hidden.",
+  "showAll": "Show all",
+  "dragToMoveOrAlt": "Click to show or hide · drag or Alt+↑/↓ to move"
 }

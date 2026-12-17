@@ -435,14 +435,19 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
 }
 
 /** CHAT-BUILD-01 stage 4 (CH8): the side panel's parts, their order and folds, per person. */
-export const PANEL_PARTS = ['place', 'team', 'results', 'memory', 'rules', 'mcp'] as const;
+// CHAT-PANEL-ARRANGE: 'places' = the Rules and Memory rows (first); From memory last; 'rules' (the old rules list) is
+// still accepted from older saved layouts and devices but no longer shown.
+export const PANEL_PARTS = ['places', 'place', 'team', 'results', 'mcp', 'memory', 'rules'] as const;
 /** CH4/CH8: how the Changes pane shows a diff ("unified" = one column, "split" = side by side). */
 export const DIFF_VIEWS = ['unified', 'split'] as const;
-export function panelPrefs(x: unknown): { order: string[]; folded: string[]; diff: typeof DIFF_VIEWS[number] } {
+export function panelPrefs(x: unknown, saved = true): { order: string[]; folded: string[]; hidden: string[]; diff: typeof DIFF_VIEWS[number] } {
   const v = x && typeof x === 'object' && !Array.isArray(x) ? x as Record<string, unknown> : {};
   const known = (y: unknown): y is string => (PANEL_PARTS as readonly unknown[]).includes(y);
-  const listed = Array.isArray(v.order) ? [...new Set(v.order.filter(known))] : [];
-  return { order: [...listed, ...PANEL_PARTS.filter((p) => !listed.includes(p))], folded: Array.isArray(v.folded) ? [...new Set(v.folded.filter(known))] : [], diff: v.diff === 'split' ? 'split' : 'unified' };
+  let listed = Array.isArray(v.order) ? [...new Set(v.order.filter(known))] : [];
+  // A layout saved before the Rules and Memory rows: the rows go first and From memory last, once.
+  if (saved && listed.length && !listed.includes('places')) listed = ['places', ...listed.filter((p) => p !== 'memory' && p !== 'rules'), 'memory', ...listed.filter((p) => p === 'rules')];
+  const list = (y: unknown) => Array.isArray(y) ? [...new Set(y.filter(known))] : [];
+  return { order: [...listed, ...PANEL_PARTS.filter((p) => !listed.includes(p))], folded: list(v.folded), hidden: list(v.hidden), diff: v.diff === 'split' ? 'split' : 'unified' };
 }
 
 /** CHAT-BUILD-01 stage 4: a scheduled message goes to its chat like a typed one (same owner gates and Mode). */
@@ -883,8 +888,9 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.put('/api/chat/panel', async (request: Req, reply) => {
     const b: any = request.body;
     const parts = (l: unknown) => Array.isArray(l) && l.length <= PANEL_PARTS.length && l.every((x) => (PANEL_PARTS as readonly unknown[]).includes(x)) && new Set(l).size === l.length;
-    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'order' && k !== 'folded' && k !== 'diff') || (b.order !== undefined && !parts(b.order)) || (b.folded !== undefined && !parts(b.folded)) || (b.diff !== undefined && !(DIFF_VIEWS as readonly unknown[]).includes(b.diff))) return bad(reply, 'order and folded must be lists of panel parts; diff is unified or split');
-    const panel = panelPrefs({ ...panelPrefs(await getPref(caller(request), 'chat-panel')), ...b });
+    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => k !== 'order' && k !== 'folded' && k !== 'hidden' && k !== 'diff') || (b.order !== undefined && !parts(b.order)) || (b.folded !== undefined && !parts(b.folded)) || (b.hidden !== undefined && !parts(b.hidden)) || (b.diff !== undefined && !(DIFF_VIEWS as readonly unknown[]).includes(b.diff))) return bad(reply, 'order, folded and hidden must be lists of panel parts; diff is unified or split');
+    // The saved layout is brought up to date first; the new order is taken as the person (or agent) gave it.
+    const panel = panelPrefs({ ...panelPrefs(await getPref(caller(request), 'chat-panel')), ...b }, false);
     await setPref(caller(request), 'chat-panel', panel);
     return { panel };
   });

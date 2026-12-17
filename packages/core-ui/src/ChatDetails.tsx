@@ -4,7 +4,8 @@
 // · Rules and Memory rows (CHAT-ENV-ROWS: open Library › Rules and the project's Memory) · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
 import { AgentFace } from './AgentFace';
-import { Fragment, useEffect, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { ServiceLogo, serviceMark } from './ServiceLogo';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import type { ConversationsController } from './conversations';
@@ -22,20 +23,24 @@ import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { tr, trn } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
-export type PanelPart = 'place' | 'team' | 'results' | 'memory' | 'mcp';
+// CHAT-PANEL-ARRANGE: 'places' = the Rules and Memory rows, first; From memory last. Arrange the panel hides parts.
+export type PanelPart = 'places' | 'place' | 'team' | 'results' | 'mcp' | 'memory';
 export const PANEL_PARTS: readonly { id: PanelPart; name: string; icon: UiIconName }[] = [
-  { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
-  { id: 'memory', get name() { return tr('chat-details.fromMemory'); }, icon: 'brain' }, { id: 'mcp', get name() { return tr('chat-details.mcpConnections'); }, icon: 'tool' },
+  { id: 'places', get name() { return tr('chat-details.partPlaces'); }, icon: 'scale' }, { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
+  { id: 'mcp', get name() { return tr('chat-details.mcpConnections'); }, icon: 'tool' }, { id: 'memory', get name() { return tr('chat-details.fromMemory'); }, icon: 'brain' },
 ];
-export type PanelPrefs = { order: PanelPart[]; folded: PanelPart[] };
-export const DEFAULT_PANEL: PanelPrefs = { order: PANEL_PARTS.map(p => p.id), folded: ['memory'] };
+export type PanelPrefs = { order: PanelPart[]; folded: PanelPart[]; hidden: PanelPart[] };
+export const DEFAULT_PANEL: PanelPrefs = { order: PANEL_PARTS.map(p => p.id), folded: ['memory'], hidden: [] };
 export const PANEL_PATH = '/api/chat/panel';
 const isPart = (x: unknown): x is PanelPart => typeof x === 'string' && PANEL_PARTS.some(p => p.id === x);
 export function readPanel(raw: unknown): PanelPrefs {
   const v = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
-  const order = [...new Set((Array.isArray(v.order) ? v.order as unknown[] : []).filter(isPart))];
+  let order = [...new Set((Array.isArray(v.order) ? v.order as unknown[] : []).filter(isPart))];
+  // A layout saved before the Rules and Memory rows: the rows go first and From memory last, once.
+  if (order.length && !order.includes('places')) order = ['places', ...order.filter(p => p !== 'memory'), 'memory'];
   for (const p of DEFAULT_PANEL.order) if (!order.includes(p)) order.push(p);
-  return { order, folded: Array.isArray(v.folded) ? [...new Set((v.folded as unknown[]).filter(isPart))] : [...DEFAULT_PANEL.folded] };
+  const list = (y: unknown) => [...new Set((y as unknown[]).filter(isPart))];
+  return { order, folded: Array.isArray(v.folded) ? list(v.folded) : [...DEFAULT_PANEL.folded], hidden: Array.isArray(v.hidden) ? list(v.hidden) : [] };
 }
 export function movePart(order: readonly PanelPart[], id: PanelPart, by: -1 | 1): PanelPart[] {
   const i = order.indexOf(id), j = i + by;
@@ -149,6 +154,10 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
   const [card, setCard] = useState<string | null>(null);
   const [drag, setDrag] = useState<PanelPart | null>(null);
   const menu = useMenu();
+  // CHAT-PANEL-ARRANGE: the Arrange the panel menu, under its button (or under the panel top from a header's menu).
+  const [arrange, setArrange] = useState<{ x: number; y: number; invoker: HTMLElement | null } | null>(null);
+  const arrangeButton = useRef<HTMLButtonElement>(null);
+  const openArrange = () => { const b = arrangeButton.current, r = b?.getBoundingClientRect(); setArrange({ x: r ? r.left : 8, y: r ? r.bottom + 4 : 48, invoker: b ?? null }); };
   // While a reply runs, look again every few seconds so coding apps an agent starts show up (and leave) in Team.
   const [pulse, setPulse] = useState(0);
   useEffect(() => { if (!s.runId) return; const t = setInterval(() => setPulse(p => p + 1), 4000); return () => clearInterval(t); }, [s.runId]);
@@ -214,7 +223,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
   const answers = (model: string) => { const app = modelApp(model), words = answersLabel(model, s.models, 'normal'); return app ? <><span className="details-app" aria-hidden="true"><AppMark app={app} size={10}/></span>{app.id === 'local' ? tr('chat-details.onThisComputer', { words: String(words) }) : words}</> : words; };
 
   // Each part: does it have something, its one-line summary, and its body.
-  const parts: Record<PanelPart, { has: boolean; summary: string; tone?: 'work' | 'needs'; side?: ReactNode; body: ReactNode; more?: ReactNode }> = {
+  const parts: Record<Exclude<PanelPart, 'places'>, { has: boolean; summary: string; tone?: 'work' | 'needs'; side?: ReactNode; body: ReactNode; more?: ReactNode }> = {
     place: { has: true, summary: [project?.folder ?? tr('chat-details.noFolderYet'), live.schedule && !live.schedule.paused ? scheduleWords(live.schedule, true) : ''].filter(Boolean).join(' · '),
       side: owner && project ? <button type="button" className="link-button" onClick={onAddFolder}><UiIcon name="plus" size={11}/>{tr('chat-details.addAFolder')}</button> : undefined,
       body: <>
@@ -274,13 +283,13 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
         end={c.needsYou ? <span className="details-needs-dot" aria-label={tr('chat-details.needsYou2')}/> : undefined}/>)}</>,
       more: onSettings ? <button type="button" className="link-button panel-more" onClick={onSettings}>{conns.length > 3 ? tr('chat-details.viewAllInSettings', { length: String(conns.length) }) : tr('chat-details.viewAllInSettings2')}</button> : undefined },
   };
-  const shown = prefs.order.filter(id => parts[id].has);
   // CHAT-ENV-ROWS: two plain rows above From memory, only for the owner's chat in a project: Rules opens Library › Rules
   // on this project, Memory opens this project's Memory page. Icon and word only (the counts live in the chat list).
   const envRows = owner && project && onOpenRules && onOpenMemory ? <nav className="details-env" aria-label={tr('chat-details.projectPlaces', { name: project.name })}>
     <button type="button" className="details-row details-env-row" data-env="rules" title={tr('chat-details.envRulesTip', { name: project.name })} onClick={onOpenRules}><UiIcon name="scale" size={13}/><span>{tr('chat-details.envRules')}</span></button>
     <button type="button" className="details-row details-env-row" data-env="memory" title={tr('chat-details.envMemoryTip', { name: project.name })} onClick={onOpenMemory}><UiIcon name="brain" size={13}/><span>{tr('chat-details.envMemory')}</span></button>
   </nav> : null;
+  const shown = prefs.order.filter(id => !prefs.hidden.includes(id) && (id === 'places' ? !!envRows : parts[id].has));
   // CH8c: a rail icon opens the panel at its part (unfolded, in view).
   useEffect(() => {
     if (!focusPart) return;
@@ -288,15 +297,17 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`.chat-details .details-part[data-part="${focusPart.id}"]`)?.scrollIntoView({ block: 'start' }));
   }, [focusPart?.n]);
   const fold = (id: PanelPart) => setPrefs({ ...prefs, folded: prefs.folded.includes(id) ? prefs.folded.filter(x => x !== id) : [...prefs.folded, id] });
-  const headerItems: MenuItem[] = [
+  const headerItems = (id?: PanelPart): MenuItem[] => [
+    ...(id ? [{ label: tr('chat-details.hidePart'), icon: 'eye' as const, run: () => setPrefs({ ...prefs, hidden: [...prefs.hidden, id] }) }] : []),
+    { label: tr('chat-details.arrangePanelEllipsis'), icon: 'sliders' as const, run: () => openArrange() }, 'sep',
     { label: tr('chat-details.foldAll'), icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [...PANEL_PARTS.map(p => p.id)] }) },
     { label: tr('chat-details.openAll'), icon: 'chevron', run: () => setPrefs({ ...prefs, folded: [] }) },
-    { label: tr('chat-details.resetOrder'), icon: 'undo', run: () => setPrefs({ ...prefs, order: DEFAULT_PANEL.order }) },
+    { label: tr('chat-details.resetOrder'), icon: 'undo', run: () => setPrefs({ ...prefs, order: [...DEFAULT_PANEL.order], hidden: [] }) },
   ];
   const headerKey = (e: ReactKeyboardEvent, id: PanelPart) => {
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); setPrefs({ ...prefs, order: movePart(prefs.order, id, e.key === 'ArrowUp' ? -1 : 1) }); }
     else if (e.key === ' ') { e.preventDefault(); fold(id); }
-    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, headerItems);
+    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, headerItems(id));
   };
   return <aside className="chat-panel chat-details" aria-label={tr('chat-details.conversationDetails')} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     {switcher}
@@ -308,6 +319,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
         <meter min={0} max={100} value={ctx ?? 0} aria-label={tr('chat-details.howFullThisChatIs')}/></button>
       <span className="details-divider" aria-hidden="true"/>
       <span className="details-who">{working.length ? <><Faces names={working}/>{tr('chat-details.workingCount', { count: working.length })}</> : waits ? <span className="details-waits">{tr('chat-details.waitForYouCount', { count: waits })}</span> : <>{tr('chat-details.ready')}</>}</span>
+      <button type="button" ref={arrangeButton} className="row-tool details-arrange" aria-haspopup="menu" aria-expanded={!!arrange} aria-label={tr('chat-details.arrangePanel')} title={tr('chat-details.arrangePanel')} onClick={() => arrange ? setArrange(null) : openArrange()}><UiIcon name="sliders" size={14}/></button>
     </div>
     {used.length > 0 && <div className="details-models" aria-label={tr('chat-details.modelsInThisChat')}>
       <span className="details-models-name">{tr('chat-details.models')}</span>
@@ -325,12 +337,13 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
     {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <div key={u.model}><span>{answers(u.model)}</span><span>{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? tr('chat-details.free') : ''}</span></div>) : <p className="panel-quiet">{tr('chat-details.tokensShowHereAfterThe')}</p>}</div>}
     {shown.length === 1 && !s.turns.length && <p className="panel-quiet">{tr('chat-details.workFilesAndHelpersShow')}</p>}
     {shown.map(id => {
+      if (id === 'places') return <Fragment key={id}>{envRows}</Fragment>;
       const p = parts[id], meta = PANEL_PARTS.find(x => x.id === id)!, folded = prefs.folded.includes(id);
-      return <Fragment key={id}>{id === 'memory' && envRows}<section className="details-part" data-part={id} aria-label={meta.name} data-drag={drag === id || undefined}
+      return <Fragment key={id}><section className="details-part" data-part={id} aria-label={meta.name} data-drag={drag === id || undefined}
         onDragOver={e => { e.preventDefault(); if (drag && drag !== id) setPrefsState(pr => { const order = pr.order.filter(x => x !== drag); order.splice(order.indexOf(id) + (pr.order.indexOf(drag) < pr.order.indexOf(id) ? 1 : 0), 0, drag); return { ...pr, order }; }); }}
         onDrop={() => { setDrag(null); setPrefs(prefs); }}>
         <header className="details-head" draggable onDragStart={() => setDrag(id)} onDragEnd={() => { setDrag(null); setPrefs(prefs); }}
-          onContextMenu={(e: ReactMouseEvent) => menu.at(e, headerItems)}>
+          onContextMenu={(e: ReactMouseEvent) => menu.at(e, headerItems(id))}>
           <button type="button" className="details-fold" aria-expanded={!folded} onClick={() => fold(id)} onKeyDown={e => headerKey(e, id)} title={tr('chat-details.foldOrOpenSpaceMove')}>
             <span className="chat-project-chevron" data-open={!folded || undefined}><UiIcon name="chevron" size={11}/></span>{meta.name}</button>
           {folded ? <small className="details-sum" data-tone={p.tone}>{p.summary}</small> : p.side}
@@ -339,7 +352,8 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
         {!folded && <div className="details-body">{p.body}{p.more}</div>}
       </section></Fragment>;
     })}
-    {!shown.includes('memory') && envRows}
+    {!shown.length && prefs.hidden.length > 0 && <p className="panel-quiet details-all-hidden">{tr('chat-details.allPartsHidden')} <button type="button" className="link-button" onClick={() => setPrefs({ ...prefs, hidden: [] })}>{tr('chat-details.showAll')}</button></p>}
+    {arrange && <ArrangeMenu at={arrange} prefs={prefs} onChange={setPrefs} onClose={() => setArrange(null)}/>}
     {notice && <p className="panel-quiet" role="alert">{notice}</p>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </aside>;
@@ -363,13 +377,16 @@ export function DetailsRail({ controller, client, onOpen }: { controller: Conver
     }).catch(() => undefined);
     return () => { on = false; };
   }, [client, owner, s.activeId]);
-  const items: { id: PanelPart; dot?: 'work' | 'needs'; label: string }[] = [
+  // CHAT-PANEL-ARRANGE: a part hidden with Arrange the panel has no icon here either.
+  const [hidden, setHidden] = useState<PanelPart[]>([]);
+  useEffect(() => { let on = true; void client?.request({ method: 'GET', path: PANEL_PATH } as never).then(r => { if (on && r.status === 200) setHidden(readPanel((r.body as any)?.panel).hidden); }).catch(() => undefined); return () => { on = false; }; }, [client]);
+  const items: { id: PanelPart; dot?: 'work' | 'needs'; label: string }[] = ([
     { id: 'place', label: tr('chat-details.place', { value: String(project?.folder ? ` · ${project.name}` : '') }) },
     ...(s.turns.length ? [{ id: 'team' as const, label: running ? tr('chat-details.teamWorking') : tr('chat-details.team'), dot: running ? 'work' as const : conv?.waiting ? 'needs' as const : undefined }] : []),
     ...((s.git?.files ?? 0) > 0 || turnOutputs(s.turns).length ? [{ id: 'results' as const, label: tr('chat-details.results') }] : []),
     ...(s.turns.some(t => t.role === 'assistant') ? [{ id: 'memory' as const, label: tr('chat-details.fromMemory') }] : []),
     ...(conns.on ? [{ id: 'mcp' as const, label: conns.needs ? tr('chat-details.mcpConnectionsNeedsYou') : tr('chat-details.mcpConnections'), dot: conns.needs ? 'needs' as const : undefined }] : []),
-  ];
+  ] as { id: PanelPart; dot?: 'work' | 'needs'; label: string }[]).filter(i => !hidden.includes(i.id));
   return <nav className="details-rail" aria-label={tr('chat-details.sidePanelHidden')}>
     {items.map(i => <button key={i.id} type="button" className="row-tool" aria-label={i.label} title={`${i.label} (⌥⌘I)`} onClick={() => onOpen(i.id)}>
       <UiIcon name={PANEL_PARTS.find(p => p.id === i.id)!.icon} size={14}/>{i.dot && <span className="details-rail-dot" data-tone={i.dot}/>}</button>)}
@@ -389,3 +406,42 @@ function Row({ icon, logo, face, badge, name, sub, end, onClick, indent, ltr, to
 function StopButton({ onStop }: { onStop: () => void }) { return <button type="button" className="row-tool details-stop" aria-label={tr('chat-details.stop')} title={tr('chat-details.stopAlsoStopsTheHelpers')} onClick={onStop}><UiIcon name="stop" size={10}/></button>; }
 function ShowMore({ n, onClick }: { n: number; onClick: () => void }) { return <button type="button" className="link-button panel-more" onClick={onClick}>{trn('chat-details.showMore', { n: n })}</button>; }
 function Faces({ names }: { names: readonly string[] }) { return <span className="details-faces" aria-hidden="true">{names.slice(0, 3).map((n, i) => <AgentFace key={i} className="composer-face" name={n} size={24}/>)}</span>; }
+
+/** CHAT-PANEL-ARRANGE (board P2): which parts the panel shows (check) and their order (drag, or Alt+Up/Down);
+ *  Original order brings back the usual order with every part shown. Saved once for every chat. */
+export function ArrangeMenu({ at, prefs, onChange, onClose }: { at: { x: number; y: number; invoker: HTMLElement | null }; prefs: PanelPrefs; onChange: (p: PanelPrefs) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<PanelPart | null>(null);
+  const [order, setOrder] = useState<PanelPart[]>(prefs.order);
+  useEffect(() => setOrder(prefs.order), [prefs.order]);
+  useEffect(() => {
+    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node) && e.target !== at.invoker && !at.invoker?.contains(e.target as Node)) onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); at.invoker?.focus(); } };
+    window.addEventListener('mousedown', out, true); window.addEventListener('keydown', key, true);
+    ref.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    return () => { window.removeEventListener('mousedown', out, true); window.removeEventListener('keydown', key, true); };
+  }, [at, onClose]);
+  const toggle = (id: PanelPart) => onChange({ ...prefs, order, hidden: prefs.hidden.includes(id) ? prefs.hidden.filter(x => x !== id) : [...prefs.hidden, id] });
+  const keys = (e: ReactKeyboardEvent, id: PanelPart) => {
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); onChange({ ...prefs, order: movePart(order, id, e.key === 'ArrowUp' ? -1 : 1) }); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const all = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])], i = all.indexOf(document.activeElement as HTMLButtonElement);
+    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+  };
+  const width = 260;
+  const left = typeof window === 'undefined' ? at.x : Math.max(8, Math.min(at.x, window.innerWidth - width - 8));
+  const host = at.invoker?.closest<HTMLElement>('.app-shell') ?? null;
+  const list = <div ref={ref} className="dk-menu details-arrange-menu" role="menu" aria-label={tr('chat-details.arrangeTitle')} style={{ left, top: at.y, inlineSize: width }}>
+    <p className="details-arrange-title">{tr('chat-details.arrangeTitle')}</p>
+    {order.map(id => { const on = !prefs.hidden.includes(id), name = PANEL_PARTS.find(p => p.id === id)!.name;
+      return <button key={id} type="button" role="menuitemcheckbox" aria-checked={on} data-part={id} data-drag={drag === id || undefined} draggable title={tr('chat-details.dragToMoveOrAlt')}
+        onClick={() => toggle(id)} onKeyDown={e => keys(e, id)}
+        onDragStart={() => setDrag(id)} onDragOver={e => { e.preventDefault(); if (drag && drag !== id) setOrder(o => { const n = o.filter(x => x !== drag); n.splice(n.indexOf(id) + (o.indexOf(drag) < o.indexOf(id) ? 1 : 0), 0, drag); return n; }); }}
+        onDrop={() => { setDrag(null); onChange({ ...prefs, order }); }} onDragEnd={() => { if (drag) onChange({ ...prefs, order }); setDrag(null); }}>
+        <span className="dk-menu-check">{on && <UiIcon name="check" size={13}/>}</span><span className="dk-menu-label">{name}</span><span className="details-arrange-grip" aria-hidden="true"><UiIcon name="grip" size={12}/></span></button>; })}
+    <hr/>
+    <button type="button" role="menuitem" onClick={() => onChange({ ...prefs, order: [...DEFAULT_PANEL.order], hidden: [] })} onKeyDown={e => keys(e, order[0])}><UiIcon name="undo" size={14}/><span className="dk-menu-label">{tr('chat-details.originalOrder')}</span></button>
+  </div>;
+  return host ? createPortal(list, host) : list;
+}

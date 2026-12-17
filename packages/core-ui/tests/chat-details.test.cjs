@@ -7,9 +7,9 @@ const { allowedConversation: allow, conversationResponse: res } = require('../sr
 const CID = '3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b';
 
 test('panel layout: known parts only, missing ones added; parts move one place at a time', () => {
-  assert.deepEqual(DEFAULT_PANEL.order, ['place', 'team', 'results', 'memory', 'mcp']);
-  assert.deepEqual(readPanel({ order: ['mcp', 'nope', 'mcp'], folded: ['team', 'x'] }), { order: ['mcp', 'place', 'team', 'results', 'memory'], folded: ['team'] });
-  assert.deepEqual(readPanel({ order: ['place', 'rules', 'team', 'results', 'memory', 'mcp'], folded: ['rules'] }), { order: ['place', 'team', 'results', 'memory', 'mcp'], folded: [] }, 'a saved Rules part (before CHAT-ENV-ROWS) drops out');
+  assert.deepEqual(DEFAULT_PANEL.order, ['places', 'place', 'team', 'results', 'mcp', 'memory'], 'the Rules and Memory rows first, From memory last');
+  assert.deepEqual(readPanel({ order: ['places', 'mcp', 'nope', 'mcp'], folded: ['team', 'x'], hidden: ['results', 'y'] }), { order: ['places', 'mcp', 'place', 'team', 'results', 'memory'], folded: ['team'], hidden: ['results'] });
+  assert.deepEqual(readPanel({ order: ['place', 'rules', 'team', 'results', 'memory', 'mcp'], folded: ['rules'] }), { order: ['places', 'place', 'team', 'results', 'mcp', 'memory'], folded: [], hidden: [] }, 'a layout from before the rows: rows first, From memory last, the old Rules part drops out');
   assert.equal(allow('PUT', '/api/chat/panel', { order: ['rules', 'memory'], folded: ['rules'] }), true);
   assert.deepEqual(readPanel(null).folded, ['memory'], 'From memory starts folded until the person opens it');
   assert.deepEqual(readPanel({ folded: [] }).folded, []);
@@ -133,7 +133,8 @@ test('CHAT-ENV-ROWS: Rules and Memory rows above From memory, icon and word only
   const env = container.querySelector('.details-env');
   assert.ok(env, 'the rows show for the owner in a project chat');
   assert.deepEqual([...env.querySelectorAll('button')].map(b => b.textContent), ['Rules', 'Memory'], 'icon and word only: no counts');
-  assert.equal(env.nextElementSibling?.getAttribute('data-part'), 'memory', 'right above From memory');
+  assert.equal(container.querySelector('.details-env, .details-part'), env, 'first in the panel');
+  assert.equal([...container.querySelectorAll('.details-part')].at(-1).getAttribute('data-part'), 'memory', 'From memory last');
   assert.equal(container.querySelector('[data-part="rules"]'), null, 'the old Rules part is gone');
   assert.ok(!asked.some(p => p.startsWith('/api/agent-rules')), 'no rules list is read for the panel');
   for (const b of env.querySelectorAll('button')) await React.act(async () => { b.click(); });
@@ -201,4 +202,55 @@ test('CH18 Read by: who reads the chat project, with its access; click opens the
   await React.act(async () => { undo.click(); });
   await React.act(async () => {});
   assert.deepEqual(sent.at(-1)[1], [{ op: 'clear_rule', scope: 'project:p-1', agentId: 'coder', drawerKind: 'project' }]);
+});
+
+// CHAT-PANEL-ARRANGE (board P2-P4): the Arrange the panel button opens a menu: a check shows or hides a part, Alt+↓
+// moves it, Original order shows everything in the usual order; a header's right-click hides that part; all hidden
+// leaves one quiet line with Show all. Every change is saved once for all chats.
+test('Arrange the panel: show or hide, move, original order, hide from a header, Show all', async t => {
+  const { JSDOM } = require('../../backend/node_modules/jsdom');
+  const dom = new JSDOM('<!doctype html><html><body><div class="app-shell"></div></body></html>', { url: 'http://localhost/' });
+  const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+  const React = require('../node_modules/react');
+  const { createRoot } = require('../node_modules/react-dom/client');
+  const { ChatDetails } = require('../src/ChatDetails.tsx');
+  const state = { activeId: CID, agentId: '', conversations: [{ id: CID, agentId: null }], model: 'auto', models: [], runId: null, git: { files: 2, added: 3, removed: 1, branch: 'main' }, turns: [{ key: 'a', role: 'assistant', status: 'complete', content: 'x', parts: [] }],
+    agents: [{ id: 'main', name: 'Main Agent', primary: true, model: 'local' }] };
+  const project = { id: 'p-1', slug: 'helios', name: 'Helios', folder: '/work/helios', repoUrl: null };
+  const controller = { subscribe: () => () => {}, getSnapshot: () => state, activeProject: () => project, open() {}, refreshGit() {}, refreshActive() {} };
+  const puts = [];
+  const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => {
+    if (r.path === '/api/chat/panel') { if (r.method === 'PUT') puts.push(r.body); return { status: 200, body: { panel: { order: [], folded: [], hidden: [] } } }; }
+    return r.path.endsWith('/usage') ? { status: 200, body: { usage: [] } } : r.path.endsWith('/team') ? { status: 200, body: { team: [], apps: [] } } : { status: 200, body: {} }; } };
+  const host = document.querySelector('.app-shell'); const container = document.createElement('div'); host.append(container); const root = createRoot(container);
+  t.after(async () => { await React.act(async () => root.unmount()); container.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
+  await React.act(async () => { root.render(React.createElement(ChatDetails, { controller, client, memoryCard: React.createElement('p', null, 'card'), onOpenRules() {}, onOpenMemory() {}, onOpenPane() {}, onClose() {}, onStop() {}, onSchedule() {}, onAddFolder() {} })); });
+  const button = container.querySelector('.details-arrange');
+  assert.equal(button.getAttribute('aria-label'), 'Arrange the panel');
+  await React.act(async () => { button.click(); });
+  const menu = () => host.querySelector('.details-arrange-menu');
+  const row = id => menu().querySelector(`[data-part="${id}"]`);
+  assert.deepEqual([...menu().querySelectorAll('[role="menuitemcheckbox"]')].map(b => b.textContent), ['Rules and Memory', 'Place', 'Team', 'Results', 'MCP connections', 'From memory']);
+  assert.ok([...menu().querySelectorAll('[role="menuitemcheckbox"]')].every(b => b.getAttribute('aria-checked') === 'true'));
+  await React.act(async () => { row('team').click(); });
+  assert.deepEqual(puts.at(-1).hidden, ['team'], 'saved for every chat');
+  assert.equal(container.querySelector('[data-part="team"]'), null, 'Team left the panel');
+  assert.equal(row('team').getAttribute('aria-checked'), 'false', 'still in the menu, unchecked');
+  await React.act(async () => { row('places').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })); });
+  assert.deepEqual(puts.at(-1).order.slice(0, 2), ['place', 'places'], 'Alt+↓ moves a part down one place');
+  const original = [...menu().querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Original order');
+  await React.act(async () => { original.click(); });
+  assert.deepEqual(puts.at(-1), { order: ['places', 'place', 'team', 'results', 'mcp', 'memory'], folded: [], hidden: [] });
+  await React.act(async () => { document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  assert.equal(menu(), null, 'Escape closes the menu');
+  // Right-click a header: Hide this part.
+  const head = container.querySelector('[data-part="results"] .details-head');
+  await React.act(async () => { head.dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 10 })); });
+  const hide = [...host.querySelectorAll('.dk-menu [role="menuitem"]')].find(b => b.textContent === 'Hide this part');
+  assert.ok(hide, 'a header menu offers Hide this part');
+  await React.act(async () => { hide.click(); });
+  assert.deepEqual(puts.at(-1).hidden, ['results']);
+  assert.equal(container.querySelector('[data-part="results"]'), null);
 });

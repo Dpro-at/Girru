@@ -62,14 +62,17 @@ test('chats: panel reads and set_panel changes only the asked side panel fields;
  const calls=[];let saved={order:['place','team','results','memory','mcp'],folded:[],diff:'unified'};
  const backend={async request(method,path,body){calls.push({method,path,body});assert.equal(path,'/api/chat/panel');if(method==='PUT')saved={...saved,...body};return {panel:{...saved,extra:'x'}};}};
  const read=await callTool('chats',{operation:'panel'},{backend});
- assert.deepEqual(read.structuredContent.panel,{order:['place','team','results','memory','mcp'],folded:[],diff:'unified'});
+ assert.deepEqual(read.structuredContent.panel,{order:['place','team','results','memory','mcp'],folded:[],hidden:[],diff:'unified'});
  const set=await callTool('chats',{operation:'set_panel',order:['team','place'],folded:['mcp'],diff:'split'},{backend});
  assert.deepEqual(calls.at(-1),{method:'PUT',path:'/api/chat/panel',body:{order:['team','place'],folded:['mcp'],diff:'split'}});
  assert.equal(set.structuredContent.panel.diff,'split');assert.doesNotMatch(JSON.stringify(set.structuredContent),/extra/);
  await callTool('chats',{operation:'set_panel',diff:'unified'},{backend});
  assert.deepEqual(calls.at(-1).body,{diff:'unified'},'only what changes is sent');
+ // CHAT-PANEL-ARRANGE: hide a part (and show the Rules and Memory rows first) the same way as the Arrange menu.
+ await callTool('chats',{operation:'set_panel',order:['places','place','memory'],hidden:['team']},{backend});
+ assert.deepEqual(calls.at(-1).body,{order:['places','place','memory'],hidden:['team']});
  const before=calls.length;
- for(const input of [{operation:'set_panel'},{operation:'set_panel',order:['place','place']},{operation:'set_panel',order:['chat']},{operation:'set_panel',folded:'mcp'},{operation:'set_panel',diff:'side'},{operation:'set_panel',diff:'split',sidebar:true},{operation:'panel',diff:'split'},{operation:'set_panel',order:['place','team','results','memory','mcp','place']}])
+ for(const input of [{operation:'set_panel'},{operation:'set_panel',order:['place','place']},{operation:'set_panel',order:['chat']},{operation:'set_panel',folded:'mcp'},{operation:'set_panel',hidden:['nope']},{operation:'set_panel',hidden:'team'},{operation:'set_panel',diff:'side'},{operation:'set_panel',diff:'split',sidebar:true},{operation:'panel',diff:'split'},{operation:'set_panel',order:['place','team','results','memory','mcp','place']}])
   assert.equal((await callTool('chats',input,{backend})).isError,true,JSON.stringify(input));
  assert.equal(calls.length,before);
  const def=TOOL_DEFINITIONS.find(t=>t.name==='chats');

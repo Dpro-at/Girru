@@ -157,5 +157,14 @@
   "envRules": "القواعد",
   "envRulesTip": "افتح المكتبة › القواعد لمشروع {name}",
   "envMemory": "الذاكرة",
-  "envMemoryTip": "افتح ذاكرة {name}"
+  "envMemoryTip": "افتح ذاكرة {name}",
+  "partPlaces": "القواعد والذاكرة",
+  "arrangePanel": "ترتيب اللوحة",
+  "arrangePanelEllipsis": "ترتيب اللوحة…",
+  "arrangeTitle": "إظهار وترتيب أجزاء اللوحة",
+  "originalOrder": "الترتيب الأصلي",
+  "hidePart": "إخفاء هذا الجزء",
+  "allPartsHidden": "كل أجزاء اللوحة مخفية.",
+  "showAll": "إظهار الكل",
+  "dragToMoveOrAlt": "انقر للإظهار أو الإخفاء · اسحب أو استخدم Alt+↑/↓ للنقل"
 }
