@@ -3,7 +3,7 @@
   "selection": "Vite 7 stable line; React 19.2 patch line; TypeScript 5.9 line; React type declarations within existing major 19. Exact registry versions, no major upgrade.",
   "directMetadata": {
     "vite": {
-      "version": "7.3.7",
+      "version": "7.3.8",
       "engines": {
         "node": "^20.19.0 || >=22.12.0"
       },
@@ -14,27 +14,27 @@
         "directory": "packages/vite"
       },
       "dist": {
-        "shasum": "017a80fdce051003a4aa290dddd0b159aa769282",
-        "tarball": "https://registry.npmjs.org/vite/-/vite-7.3.7.tgz",
+        "shasum": "3ca056297e2bf004fe5a7e40b03c18a7aa133ada",
+        "tarball": "https://registry.npmjs.org/vite/-/vite-7.3.8.tgz",
         "fileCount": 39,
-        "integrity": "sha512-AHEzTORMbi7/7aXp7w7KZ5+DCUdSeLsJz0grY8xHpc9DHdYb0vQu6DqJfm2tOw3gDExNgPgnJTXxM6syYFHaCA==",
+        "integrity": "sha512-3tTi78MAKhVk9h+YZVXMQ8POmneJuE97QUPAWtJghHzhH7BAyiqQOC2KZh1DWOsu/USB2cRXhznPByaabvYXfw==",
         "signatures": [
           {
-            "sig": "MEUCIE7zq1k7RksYq5+WNotYAMAzXHuTUpNTOfagoX21zLsCAiEAipiLz1Jr0Pw0alELJgtnMK8hIUabyDK6dDwr2MP4kyk=",
+            "sig": "MEQCIBabtFQoGLIWv0lRmaXkGG3laiM7tQpJqYooje/x0St8AiBF0pT98dDcZTzbqL+kgkiQA/KST9nG8+fJj/0Oo0S+rw==",
             "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
           },
           {
-            "sig": "MEQCIAlbWM0p47ihel9W4BGvqJPllTi0cz+dCl0sep5ogYRJAiBmariJbeYJ8lso7O2VocXQQ2EFoDMiORhl6Fl9AzvuPg==",
+            "sig": "MEQCIHWYHKrMv7DS88bs00k54hvQCSLG/cErgndG1T8BgpxgAiB6kwafEht15IlAvgKawahkPvu1QliSpMCAdIzhh9aNjA==",
             "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
           }
         ],
         "attestations": {
-          "url": "https://registry.npmjs.org/-/npm/v1/attestations/vite@7.3.7",
+          "url": "https://registry.npmjs.org/-/npm/v1/attestations/vite@7.3.8",
           "provenance": {
             "predicateType": "https://slsa.dev/provenance/v1"
           }
         },
-        "unpackedSize": 2244268
+        "unpackedSize": 2244502
       },
       "scripts": {
         "dev": "premove dist && pnpm build-bundle -w",
@@ -568,7 +568,7 @@
     },
     {
       "name": "vite",
-      "version": "7.3.7",
+      "version": "7.3.8",
       "license": "MIT",
       "repository": {
         "type": "git",
@@ -578,8 +578,8 @@
       "engines": {
         "node": "^20.19.0 || >=22.12.0"
       },
-      "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.7.tgz",
-      "integrity": "sha512-AHEzTORMbi7/7aXp7w7KZ5+DCUdSeLsJz0grY8xHpc9DHdYb0vQu6DqJfm2tOw3gDExNgPgnJTXxM6syYFHaCA==",
+      "resolved": "https://registry.npmjs.org/vite/-/vite-7.3.8.tgz",
+      "integrity": "sha512-3tTi78MAKhVk9h+YZVXMQ8POmneJuE97QUPAWtJghHzhH7BAyiqQOC2KZh1DWOsu/USB2cRXhznPByaabvYXfw==",
       "licenseFiles": [
         "node_modules/vite/LICENSE.md"
       ]
