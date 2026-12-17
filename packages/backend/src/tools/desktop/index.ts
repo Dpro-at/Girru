@@ -4,4 +4,5 @@
  */
 
 export { desktopControlTool } from './desktop.js';
+export { screenAgentTool } from './screen-agent.js'; // SCREEN-AGENT-01
 export { openInCodeTool } from './open-in-code.js'; // CODE-OPEN-01

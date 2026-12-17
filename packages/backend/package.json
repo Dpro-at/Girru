@@ -25,6 +25,7 @@
     "predev": "node scripts/kill-port.js",
     "dev": "tsx watch src/api/server.ts",
     "build": "tsc",
+    "build:screen-helper": "mkdir -p native/bin && swiftc -O native/macos/screen-helper.swift -o native/bin/girru-screen-helper",
     "start": "node dist/api/server.js",
     "cli": "tsx src/cli/index.ts",
     "setup:python": "tsx src/services/python-setup-cli.ts"

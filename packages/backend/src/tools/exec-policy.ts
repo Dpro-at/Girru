@@ -25,6 +25,7 @@ export const EXEC_CLASS_TOOLS: ReadonlySet<string> = new Set([
   'exec',
   'execute_code',
   'desktop_control',
+  'screen_agent', // SCREEN-AGENT-01
   'claude_cli',
   'gemini_cli',
   'ask_coding_app', // CORE-ROUTE-01: runs the owner's Claude Code / Codex

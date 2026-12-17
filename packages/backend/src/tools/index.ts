@@ -89,7 +89,7 @@ import {
 } from './memory/index.js';
 
 import {
-  desktopControlTool, openInCodeTool,
+  desktopControlTool, openInCodeTool, screenAgentTool,
 } from './desktop/index.js';
 
 import {
@@ -176,6 +176,7 @@ const CORE_TOOLS: Tool[] = [
   memoryTrustReviewTool, memoryCorrectedCheckedTool, memoryQuestionAnswerTool, memoryQuestionForgetTool, projectTrustReviewTool, projectTrustApplyTool, // STORE-MAP-01 P9b screens (P9b only): corrected after use, open questions; changes need owner approval
   openInCodeTool, // CODE-OPEN-01: a file in a project or the data folder, at a line; needs owner approval
   desktopControlTool,
+  screenAgentTool,
   storageSaveTool, storageSearchTool, storageDeleteTool,
   createReminderTool,
   credentialsSaveTool,

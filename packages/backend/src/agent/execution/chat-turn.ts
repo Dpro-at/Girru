@@ -989,7 +989,7 @@ Available tools: ${tools.map((t: any) => t.name).join(', ')}
 **RULES:**
 1. When user asks for real-time data (weather, stocks, news, web info) → ALWAYS use web_fetch tool first
 2. When user asks to browse a website → use browser tools
-3. When user asks to control the computer → use desktop_control tool
+3. When user asks to control the computer → on macOS use screen_agent first (numbered buttons/links/fields, act by number); use desktop_control only when screen_agent cannot see the target
 4. NEVER say "I cannot access" or "I don't have access" - TRY THE TOOL FIRST!
 5. Use tools in parallel when possible for faster results
 6. After getting tool results, present the data using \`\`\`spec blocks for visual display
