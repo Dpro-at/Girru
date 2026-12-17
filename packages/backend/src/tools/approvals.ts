@@ -73,7 +73,7 @@ export const APPROVAL_REQUIRED_TOOLS: Readonly<Record<string, ApprovalCategory>>
   team_control_apply:'settings',
   team_agent_create:'settings',team_agent_update:'settings',team_personality_apply:'settings',team_specialty_apply:'settings',
   // TEAM-CONTROL-01: permissions, MCP and delete always wait for the owner's Allow ('other': no permission mode lifts them).
-  team_access_apply:'other',team_mcp_apply:'other',team_agent_delete:'other',team_department_apply:'settings',
+  team_access_apply:'other',team_mcp_apply:'other',team_agent_delete:'other',mind_reach_apply:'other',team_department_apply:'settings',
   // sending messages on the owner's behalf
   telegram_send: 'message',
   discord_send: 'message',

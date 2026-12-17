@@ -282,4 +282,19 @@ export const teamAgentDelete=managed('team_agent_delete','Main agent only, owner
  return {deleted:preview.agent,subAgentsDeleted:preview.effects.subAgentsDeletedToo.length,reportsMovedUp:preview.effects.reportsMoveUp.length};
 });
 
-export const teamControlTools:Tool[]=[teamAccessApply,teamMcpApply,teamDepartmentApply,teamAgentDelete];
+/**
+ * R40 (Mohamed, 2026-12-17): Mind may ask to change what it can reach on this computer, like the owner's
+ * Settings › Permissions choice. Every call waits for the owner's Allow in Approvals ('other': no mode lifts it);
+ * the never-list (keys, Girru data, other people's folders) stays whatever the level.
+ */
+export const mindReachApply=managed('mind_reach_apply','Main agent only, owner approval each call. Change what you (Mind) can open on this computer, the same choice as Settings › Permissions › What Mind can reach. action set: draft {level}: projects (only project folders), read (read any folder in the home folder; changing a file outside a project asks the owner) or change (also change files anywhere in the home folder; deleting still asks). Read the current level with team_admin_read mind_reach first and tell the owner why you need more. Keys, passwords, Girru\u2019s data and other people\u2019s folders stay closed at every level.',true,async(p,c)=>{
+ if(p.action!=='set')throw Error('invalid_input');
+ const d=onlyFields(p.draft,['level']);
+ const {mindReach,setMindReach,MIND_REACH_LEVELS}=await import('../core/mind-reach.js');
+ if(!(MIND_REACH_LEVELS as readonly string[]).includes(d.level))throw Error('invalid_input');
+ const from=await mindReach(c.userId!),to=await setMindReach(c.userId!,d.level);
+ await repositories.audit.record(c.actor,{event_type:'data.update',event_category:'data_modification',severity:'warning',resource_type:'mind_reach',resource_id:c.userId!,action:'mind_reach.set',success:true,metadata:{from,to,via:'owner_approved_main_agent',agentId:c.agentId,sessionId:c.sessionId}});
+ return {from,to,note:'Saved. You use it from your next step.'};
+});
+
+export const teamControlTools:Tool[]=[teamAccessApply,teamMcpApply,teamDepartmentApply,teamAgentDelete,mindReachApply];

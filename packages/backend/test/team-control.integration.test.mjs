@@ -21,7 +21,7 @@ const { createConversation } = await import('../src/repositories/chat-conversati
 const { createAgentToolsRegistry } = await import('../src/tools/index.ts'); const { setAgentGrants } = await import('../src/tools/grants.ts');
 const scope = { workspaceDir: root, userId: owner, agentId: lead.id, sessionId: chat.id, chatPlan: true };
 let registry = await createAgentToolsRegistry(scope);
-const names = ['team_admin_read', 'team_access_apply', 'team_mcp_apply', 'team_department_apply', 'team_agent_delete', 'team_agent_update'];
+const names = ['team_admin_read', 'team_access_apply', 'team_mcp_apply', 'team_department_apply', 'team_agent_delete', 'team_agent_update', 'mind_reach_apply'];
 await setAgentGrants(lead.id, { grants: names }, owner, registry.listRegistered()); registry = await createAgentToolsRegistry(scope);
 const lead_id = () => lead.id;
 const { getApprovalDetail, approveAndRun } = await import('../src/tools/approvals.ts');
@@ -159,4 +159,27 @@ test('a new chat with no saved agent (the default, primary agent) still gets the
   // Another agent in the same chat is not the main agent.
   const other = await createAgentToolsRegistry({ ...scope, sessionId: plain.id, agentId: worker.id });
   assert.ok(!other.getAll().some((t) => t.name === 'team_admin_read'));
+});
+
+test('R40: Mind asks to change what it can reach; nothing changes until the owner allows it', async () => {
+  const { mindReach } = await import('../src/tools/core/mind-reach.ts');
+  const before = (await read({ action: 'mind_reach' })).level;
+  const want = before === 'change' ? 'projects' : 'change';
+  const pending = await registry.execute('mind_reach_apply', { action: 'set', draft: { level: want } });
+  assert.equal(pending.details?.status, 'pending_approval', JSON.stringify(pending));
+  assert.equal(await mindReach(owner), before, 'nothing before approval');
+  const out = await change('mind_reach_apply', { action: 'set', draft: { level: want } });
+  assert.equal(out.error, undefined, JSON.stringify(out));
+  assert.equal(await mindReach(owner), want);
+  assert.equal((await read({ action: 'mind_reach' })).level, want);
+  const bad = await change('mind_reach_apply', { action: 'set', draft: { level: 'everything' } });
+  assert.equal(bad.error, 'invalid_input');
+  assert.equal(await mindReach(owner), want);
+  // Another agent never gets it.
+  const other = await createAgentToolsRegistry({ ...scope, agentId: worker.id });
+  const refused = await other.execute('mind_reach_apply', { action: 'set', draft: { level: 'read' } });
+  assert.ok(refused.error, JSON.stringify(refused));
+  assert.equal(await mindReach(owner), want);
+  const logged = await q.one("SELECT COUNT(*) n FROM audit_logs WHERE action='mind_reach.set'");
+  assert.ok(Number(logged.n) >= 1);
 });

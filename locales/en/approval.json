@@ -147,5 +147,6 @@
   "actionChangeDepartmentsOrWhoReports": "Change departments or who reports to whom",
   "actionDeleteAnAgentPermanently": "Delete an agent permanently",
   "levelCareful": "Careful",
-  "levelFinal": "Cannot be undone"
+  "levelFinal": "Cannot be undone",
+  "actionChangeWhatMindCanReach": "Change what Mind can reach on this computer"
 }
