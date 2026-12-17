@@ -59,6 +59,7 @@ export class ModelRouter {
     // Complex tools (advanced operations)
     'execute_code': 'complex',
     'desktop_control': 'complex',
+    'screen_agent': 'complex',
     'memory_reflect': 'complex',
   };
 

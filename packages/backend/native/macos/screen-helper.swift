@@ -91,10 +91,23 @@ func label(_ el: AXUIElement, role: String) -> String {
   var steps = 0
   while !queue.isEmpty && steps < 40 && found.joined(separator: " ").count < 80 {
     let c = queue.removeFirst(); steps += 1
+    if isSecure(c) { continue }
     if let s = str(c, kAXValueAttribute) ?? str(c, kAXTitleAttribute) ?? str(c, kAXDescriptionAttribute) { found.append(s) }
     queue.append(contentsOf: children(c))
   }
   return found.joined(separator: " ")
+}
+
+/// Password fields: native ones have the role, web ones (Safari, Chrome) only the subrole.
+func isSecure(_ el: AXUIElement) -> Bool {
+  str(el, kAXRoleAttribute) == "AXSecureTextField" || str(el, kAXSubroleAttribute) == "AXSecureTextField"
+}
+
+/// The element that has the keyboard right now, in any app.
+func focusedElement() -> AXUIElement? {
+  guard let f = attr(AXUIElementCreateSystemWide(), kAXFocusedUIElementAttribute),
+        CFGetTypeID(f) == AXUIElementGetTypeID() else { return nil }
+  return (f as! AXUIElement)
 }
 
 func clip(_ s: String, _ n: Int) -> String {
@@ -153,7 +166,7 @@ func listElements(appName: String?, max: Int, query: String?) {
   while !queue.isEmpty && visited < 6000 && out.count < max && Date().timeIntervalSince(started) < 2.5 {
     let el = queue.removeFirst(); visited += 1
     let role = str(el, kAXRoleAttribute) ?? ""
-    if role == "AXSecureTextField" || role == "AXMenuBar" { continue }
+    if role == "AXMenuBar" || isSecure(el) { continue }
     if let hidden = attr(el, "AXHidden") as? Bool, hidden { continue }
     let rect = frame(el) ?? .zero
     let onScreen = rect.width > 1 && rect.height > 1 && rect.intersects(winRect)
@@ -247,6 +260,7 @@ func typeText(_ text: String) {
 
 func setText(id: Int, text: String, submit: Bool, dry: Bool) {
   guard let e = table[id] else { return fail("There is no #\(id) in the last list; ask for the list again") }
+  if isSecure(e.el) { return fail("That is a password field; Girru never types into it") }
   let what = "put \(text.count) characters in #\(id) \"\(e.label)\"" + (submit ? " and press Return" : "")
   if dry { return reply(["ok": true, "dry_run": true, "would": what]) }
   AXUIElementSetAttributeValue(e.el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
@@ -324,7 +338,8 @@ while let line = readLine(strippingNewline: true) {
     else { sendKeys(k) ? reply(["ok": true, "did": "key \(k)"]) : fail("Unknown key \(k)") }
   case "type":
     let t = (msg["text"] as? String) ?? ""
-    if dry { reply(["ok": true, "dry_run": true, "would": "type \(t.count) characters"]) }
+    if let f = focusedElement(), isSecure(f) { fail("A password field has the keyboard; Girru never types into it") }
+    else if dry { reply(["ok": true, "dry_run": true, "would": "type \(t.count) characters"]) }
     else { typeText(t); reply(["ok": true, "did": "typed \(t.count) characters"]) }
   case "scroll": scroll((msg["amount"] as? Int) ?? -5, dry: dry)
   default: fail("Unknown command \(cmd)")

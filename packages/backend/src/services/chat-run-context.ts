@@ -37,5 +37,5 @@ export interface ChatRunContext {
 const storage = new AsyncLocalStorage<ChatRunContext>();
 export const currentChatRun = () => storage.getStore();
 /** TEAM-LEAD-01: tools a leading agent never gets in its own chat turn (file changes, commands, coding apps). */
-export const COORDINATOR_DROPPED_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'exec', 'execute_code', 'run_command', 'run_command_owner', 'claude_cli', 'gemini_cli', 'ask_coding_app', 'open_in_code', 'desktop_control']);
+export const COORDINATOR_DROPPED_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'exec', 'execute_code', 'run_command', 'run_command_owner', 'claude_cli', 'gemini_cli', 'ask_coding_app', 'open_in_code', 'desktop_control', 'screen_agent']);
 export function withChatRun<T>(context: ChatRunContext, execute: () => T): T { return storage.run(context, execute); }

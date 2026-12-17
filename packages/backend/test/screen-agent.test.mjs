@@ -52,3 +52,8 @@ test('the built helper answers and dry runs act on nothing', { skip: process.pla
     if (before === undefined) delete process.env.AGENT_EXEC_TOOLS; else process.env.AGENT_EXEC_TOOLS = before;
   }
 });
+
+test('coordinators never get screen_agent', async () => {
+  const { COORDINATOR_DROPPED_TOOLS } = await import('../src/services/chat-run-context.ts');
+  assert.equal(COORDINATOR_DROPPED_TOOLS.has('screen_agent'), true);
+});
