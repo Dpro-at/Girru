@@ -8,7 +8,7 @@ import {UiIcon} from './ui-icons';
 import {useContinuity, useShareByDefault, SetupRoad} from './ComputerStart';
 import {computerIcon} from './ComputerLook';
 import {useGoogleLink,GoogleLinkConfirm} from './GoogleAccountLink';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /** Adding a computer (DEVICES-PROJECT-01 B2, boards CP1, CP2, CP7, CP9c): plain words, matching device codes. */
 const root = '/api/computers/account';
@@ -174,7 +174,7 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
   </div>;
 }
 
-const clock = (at: number) => new Date(at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const clock = (at: number) => new Date(at).toLocaleTimeString(dateLocale(), {hour: '2-digit', minute: '2-digit'});
 
 /** On a computer you already use (CP2a, NC2): allow a new computer by picking the number it shows; a wrong pick stops it. */
 export function ComputerJoinRequests({client, status}: {client: SessionClient; status: Status | null | undefined}) {

@@ -1,7 +1,7 @@
 import {useEffect,useId,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import type {SessionClient} from './session';
 import {ScheduleConsentController} from './schedule-consent-controller';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 const display=(value:string)=>{const hidden=tr('schedule.hidden');return value.replace(/\[REDACTED:[a-z_]+\]/g,hidden).replace(/%5Bhidden%5D/gi,hidden);};
 const timing=(expression:string)=>{const daily=/^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(expression);if(daily)return tr('schedule.dailyAt',{time:`${daily[2].padStart(2,'0')}:${daily[1].padStart(2,'0')}`});const interval=/^\*\/(\d+) \* \* \* \*$/.exec(expression);return expression==='* * * * *'?tr('schedule.everyMinute'):interval?tr('schedule.everyMinutes',{count:Number(interval[1])}):tr('schedule.customSchedule');};
 function ReviewValue({value}:{value:unknown}){
@@ -34,7 +34,7 @@ export function ScheduleConsentSheet({client,jobId,jobName,action,onClose}:{clie
    <details><summary>{tr('schedule.everythingThatWillRun')}</summary><ReviewValue value={review.action}/><p className="fine-print">{trn('schedule.schedulePattern', { cronExpression: review.cronExpression })}</p></details>{review.maskedFields.length>0&&<p className="fine-print">{tr('schedule.credentialsAndSensitiveValuesAre')}</p>}
   </div>}
   {state.phase==='review'&&action==='authorize'&&<div className="st-field schedule-consent-duration"><span>{tr('schedule.forHowLong')}</span><div className="st-seg" role="radiogroup" aria-label={tr('schedule.permissionDuration')}>{([[1,'1 hour'],[24,'1 day'],[168,'1 week']] as const).map(([value,label])=><label key={value} data-on={hours===value||undefined}><input type="radio" name={form+'-hours'} checked={hours===value} onChange={()=>{setHours(value);void controller.load(value);}}/>{label}</label>)}</div></div>}
-  {state.expiresAt&&<p className="fine-print">{trn('schedule.allowedUntil', { value2: new Date(state.expiresAt).toLocaleString() })}</p>}
+  {state.expiresAt&&<p className="fine-print">{trn('schedule.allowedUntil', { value2: new Date(state.expiresAt).toLocaleString(dateLocale()) })}</p>}
   {action==='authorize'?<p className="fine-print">{tr('schedule.thePermissionCoversExactlyWhat')}</p>:<p>{tr('schedule.futureRunsStopUntilYou')}</p>}
   {busy&&<p role="status">{state.phase==='applying'?tr('schedule.savingPermission'):state.phase==='verifying'?tr('schedule.checkingCode'):state.phase==='loading-code'?tr('schedule.preparingVerification'):tr('schedule.loadingReviewedAction')}</p>}
   {state.notice&&<p role="alert">{state.notice==='refused'?tr('schedule.codeRefusedCheckYourAuthenticator'):state.notice==='limited'?tr('schedule.tooManyAttemptsCloseThis'):state.notice==='expired'?tr('schedule.verificationExpiredCloseThisWindow'):tr('schedule.permissionUnavailableCloseThisWindow')}</p>}

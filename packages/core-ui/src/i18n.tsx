@@ -174,6 +174,17 @@ export const tr: Translate = (key, vars) => current.t(key, vars);
 /** Like `tr`, with React nodes (a link, `<b>`, a component) for `{name}` placeholders. */
 export const trn: TranslateNodes = (key, nodes, vars) => current.tn(key, nodes, vars);
 
+/**
+ * The locale for dates and times on screen: the app's language, so an Arabic window shows
+ * Arabic month names and AM/PM words. With English on screen it stays the computer's own
+ * format (undefined). Arabic keeps Western digits, like the rest of Girru's text.
+ */
+export function dateLocale(): string | undefined {
+  const lang = current.lang;
+  if (!lang || lang === 'en' || lang.startsWith('en-')) return undefined;
+  return lang === 'ar' ? 'ar-u-nu-latn' : lang;
+}
+
 /** The text helper for a component: `const { t } = useI18n(); t('<area>.<key>')`. Without a provider it is English. */
 export function useI18n(): I18n { return useContext(I18nContext); }
 

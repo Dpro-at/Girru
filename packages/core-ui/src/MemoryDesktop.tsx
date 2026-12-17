@@ -72,7 +72,7 @@ import { staysLocalDefault } from './project-files';
 import { ProjectFilesController, bridgeProjectFor } from './project-files';
 import { CompareSheet, ProjectFilesInspector, ProjectFilesView, ProjectSwitches, projectFilesMenu } from './MemoryProjectFiles';
 import { FilesView, GroupView, TrashView } from './MemoryPlaces';
-import { tr as i18nTr, trn as i18nTrn } from './i18n';
+import { tr as i18nTr, trn as i18nTrn, dateLocale } from './i18n';
 import { MemoryCameFrom } from './MemoryCameFrom';
 
 /** Where a memory came from, as a kind icon and a short word (board rule 13: show things, not codes). */
@@ -744,13 +744,13 @@ function MemoryInspector({ k, item, p6 = false, p9b = false, onHistory, onTrash,
     {s.conflict && !s.editing && <div className="dk-ask" role="alert"><p>{i18nTrn('memory-desktop.nothingWasOverwrittenSavedMeanwhile', { b: <b>{i18nTr('memory-desktop.thisMemoryChangedWhileYou')}</b> })}</p><p className="dk-insp-text" dir="auto">{s.conflict.content}</p>
       <div className="actions"><button type="button" className="primary" disabled={s.busy} onClick={() => void x.saveEdit(true).then(ok => { if (ok) d.edited(item.id, before); })}>{i18nTr('memory-desktop.saveMineAsTheNewest')}</button><button type="button" disabled={s.busy} onClick={() => void x.keepTheirs()}>{i18nTr('memory-desktop.keepTheirs')}</button></div>
       <p className="fine-print">{i18nTr('memory-desktop.savingYoursMakesANew')}</p></div>}
-    {p3 && v?.validTo && <div className="dk-ask dk-replaced"><p><UiIcon name="history" size={13}/> {i18nTrn('memory-desktop.notTrueAnyMoreSince', { toLocaleDateString: new Date(v.validTo).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) })}</p>
+    {p3 && v?.validTo && <div className="dk-ask dk-replaced"><p><UiIcon name="history" size={13}/> {i18nTrn('memory-desktop.notTrueAnyMoreSince', { toLocaleDateString: new Date(v.validTo).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) })}</p>
       {v.supersededBy && <div className="actions"><button type="button" className="link-button" onClick={() => void x.openMemory(v.supersededBy!)}>{i18nTr('memory-desktop.openTheNewerOne')}</button></div>}</div>}
     <dl className="dk-facts">
-      <dt>{i18nTr('memory-desktop.from2')}</dt><dd><Avatar name={by}/>{by}, {new Date(`${item.createdAt}Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</dd>
+      <dt>{i18nTr('memory-desktop.from2')}</dt><dd><Avatar name={by}/>{by}, {new Date(`${item.createdAt}Z`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}</dd>
       {p3 && v?.trust && <><dt>{i18nTr('memory-desktop.trust')}</dt><dd className="dk-trust" data-trust={v.trust}><UiIcon name={v.trust === 'checked' ? 'check' : v.trust === 'imported' ? 'download' : 'sparkle'} size={13}/>{TRUST_LABEL[v.trust]}
         {v.trust !== 'checked' && <button type="button" className="link-button" disabled={s.busy} onClick={() => void x.setChecked(item.id, true).then(ok => { if (ok) onChecked?.(item.id); })}>{i18nTr('memory-desktop.markAsChecked')}</button>}</dd></>}
-      {p3 && v && v.replaces.length > 0 && <><dt>{i18nTr('memory-desktop.valid')}</dt><dd>since {v.validFrom ? new Date(v.validFrom).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : i18nTr('memory-desktop.itWasSaved')} {i18nTr('memory-desktop.replacesAnOlderFact')} <button type="button" className="link-button" onClick={() => { const older = v.replaces[0]; void (s.replaced ? x.openMemory(older) : x.showReplaced(true).then(() => x.openMemory(older))); }}>open</button></dd></>}
+      {p3 && v && v.replaces.length > 0 && <><dt>{i18nTr('memory-desktop.valid')}</dt><dd>since {v.validFrom ? new Date(v.validFrom).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) : i18nTr('memory-desktop.itWasSaved')} {i18nTr('memory-desktop.replacesAnOlderFact')} <button type="button" className="link-button" onClick={() => { const older = v.replaces[0]; void (s.replaced ? x.openMemory(older) : x.showReplaced(true).then(() => x.openMemory(older))); }}>open</button></dd></>}
       <dt>{i18nTr('memory-desktop.where')}</dt><dd>{item.drawerId.startsWith('project:') ? ss.tree?.projects.find(p => p.slug === item.drawerId.slice(8))?.name ?? drawerName(item.drawerId) : drawerName(item.drawerId)}</dd>
       {p9b && <HowSureRows t={t} names={ss.agents}/>}
       <dt>{i18nTr('memory-desktop.used')}</dt><dd>{det ? (det.usage.usedIn ? (det.usage.lastUsedAt ? i18nTr('memory-desktop.inRepliesLast', { count: det.usage.usedIn, ago: String(ago(det.usage.lastUsedAt)) }) : i18nTr('memory-desktop.inReplies', { count: det.usage.usedIn })) : i18nTr('memory-desktop.notUsedInAReply')) : '…'}</dd>
@@ -1150,7 +1150,7 @@ function WeeklySheet({ k, onClose, onOpen, onSettings }: { k: K; onClose: () => 
   const [w, setW] = useState<WeeklySummary | null | 'error'>(null);
   useEffect(() => { void d.weekly().then(x => setW(x ?? 'error')); }, [d]);
   const week = w && w !== 'error' ? w : null;
-  const range = week ? `${new Date(week.periodStart).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}–${new Date(week.periodEnd).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : '';
+  const range = week ? `${new Date(week.periodStart).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}–${new Date(week.periodEnd).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}` : '';
   return <Sheet title={i18nTr('memory-desktop.weeklySummary2', { value: String(range ? ` · ${range}` : '') })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{i18nTr('memory-desktop.close')}</button><button type="button" className="primary" disabled={!week?.totals.created} onClick={onOpen}>{i18nTr('memory-desktop.openThe')} {week?.totals.created ?? ''} memories</button></>}>
     {w === null ? <p role="status">{i18nTr('memory-desktop.readingTheWeek')}</p> : w === 'error' ? <p>{i18nTr('memory-desktop.theWeeklySummaryCouldNot')}</p> : <>
       <p className="fine-print">{i18nTrn('memory-desktop.learnedUpdatedMovedToTrash', { created: w.totals.created, updated: w.totals.updated, deleted: w.totals.deleted, pending: w.totals.pending })}</p>

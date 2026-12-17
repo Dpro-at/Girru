@@ -15,7 +15,7 @@ import { DocumentEditor } from './DocumentEditor';
 import { PRECEDENCE_ORDER, PRECEDENCE_TITLES, RulesController, followers, reaches, ruleGroups, ruleLine, whoWords } from './agent-rules';
 import type { FilesState, GlobalFilesState, Rule, RuleAgent, RuleChange, RuleVersion, RuleWho } from './agent-rules';
 import type { SessionClient } from './session';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 import { AppLogo } from './BoardTaskFile';
 
 const NEW = 'new';
@@ -199,7 +199,7 @@ function RuleInspector({ c, rule, agents, onHistory, onMenu }: { c: RulesControl
         {reach.who === 'departments' && !s.departments.length && <small className="fine-print">{tr('agent-rules.noDepartmentsYetSetThem')}</small>}</span>}
       <small className="fine-print">{reach.who !== 'all' && !reach.targets.length ? tr('agent-rules.chooseAtLeastOne') : tr(reach.projectId ? 'agent-rules.followersInProject' : 'agent-rules.followersNow', { count: n })}</small></div>
     {text.trim() && <p className="rules-reads"><b>{tr('agent-rules.theAgentReads')}</b> <span dir="auto">{ruleLine({ text: text.trim(), when: when?.trim() || null })}</span></p>}
-    {rule && !suggested && <p className="rules-from">{rule.shipped ? <><UiIcon name="sparkle" size={13}/>{tr('agent-rules.comesWithGirru')}{rule.version > 1 ? <> {tr('agent-rules.youChangedIt')} <button type="button" className="link-button" onClick={() => void c.putBack(rule.id)}>{tr('agent-rules.putBackAsItCame')}</button></> : null}</> : rule.source === 'agent' ? <>{trn('agent-rules.suggestedByUsedByYou', { by: by })}</> : <>{tr('agent-rules.writtenByYou')}</>}{!rule.shipped && <> · {new Date(rule.createdAt.replace(' ', 'T') + (rule.createdAt.includes('Z') ? '' : 'Z')).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</>}</p>}
+    {rule && !suggested && <p className="rules-from">{rule.shipped ? <><UiIcon name="sparkle" size={13}/>{tr('agent-rules.comesWithGirru')}{rule.version > 1 ? <> {tr('agent-rules.youChangedIt')} <button type="button" className="link-button" onClick={() => void c.putBack(rule.id)}>{tr('agent-rules.putBackAsItCame')}</button></> : null}</> : rule.source === 'agent' ? <>{trn('agent-rules.suggestedByUsedByYou', { by: by })}</> : <>{tr('agent-rules.writtenByYou')}</>}{!rule.shipped && <> · {new Date(rule.createdAt.replace(' ', 'T') + (rule.createdAt.includes('Z') ? '' : 'Z')).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}</>}</p>}
     {rule && !suggested && rule.version > 1 && <button type="button" className="link-button rules-versions" onClick={onHistory}><UiIcon name="history" size={13}/>{tr('agent-rules.earlierVersions', { count: rule.version - 1 })}</button>}
     {suggested && <span className="rules-decide"><button type="button" disabled={s.busy} onClick={() => void c.decide(rule!.id, false)}>{tr('agent-rules.dismiss')}</button><button type="button" className="primary" disabled={s.busy} onClick={() => void c.decide(rule!.id, true)}>{tr('agent-rules.useThisRule')}</button></span>}
     <small className="fine-print rules-order">{s.precedence
@@ -265,7 +265,7 @@ function VersionsSheet({ c, id, onClose }: { c: RulesController; id: string; onC
   useEffect(() => { void c.versions(id).then(setList); }, [id]);
   return <Sheet title={tr('agent-rules.earlierVersions')} onClose={onClose} actions={<button type="button" onClick={onClose}>{tr('agent-rules.close')}</button>}>
     {list === null ? <p className="fine-print" role="status">{tr('agent-rules.reading')}</p> : !list.length ? <p className="fine-print">{tr('agent-rules.noEarlierVersion')}</p>
-      : <ul className="rules-history">{list.map(v => <li key={v.version}><span dir="auto">{v.text}</span><small className="fine-print">{new Date(v.changedAt.replace(' ', 'T') + 'Z').toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>
+      : <ul className="rules-history">{list.map(v => <li key={v.version}><span dir="auto">{v.text}</span><small className="fine-print">{new Date(v.changedAt.replace(' ', 'T') + 'Z').toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>
         <button type="button" className="link-button" onClick={() => { void c.restore(id, v.version); onClose(); }}>{tr('agent-rules.putBack')}</button></li>)}</ul>}
   </Sheet>;
 }

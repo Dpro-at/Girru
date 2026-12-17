@@ -15,7 +15,7 @@ import type { HelperInstall, HelperRam, HelperReply, HelperSettings, HelperSetti
 import { Popover } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { NightWorkController, nightPillWord, nightPillEnd, nightPillShort } from './MemoryNightWork';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 export type HelperState = Readonly<{
   /** `off`: the switch is off or this person may not see it (404/403); nothing shows. */
@@ -131,7 +131,7 @@ export function nextTry(s: HelperStatus, now = Date.now()): string | null {
   const min = Math.round((t - now) / 60000);
   if (min <= 1) return tr('memory.helperInAMinute');
   if (min < 60) return tr('memory.helperInMinutes', { count: min });
-  return tr('memory.helperAtTime', { time: new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+  return tr('memory.helperAtTime', { time: new Date(t).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) });
 }
 const SETTINGS_REFUSED: Record<string, string> = {
   worker_too_big: 'memory.helperModelDoesNotFitRam',
@@ -307,7 +307,7 @@ export function FooterHelperPill({ client, onOpen }: { client: Requester; onOpen
 
 // ---- Settings › Memory › Health (M4–M6) -----------------------------------------------------
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 
 /** The "Memory helper" row, in every state; the details open under it (the pane's inspector). */
 export function MemoryHelperRow({ client }: { client: Requester }) {

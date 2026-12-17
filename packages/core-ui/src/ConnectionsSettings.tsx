@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import type { Connection, Publication } from './connections-contract.js';
 import { CONNECTIONS_PATH } from './connections-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const GENVR = `${CONNECTIONS_PATH}/genvr`;
 const STATUS: Record<Connection['status'], string> = { not_connected: 'settings.genvrNotConnected', connecting: 'settings.genvrConnecting', connected: 'settings.genvrConnected', expired: 'settings.genvrExpiredConnectAgain', error: 'settings.genvrNotConnected' };
@@ -25,7 +25,7 @@ const CONTENT_LABELS: Record<keyof typeof CONTENT, string> = { violence: 'settin
 /** "Girru may" in plain words (AA5); a code Girru does not know yet is shown as it is. */
 const SCOPE_WORDS: Record<string, string> = { 'worlds:read': 'settings.scopeSeeYourSpaces', 'worlds:write': 'settings.scopeSaveWorldsAsPrivateDrafts', 'worlds:publish': 'settings.scopePublishOnlyAfterYouAgree', 'worlds:join': 'settings.scopeJoinWorlds' };
 export const scopeWords = (scope: string) => SCOPE_WORDS[scope] ? tr(SCOPE_WORDS[scope]) : scope;
-const date = (v: string | null) => v ? new Date(v).toLocaleString() : '';
+const date = (v: string | null) => v ? new Date(v).toLocaleString(dateLocale()) : '';
 
 /** Apps › Accounts (AA5): online accounts linked to this Girru, today GenVR (owner only). */
 export function ConnectionsSettings({ client, onOpenGenvr }: { client: SessionClient; onOpenGenvr?: () => void }) {

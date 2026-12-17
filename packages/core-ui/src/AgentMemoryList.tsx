@@ -9,7 +9,7 @@ import { ago, drawerName, oneLine } from './memory-store';
 import { kindOf } from './MemoryDesktop';
 import { IconButton, WithSwatches } from './desktop-ui';
 import { UiIcon } from './ui-icons';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const CHANGE: Record<string, string> = { create: 'created', update: 'changed', move: 'moved', delete: 'deleted', forget: 'forgotten', restore: 'restored' };
 const topicName = (t: string) => t.replace(/-/g, ' ').replace(/^./, c => c.toUpperCase());
@@ -80,7 +80,7 @@ export function AgentMemoryList({ c }: { c: MemoryExplorerController }) {
         <dl className="dk-facts">
           <dt>{tr('agent.kind')}</dt><dd><UiIcon name={kindOf(open).icon} size={13}/>{trn('agent.importance2', { word: kindOf(open).word, importance: open.importance })}</dd>
           <dt>{tr('agent.where')}</dt><dd>{drawerName(open.drawerId)}</dd>
-          <dt>{tr('agent.from')}</dt><dd>{new Date(`${open.createdAt}Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</dd>
+          <dt>{tr('agent.from')}</dt><dd>{new Date(`${open.createdAt}Z`).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}</dd>
           {s.detail && s.detail.id === open.id && <><dt>{tr('agent.used')}</dt><dd>{s.detail.usage.usedIn ? tr('agent.inReplies', { count: s.detail.usage.usedIn }) : tr('agent.notUsedInAReply')}</dd></>}
           <dt>{tr('agent.history')}</dt><dd>{s.versions === null ? '…' : tr('agent.versionCount', { count: s.versions.length })}</dd>
         </dl>

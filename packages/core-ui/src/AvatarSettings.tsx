@@ -18,7 +18,7 @@ import {AvatarStage} from './AvatarStage';
 import {GenVRAvatar} from './GenVRAvatar';
 import {AvatarSetCard,AvatarSetSheet,useAvatarSets} from './AvatarSetSheet';
 import {avatarPath,GENVR_BODIES,AVATAR_EXPRESSIONS,AVATAR_LAYERS,AVATAR_LAYER_BYTES,AVATAR_LAYER_SET_BYTES,AVATAR_MODEL_BYTES,AVATAR_PICTURE_BYTES} from './agent-avatar-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 import {MotionSetCard,MotionSetSheet,inCollection,motionCollections} from './avatar-motion/MotionSetSheet';
 import type {MotionSpec} from './avatar-motion/catalog';
 import {voiceOnly} from './avatar-motion/catalog';
@@ -47,7 +47,7 @@ const partWords=(p:string)=>p.replace(/_/g,' ');
 /** What a dropped or chosen file is, by its name; the backend checks the bytes again. */
 export function fileKind(name:string):'picture'|'model'|null{return /\.(png|jpe?g|webp)$/i.test(name)?'picture':/\.(glb|vrm)$/i.test(name)?'model':null;}
 const ERRORS:Record<string,string>={get no_model(){return tr('avatar.errNoModel');},get too_many_avatars(){return tr('avatar.errTooManyAvatars');},get store_unavailable(){return tr('avatar.errStoreUnavailable');},get not_a_picture(){return tr('avatar.errNotAPicture');},get not_a_model(){return tr('avatar.errNotAModel');},get too_large(){return tr('avatar.errTooLarge');},get layer_not_transparent(){return tr('avatar.errLayerNotTransparent');},get no_known_layers(){return tr('avatar.errNoKnownLayers');},get duplicate_part(){return tr('avatar.errDuplicatePart');},get too_many_layers(){return tr('avatar.layerSetUpToPictures',{max:String(AVATAR_LAYERS)});},get too_many_versions(){return tr('avatar.errTooManyVersions');},get not_usable_yet(){return tr('avatar.errNotUsableYet');},get no_avatar(){return tr('avatar.errNoAvatar');},get nothing_to_pick(){return tr('avatar.errNothingToPick');}};
-const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date();return d.toDateString()===today.toDateString()?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{day:'numeric',month:'short'});};
+const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date();return d.toDateString()===today.toDateString()?d.toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(dateLocale(),{day:'numeric',month:'short'});};
 
 /** The face of an agent: its avatar picture when it has one, else its letter. */
 function Face({client,agent,version,size}:{client:SessionClient;agent:Agent;version:AvatarVersion|null;size:number}){

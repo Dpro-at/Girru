@@ -3,7 +3,7 @@ import type {ReactNode} from 'react';
 import type {SessionClient} from './session';
 import {TradingInstallController} from './trading-install-controller';
 import {UiIcon} from './ui-icons';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 type Snapshot=ReturnType<TradingInstallController['getSnapshot']>;
 type Action='install'|'disable'|'remove_retained';
 type Row=Readonly<Record<string,unknown>>;
@@ -29,7 +29,7 @@ export function TradingInstallView({client,active,onPreview,onPermissions}:{clie
  return <TradingInstallPanel key={session.epoch} controller={current?.controller??null} state={current?.state??empty} onPreview={onPreview} onPermissions={onPermissions}/>;
 }
 function Review({review:r}:{review:Row}){
- return <><p>{trn('trading.trading', { String: String(r.version) })}</p><ul className="install-consequences">{(r.capabilities as string[]).map(cap=><li key={cap}>{capLabel(cap)}</li>)}{r.action==='install'?<><li>{tr('trading.prepareLocalPaperDataTables')}</li><li>{tr('trading.noAccountsOrStartingCash')}</li><li>{tr('trading.noDownloadsOrBrokerConnections')}</li></>:<><li>{tr('trading.removeActivePaperAccess')}</li><li>{tr('trading.stopOwnedPaperAuthorizations')}</li><li>{tr('trading.noPositionsAreSoldAnd')}</li><li>{tr('trading.thisCannotBeUndoneIn')}</li></>}<li>{tr('trading.savedHistoryRetained')}</li></ul><p className="fine-print">{trn('trading.reviewExpires2', { value2: new Date(Number(r.expiresAt)).toLocaleString() })}</p><details className="install-technical"><summary>{tr('trading.technicalDetails')}</summary><dl><dt>{tr('trading.declaration')}</dt><dd>{String(r.manifestDigest)}</dd><dt>{tr('trading.dataSchema')}</dt><dd>{String(r.schemaDigest)}</dd><dt>{tr('trading.implementation')}</dt><dd>{String(r.implementationId)}</dd></dl></details></>;
+ return <><p>{trn('trading.trading', { String: String(r.version) })}</p><ul className="install-consequences">{(r.capabilities as string[]).map(cap=><li key={cap}>{capLabel(cap)}</li>)}{r.action==='install'?<><li>{tr('trading.prepareLocalPaperDataTables')}</li><li>{tr('trading.noAccountsOrStartingCash')}</li><li>{tr('trading.noDownloadsOrBrokerConnections')}</li></>:<><li>{tr('trading.removeActivePaperAccess')}</li><li>{tr('trading.stopOwnedPaperAuthorizations')}</li><li>{tr('trading.noPositionsAreSoldAnd')}</li><li>{tr('trading.thisCannotBeUndoneIn')}</li></>}<li>{tr('trading.savedHistoryRetained')}</li></ul><p className="fine-print">{trn('trading.reviewExpires2', { value2: new Date(Number(r.expiresAt)).toLocaleString(dateLocale()) })}</p><details className="install-technical"><summary>{tr('trading.technicalDetails')}</summary><dl><dt>{tr('trading.declaration')}</dt><dd>{String(r.manifestDigest)}</dd><dt>{tr('trading.dataSchema')}</dt><dd>{String(r.schemaDigest)}</dd><dt>{tr('trading.implementation')}</dt><dd>{String(r.implementationId)}</dd></dl></details></>;
 }
 function TradingInstallPanel({controller,state,onPreview,onPermissions}:{controller:TradingInstallController|null;state:Snapshot;onPreview:()=>void;onPermissions:()=>void}){
  const [sheet,setSheet]=useState<Action|null>(null),[manage,setManage]=useState(false),[code,setCode]=useState(''),[menu,setMenu]=useState(false),[confirmed,setConfirmed]=useState<TradingInstallController|null>(null);

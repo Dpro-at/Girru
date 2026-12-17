@@ -1,7 +1,7 @@
 // MEM-READ-01 MR9: Settings › Memory › Night work, and the morning report in Memory › Memory helper (NEEDS-ONE-01).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { UiIcon } from './ui-icons';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 type Requester = { request(r: { method: string; path: string; body?: unknown }): Promise<{ status: number; body: unknown }> };
 export type NightSettings = { enabled: boolean; from: string; to: string };
@@ -117,7 +117,7 @@ export function nightPillEnd(ns: { finishedAt: number | null; events: NightEvent
   return Number.isNaN(at) ? null : at;
 }
 
-const time = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); };
+const time = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }); };
 const STOPPED: Record<NightReport['stopped'], string> = { done: 'memory.nightStoppedWhenDone', used: 'memory.nightStoppedWhenUsed', unplugged: 'memory.nightStoppedUnplugged', hours: 'memory.nightStoppedEndOfHours', error: 'memory.nightStoppedAfterError', stopped: 'memory.nightStoppedWhenYouAsked', low_ram: 'memory.nightWaitedLowRam' };
 export function lastNightLine(r: NightReport | null): string {
   if (!r) return tr('memory.nightNoNightYet');

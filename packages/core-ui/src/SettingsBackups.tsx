@@ -6,7 +6,7 @@ import {BringSheet,LostCodeSheet,MakeCodeSheet,readRecoveryStatus,RecoveryRow,Re
 import type {UiIconName} from './ui-icons';
 import {Sheet} from './desktop-ui';
 import {canRevealFolder,revealFolder} from './chat-actions';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 type Kind='daily'|'manual'|'before-update'|'before-restore';
 export type Backup={id:string;kind:Kind;at:string;checked:boolean;size:number;parts:{data:boolean;audit:boolean;keys:boolean};keepUntil:string|null;madeOn?:string|null;needsCode?:boolean;sealed?:boolean};
@@ -51,13 +51,13 @@ function placeLocation(d:Destination):string{
 export type BackupStatus={available:true;folder:string;cloud:boolean;defaultFolder:string;runsAt:string;keeps:{days:number;sundays:number;beforeUpdateDays:number;min:number;max:number;presets:number[]};running:boolean;last:Backup|null;next:string;lastError:{message:string;at:string}|null;lastRestore:{id:string;at:string;ok:boolean;error?:string}|null;backups:Backup[]}|{available:false;reason:string};
 
 const DAY=86_400_000;
-const time=(d:Date)=>d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+const time=(d:Date)=>d.toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'});
 /** "Today 03:00", "Yesterday 03:00", "Oct 26". */
 export function backupWhen(at:string,now=new Date()){
  const d=new Date(at),start=new Date(now);start.setHours(0,0,0,0);
  if(d>=start)return tr('settings-backups.todayAt',{time:time(d)});
  if(d.getTime()>=start.getTime()-DAY)return tr('settings-backups.yesterdayAt',{time:time(d)});
- return d.toLocaleDateString(undefined,{month:'short',day:'numeric',...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{})});
+ return d.toLocaleDateString(dateLocale(),{month:'short',day:'numeric',...(d.getFullYear()!==now.getFullYear()?{year:'numeric'}:{})});
 }
 const lower=(t:string)=>t.charAt(0).toLowerCase()+t.slice(1);
 /** When the next one runs: "now", "today 03:00", "tomorrow 03:00". */
@@ -66,7 +66,7 @@ export function nextWhen(at:string,now=new Date()){
  const start=new Date(now);start.setHours(0,0,0,0);
  if(d.getTime()<start.getTime()+DAY)return tr('settings-backups.nextTodayAt',{time:time(d)});
  if(d.getTime()<start.getTime()+2*DAY)return tr('settings-backups.nextTomorrowAt',{time:time(d)});
- return d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ return d.toLocaleDateString(dateLocale(),{month:'short',day:'numeric'});
 }
 export function backupKind(b:Backup,now=new Date()){
  if(b.kind==='before-update')return tr('settings-backups.kindBeforeAnUpdate');
@@ -75,7 +75,7 @@ export function backupKind(b:Backup,now=new Date()){
  return new Date(b.at).getDay()===0&&now.getTime()-new Date(b.at).getTime()>14*DAY?tr('settings-backups.kindSunday'):tr('settings-backups.kindAutomatic');
 }
 const size=(n:number)=>n>=1e9?`${(n/1e9).toFixed(1)} GB`:n>=1e6?`${Math.round(n/1e6)} MB`:`${Math.max(1,Math.round(n/1e3))} KB`;
-const day=(at:string)=>new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+const day=(at:string)=>new Date(at).toLocaleDateString(dateLocale(),{month:'short',day:'numeric'});
 const home=(p:string)=>p.replace(/^\/Users\/[^/]+/,'~').replace(/^\/home\/[^/]+/,'~');
 const err=(r:{status:number;body:unknown},fallback:string)=>{const b=r.body as {error?:string}|null;return b&&typeof b.error==='string'?b.error:fallback;};
 

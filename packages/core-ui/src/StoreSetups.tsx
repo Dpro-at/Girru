@@ -8,7 +8,7 @@ import {StoreIcon} from './StoreView';
 import type {MenuItem} from './desktop-ui';
 import {storeSetupPath,storeSetupAddPath,storeSetupRemovePath,storeSetupJobPath} from './apps-contract.js';
 import type {StoreData,StoreItem,SetupPage as SetupState,SetupJob,SetupChange,SetupPartView} from './apps-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /**
  * Setups (SETUPS-01, boards SU1–SU5): ready companies from the Store. The place is a grid of
@@ -127,7 +127,7 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
    {!added&&<><section><h4>{tr('store.apps')}</h4><ul className="st-parts">{apps.map(a=><li key={a.id}><div className="st-part">{a.item?<StoreIcon item={a.item} size={28}/>:<span className="st-part-icon"><UiIcon name="puzzle" size={15}/></span>}<span><strong>{a.item?.name??a.id}</strong><small>{a.item?.summary}</small></span>{a.item&&a.item.state!=='available'?<span className="st-chip" data-tone="ok"><UiIcon name="check" size={11}/>{tr('store.installed')}</span>:<span className="st-chip">{tr('store.willBeAdded')}</span>}</div></li>)}</ul></section>
     <section><h4>{tr('store.skillsTheyGet')}</h4><p className="st-skill-chips">{skills.map(s=><span key={s} className="st-chip">{s}</span>)}</p></section></>}
    {setup.needs.length>0&&<section><h4>{tr('store.needsYou')}</h4><ul className="st-needs">{setup.needs.map(x=><li key={x}><UiIcon name="link" size={14}/>{x}</li>)}</ul></section>}
-   {added&&state?.addedAt&&<p className="st-help">{trn('store.addedOnChangeAnythingWhere', { toLocaleDateString: new Date(state.addedAt.replace(' ','T')+(state.addedAt.includes('Z')?'':'Z')).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}) })}</p>}
+   {added&&state?.addedAt&&<p className="st-help">{trn('store.addedOnChangeAnythingWhere', { toLocaleDateString: new Date(state.addedAt.replace(' ','T')+(state.addedAt.includes('Z')?'':'Z')).toLocaleDateString(dateLocale(),{day:'numeric',month:'short',year:'numeric'}) })}</p>}
   </aside></div>
   {sheet&&<Sheet title={tr('store.add2', { name: String(item.name) })} onClose={()=>setSheet(false)} actions={<><button type="button" onClick={()=>setSheet(false)}>{tr('store.cancel')}</button><button type="button" className="primary" disabled={busy||!company.trim()} onClick={()=>void add()}>{tr('store.addSetup')}</button></>}>
    <label className="st-folder"><span>{tr('store.yourCompanySName')}</span><input type="text" value={company} maxLength={80} autoFocus onChange={e=>setCompany(e.target.value)} placeholder={tr('store.northwindStudio')}/></label>

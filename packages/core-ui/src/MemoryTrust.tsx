@@ -10,7 +10,7 @@ import { ago, drawerName } from './memory-store';
 import { LEVEL } from './memory-trust';
 import type { MemoryTrustController, NeedsView } from './memory-trust';
 import type { CorrectedItem, OpenQuestion, TrustView } from './memory-trust-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 type Names = Readonly<Record<string, string>>;
 const useTrust = (c: MemoryTrustController) => useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
@@ -99,7 +99,7 @@ export function CorrectedInspector({ c, names, onOpenChat }: { c: MemoryTrustCon
       <ul>{i.replies.map(r => <li key={r.runId}>
         <UiIcon name={r.sessionId ? 'message' : 'clock'} size={13}/>
         {r.sessionId && onOpenChat ? <button type="button" className="link-button" onClick={() => onOpenChat(r.sessionId!)}>{r.title ? tr('memory.chat2', { title: String(r.title) }) : tr('memory.aChat')}</button> : <span>{r.sessionId ? (r.title ? tr('memory.chat2', { title: String(r.title) }) : tr('memory.aChat')) : tr('memory.aRun')}</span>}
-        <span className="fine-print">{new Date(r.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+        <span className="fine-print">{new Date(r.at).toLocaleString(dateLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
       </li>)}</ul>
       {i.replyCount > i.replies.length && <p className="fine-print">and {i.replyCount - i.replies.length} more</p>}
       <p className="fine-print">{tr('memory.openAReplyToSee')}</p>

@@ -4,12 +4,12 @@ import type {SessionClient} from './session';
 import {TradingRuntimeController} from './trading-runtime-controller';
 import {captureRuntimeDraft} from './trading-runtime-input';
 import {UiIcon} from './ui-icons';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 type Snapshot=ReturnType<TradingRuntimeController['getSnapshot']>;
 type Row=Readonly<Record<string,unknown>>;
 const empty:Snapshot={phase:'loading',review:null,consent:null,reference:null,recoveryRead:false,uncertainties:[]};
 const initial={symbol:'',side:'',amount:'',expiry:'',attempts:'',interval:''};
-const date=(v:unknown)=>new Date(Number(v)).toLocaleString();
+const date=(v:unknown)=>new Date(Number(v)).toLocaleString(dateLocale());
 const uuid=(v:string)=>/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$(?![\s\S])/.test(v);
 /** Selected saved-bot inspector only. Creating consent never starts a worker or calls dispatch. */
 export function TradingRuntimeConsentView({client,active,botId,currency,menuSlot}:{client:SessionClient;active:boolean;botId:string;currency?:string;menuSlot?:HTMLElement|null}){

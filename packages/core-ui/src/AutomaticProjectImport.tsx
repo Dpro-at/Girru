@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
-import { tr } from './i18n';
+import { tr, dateLocale } from './i18n';
 type Settings={enabled:boolean;intervalMinutes:15|30|60;nextRun:number;lastRun:number|null;status:'idle'|'scanning'|'importing'|'review'|'error';lastImported:number;lastProposed:number;notice:string};
 const PATH='/api/memory/import/local/automatic';
 /** A saved local schedule; enabling it explicitly opts into direct saving of extracted memories. */
@@ -31,7 +31,7 @@ export function AutomaticProjectImport({client}:{client:SessionClient}){
    <button type="button" disabled={!settings?.enabled||busy||settings.status==='scanning'||settings.status==='importing'} onClick={()=>void scanNow()}>{settings?.status==='scanning'||settings?.status==='importing'?tr('project.scanning'):tr('project.scanNow')}</button></div>
   <p className="fine-print">{tr('project.newOrChangedProjectFiles')}</p>
   {!settings?<p role="status">{tr('project.loadingAutomaticImportSettings')}</p>:<><p role="status">{settings.enabled?tr('project.automaticImportOn', { status: String(settings.status) }):tr('project.automaticImportOff')}. {settings.notice}</p>
-   {settings.enabled&&<p className="fine-print">{tr('project.nextCheck')} {settings.nextRun>Date.now()?new Date(settings.nextRun).toLocaleString():tr('project.dueNow')}. {settings.lastRun?tr('project.lastCheckFilesNewMemories', { value2: String(new Date(settings.lastRun).toLocaleString()), lastImported: String(settings.lastImported), lastProposed: String(settings.lastProposed) }):''}</p>}</>}
+   {settings.enabled&&<p className="fine-print">{tr('project.nextCheck')} {settings.nextRun>Date.now()?new Date(settings.nextRun).toLocaleString(dateLocale()):tr('project.dueNow')}. {settings.lastRun?tr('project.lastCheckFilesNewMemories', { value2: String(new Date(settings.lastRun).toLocaleString(dateLocale())), lastImported: String(settings.lastImported), lastProposed: String(settings.lastProposed) }):''}</p>}</>}
   {notice&&<p role="alert">{notice}</p>}
  </section>;
 }

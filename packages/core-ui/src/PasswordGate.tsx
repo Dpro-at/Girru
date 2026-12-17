@@ -9,7 +9,7 @@
 import { useState, type FormEvent } from 'react';
 import type { SessionClient } from './session';
 import { Sheet } from './desktop-ui';
-import { tr } from './i18n';
+import { tr, dateLocale } from './i18n';
 import { call, computerAccountWords, useAccountStatus } from './ComputerJoin';
 import { UiIcon } from './ui-icons';
 import { PreferenceGroup } from './Preferences';
@@ -155,7 +155,7 @@ export function OpenWithPassword({ client }: { client: SessionClient }) {
   </Sheet>;
 }
 
-const whenText = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const whenText = (t: number) => new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Settings › Account (board ST2, 2026-12-14): change the Girru password, or make a new recovery key. Only for the owner, on this computer. */
 export function GirruPasswordSettings({ client }: { client: SessionClient }) {

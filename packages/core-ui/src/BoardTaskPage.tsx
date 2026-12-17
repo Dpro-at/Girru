@@ -25,10 +25,10 @@ import type { LinksState } from './task-links';
 import { LatestHandoffCard, LinkedGroup, LinkedList, handoffEvents } from './BoardTaskLinks';
 import type { MemoryTarget } from './BoardTaskLinks';
 import type { TaskLinks } from './task-links-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w.slice(0, 1).toUpperCase()).join('') || '?';
-const when = (iso: string) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return iso; const today = new Date().toDateString() === d.toDateString(); return today ? `Today ${d.toTimeString().slice(0, 5)}` : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+const when = (iso: string) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return iso; const today = new Date().toDateString() === d.toDateString(); return today ? `Today ${d.toTimeString().slice(0, 5)}` : d.toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 // Getters: the words are read when shown, in the chosen language.
 const colorLabel: Record<BoardColor, string> = { get blue() { return tr('board-task-page.colorBlue'); }, get green() { return tr('board-task-page.colorGreen'); }, get orange() { return tr('board-task-page.colorOrange'); }, get red() { return tr('board-task-page.colorRed'); }, get purple() { return tr('board-task-page.colorPurple'); }, get pink() { return tr('board-task-page.colorPink'); }, get teal() { return tr('board-task-page.colorTeal'); }, get gray() { return tr('board-task-page.colorGray'); } };
@@ -272,9 +272,9 @@ function Prop({ icon, label, value, empty, open, onToggle, children, tip }: { ic
 function Group({ title, side, children }: { title: string; side?: ReactNode; children: ReactNode }) {
   return <section className="tp-group" aria-label={title}><header><h4>{title}</h4>{side}</header>{children}</section>;
 }
-const shortDate = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
+const shortDate = (d: string) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' }) : '');
 const nextWords = (iso: string) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return ''; const days = Math.round((new Date(d.toDateString()).getTime() - new Date(new Date().toDateString()).getTime()) / 86400000);
-  const t = d.toTimeString().slice(0, 5); return days === 0 ? `today ${t}` : days === 1 ? `tomorrow ${t}` : d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' }); };
+  const t = d.toTimeString().slice(0, 5); return days === 0 ? `today ${t}` : days === 1 ? `tomorrow ${t}` : d.toLocaleString(dateLocale(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }); };
 
 function RepeatEditor({ controller, busy, current, onDone }: { controller: BoardController; busy: boolean; current: Repeat | null; onDone: () => void }) {
   const s = controller.getSnapshot();

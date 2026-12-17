@@ -7,7 +7,7 @@ import {Avatar,ContextMenu,IconButton,Notice,Popover,Sheet,useMenu,type MenuItem
 import {SkillFilesView} from './SkillFilesView';
 import {publisherSources} from './PublisherSources';
 import {skillLook,skillSource,skillTitle,SOURCE_ORDER} from './skill-display';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 type Skill={id:string;name:string;description:string;version:string;revision:number;origin:string};
 type Source={id:string;name:string;description:string;origin:string;location?:string};
 type Scan={id:string;status:string;visited:number;skipped:number;limited:boolean;sources:Source[]};
@@ -147,7 +147,7 @@ export function SkillAppsPlace({client,active=true,query:outer,searchRef,onPlace
  if(open&&item&&preview)return <SkillFilesView title={skillTitle(preview.name)} sub={`${fromLine(item)} · not changed by Girru`} files={preview.files} onBack={()=>setOpen(false)}/>;
  const st=item?state(item):'add',agentsWith=preview?.existing?(usage[preview.existing.id]??[]).length:0;
  const scanning=busy&&!scan||scan?.status==='scanning';
- const status=scanning?tr('skills.lookingOnThisComputer'):scan?.status==='error'?tr('skills.theLookDidNotFinish'):looked?(Date.now()-looked.getTime()<60000?tr('skills.lookedJustNow'):tr('skills.lookedAt',{time:looked.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})})):'';
+ const status=scanning?tr('skills.lookingOnThisComputer'):scan?.status==='error'?tr('skills.theLookDidNotFinish'):looked?(Date.now()-looked.getTime()<60000?tr('skills.lookedJustNow'):tr('skills.lookedAt',{time:looked.toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'})})):'';
  const rowMenu=(s:Source):MenuItem[]=>[{label:tr('skills.readItsFiles'),icon:'open',shortcut:'Enter',run:()=>{if(s.id===selected&&preview)setOpen(true);else void select(s.id).then(ok=>{if(ok)setOpen(true);});}},{label:tr('skills.lookAgain'),icon:'refresh',shortcut:'⌘R',run:()=>void look()}];
  const chip={add:tr('skills.chipAdd'),update:tr('skills.update'),have:tr('skills.chipInGirru')};
  const moreMenu:MenuItem[]=[{label:tr('skills.sortBySource'),checked:sort==='source',run:()=>setSort('source')},{label:tr('skills.sortByName'),checked:sort==='name',run:()=>setSort('name')},'sep',{label:tr('skills.lookAgain'),icon:'refresh',shortcut:'⌘R',disabled:busy,run:()=>void look()},{label:tr('skills.clearFilters'),icon:'eraser',disabled:!source&&!ownQuery,run:()=>{setSource('');setOwnQuery('');}}];

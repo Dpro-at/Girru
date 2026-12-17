@@ -3,7 +3,7 @@ import type {KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {ContextMenu,IconButton,useMenu} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
-import {tr} from './i18n';
+import {tr, dateLocale } from './i18n';
 import type {SessionClient} from './session';
 
 /** Settings › Security › Status (QSL-01 Q11, boards S1–S7). Read only: each fix lives in its own place. */
@@ -37,7 +37,7 @@ export async function readSecurityStatus(client:SessionClient,opts:{details?:boo
 /** True when the Status place should carry its dot: something needs the owner or a check failed. */
 export const statusNeedsOwner=(s:SecurityStatus|null)=>!!s&&s.summary!=='protected';
 
-const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);const today=new Date().toDateString()===d.toDateString();return today?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});};
+const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);const today=new Date().toDateString()===d.toDateString();return today?d.toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'}):d.toLocaleString(dateLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});};
 const detailText=(row:SecurityRow)=>[tr(ROW[row.id]?.name??row.id)+': '+tr(STATE[row.state].word)+' — '+row.words,...(row.details??[]).map(([a,b])=>`  ${a}: ${b}`)].join('\n');
 
 export function SettingsStatus({client,onOpenPlace,onChanged}:{client:SessionClient;onOpenPlace?:(place:string)=>void;onChanged?:(s:SecurityStatus)=>void}){

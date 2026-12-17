@@ -108,5 +108,10 @@
   "verifyGoogleThenLocalVerification": "Verify Google, then local verification before any group reset.",
   "retainedHistoryIsReadOnly": "Retained history is read-only.",
   "archivedTasksCannotResume": "Archived tasks cannot resume.",
-  "dproAccountRemovedLocalWork": "Dpro account removed; local work retained."
+  "dproAccountRemovedLocalWork": "Dpro account removed; local work retained.",
+  "agoNow": "now",
+  "agoMinutes_one": "{count} minute ago",
+  "agoMinutes_other": "{count} minutes ago",
+  "agoHours_one": "{count} hour ago",
+  "agoHours_other": "{count} hours ago"
 }

@@ -1,13 +1,13 @@
 import {useEffect,useState} from 'react';
 import {UiIcon} from './ui-icons';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 export type AppUpdateView={version:string;checkedAt:string|null;busy:null|'checking'|'downloading'|'backing-up'|'installing';error:string|null;update:null|{version:string;publishedAt:string|null;notes:string;page:string;canInstall:boolean}};
 type Bridge={state:()=>Promise<AppUpdateView|null>;check:()=>Promise<AppUpdateView|null>;install:()=>Promise<AppUpdateView|null>;openRelease:()=>Promise<null>;onState:(cb:(v:AppUpdateView)=>void)=>()=>void};
 /** The installed app's updater (desktop preload); absent in a browser or a dev run. */
 export const appUpdateBridge=():Bridge|null=>{const b=typeof window==='undefined'?undefined:(window as unknown as {dproApp?:{appUpdate?:Bridge}}).dproApp?.appUpdate;return b&&typeof b.state==='function'?b:null;};
 const BUSY:Record<string,string>={checking:'app.lookingForANewVersion',downloading:'app.downloadingTheNewVersion','backing-up':'app.backingUpYourData',installing:'app.puttingTheNewVersionInPlace'};
-const day=(at:string|null)=>at?new Date(at).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'';
+const day=(at:string|null)=>at?new Date(at).toLocaleDateString(dateLocale(),{month:'short',day:'numeric'}):'';
 /** "What is new": the release notes as short lines (no Markdown rendering, no links). */
 export const noteLines=(notes:string)=>notes.split('\n').map(l=>l.replace(/^[\s#*>-]+/,'').replace(/[*_`]/g,'').trim()).filter(Boolean).slice(0,8);
 

@@ -5,7 +5,7 @@ import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {useAccountStatus} from './ComputerJoin';
 import {computerIcon, computerName, useComputerLook} from './ComputerLook';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /** When “Send later…” starts the task: tonight 20:00, tomorrow 09:00, or a picked time (each with a 30-minute start window). */
 export function laterTiming(choice: 'tonight' | 'morning' | 'pick', picked: string, now = new Date()) {
@@ -64,7 +64,7 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
       setNotice(tr('computer.theTaskCouldNotBe'));
     } catch { setNotice(tr('computer.theTaskCouldNotBe')); } finally { setBusy(false); }
   };
-  const when = later === 'tonight' ? tr('computer.tonight2000') : later === 'morning' ? tr('computer.tomorrow0900') : later === 'pick' && timing ? new Date(timing.executeAt).toLocaleString() : '';
+  const when = later === 'tonight' ? tr('computer.tonight2000') : later === 'morning' ? tr('computer.tomorrow0900') : later === 'pick' && timing ? new Date(timing.executeAt).toLocaleString(dateLocale()) : '';
   const deviceOn = !!device && (device.state === 'available' || device.state === 'busy');
   return <>
     {openNow === undefined && (label

@@ -7,9 +7,9 @@ import { cleanupSecrets, deleteSecret, listSecrets, secretLabel } from './chat-s
 import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
 import { GiphyKeyRow } from './GiphyKeyRow';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
-const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' }); };
 const secrets = (n: number) => tr('settings.secretCount', { count: n }), chats = (n: number) => tr('settings.chatCount', { count: n });
 
 /** The chat chip opens it as a small panel; Settings › Saved keys shows it as a page (`page`). */

@@ -6,7 +6,7 @@ import { UiIcon } from './ui-icons';
 import { AppMark } from './ChatDetails';
 import type { ModelApp } from './ChatDetails';
 import type { TaskDetail, TaskMark } from './board';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /** The mark of an app as the file names it (Claude Code, Codex, Gemini or Antigravity; Girru's own agents sign as Girru). */
 export function appOf(name: string): ModelApp | null {
@@ -46,7 +46,7 @@ export function workedWhen(date: string, at: string | null, now = new Date()): s
   if (date === day(now)) return time ? `today ${time}` : 'today';
   if (date === day(y)) return 'yesterday';
   const t = Date.parse(`${date}T00:00:00`);
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : date;
+  return Number.isFinite(t) ? new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) : date;
 }
 const who = (w: TaskDetail['workedOn'][number]) => w.agent && w.agent !== w.app ? `${w.app} (${w.agent})` : w.app;
 

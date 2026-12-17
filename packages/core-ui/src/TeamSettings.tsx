@@ -5,7 +5,7 @@ import {UiIcon} from './ui-icons';
 import {Avatar,ContextMenu,IconButton,Notice,Sheet,Tile,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
 import {CompanyTile,companyName} from './TeamCompany';
-import {tr} from './i18n';
+import {tr, dateLocale } from './i18n';
 
 /** One team call; an error comes back as its code only. */
 async function call(client:SessionClient,path:string,body?:unknown){
@@ -26,7 +26,7 @@ const withPassword=(password:string)=>password?{password}:{};
 
 const ERRORS:Record<string,()=>string>={account_password_wrong:()=>tr('team-settings.errorAccountPasswordWrong'),team_password_needed:()=>tr('team-settings.errorTeamPasswordNeeded'),team_admin_place_missing:()=>tr('team-settings.errorTeamAdminPlaceMissing'),team_server_refused:()=>tr('team-settings.errorTeamServerRefused'),team_server_key_missing:()=>tr('team-settings.errorTeamServerKeyMissing'),team_online_needed:()=>tr('team-settings.errorTeamOnlineNeeded'),team_server_needed:()=>tr('team-settings.errorTeamServerNeeded'),team_invite_not_waiting:()=>tr('team-settings.errorTeamInviteNotWaiting'),team_invite_unknown:()=>tr('team-settings.errorTeamInviteUnknown'),team_invite_ended:()=>tr('team-settings.errorTeamInviteEnded'),team_invite_taken:()=>tr('team-settings.errorTeamInviteTaken'),team_own_invite:()=>tr('team-settings.errorTeamOwnInvite'),team_link_invalid:()=>tr('team-settings.errorTeamLinkInvalid'),team_member_unknown:()=>tr('team-settings.errorTeamMemberUnknown'),team_access_empty:()=>tr('team-settings.errorTeamAccessEmpty'),team_name_invalid:()=>tr('team-settings.errorTeamNameInvalid'),team_handover_not_from_owner:()=>tr('team-settings.errorTeamHandoverNotFromOwner'),team_unavailable:()=>tr('team-settings.errorTeamUnavailable')};
 const said=(e:unknown)=>{const c=e instanceof Error?e.message:'';return Object.hasOwn(ERRORS,c)?ERRORS[c]():tr('team-settings.errorGeneral');};
-const day=(ms:number)=>new Date(ms).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+const day=(ms:number)=>new Date(ms).toLocaleDateString(dateLocale(),{day:'numeric',month:'short',year:'numeric'});
 const sameAccess=(a:Access,b:Access)=>a.all===b.all&&JSON.stringify(Object.entries(a.projects).sort())===JSON.stringify(Object.entries(b.projects).sort());
 
 /**

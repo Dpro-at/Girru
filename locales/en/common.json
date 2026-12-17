@@ -17,5 +17,8 @@
   "code": "Code",
   "signInAgainToExport": "Sign in again to export this conversation.",
   "previousSession": "{value} · previous session",
-  "namePlugins": "{name} plugins"
+  "namePlugins": "{name} plugins",
+  "durationSeconds": "{s}s",
+  "durationMinutes": "{m}m {s}s",
+  "durationHours": "{h}h {m}m"
 }

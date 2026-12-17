@@ -4,8 +4,8 @@ import {PreferenceGroup,PreferenceRow} from './Preferences';
 import {UiIcon} from './ui-icons';
 import {UPDATES_PATH,UPDATES_CHECK_PATH} from './account-settings-contract.js';
 import type {UpdateState} from './account-settings-contract.js';
-import { tr, trn } from './i18n';
-const when=(t:number)=>new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+import { tr, trn, dateLocale } from './i18n';
+const when=(t:number)=>new Date(t).toLocaleString(dateLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 /**
  * Settings › About and updates (owner). Reading never goes online; "Check now"
  * asks the server to look once. Installing stays the `agent-player update`

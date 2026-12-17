@@ -19,7 +19,7 @@ const ADD_STEPS:[string,string][]=[['getting','store.addStepGetting'],['checking
 const plainTable=(t:string,app:string)=>t.replace(new RegExp('^'+app.replace(/-/g,'_')+'_'),'').replace(/_/g,' ');
 import {initial} from './memory-desktop';
 import {skillTitle} from './skill-display';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 import {AvatarSetsPlace} from './AvatarSetsPlace';
 /** Coding-app add-ons keep their package names; show them as words ("code-review" → "Code review"). */
 export const itemName=(x:Pick<StoreItem,'name'|'source'>)=>x.source==='girru'?x.name:skillTitle(x.name);
@@ -241,7 +241,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
      {view.local&&<p className="st-help">{trn('store.turnedOnInItselfGirru', { localTitle: localTitle, localTitle2: localTitle })}</p>}</section>;
     return sel?<div className="st-split">{list}<Inspector item={sel} label={actionLabel(sel)} onAct={act} onDetails={open}/></div>:list;})()}
    {data&&data.limited.includes('registry')&&!item&&<p className="st-help">{tr('store.girruSRegistryCouldNot')}</p>}
-   {data&&data.limited.includes('store')&&!item&&<p className="st-offline" role="status"><UiIcon name="refresh" size={13}/>{data.storeAsOf?tr('store.noInternetShowingTheStore', { toLocaleDateString: String(new Date(data.storeAsOf).toLocaleDateString(undefined,{day:'numeric',month:'short'})) }):tr('store.theAppStoreCouldNot')}<button type="button" className="link" onClick={onReload}>{tr('store.tryAgain')}</button></p>}
+   {data&&data.limited.includes('store')&&!item&&<p className="st-offline" role="status"><UiIcon name="refresh" size={13}/>{data.storeAsOf?tr('store.noInternetShowingTheStore', { toLocaleDateString: String(new Date(data.storeAsOf).toLocaleDateString(dateLocale(),{day:'numeric',month:'short'})) }):tr('store.theAppStoreCouldNot')}<button type="button" className="link" onClick={onReload}>{tr('store.tryAgain')}</button></p>}
   </div>}
   {updatesOpen&&<Sheet title={tr('store.updates')} onClose={()=>setUpdatesOpen(false)} actions={<button type="button" className="primary" onClick={()=>setUpdatesOpen(false)}>{tr('store.done')}</button>}>
    {updates.length?<ul className="st-updates">{updates.map(x=><li key={x.id}><StoreIcon item={x} size={28}/><span><strong>{itemName(x)}</strong><small>{x.version} → {x.update}</small></span><button type="button" onClick={()=>{setUpdatesOpen(false);setPage(x.id);}}>{tr('store.details')}</button></li>)}</ul>

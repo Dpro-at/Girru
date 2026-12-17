@@ -14,7 +14,7 @@ import {draftChanges} from './specialty-draft';
 import {skillTitle} from './skill-display';
 import {roleLabel,type Role} from './hire';
 import {departmentName} from './agent-look';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 export type Requirement={id:string;name:string;toolName:string|null;server:string|null};
 export type SpecialtyConfig={primarySkill:string|null;skills:string[];tools:{name:string;fingerprint:string|null}[];memoryRead:string[];memoryWrite:string[];sharedMemory:boolean;modes:Record<string,string>;requirements?:Requirement[]};
 type Identity={id:string;name:string};
@@ -236,7 +236,7 @@ export function SpecialtyVersions({client,template,disabled,onRestore}:{client:S
  const [rows,setRows]=useState<VersionRow[]|null>(null),[pick,setPick]=useState<number|null>(null),[shown,setShown]=useState<Template|null>(null),[note,setNote]=useState('');
  useEffect(()=>{let live=true;void rpc<{versions:VersionRow[]}>(client,'GET',`${P}/${template.id}/versions`).then(r=>{if(live){setRows(r.versions);setPick(r.versions.find(v=>!v.current)?.revision??r.versions[0]?.revision??null);}}).catch(()=>{if(live)setNote(tr('specialty.versionsUnreadable'));});return()=>{live=false;};},[client,template.id,template.revision]);
  useEffect(()=>{if(pick===null)return;let live=true;setShown(null);void rpc<Template>(client,'GET',`${P}/${template.id}/versions/${pick}`).then(t=>{if(live)setShown(t);}).catch(()=>{if(live)setNote(tr('specialty.versionUnreadable'));});return()=>{live=false;};},[client,template.id,pick]);
- const when=(v:VersionRow)=>v.current?tr('specialty.inUseNow'):v.replacedAt?tr('specialty.replacedOn', { date: new Date(v.replacedAt).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}) }):'';
+ const when=(v:VersionRow)=>v.current?tr('specialty.inUseNow'):v.replacedAt?tr('specialty.replacedOn', { date: new Date(v.replacedAt).toLocaleDateString(dateLocale(),{day:'numeric',month:'short',year:'numeric'}) }):'';
  return <div className="sp-part-body sp-versions"><p className="sp-sub">{tr('specialty.oldVersionsStayHereRestoring')}</p>{note&&<p className="sp-warn" role="alert">{note}</p>}
   {!rows?<p role="status">{tr('specialty.loadingVersions')}</p>:<ul className="sp-rows" role="listbox" aria-label={tr('specialty.versions')}>{rows.map(v=><li key={v.revision} role="option" aria-selected={pick===v.revision} tabIndex={0} className="sp-item" onClick={()=>setPick(v.revision)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setPick(v.revision);}}}><UiIcon name={v.current?'check':'history'} size={15}/><span className="sp-item-name">{trn('specialty.version', { revision: v.revision })}{v.name!==template.name?` · ${v.name}`:''}</span><small className="sp-sub">{when(v)}</small></li>)}</ul>}
   {rows&&rows.length===1&&<p className="sp-sub">{tr('specialty.noEarlierVersionsYet')}</p>}

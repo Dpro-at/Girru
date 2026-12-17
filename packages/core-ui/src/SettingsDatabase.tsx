@@ -4,7 +4,7 @@ import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {ContextMenu,Popover,Sheet,useMenu} from './desktop-ui';
 import {AddPlaceSheet} from './SettingsBackups';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 import {useAccountStatus} from './ComputerJoin';
 
 /**
@@ -20,7 +20,7 @@ type Power='root'|'sudo'|'limited';
 export const ONLINE_CHANGED_EVENT='girru:online-changed';
 
 const NEEDS_YOU=new Set(['online_wrong_key','online_file_damaged','online_missing_changes','online_key_missing']);
-const clock=(ms:number|null)=>{if(!ms)return '';const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});return d.toDateString()===now.toDateString()?tr('settings-database.todayAt',{time:t}):`${d.toLocaleDateString([], {day:'numeric',month:'short'})} ${t}`;};
+const clock=(ms:number|null)=>{if(!ms)return '';const d=new Date(ms),now=new Date();const t=d.toLocaleTimeString(dateLocale(), {hour:'2-digit',minute:'2-digit'});return d.toDateString()===now.toDateString()?tr('settings-database.todayAt',{time:t}):`${d.toLocaleDateString(dateLocale(), {day:'numeric',month:'short'})} ${t}`;};
 
 /** Board DB3: the one word for the state, quiet when all is well. Pure, for the tests. */
 export function onlineState(v:Pick<OnlineView,'on'|'busy'|'waiting'|'problem'|'problemAt'|'lastSentAt'|'needsUpdate'>,online=true):{text:string;kind:'ok'|'busy'|'wait'|'warn'|'err';icon:UiIconName;tip:string}{

@@ -7,7 +7,7 @@ import type {SessionClient} from './session';
 import {ApprovalVerificationSheet} from './ApprovalVerificationSheet';
 import {APPROVALS_PATH,TASK_MAX,taskText} from './approvals-contract.js';
 import {DocumentEditor} from './DocumentEditor';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 import {RuleIdeaInspector,RuleIdeaRow,useRuleIdeas} from './RuleIdeas';
 type Approval={ask?:{summary:string;question:string};id:string;status:string;agentId:string|null;toolName:string;category:string|null;paramsPreview:unknown;truncated:boolean;requestedAt:string;expiresAt:string|null;decidedAt:string|null;executedAt:string|null;resultPreview:string|null;error:string|null};
 type Detail=Approval&{params:unknown;paramsHash:string|null;maskedFields:string[];runScope:unknown;verificationRequired?:boolean};
@@ -100,7 +100,7 @@ export function paramView(params:unknown,maskedFields:readonly string[]=[]):{row
  return {rows,complete};
 }
 export function paramRows(params:unknown){return paramView(params).rows;}
-function dateLabel(value:string,short=false){const date=new Date(value);return Number.isNaN(date.getTime())?tr('approval.dateUnavailable'):date.toLocaleString(undefined,short?{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}:{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
+function dateLabel(value:string,short=false){const date=new Date(value);return Number.isNaN(date.getTime())?tr('approval.dateUnavailable'):date.toLocaleString(dateLocale(),short?{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}:{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
 function ago(value:string){const t=new Date(value).getTime();if(Number.isNaN(t))return tr('approval.dateUnavailable');const m=Math.round((Date.now()-t)/60000);return m<1?tr('approval.now'):m<60?tr('approval.minutesAgo', { count: m }):m<1440?tr('approval.hoursAgo', { count: Math.round(m/60) }):dateLabel(value,true);}
 function endsIn(value:string){const t=new Date(value).getTime();if(Number.isNaN(t))return '';const m=Math.round((t-Date.now())/60000);return m<=0?tr('approval.timeIsUp'):m<60?tr('approval.endsInMinutes', { count: m }):tr('approval.endsInHours', { count: Math.round(m/60) });}
 /** NOTICE-KINDS-01 (phone board P53): the same rule as the engine's approvalLevel — delete cannot be undone, everything else is careful. */

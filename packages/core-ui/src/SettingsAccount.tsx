@@ -9,7 +9,7 @@ import {GirruPasswordSettings} from './PasswordGate';
 import {UiIcon} from './ui-icons';
 import {SESSIONS_PATH} from './account-settings-contract.js';
 import type {DeviceSession} from './account-settings-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 const roleLine:Record<string,string>={owner:'settings.roleOwnerOfThisWorkspace',admin:'settings.roleAdmin',user:'settings.roleMember',guest:'settings.roleGuestReadOnly'};
 const roleHelp:Record<string,string>={
  owner:'settings.roleHelpOwner',
@@ -17,7 +17,7 @@ const roleHelp:Record<string,string>={
  user:'settings.roleHelpMember',
  guest:'settings.roleHelpGuest',
 };
-const ago=(t:number)=>{const m=Math.round((Date.now()-t)/60000);if(m<2)return 'now';if(m<60)return `${m} minutes ago`;const h=Math.round(m/60);if(h<24)return `${h} hour${h===1?'':'s'} ago`;return new Date(t).toLocaleDateString(undefined,{day:'numeric',month:'short'});};
+const ago=(t:number)=>{const m=Math.round((Date.now()-t)/60000);if(m<2)return tr('settings-account.agoNow');if(m<60)return tr('settings-account.agoMinutes',{count:m});const h=Math.round(m/60);if(h<24)return tr('settings-account.agoHours',{count:h});return new Date(t).toLocaleDateString(dateLocale(),{day:'numeric',month:'short'});};
 const deviceIcon=(label:string)=>/iPhone|Android/.test(label)?'phone' as const:'screen' as const;
 /**
  * Settings › Account (ST2): who you are and what your role may do, two-step
@@ -45,7 +45,7 @@ export function AccountSettings({client}:{client:SessionClient}){
    {user.role!=='guest'&&(devices===null?<p className="preference-inline-notice" role="status">{tr('settings.lookingForYourOtherDevices')}</p>
     :devices==='error'?<div className="preference-row"><div className="preference-label"><strong>{tr('settings.otherDevicesCouldNotBe')}</strong></div><div className="preference-control"><button type="button" className="tool" aria-label={tr('settings.lookAgain')} title={tr('settings.lookAgain')} onClick={()=>void load()}><UiIcon name="refresh" size={14}/></button></div></div>
     :!others.length?<div className="preference-row"><div className="preference-label"><small>{tr('settings.noOtherDeviceIsSigned')}</small></div></div>
-    :others.map(d=><div className="preference-row" key={d.id}><span className="preference-icon"><UiIcon name={deviceIcon(d.label)} size={18}/></span><div className="preference-label"><strong>{d.label}</strong><small>{trn('settings.lastUsedSignedIn', { ago: ago(d.lastSeenAt), toLocaleDateString: new Date(d.createdAt).toLocaleDateString(undefined,{day:'numeric',month:'short'}) })}</small></div><div className="preference-control"><button type="button" disabled={!!busy} onClick={()=>void signOut(d)}>{busy===d.id?tr('settings.signingOut'):tr('settings.signOut')}</button></div></div>))}
+    :others.map(d=><div className="preference-row" key={d.id}><span className="preference-icon"><UiIcon name={deviceIcon(d.label)} size={18}/></span><div className="preference-label"><strong>{d.label}</strong><small>{trn('settings.lastUsedSignedIn', { ago: ago(d.lastSeenAt), toLocaleDateString: new Date(d.createdAt).toLocaleDateString(dateLocale(),{day:'numeric',month:'short'}) })}</small></div><div className="preference-control"><button type="button" disabled={!!busy} onClick={()=>void signOut(d)}>{busy===d.id?tr('settings.signingOut'):tr('settings.signOut')}</button></div></div>))}
    {notice&&<p role="status" className="preference-inline-notice">{notice}</p>}
    <div className="preference-row"><div className="preference-label"><strong>{tr('settings.signOutEverywhere')}</strong><small>{tr('settings.endsEverySessionOfThis')}</small></div><div className="preference-control"><button type="button" onClick={()=>setConfirm(true)}>{tr('settings.signOutEverywhere2')}</button></div></div>
   </PreferenceGroup>

@@ -15,7 +15,7 @@ import {ScheduleSheet} from './ScheduleSheet';
 import {useStoreP8} from './store-switches';
 import {runNotesRef} from './task-links';
 import {RunWorkingNotes} from './RunNotes';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /**
  * RUNS-01 (boards RN1–RN5): everything that runs in Girru, in one footer section. The sidebar
@@ -42,10 +42,10 @@ const EMPTY:Record<RunsPlace,string>={running:'runs.emptyRunning',waiting:'runs.
 const STARTED:Record<string,string>={you:'runs.you',schedule:'runs.startedByItsSchedule',card:'runs.startedByABoardCard',approval:'runs.startedByYourOk',agent:'runs.startedByAnAgent',system:'runs.startedByItsSchedule',manual:'runs.startedByYouRunNow'};
 const LIVE_MS=4000;
 
-const at=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso),now=new Date();const same=d.toDateString()===now.toDateString();return same?d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(undefined,{month:'short',day:'numeric'});};
+const at=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso),now=new Date();const same=d.toDateString()===now.toDateString();return same?d.toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(dateLocale(),{month:'short',day:'numeric'});};
 const since=(iso:string|null)=>{if(!iso)return '';const s=Math.max(0,Math.round((Date.now()-Date.parse(iso))/1000));return s<60?`${s} s`:s<3600?`${Math.round(s/60)} min`:`${Math.round(s/3600)} h`;};
 const span=(a:string|null,b:string|null)=>{if(!a)return '';const ms=(b?Date.parse(b):Date.now())-Date.parse(a);const s=Math.max(0,Math.round(ms/1000));return s<60?`${s} s`:s<3600?`${Math.round(s/60)} min`:`${(s/3600).toFixed(1)} h`;};
-const full=(iso:string|null)=>iso?new Date(iso).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'—';
+const full=(iso:string|null)=>iso?new Date(iso).toLocaleString(dateLocale(),{dateStyle:'medium',timeStyle:'short'}):'—';
 /** "Claude Code" and subscription:claude-code are one thing; show the model only when it says more. */
 const sameApp=(app:string|null,model:string)=>!!app&&model.replace(/^(subscription|local|ollama):/,'').replace(/[-_]/g,' ').toLowerCase()===app.toLowerCase();
 const initial=(name:string|null)=>(name||'?').trim().slice(0,1).toUpperCase();

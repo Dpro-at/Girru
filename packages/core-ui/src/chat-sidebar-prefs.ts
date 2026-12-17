@@ -1,7 +1,7 @@
 // CHAT-BUILD-01 stage 2 (CH9): which sections the chat sidebar shows and in what order.
 // Per person (saved by the backend); Reset restores Girru's order. Agents never change it.
 import type { UiIconName } from './ui-icons';
-import { tr } from './i18n';
+import { tr, dateLocale } from './i18n';
 
 export type ChatSection = 'scheduled' | 'running' | 'pinned' | 'projects' | 'other' | 'meetings' | 'archived';
 export const CHAT_SECTIONS: readonly { id: ChatSection; name: string; note: string; icon: UiIconName }[] = [
@@ -46,9 +46,10 @@ export function shortTime(updatedAt: string, now: Date = new Date()): string {
   const t = new Date(raw);
   if (Number.isNaN(t.getTime())) return '';
   const ms = now.getTime() - t.getTime();
-  if (ms < 60_000) return 'now';
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
-  if (ms < 6 * 86_400_000) return t.toLocaleDateString('en', { weekday: 'short' });
-  return t.toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  if (ms < 60_000) return tr('conversation-list.timeNow');
+  if (ms < 3_600_000) return tr('conversation-list.timeMinutes', { n: Math.floor(ms / 60_000) });
+  if (ms < 86_400_000) return tr('conversation-list.timeHours', { n: Math.floor(ms / 3_600_000) });
+  const locale = dateLocale() ?? 'en';
+  if (ms < 6 * 86_400_000) return t.toLocaleDateString(locale, { weekday: 'short' });
+  return t.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }

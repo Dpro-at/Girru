@@ -15,7 +15,7 @@ import { SpecView } from './spec';
 import { call, computerAccountWords, type Status } from './ComputerJoin';
 import { computerIcon } from './ComputerLook';
 import { PreferenceGroup, PreferenceRow } from './Preferences';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const useNotices = (store: NoticeStore) => useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 const rtl = () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
@@ -38,7 +38,7 @@ function useSourceName(source: string): string {
   return source.replace(/[-_.]+/g, ' ').replace(/^./, c => c.toUpperCase());
 }
 
-const timeOf = (iso: string) => { const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+const timeOf = (iso: string) => { const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }); };
 const dayOf = (iso: string) => { const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T') + 'Z'); return Number.isNaN(d.getTime()) ? new Date(0) : d; };
 
 /** NC2 inside the card: Allow → pick the number the new computer shows → (Touch ID) → allowed. */

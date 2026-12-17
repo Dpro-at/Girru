@@ -17,5 +17,8 @@
   "code": "الشيفرة",
   "signInAgainToExport": "سجّل الدخول مرة أخرى لتصدير هذه المحادثة.",
   "previousSession": "{value} · جلسة سابقة",
-  "namePlugins": "إضافات {name}"
+  "namePlugins": "إضافات {name}",
+  "durationSeconds": "{s} ث",
+  "durationMinutes": "{m} د {s} ث",
+  "durationHours": "{h} س {m} د"
 }

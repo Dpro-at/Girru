@@ -15,7 +15,7 @@ import { ollamaRow, stepWord, timeLeft, useMemoryHelper } from './MemoryHelper';
 import type { HelperState } from './MemoryHelper';
 import { NightReportRow, NightWorkController, NightWorkSettings } from './MemoryNightWork';
 import type { NightEvent, NightNow, NightReport, NightSettings, NightStep } from './MemoryNightWork';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const GIB = 1024 ** 3;
 /** "1 GB", "3.5 GB", "32 GB". */
@@ -48,7 +48,7 @@ export function NightBar({ settings, last, now = new Date() }: { settings: Night
   return <div className="helper-night" data-off={!settings.enabled || undefined}>
     <div className="helper-night-bar" role="img" aria-label={settings.enabled ? tr('memory-helper-place.worksEveryNightFromTo', { from: String(settings.from), to: String(settings.to) }) : tr('memory-helper-place.nightWorkIsOff')}>
       {settings.enabled && bands.map(([a, b]) => <i key={a} className="helper-night-band" style={{ insetInlineStart: pct(a), inlineSize: pct(b - a) }}/>)}
-      {done !== null && <i className="helper-night-done" style={{ insetInlineStart: pct(done) }} title={tr('memory-helper-place.finishedLastNightAt', { toLocaleTimeString: String(parse(last!.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) })}/>}
+      {done !== null && <i className="helper-night-done" style={{ insetInlineStart: pct(done) }} title={tr('memory-helper-place.finishedLastNightAt', { toLocaleTimeString: String(parse(last!.endedAt).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' })) })}/>}
       <i className="helper-night-now" style={{ insetInlineStart: pct(now.getHours() * 60 + now.getMinutes()) }} title={tr('memory-helper-place.now')}/>
     </div>
     <div className="helper-night-scale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
@@ -69,7 +69,7 @@ export function lastNightSentence(last: NightReport | null, ran = false): string
 
 const STEPS: ReadonlyArray<{ id: NightStep; name: string }> = [{ id: 'read', get name() { return tr('memory-helper-place.stepNameReadFiles'); } }, { id: 'summaries', get name() { return tr('memory-helper-place.stepNameWriteSummaries'); } }, { id: 'tidy', get name() { return tr('memory-helper-place.stepNameTidy'); } }];
 const EVENT_ICON: Record<NightEvent['kind'], UiIconName> = { start: 'play', read: 'file', idea: 'bulb', summary: 'note', tidy: 'eraser', done: 'check', stopped: 'pause' };
-const hhmm = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+const hhmm = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }); };
 
 /** The three steps: done, on it, or still to come. */
 export function NightSteps({ step, finished }: { step: NightStep | null; finished: boolean }) {

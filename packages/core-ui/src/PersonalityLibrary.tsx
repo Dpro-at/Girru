@@ -7,7 +7,7 @@ import {allDialects,dialectLabel,type TraitName} from './hire';
 import {personalityColour} from './agent-look';
 import {Avatar,ContextMenu,IconButton,Notice,Popover,Sheet,useMenu,type MenuItem} from './desktop-ui';
 import {DocumentEditor} from './DocumentEditor';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 type Review={confirmation:string;agents:{id:string;name:string;locked:boolean;linked:boolean;version:number;lockedTraits:TraitName[]}[]};
 type Team={agents:TeamAgent[];gaps:string[]};
@@ -253,7 +253,7 @@ function VersionsPart({client,entry,disabled,onRestore}:{client:SessionClient;en
  const [rows,setRows]=useState<{revision:number;profile_json:string;created_at:string}[]|null>(null),[failed,setFailed]=useState(false);
  useEffect(()=>{if(entry.revision===0){setRows([]);return;}let live=true;void rpc<{versions:NonNullable<typeof rows>}>(client,'GET',`${P}/${entry.id}/versions`).then(r=>{if(live)setRows(r.versions);}).catch(()=>{if(live)setFailed(true);});return()=>{live=false;};},[client,entry.id,entry.revision]);
  if(failed)return <p className="pl-empty" role="status">{tr('personality.theVersionsCouldNotBe')}</p>;if(!rows)return <p className="pl-empty" role="status">{tr('personality.readingVersions')}</p>;if(!rows.length)return <p className="pl-empty">{tr('personality.versionsStartWhenYouKeep')}</p>;
- return <div className="pl-part"><ul className="pl-versions">{rows.map(v=><li key={v.revision} data-current={v.revision===entry.revision||undefined}><UiIcon name="history" size={14}/><span className="pl-row-text"><b>{trn('personality.version', { revision: v.revision })}{v.revision===entry.revision?tr('personality.now3'):''}</b><small>{new Date(v.created_at).toLocaleString()}</small></span>{v.revision!==entry.revision&&<button type="button" disabled={disabled} onClick={()=>onRestore(JSON.parse(v.profile_json))}>{tr('personality.restoreAsDraft')}</button>}</li>)}</ul><p className="pl-fine">{tr('personality.restoringMakesADraftNothing')}</p></div>;
+ return <div className="pl-part"><ul className="pl-versions">{rows.map(v=><li key={v.revision} data-current={v.revision===entry.revision||undefined}><UiIcon name="history" size={14}/><span className="pl-row-text"><b>{trn('personality.version', { revision: v.revision })}{v.revision===entry.revision?tr('personality.now3'):''}</b><small>{new Date(v.created_at).toLocaleString(dateLocale())}</small></span>{v.revision!==entry.revision&&<button type="button" disabled={disabled} onClick={()=>onRestore(JSON.parse(v.profile_json))}>{tr('personality.restoreAsDraft')}</button>}</li>)}</ul><p className="pl-fine">{tr('personality.restoringMakesADraftNothing')}</p></div>;
 }
 function TeamBalance({team,entries,department,onChange,onGive,onOpenAgent,menu}:{team:Team|null;entries:Entry[];department:string;onChange:(a:TeamAgent)=>void;onGive:(e:Entry)=>void;onOpenAgent?:(id:string)=>void;menu:ReturnType<typeof useMenu>}){
  if(!team)return <p className="pl-empty" role="status">{tr('personality.teamBalanceCouldNotBe')}</p>;

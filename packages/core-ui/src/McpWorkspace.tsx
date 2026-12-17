@@ -9,7 +9,7 @@ import {Avatar,ContextMenu,IconButton,Notice,Sheet,Tile,useMenu,type MenuItem} f
 import {publisherSources} from './PublisherSources';
 import {SourceChips,WhereItComesFrom} from './McpFound';
 import {cleanError,commandLine,exactLine,guessKind,guessName,kindWords,matchesFilter,nextStep,planGrants,restoreGrants,roundTrips,stateOf,toolPrefix,useLevel,type AgentUse,type McpFilter,type McpKind,loadAgentUse,writeAgent} from './mcp-desktop';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 import {McpTile} from './McpTile';
 
 export type {McpFilter} from './mcp-desktop';
@@ -18,7 +18,7 @@ type Scan={id:string;skipped:number;sources:Source[]};
 type Preview={startupTimeoutMs:number|null;name:string;transport:string;command:string|null;args:string[];url:string|null;allowRemote:boolean;envNames:string[];headerNames:string[];hash:string;existingId:string|null};
 async function post<T>(client:SessionClient,path:string,body:unknown):Promise<T>{const r=await client.request({method:'POST',path,body} as never);if(r.status!==200)throw Error((r.body as {code?:string})?.code??'unavailable');return r.body as T;}
 const failure=(e:unknown)=>e instanceof Error&&e.message==='preview_changed'?tr('mcp.workspaceFailPreviewChanged'):e instanceof Error&&e.message==='name_conflict'?tr('mcp.workspaceFailNameConflict'):tr('mcp.workspaceFailOther');
-const dateWords=(at:string)=>new Date(at).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const dateWords=(at:string)=>new Date(at).toLocaleDateString(dateLocale(),{day:'numeric',month:'short'});
 const toolName=(t:ConnectorTool)=>t.title||t.name.replaceAll('_',' ');
 const placeTitle:Record<McpFilter,string>={all:'mcp.mcpConnections',on:'mcp.placeOn',off:'mcp.placeOff',problem:'mcp.placeNeedsYou'};
 const remoteLooking=(url:string)=>/^\s*https:\/\//i.test(url)&&!/^\s*https:\/\/(127\.0\.0\.1|localhost|\[::1\])([:/]|$)/i.test(url);

@@ -3,7 +3,7 @@ import type {ReactNode} from 'react';
 import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {PreferenceGroup} from './Preferences';
-import {tr} from './i18n';
+import {tr, dateLocale } from './i18n';
 import type {SessionClient} from './session';
 import {CodeStep,ImportSheet,req,useTouchId,vaultBridge} from './VaultSection';
 import type {VaultStatus} from './VaultSection';
@@ -36,7 +36,7 @@ export function SettingsVault({client,onOpenVault}:{client:SessionClient;onOpenV
   </PreferenceGroup>
   <PreferenceGroup title={tr('vault.sWayIn')}>
    <div className="preference-row"><div className="preference-label"><strong>{tr('vault.passphrase')}</strong></div><div className="preference-control"><button type="button" onClick={()=>setSheet(<PassSheet client={client} onClose={close} onDone={()=>{close();setNotice(tr('vault.sPassChanged'));void load();}}/>)}>{tr('vault.sChange')}</button></div></div>
-   <div className="preference-row"><div className="preference-label"><strong>{tr('vault.recoveryCode')}</strong><small>{status.recoveryCreatedAt?tr('vault.sMadeOn',{day:new Date(status.recoveryCreatedAt).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})}):''}</small></div><div className="preference-control"><button type="button" onClick={()=>setSheet(<NewCodeSheet client={client} onClose={()=>{close();void load();}}/>)}>{tr('vault.sNewCode')}</button></div></div>
+   <div className="preference-row"><div className="preference-label"><strong>{tr('vault.recoveryCode')}</strong><small>{status.recoveryCreatedAt?tr('vault.sMadeOn',{day:new Date(status.recoveryCreatedAt).toLocaleDateString(dateLocale(),{day:'numeric',month:'short',year:'numeric'})}):''}</small></div><div className="preference-control"><button type="button" onClick={()=>setSheet(<NewCodeSheet client={client} onClose={()=>{close();void load();}}/>)}>{tr('vault.sNewCode')}</button></div></div>
   </PreferenceGroup>
   <PreferenceGroup title={tr('vault.sKeys')}>
    <div className="preference-row"><div className="preference-label"><strong>{tr('vault.bringTitle')}</strong><small>{tr('vault.sBringWords')}</small></div><div className="preference-control"><button type="button" onClick={()=>setSheet(<ImportSheet client={client} onClose={close} onDone={close}/>)}>{tr('vault.sBring')}</button></div></div>

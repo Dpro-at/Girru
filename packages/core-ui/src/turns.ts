@@ -231,10 +231,10 @@ export function workGroups(parts: readonly Part[]): WorkItem[] {
 /** "12s", "1m 05s", "1h 02m". */
 export function duration(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s}s`;
+  if (s < 60) return tr('common.durationSeconds', { s });
   const m = Math.floor(s / 60), r = s % 60;
-  if (m < 60) return `${m}m ${String(r).padStart(2, '0')}s`;
-  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+  if (m < 60) return tr('common.durationMinutes', { m, s: String(r).padStart(2, '0') });
+  return tr('common.durationHours', { h: Math.floor(m / 60), m: String(m % 60).padStart(2, '0') });
 }
 
 /** Files the agent wrote or edited in these turns (newest last, no duplicates). */

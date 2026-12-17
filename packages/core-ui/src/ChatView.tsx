@@ -86,7 +86,7 @@ import { SavedKeys } from './SavedKeys';
 import { useStoreP8 } from './store-switches';
 import { ChatRunNotes } from './RunNotes';
 import type { Part, ToolCall, ToolKind, Turn } from './turns';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /** Pixels from the bottom within which the thread keeps following new text. */
 export const FOLLOW_PX = 80;
@@ -940,7 +940,7 @@ function GitHubCard({ git, pr, onRefresh }: { git: NonNullable<ReturnType<Conver
       <button type="button" className="row-tool" aria-label={tr('chat-view.reloadGitStatus')} title={tr('chat-view.reload')} onClick={onRefresh}><UiIcon name="refresh" size={11}/></button></div>
     {gh && <div className="details-row"><span className="details-icon git-tile"><UiIcon name="globe" size={13}/></span>
       <span className="pop-text"><b dir="ltr"><a href={gh.repoUrl} target="_blank" rel="noopener noreferrer">{gh.owner}/{gh.repo}</a></b><small>GitHub</small></span></div>}
-    {git.lastCommit && <div className="details-row" title={`${git.lastCommit.author}${when ? ` · ${when.toLocaleString()}` : ''}`}><span className="details-icon git-tile"><UiIcon name="check" size={13}/></span>
+    {git.lastCommit && <div className="details-row" title={`${git.lastCommit.author}${when ? ` · ${when.toLocaleString(dateLocale())}` : ''}`}><span className="details-icon git-tile"><UiIcon name="check" size={13}/></span>
       <span className="pop-text"><b dir="auto">{git.lastCommit.subject}</b><small dir="ltr"><code>{git.lastCommit.hash}</code> · {git.lastCommit.author}</small></span></div>}
     {pr?.conversationId && <OtherBranches src={pr} branch={git.branch}/>}
     {note && <p className="git-note">{note}</p>}
@@ -1599,7 +1599,7 @@ const noopSubscribe = () => () => {};
 const nullSnapshot = () => undefined;
 
 /** "10:42" for a message time (local clock). */
-const clockTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+const clockTime = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }); };
 
 function Copy({ text, label }: { text: string; label: string }): ReactNode {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
-import {tr,trn} from './i18n';
+import {tr,trn, dateLocale } from './i18n';
 import type {SessionClient} from './session';
 
 /**
@@ -14,7 +14,7 @@ export interface FoundBackup { id:string; kind:string; at:string; madeOn:string|
 
 const errOf=(r:{body:unknown},fallback:string)=>{const b=r.body as {error?:unknown}|null;return typeof b?.error==='string'?b.error:fallback;};
 const codeOf=(r:{body:unknown})=>(r.body as {code?:unknown}|null)?.code;
-const dayWords=(at:string)=>new Date(at).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+const dayWords=(at:string)=>new Date(at).toLocaleDateString(dateLocale(),{day:'numeric',month:'short',year:'numeric'});
 const minutesUntil=(at:string|null,now=Date.now())=>at?Math.max(1,Math.ceil((Date.parse(at)-now)/60000)):0;
 const folderPicker=()=>typeof window==='undefined'?undefined:(window as unknown as {dproApp?:{chooseProjectFolders?:(o?:{multiple:boolean})=>Promise<string[]>}}).dproApp?.chooseProjectFolders;
 const baseName=(p:string)=>p.split(/[\\/]/).filter(Boolean).pop()??p;
@@ -150,7 +150,7 @@ export function BringSheet({client,onClose,onBrought}:{client:SessionClient;onCl
   try{const r=await client.request({method:'POST',path:'/api/backups/bring',body:{folder,id:chosen}});if(r.status!==200){setError(errOf(r,tr('settings-backups.rcCouldNotBring')));return;}onBrought(chosen);}
   finally{setBusy(false);}
  };
- const when=(at:string)=>new Date(at).toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ const when=(at:string)=>new Date(at).toLocaleString(dateLocale(),{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
  const another=pick?<button type="button" onClick={()=>void choose()}><UiIcon name="folder" size={14}/>{tr('settings-backups.rcChooseAnotherFolder')}</button>:null;
  const title=found&&folder?tr('settings-backups.rcBackupsIn',{name:baseName(folder)}):tr('settings-backups.rcBringTitle');
  return <Sheet title={title} wide onClose={onClose} actions={<>{another}<button type="button" onClick={onClose}>{tr('settings-backups.cancel')}</button>{found&&found.length>0&&<button type="button" className="primary" disabled={!chosen||busy} onClick={()=>void bring()}><UiIcon name="download" size={14}/>{busy?tr('settings-backups.rcBringing'):tr('settings-backups.rcBringThisBackup')}</button>}</>}>

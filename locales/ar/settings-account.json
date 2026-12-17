@@ -108,5 +108,18 @@
   "verifyGoogleThenLocalVerification": "تحقّق عبر Google، ثم أكمل التحقق المحلي قبل أي إعادة ضبط للمجموعة.",
   "retainedHistoryIsReadOnly": "السجل المحفوظ للقراءة فقط.",
   "archivedTasksCannotResume": "لا يمكن استئناف المهام المؤرشفة.",
-  "dproAccountRemovedLocalWork": "أُزيل حساب Dpro؛ وبقي العمل المحلي."
+  "dproAccountRemovedLocalWork": "أُزيل حساب Dpro؛ وبقي العمل المحلي.",
+  "agoNow": "الآن",
+  "agoMinutes_zero": "قبل {count} دقيقة",
+  "agoMinutes_one": "قبل {count} دقيقة",
+  "agoMinutes_two": "قبل {count} دقيقة",
+  "agoMinutes_few": "قبل {count} دقائق",
+  "agoMinutes_many": "قبل {count} دقيقة",
+  "agoMinutes_other": "قبل {count} دقيقة",
+  "agoHours_zero": "قبل {count} ساعة",
+  "agoHours_one": "قبل {count} ساعة",
+  "agoHours_two": "قبل {count} ساعة",
+  "agoHours_few": "قبل {count} ساعات",
+  "agoHours_many": "قبل {count} ساعة",
+  "agoHours_other": "قبل {count} ساعة"
 }

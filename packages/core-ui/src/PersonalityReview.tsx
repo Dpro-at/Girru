@@ -2,13 +2,13 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { traitNames } from './personality-contract.js';
 import { labels } from './personality-library';
 import type { PersonalityController } from './personality';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const STATUS_KEYS: Record<string, string> = { pending: 'personality.statusPending', approved: 'personality.statusApproved', rejected: 'personality.statusRejected', cancelled: 'personality.statusCancelled', stale: 'personality.statusStale', expired: 'personality.statusExpired' };
 const SOURCE_KEYS: Record<string, string> = { agent: 'personality.sourceAgent', evolution: 'personality.sourceEvolution', owner: 'personality.sourceOwner' };
 const statusText = (status: string) => STATUS_KEYS[status] ? tr(STATUS_KEYS[status]) : status;
 const sourceText = (source: string) => SOURCE_KEYS[source] ? tr(SOURCE_KEYS[source]) : source;
-const when = (t: string | null | undefined) => t ? new Date(t).toLocaleString() : '—';
+const when = (t: string | null | undefined) => t ? new Date(t).toLocaleString(dateLocale()) : '—';
 const label = (n: string) => (labels as Record<string, string>)[n] ?? n;
 
 /**
@@ -57,7 +57,7 @@ export function PersonalityReview({ controller, agentName = tr('personality.this
       <label className="ag-check"><input type="checkbox" checked={s.consent} disabled={s.phase !== 'ready'} onChange={e => controller.review(e.target.checked)}/>{tr('personality.iReadTheChangeAnd')}</label>
       <button type="button" disabled={!canDecide} onClick={() => void controller.decide('reject')}>{tr('personality.no')}</button>
       <button type="button" className="primary" disabled={!canDecide} onClick={() => void controller.decide('approve')}>{tr('personality.agree')}</button>
-    </div> : <p className="fine-print">{statusText(p.status)}{p.decidedAt ? ` · ${new Date(p.decidedAt).toLocaleString()}` : ''}{p.decisionNote ? ` · ${p.decisionNote}` : ''}{busy ? '' : ' '}{pending.length > 0 && <button type="button" className="link-button" onClick={() => void controller.open(pending[0].id)}>{tr('personality.nextSuggestion')}</button>}</p>}
+    </div> : <p className="fine-print">{statusText(p.status)}{p.decidedAt ? ` · ${new Date(p.decidedAt).toLocaleString(dateLocale())}` : ''}{p.decisionNote ? ` · ${p.decisionNote}` : ''}{busy ? '' : ' '}{pending.length > 0 && <button type="button" className="link-button" onClick={() => void controller.open(pending[0].id)}>{tr('personality.nextSuggestion')}</button>}</p>}
     {history}
   </section>;
 }

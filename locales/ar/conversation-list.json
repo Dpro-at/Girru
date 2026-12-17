@@ -95,5 +95,8 @@
   "projectMemory": "الذاكرة",
   "projectRules": "القواعد",
   "projectMemoryTip": "افتح ذاكرة {name}",
-  "projectRulesTip": "القواعد التي يتبعها الوكلاء في {name}"
+  "projectRulesTip": "القواعد التي يتبعها الوكلاء في {name}",
+  "timeNow": "الآن",
+  "timeMinutes": "{n} د",
+  "timeHours": "{n} س"
 }

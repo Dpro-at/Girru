@@ -7,7 +7,7 @@ import { Discovery } from './Discovery';
 import { LOCAL_SOURCES } from './local-import-contract.js';
 import type { LocalSession, LocalSource } from './local-import-contract.js';
 import type { SessionClient } from './session';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 const SOURCE: Record<LocalSource, string> = { 'claude-code': 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', 'gemini-cli': 'Gemini CLI' };
 const shortPath = (p: string) => { const home = p.match(/^\/Users\/[^/]+/)?.[0]; return home ? `~${p.slice(home.length)}` : p; };
@@ -93,7 +93,7 @@ export function LocalImportView({ controller: c, active, onReview, client }: { c
                 <input type="checkbox" aria-label={tr('discovery.select2', { value: String(x.title || 'conversation') })} checked={s.selected.includes(x.id)} disabled={running} onChange={() => c.toggle(x.id)}/>
                 <button type="button" className="local-import-open" onClick={() => void c.preview(x.id)} aria-label={tr('discovery.preview', { value: String(x.title || 'conversation') })}>
                   <span className="local-import-title" dir="auto">{x.title || tr('discovery.noText')}</span>
-                  <span className="local-import-meta">{SOURCE[x.source]} · {new Date(x.updatedAt).toLocaleDateString()} · {x.turns === null ? size(x.bytes) : tr('discovery.messageCount', { count: x.turns })}{x.cwd && x.root && x.cwd !== x.root ? ` · ${shortPath(x.cwd)}` : ''}{x.imported ? tr('discovery.importedSuggested', { proposed: String(x.imported.proposed) }) : ''}{x.imported?.grown ? tr('discovery.newMessagesSince') : ''} {tr('discovery.preview2')}</span>
+                  <span className="local-import-meta">{SOURCE[x.source]} · {new Date(x.updatedAt).toLocaleDateString(dateLocale())} · {x.turns === null ? size(x.bytes) : tr('discovery.messageCount', { count: x.turns })}{x.cwd && x.root && x.cwd !== x.root ? ` · ${shortPath(x.cwd)}` : ''}{x.imported ? tr('discovery.importedSuggested', { proposed: String(x.imported.proposed) }) : ''}{x.imported?.grown ? tr('discovery.newMessagesSince') : ''} {tr('discovery.preview2')}</span>
                 </button>
               </div>
             </li>)}</ul>

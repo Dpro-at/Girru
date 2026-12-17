@@ -10,7 +10,7 @@ import {DocumentEditor} from './DocumentEditor';
 import {NotesOutsideChip} from './AgentNotes';
 import {LIBRARY_BYTES,fileName as validFileName,libraryPath} from './agent-library-contract.js';
 import {pdfBase64,PDF_BYTES,PDF_UNREADABLE} from './doc-index';
-import { tr, trn } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 type Kind='who'|'mind'|'knowledge';
 type Entry={name:string;kind:Kind;size:number;read:boolean};
@@ -118,7 +118,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
     {open?<>
      <div className="af-doc-head"><span><b>{titleOf(open)}</b><small>{open.kind==='knowledge'?(open.read?tr('agent-files.readWhenItAnswers'):tr('agent-files.notReadWhenItAnswers')):tr('agent-files.readEveryTimeItAnswers2', { name: String(open.name) })}</small></span>
       <span className="ag-anchor" data-popover-anchor><IconButton icon="history" label={tr('agent-files.earlierVersions')} disabled={open.kind==='mind'} onClick={()=>void versionsOf()}/>
-       <Popover open={versions!==null} onClose={()=>setVersions(null)} label={tr('agent-files.earlierVersions')}><div className="af-versions">{versions?.length?versions.map(v=><button type="button" key={v.id} onClick={()=>void useVersion(v)}><span>{v.savedAt?new Date(v.savedAt).toLocaleString():tr('agent-files.earlier')}</span><small>{trn('agent-files.restore2', { kb: kb(v.size) })}</small></button>):<p className="ag-muted">{tr('agent-files.noEarlierVersionsYet')}</p>}</div></Popover></span>
+       <Popover open={versions!==null} onClose={()=>setVersions(null)} label={tr('agent-files.earlierVersions')}><div className="af-versions">{versions?.length?versions.map(v=><button type="button" key={v.id} onClick={()=>void useVersion(v)}><span>{v.savedAt?new Date(v.savedAt).toLocaleString(dateLocale()):tr('agent-files.earlier')}</span><small>{trn('agent-files.restore2', { kb: kb(v.size) })}</small></button>):<p className="ag-muted">{tr('agent-files.noEarlierVersionsYet')}</p>}</div></Popover></span>
       <IconButton icon="more" label={tr('agent-files.moreForThisFile')} onClick={e=>{const entry=list.files.find(f=>f.name===open.name);if(entry)menu.at(e,items(entry));}}/></div>
      {state==='changed'&&<p className="ag-alert af-changed" role="alert"><UiIcon name="alert" size={14}/>{SAY.changed}<button type="button" onClick={()=>void loadLatest(false)}>{tr('agent-files.loadLatest')}</button><button type="button" onClick={()=>void loadLatest(true)}>{tr('agent-files.keepMine')}</button></p>}
      {open.kind==='who'&&open.managed&&<details className="af-managed"><summary><UiIcon name="smile" size={14}/><b>{tr('agent-files.writtenByPersonality')}</b><small>{tr('agent-files.showTheSettingsItWrote')}</small></summary>{onPersonality&&<button type="button" className="link-button" onClick={onPersonality}>{tr('agent-files.changeItInPersonality')}</button>}<pre>{open.managed}</pre></details>}

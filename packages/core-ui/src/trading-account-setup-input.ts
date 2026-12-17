@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n';
 /** Explicit first-form units: USD/EUR/GBP use 100 minor units. No floating-point rounding. */
 export const PAPER_INPUT_CURRENCIES=Object.freeze(['USD','EUR','GBP'] as const);
 function decimal(value:string,min:bigint,max:bigint,label:string){
@@ -23,4 +24,4 @@ export function formatPaperMinor(value:number,currency:string){
  if(!PAPER_INPUT_CURRENCIES.includes(currency as typeof PAPER_INPUT_CURRENCIES[number])||!Number.isSafeInteger(value)||value<0)throw Error('Unsupported amount.');const units=BigInt(value);return `${units/100n}.${String(units%100n).padStart(2,'0')} ${currency}`;
 }
 export function formatPaperPercent(value:number){if(!Number.isSafeInteger(value)||value<0||value>10000)throw Error('Unsupported percentage.');const units=BigInt(value);return `${units/100n}.${String(units%100n).padStart(2,'0')}%`;}
-export function paperLocalTime(value:number){return new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'long'}).format(new Date(value));}
+export function paperLocalTime(value:number){return new Intl.DateTimeFormat(dateLocale(),{dateStyle:'medium',timeStyle:'long'}).format(new Date(value));}

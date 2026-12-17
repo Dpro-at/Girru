@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {ContextMenu,IconButton,Sheet,useMenu} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
-import {tr} from './i18n';
+import {tr, dateLocale } from './i18n';
 import type {SessionClient} from './session';
 
 /**
@@ -50,7 +50,7 @@ const fieldLabel=(f:string)=>({site:tr('vault.fSite'),user:tr('vault.fUser'),pro
 const MULTILINE=new Set(['privateKey','text','publicKey']);
 const PROVIDERS:Record<string,string>={openai:'OpenAI',anthropic:'Anthropic',gemini:'Gemini',openrouter:'OpenRouter',mistral:'Mistral',groq:'Groq',deepseek:'DeepSeek'};
 const shownValue=(f:string,v:string)=>f==='provider'?(PROVIDERS[v]??(v==='other'?tr('vault.other'):v)):v;
-const ago=(at:string)=>new Date(at).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const ago=(at:string)=>new Date(at).toLocaleString(dateLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 
 /** Copies a value and clears the clipboard after 60 seconds if it still holds it (V1). */
 export async function copyForAMinute(value:string):Promise<boolean>{
@@ -184,7 +184,7 @@ function LockedView({client,status,touch,agentName,onUnlocked,onForgot}:{client:
  const unlock=async(body:Record<string,unknown>)=>{
   setBusy(true);setError('');const r=await req(client,'POST','/api/vault/unlock',body);setBusy(false);
   if(r.status===200){setPass('');onUnlocked();return;}
-  setError(r.body.code==='wait'&&typeof r.body.until==='string'?tr('vault.waitUntil',{time:new Date(r.body.until).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}):errOf(r));
+  setError(r.body.code==='wait'&&typeof r.body.until==='string'?tr('vault.waitUntil',{time:new Date(r.body.until).toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'})}):errOf(r));
  };
  const viaTouch=async()=>{const k=await vaultBridge()?.unlockWithTouchId(tr('vault.touchReason'));if(k)await unlock({quickKey:k});};
  const tried=useRef(false);

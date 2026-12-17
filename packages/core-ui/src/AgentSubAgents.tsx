@@ -7,14 +7,14 @@ import type {MenuItem} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {TEMPLATES_PATH} from './specialty-contract.js';
-import { tr } from './i18n';
+import { tr, dateLocale } from './i18n';
 
 type GrantsView={version:number;grants:{tool:string}[];available?:{name:string;description:string;requiresApproval:boolean;allowedByServer:boolean;execClass:boolean}[]};
 type Work={id:string;kind:'helper'|'quick';agentId:string|null;status:'running'|'waiting'|'finished'|'failed';summary:string|null;sessionId:string|null;createdAt:string|null};
 const QUICK=['quick_helper','quick_helper_result'],TEAM=['team_list','team_delegate','team_results'];
 /** A tool name in plain words ("memory_search" → "Memory search"). */
 export const toolWords=(name:string)=>{const t=name.replace(/^mcp(?::[^:]+:|__[a-z0-9-]+__)/,'').replace(/[_:.-]+/g,' ').trim();return t?t[0].toUpperCase()+t.slice(1):name;};
-const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date().toDateString()===d.toDateString();return today?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString([],{month:'short',day:'numeric'});};
+const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const today=new Date().toDateString()===d.toDateString();return today?d.toLocaleTimeString(dateLocale(),{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(dateLocale(),{month:'short',day:'numeric'});};
 const STATE:Record<Work['status'],{word:string;icon:UiIconName;tone:string}>={running:{get word(){return tr('agent-sub-agents.working');},icon:'play',tone:'sa-run'},waiting:{get word(){return tr('agent-sub-agents.waitsForYou');},icon:'alert',tone:'sa-wait'},finished:{get word(){return tr('agent-sub-agents.finished');},icon:'check',tone:'sa-done'},failed:{get word(){return tr('agent-sub-agents.didNotFinish');},icon:'close',tone:'sa-fail'}};
 
 async function readGrants(client:Pick<SessionClient,'request'>,id:string):Promise<GrantsView|null>{
