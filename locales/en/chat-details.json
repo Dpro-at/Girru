@@ -119,5 +119,11 @@
   "appAgentsCount_one": "{app}: {count} agent",
   "appAgentsCount_other": "{app}: {count} agents",
   "partPlace": "Place",
-  "localModelApp": "On this computer"
+  "localModelApp": "On this computer",
+  "partRules": "Rules",
+  "openInLibrary": "Open in Library",
+  "noRuleReachesThisChat": "No rule reaches this chat yet.",
+  "rulesMore": "+{n} more in Library",
+  "rulesCount": "{n} this chat follows",
+  "copyText": "Copy text"
 }

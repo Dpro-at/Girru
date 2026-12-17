@@ -435,7 +435,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
 }
 
 /** CHAT-BUILD-01 stage 4 (CH8): the side panel's parts, their order and folds, per person. */
-export const PANEL_PARTS = ['place', 'team', 'results', 'memory', 'mcp'] as const;
+export const PANEL_PARTS = ['place', 'team', 'results', 'memory', 'rules', 'mcp'] as const;
 /** CH4/CH8: how the Changes pane shows a diff ("unified" = one column, "split" = side by side). */
 export const DIFF_VIEWS = ['unified', 'split'] as const;
 export function panelPrefs(x: unknown): { order: string[]; folded: string[]; diff: typeof DIFF_VIEWS[number] } {

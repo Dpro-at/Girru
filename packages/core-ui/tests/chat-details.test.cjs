@@ -7,8 +7,10 @@ const { allowedConversation: allow, conversationResponse: res } = require('../sr
 const CID = '3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b';
 
 test('panel layout: known parts only, missing ones added; parts move one place at a time', () => {
-  assert.deepEqual(DEFAULT_PANEL.order, ['place', 'team', 'results', 'memory', 'mcp']);
-  assert.deepEqual(readPanel({ order: ['mcp', 'nope', 'mcp'], folded: ['team', 'x'] }), { order: ['mcp', 'place', 'team', 'results', 'memory'], folded: ['team'] });
+  assert.deepEqual(DEFAULT_PANEL.order, ['place', 'team', 'results', 'memory', 'rules', 'mcp']);
+  assert.deepEqual(readPanel({ order: ['mcp', 'nope', 'mcp'], folded: ['team', 'x'] }), { order: ['mcp', 'place', 'team', 'results', 'memory', 'rules'], folded: ['team'] });
+  assert.deepEqual(readPanel({ order: ['place', 'team', 'results', 'memory', 'mcp'] }).order, ['place', 'team', 'results', 'memory', 'mcp', 'rules'], 'a saved order from before CH18 gets Rules at the end');
+  assert.equal(allow('PUT', '/api/chat/panel', { order: ['rules', 'memory'], folded: ['rules'] }), true);
   assert.deepEqual(readPanel(null).folded, ['memory'], 'From memory starts folded until the person opens it');
   assert.deepEqual(readPanel({ folded: [] }).folded, []);
   assert.deepEqual(movePart(['place', 'team'], 'team', -1), ['team', 'place']);
@@ -104,4 +106,64 @@ test('Team: every writer gets the app badge (name in its tooltip), the lead show
   assert.equal(badge('Cameron')?.getAttribute('title'), 'Codex', 'a writer other than the lead has its own badge');
   assert.equal(row('Main Agent').querySelector('small').textContent, 'Leads', 'no provider words under the lead');
   assert.match(team.textContent, /2 agents · 2 models/);
+});
+
+test('CH18 Rules: the rules this chat follows in its project, three shown, Open in Library and Open Memory reach their pages', async t => {
+  const { JSDOM } = require('../../backend/node_modules/jsdom');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+  const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+  const React = require('../node_modules/react');
+  const { createRoot } = require('../node_modules/react-dom/client');
+  const { ChatDetails } = require('../src/ChatDetails.tsx');
+  const state = { activeId: CID, agentId: '', conversations: [{ id: CID, agentId: 'coder' }], model: 'auto', models: [], runId: null, git: null, turns: [{ key: 'a', role: 'assistant', status: 'complete', content: 'x', parts: [] }],
+    agents: [{ id: 'main', name: 'Main Agent', primary: true, model: 'local' }, { id: 'coder', name: 'Coder', model: 'local' }] };
+  const project = { id: 'p-1', slug: 'helios', name: 'Helios', folder: '/work/helios', repoUrl: null };
+  const controller = { subscribe: () => () => {}, getSnapshot: () => state, activeProject: () => project, open() {} };
+  const asked = [];
+  const rules = ['Chat with me in Arabic', 'Never push without my OK', 'Design board first', 'Tests before done', ' '].map((text, i) => ({ id: `r${i}`, text }));
+  const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => { asked.push(r.path);
+    return r.path.startsWith('/api/agent-rules/effective') ? { status: 200, body: { rules } } : r.path === '/api/chat/panel' ? { status: 200, body: { panel: { order: [], folded: [] } } } : r.path.endsWith('/usage') ? { status: 200, body: { usage: [] } } : r.path.endsWith('/team') ? { status: 200, body: { team: [], apps: [] } } : { status: 200, body: {} }; } };
+  const opened = [];
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  t.after(async () => { await React.act(async () => root.unmount()); container.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
+  await React.act(async () => { root.render(React.createElement(ChatDetails, { controller, client, memoryCard: React.createElement('p', null, 'card'), onOpenRules: () => opened.push('rules'), onOpenMemory: () => opened.push('memory'), onOpenPane() {}, onClose() {}, onStop() {}, onSchedule() {}, onAddFolder() {} })); });
+  assert.ok(asked.includes('/api/agent-rules/effective?agentId=coder&projectId=p-1'), 'the chat agent in the chat project');
+  const part = container.querySelector('[data-part="rules"]');
+  assert.ok(part, 'Rules part is shown');
+  const order = [...container.querySelectorAll('.details-part')].map(x => x.getAttribute('data-part'));
+  assert.ok(order.indexOf('rules') === order.indexOf('memory') + 1, 'Rules sits right after From memory');
+  assert.match(part.textContent, /4 this chat follows/, 'blank rules are not counted');
+  assert.equal(part.querySelectorAll('.details-row').length, 3);
+  assert.match(part.textContent, /\+1 more in Library/);
+  const button = (el, words) => [...el.querySelectorAll('button')].find(b => b.textContent === words);
+  await React.act(async () => { button(part, 'Open in Library').click(); });
+  await React.act(async () => { part.querySelector('.details-row').click(); });
+  const memory = container.querySelector('[data-part="memory"]');
+  await React.act(async () => { button(memory, 'Open Memory').click(); });
+  assert.deepEqual(opened, ['rules', 'rules', 'memory']);
+});
+
+test('CH18 Rules: not for members, and a failed read shows nothing', async t => {
+  const { JSDOM } = require('../../backend/node_modules/jsdom');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+  const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: dom.window.navigator });
+  const React = require('../node_modules/react');
+  const { createRoot } = require('../node_modules/react-dom/client');
+  const { ChatDetails } = require('../src/ChatDetails.tsx');
+  const state = { activeId: CID, agentId: '', conversations: [{ id: CID, agentId: null }], model: 'auto', models: [], runId: null, git: null, turns: [], agents: [{ id: 'main', name: 'Main Agent', primary: true, model: 'local' }] };
+  const controller = { subscribe: () => () => {}, getSnapshot: () => state, activeProject: () => null, open() {} };
+  const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
+  t.after(async () => { await React.act(async () => root.unmount()); container.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
+  for (const [role, status] of [['member', 200], ['owner', 500]]) {
+    const asked = [];
+    const client = { getSnapshot: () => ({ user: { role } }), request: async r => { asked.push(r.path); return r.path.startsWith('/api/agent-rules') ? { status, body: { rules: [{ text: 'x' }] } } : { status: 200, body: {} }; } };
+    await React.act(async () => { root.render(React.createElement(ChatDetails, { key: role, controller, client, onOpenRules() {}, onOpenPane() {}, onClose() {}, onStop() {}, onSchedule() {}, onAddFolder() {} })); });
+    assert.equal(container.querySelector('[data-part="rules"]'), null, role);
+    if (role === 'member') assert.ok(!asked.some(p => p.startsWith('/api/agent-rules')), 'a member never asks for the rules');
+    else assert.ok(asked.includes('/api/agent-rules/effective?agentId=main'), 'a chat with no agent of its own reads the Main Agent\'s rules');
+  }
 });

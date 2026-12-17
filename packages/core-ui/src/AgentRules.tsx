@@ -25,11 +25,14 @@ const fromFile = (r: Rule) => r.status === 'suggested' && r.source === 'file';
 const WHERE_ICON = (r: Rule): UiIconName => (r.status === 'suggested' && r.source === 'file' ? 'file' : r.status === 'suggested' ? 'bulb' : r.who === 'agents' ? 'avatar' : r.projectId ? 'folder' : 'globe');
 const WHERE_TIP = (r: Rule) => (fromFile(r) ? 'Found in an instructions file' : r.status === 'suggested' ? tr('agent-rules.suggestedByAnAgent') : r.who === 'agents' ? tr('agent-rules.chosenAgents') : r.projectId ? tr('agent-rules.oneProject') : tr('agent-rules.everywhere'));
 
-export function AgentRules({ client, agents, active, onCount }: { client: SessionClient; agents: readonly RuleAgent[]; active: boolean; onCount?: (suggestions: number) => void }) {
+/** CH18: open the list filtered to one project and agent (from a chat's Rules part); n repeats the same request. */
+export type RulesFocus = { projectId: string | null; agentId: string | null; n: number };
+export function AgentRules({ client, agents, active, onCount, focus }: { client: SessionClient; agents: readonly RuleAgent[]; active: boolean; onCount?: (suggestions: number) => void; focus?: RulesFocus | null }) {
   const [c] = useState(() => new RulesController(client));
   const s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot);
   const menu = useMenu();
-  const [filter, setFilter] = useState<{ agentId: string; projectId: string }>({ agentId: '', projectId: '' });
+  const [filter, setFilter] = useState<{ agentId: string; projectId: string }>({ agentId: focus?.agentId ?? '', projectId: focus?.projectId ?? '' });
+  useEffect(() => { if (focus) setFilter({ agentId: focus.agentId ?? '', projectId: focus.projectId ?? '' }); }, [focus?.n]);
   const [filtering, setFiltering] = useState(false);
   const [sees, setSees] = useState(false);
   const [history, setHistory] = useState<string | null>(null);

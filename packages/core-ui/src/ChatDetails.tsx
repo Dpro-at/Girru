@@ -1,7 +1,7 @@
 // CHAT-BUILD-01 stage 4 (CH8): the chat's side panel. One status line on top (how full the chat is,
 // tokens by model, who works now), then only the parts that have something, in the person's order:
 // Place (folders, schedule) · Team (who works, with their model; Stop) · Results (changes, files made)
-// · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
+// · From memory · Rules (CH18: the rules this chat follows, Open in Library) · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
 import { AgentFace } from './AgentFace';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -22,10 +22,10 @@ import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { tr, trn } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
-export type PanelPart = 'place' | 'team' | 'results' | 'memory' | 'mcp';
+export type PanelPart = 'place' | 'team' | 'results' | 'memory' | 'rules' | 'mcp';
 export const PANEL_PARTS: readonly { id: PanelPart; name: string; icon: UiIconName }[] = [
   { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
-  { id: 'memory', get name() { return tr('chat-details.fromMemory'); }, icon: 'brain' }, { id: 'mcp', get name() { return tr('chat-details.mcpConnections'); }, icon: 'tool' },
+  { id: 'memory', get name() { return tr('chat-details.fromMemory'); }, icon: 'brain' }, { id: 'rules', get name() { return tr('chat-details.partRules'); }, icon: 'scale' }, { id: 'mcp', get name() { return tr('chat-details.mcpConnections'); }, icon: 'tool' },
 ];
 export type PanelPrefs = { order: PanelPart[]; folded: PanelPart[] };
 export const DEFAULT_PANEL: PanelPrefs = { order: PANEL_PARTS.map(p => p.id), folded: ['memory'] };
@@ -128,11 +128,29 @@ function useLive(client: SessionClient | undefined, chatId: string | null, owner
   return live;
 }
 
-export function ChatDetails({ controller, client, recall, memoryCard, face, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
+/** CH18: the rules the chat's agent follows in this chat's project (owner only; quiet on failure). */
+function useChatRules(client: SessionClient | undefined, owner: boolean, agentId: string | null, projectId: string | null, tick: number): { text: string }[] | null {
+  const [rules, setRules] = useState<{ text: string }[] | null>(null);
+  useEffect(() => {
+    if (!client || !owner || !agentId) { setRules(null); return; }
+    let on = true;
+    const q = new URLSearchParams({ agentId, ...(projectId ? { projectId } : {}) }).toString();
+    void client.request({ method: 'GET', path: `/api/agent-rules/effective?${q}` } as never).then(r => {
+      const list = r.status === 200 && Array.isArray((r.body as any)?.rules) ? ((r.body as any).rules as { text?: unknown }[]).filter(x => typeof x.text === 'string' && x.text.trim()).map(x => ({ text: String(x.text).trim() })) : null;
+      if (on) setRules(list);
+    }).catch(() => { if (on) setRules(null); });
+    return () => { on = false; };
+  }, [client, owner, agentId, projectId, tick]);
+  return rules;
+}
+
+export function ChatDetails({ controller, client, recall, memoryCard, face, placeExtra, resultsExtra, onOpenPane, onSettings, onClose, onStop, onSchedule, onAddFolder, onChooseFolder, onOpenMemory, onOpenRules, onContinue, onSignIn, focusPart, switcher, folderAsks = [], onReviewAsk }: {
   /** CHAT-FOLDER-ASK-01 (CH15a): folders an agent asked for that wait for the owner, and Review (shows that ask above the message box). */
   folderAsks?: readonly { id: string; path: string; who: string }[]; onReviewAsk?: (id: string) => void;
   switcher?: ReactNode; onSignIn?: () => void; onContinue?: () => void; focusPart?: { id: PanelPart; n: number } | null;
   onChooseFolder?: () => void; onOpenMemory?: () => void;
+  /** CH18: Library › Rules filtered to this chat's project and agent. */
+  onOpenRules?: () => void;
   controller: ConversationsController; client?: SessionClient; recall?: ChatRecallController | null; memoryCard?: ReactNode; face?: ReactNode; placeExtra?: ReactNode; resultsExtra?: ReactNode;
   onOpenPane: (pane: 'changes' | 'files' | 'terminal', file?: string) => void; onSettings?: () => void; onClose: () => void; onStop: () => void;
   onSchedule: () => void; onAddFolder: () => void;
@@ -184,6 +202,8 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
   useEffect(() => { void (async () => { try { const r = await client?.request({ method: 'GET', path: PANEL_PATH } as never); if (r?.status === 200) setPrefsState(readPanel((r.body as any)?.panel)); } catch { /* the usual order */ } })(); }, [client]);
   const setPrefs = (p: PanelPrefs) => { setPrefsState(p); void client?.request({ method: 'PUT', path: PANEL_PATH, body: p } as never).catch(() => undefined); };
   const project = controller.activeProject();
+  // An empty agent id (a chat with the default agent) means the Main Agent.
+  const rules = useChatRules(client, owner, chatAgent || s.agents.find(a => a.primary)?.id || null, project?.id ?? null, s.turns.length + scheduleRevision);
   const conv = s.conversations.find(c => c.id === s.activeId);
   const nameOf = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.name : s.agents.find(a => a.primary)?.name) ?? tr('chat-details.mainAgent');
   const lead = nameOf(conv?.agentId ?? s.agentId);
@@ -262,6 +282,13 @@ export function ChatDetails({ controller, client, recall, memoryCard, face, plac
     memory: { has: !!memoryCard || !!trace, summary: trace?.items?.length ? tr('chat-details.countUsed', { n: String(trace.items.length) }) : '',
       side: onOpenMemory ? <button type="button" className="link-button" onClick={onOpenMemory}>{tr('chat-details.openMemory')}</button> : undefined,
       body: <>{trace && recall ? <ContextCard trace={trace} c={recall}/> : null}{memoryCard}</> },
+    // CH18: the rules this chat's agent follows here; Open in Library shows the same list in Library › Rules.
+    rules: { has: rules !== null, summary: tr('chat-details.rulesCount', { n: String(rules?.length ?? 0) }),
+      side: onOpenRules ? <button type="button" className="link-button" onClick={onOpenRules}>{tr('chat-details.openInLibrary')}</button> : undefined,
+      body: <>{rules?.length ? <><p className="panel-quiet">{tr('chat-details.rulesCount', { n: String(rules.length) })}</p>
+        {rules.slice(0, 3).map((r, i) => <Row key={i} icon="scale" name={r.text} onClick={onOpenRules} onMenu={menu.at} items={[...(onOpenRules ? [{ label: tr('chat-details.openInLibrary'), icon: 'open' as const, run: onOpenRules }] : []), { label: tr('chat-details.copyText'), icon: 'copy' as const, run: () => copy(r.text) }]}/>)}</>
+        : <p className="panel-quiet">{tr('chat-details.noRuleReachesThisChat')}</p>}</>,
+      more: rules && rules.length > 3 && onOpenRules ? <button type="button" className="link-button panel-more" onClick={onOpenRules}>{tr('chat-details.rulesMore', { n: String(rules.length - 3) })}</button> : undefined },
     mcp: { has: conns.length > 0, summary: conns.some(c => c.needsYou) ? tr('chat-details.needsYou', { length: String(conns.filter(c => c.needsYou).length) }) : tr('chat-details.countOn', { n: String(conns.length) }), tone: conns.some(c => c.needsYou) ? 'needs' : undefined,
       side: onSettings ? <button type="button" className="link-button" onClick={onSettings}><UiIcon name="plus" size={11}/>{tr('chat-details.add')}</button> : undefined,
       // CH8: each connection with its real mark (vendored, never loaded from the internet) and an amber dot when it needs you.
@@ -357,6 +384,7 @@ export function DetailsRail({ controller, client, onOpen }: { controller: Conver
     ...(s.turns.length ? [{ id: 'team' as const, label: running ? tr('chat-details.teamWorking') : tr('chat-details.team'), dot: running ? 'work' as const : conv?.waiting ? 'needs' as const : undefined }] : []),
     ...((s.git?.files ?? 0) > 0 || turnOutputs(s.turns).length ? [{ id: 'results' as const, label: tr('chat-details.results') }] : []),
     ...(s.turns.some(t => t.role === 'assistant') ? [{ id: 'memory' as const, label: tr('chat-details.fromMemory') }] : []),
+    ...(owner ? [{ id: 'rules' as const, label: tr('chat-details.partRules') }] : []),
     ...(conns.on ? [{ id: 'mcp' as const, label: conns.needs ? tr('chat-details.mcpConnectionsNeedsYou') : tr('chat-details.mcpConnections'), dot: conns.needs ? 'needs' as const : undefined }] : []),
   ];
   return <nav className="details-rail" aria-label={tr('chat-details.sidePanelHidden')}>

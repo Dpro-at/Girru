@@ -139,7 +139,7 @@ const SOURCE_LABEL: Record<string, string> = trTable({ owner: 'memory-desktop.yo
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent ?? '');
 const mod = isMac ? '⌘' : 'Ctrl+';
 
-export type MemoryFocus = { drawerId: string; memoryId: string; n: number } | { scope: string; n: number } | { handoffs: true; n: number } | { helper: true; n: number } | { query: string; n: number };
+export type MemoryFocus = { drawerId: string; memoryId: string; n: number } | { chatProject: { id: string; slug: string }; n: number } | { scope: string; n: number } | { handoffs: true; n: number } | { helper: true; n: number } | { query: string; n: number };
 export type SettingsTarget = 'rules' | 'folders' | 'sources' | 'projects' | 'access' | 'health' | 'schedule';
 
 /** Controllers of the window, made once per client. */
@@ -238,6 +238,12 @@ export function MemoryWindow({ client, active = false, focus, sidebarSlot, onOpe
   useEffect(() => {
     if (!focus || !k) return;
     if ('handoffs' in focus) { k.d.setExtra('handoffs'); return; }
+    // CH18: a chat's project. Its memory key is the project's id (STORE-MAP-01 P3) or, with P3 off, its slug.
+    if ('chatProject' in focus) {
+      const { id, slug } = focus.chatProject, tree = k.sc.getSnapshot().tree;
+      const key = tree?.projects.some(p => p.slug === id) ? id : tree?.projects.some(p => p.slug === slug) ? slug : id;
+      k.d.setExtra(null); k.d.open(`project:${key}` as Place); return;
+    }
     if ('helper' in focus) { k.d.setExtra(null); k.d.open('helper'); return; }
     // S1a: "Show all" from ⌘K opens all memory with the same search by meaning.
     if ('query' in focus) {

@@ -67,7 +67,7 @@ export const STT_LANGUAGES = ['auto', 'ar', 'bg', 'cs', 'da', 'de', 'el', 'en', 
 
 /** CHAT-BUILD-01 stage 2 (CH9): the chat sidebar's sections, order and folded projects, per person. */
 export const SIDEBAR_PATH = '/api/chat/sidebar';
-const PANEL_PARTS = ['place', 'team', 'results', 'memory', 'mcp'];
+const PANEL_PARTS = ['place', 'team', 'results', 'memory', 'rules', 'mcp'];
 const DIFF_VIEWS = ['unified', 'split'];
 const partList = x => Array.isArray(x) && x.length <= PANEL_PARTS.length && x.every(p => PANEL_PARTS.includes(p)) && new Set(x).size === x.length;
 const scheduleOk = x => record(x) && onlyKeys(x, ['every', 'at', 'weekday', 'message', 'paused']) && ['hourly', 'daily', 'weekly'].includes(x.every) && typeof x.at === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.at)
