@@ -126,6 +126,9 @@ test('wiring: Details · Tasks · Changes · Files, ⌥⌘T, no list above the b
   assert.match(v, /board=\{cardsCtl \? <ChatCards /);
   assert.match(v, /if \(!lastReply \|\| lastReply\.status !== 'running'\) return;/);
   assert.match(v, /dot: pane !== 'tasks' && tasksBusy/, 'D1: a dot, never a switch');
+  // CHAT-ENV-ROWS: an agent opens the same two places as the Details rows (Library › Rules, the project Memory).
+  assert.match(v, /if \(tab === 'rules' && project && onOpenProjectRules\) \{ onOpenProjectRules\(project\.id, null\);/);
+  assert.match(v, /if \(tab === 'memory' && project && onOpenProjectMemory\) \{ onOpenProjectMemory\(\{ id: project\.id, slug: project\.slug \}\);/);
 });
 
 // CHAT-BG-01 / MEM-SIDE-01 (board CH15): Running now (renamed, same Stop), one quiet "N finished · M failed" line that

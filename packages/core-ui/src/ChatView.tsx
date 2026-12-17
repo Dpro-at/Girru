@@ -517,7 +517,11 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     for (const p of lastReply.parts) if (p.kind === 'tools') for (const c of p.calls) {
       if (c.name !== 'ui_open_panel' || c.isError || !c.output || shownPanels.current.has(c.id)) continue;
       shownPanels.current.add(c.id);
-      try { const tab = (JSON.parse(c.input) as { tab?: unknown }).tab; if (tab === 'tasks' || tab === 'details' || ((tab === 'changes' || tab === 'files') && panes)) setPane(tab as PaneName); } catch { /* not a tab */ }
+      try { const tab = (JSON.parse(c.input) as { tab?: unknown }).tab;
+        // CHAT-ENV-ROWS: the Details rows' places, for a chat in a project (the tool refuses a chat without one).
+        if (tab === 'rules' && project && onOpenProjectRules) { onOpenProjectRules(project.id, null); continue; }
+        if (tab === 'memory' && project && onOpenProjectMemory) { onOpenProjectMemory({ id: project.id, slug: project.slug }); continue; }
+        if (tab === 'tasks' || tab === 'details' || ((tab === 'changes' || tab === 'files') && panes)) setPane(tab as PaneName); } catch { /* not a tab */ }
     }
   }, [lastReply]);
   // BOT-CHAT-01: chat_open_with_agent — show Chat › Bot and open the direct chat with that agent (once per call, only live).
@@ -869,7 +873,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
       resultsExtra={withRunNotes(project?.folder && s.git?.branch ? <GitHubCard git={s.git} pr={owner && client ? { client, projectId: project.id, conversationId: s.activeId } : undefined} onRefresh={() => void controller.refreshGit()}/> : undefined, p8 && owner && client && s.runId ? <ChatRunNotes client={client} runId={s.runId}/> : undefined)}
       placeExtra={client && owner && project ? <>{<GenVRChatPlace key={project.id} client={client} chatProjectId={project.id} projectName={project.name}/>}{project.folder ? <details className="details-more"><summary>{tr('chat-view.codingSessionsInThisFolder')}</summary><CodingSessions key={project.id + ':' + project.folder} client={client} controller={controller} folder={project.folder}/></details> : null}</> : undefined}
       onOpenPane={(p, file) => { if (p === 'terminal') setTermOpen(true); else { setPane(p); if (p === 'files' && file) void panes?.openFile(file); } }} onStop={() => void controller.stopAll()}
-      onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={project && onOpenProjectMemory ? () => onOpenProjectMemory({ id: project.id, slug: project.slug }) : onOpenMemoryPage} onOpenRules={onOpenProjectRules ? () => onOpenProjectRules(project?.id ?? null, convAgentId || s.agentId || s.agents.find(a => a.primary)?.id || null) : undefined} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
+      onSchedule={() => setScheduleOpen(true)} onAddFolder={() => project && setProjectSheet({ id: project.id })} onChooseFolder={!s.activeId || !s.turns.length ? () => setProjectSheet({ id: null }) : undefined} onOpenMemory={project && onOpenProjectMemory ? () => onOpenProjectMemory({ id: project.id, slug: project.slug }) : onOpenMemoryPage} onOpenRules={onOpenProjectRules && project ? () => onOpenProjectRules(project.id, null) : undefined} onContinue={() => setChatSheet('continue')} focusPart={focusPart}
       switcher={<PaneSwitch items={paneButtons} pane={pane} onPane={setPane}/>}/>
     : pane === null && !compact && !phone && <DetailsRail controller={controller} client={client} onOpen={openPart}/>}
   {pane === 'people' && meetingMeta && client && <MeetingPeople key={meetingMeta.id} client={client} meeting={meetingMeta} inviteRequest={inviteRequest} onChanged={m => { setMeetingMeta(m); controller.meetingChanged(); }} onAnswer={a => controller.setMeetingReplyAgent(a)} onClose={() => setPane(null)}/>}

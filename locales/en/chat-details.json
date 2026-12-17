@@ -123,12 +123,6 @@
   "appAgentsCount_other": "{app}: {count} agents",
   "partPlace": "Place",
   "localModelApp": "On this computer",
-  "partRules": "Rules",
-  "openInLibrary": "Open in Library",
-  "noRuleReachesThisChat": "No rule reaches this chat yet.",
-  "rulesMore": "+{n} more in Library",
-  "rulesCount": "{n} this chat follows",
-  "copyText": "Copy text",
   "readBy": "Read by",
   "readerTip": "Click: its page › Memory. Right-click: change its access.",
   "accessReadWrite": "Read + write",
@@ -142,5 +136,10 @@
   "accessRemoved": "{name} no longer reads this project.",
   "accessNotChanged": "Access did not change. Try again.",
   "noReaders": "No agent reads this project's memory yet.",
-  "undo": "Undo"
+  "undo": "Undo",
+  "projectPlaces": "{name}: rules and memory",
+  "envRules": "Rules",
+  "envRulesTip": "Open Library › Rules for {name}",
+  "envMemory": "Memory",
+  "envMemoryTip": "Open the memory of {name}"
 }

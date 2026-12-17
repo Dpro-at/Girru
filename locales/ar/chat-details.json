@@ -139,12 +139,6 @@
   "appAgentsCount_other": "{app}: {count} وكيل",
   "partPlace": "المكان",
   "localModelApp": "على هذا الحاسوب",
-  "partRules": "القواعد",
-  "openInLibrary": "فتح في المكتبة",
-  "noRuleReachesThisChat": "لا تنطبق أي قاعدة على هذه المحادثة بعد.",
-  "rulesMore": "+{n} أخرى في المكتبة",
-  "rulesCount": "{n} تتبعها هذه المحادثة",
-  "copyText": "نسخ النص",
   "readBy": "يقرؤها",
   "readerTip": "نقرة: صفحته › الذاكرة. نقرة يمين: تغيير صلاحية وصوله.",
   "accessReadWrite": "قراءة + كتابة",
@@ -158,5 +152,10 @@
   "accessRemoved": "لم يعد {name} يقرأ هذا المشروع.",
   "accessNotChanged": "لم يتغير الوصول. حاول مرة أخرى.",
   "noReaders": "لا يقرأ أي وكيل ذاكرة هذا المشروع بعد.",
-  "undo": "تراجع"
+  "undo": "تراجع",
+  "projectPlaces": "{name}: القواعد والذاكرة",
+  "envRules": "القواعد",
+  "envRulesTip": "افتح المكتبة › القواعد لمشروع {name}",
+  "envMemory": "الذاكرة",
+  "envMemoryTip": "افتح ذاكرة {name}"
 }

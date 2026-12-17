@@ -67,6 +67,21 @@ test('chat_tasks reads this chat or a session it started only; ui_open_panel nam
   assert.ok((await uiOpenPanelTool.execute({ tab: 'settings' }, ctx)).error);
 });
 
+// CHAT-ENV-ROWS: the Details rows' places (Library › Rules, the project's Memory) open only for a chat in a project.
+test('ui_open_panel opens rules and memory only for a chat in a project, only in the owner\'s own chat', async () => {
+  db.prepare("INSERT INTO chat_projects(id,user_id,name,slug) VALUES('p1','owner','Dpro','dpro')").run();
+  const loose = await createConversation('owner', { title: 'No project' });
+  const inProject = await createConversation('owner', { title: 'In project', projectId: 'p1' });
+  const none = await uiOpenPanelTool.execute({ tab: 'rules' }, { userId: 'owner', sessionId: loose.id, agentId: 'main' });
+  assert.equal(none.error, 'no project');
+  for (const tab of ['rules', 'memory']) {
+    const r = await uiOpenPanelTool.execute({ tab }, { userId: 'owner', sessionId: inProject.id, agentId: 'main' });
+    assert.equal(r.error, undefined); assert.equal(r.data.tab, tab); assert.equal(r.data.projectId, 'p1');
+  }
+  assert.ok((await uiOpenPanelTool.execute({ tab: 'memory' }, { userId: 'owner', sessionId: inProject.id, agentId: 'main', toolPolicy: {} })).error, 'not in a channel or service run');
+  assert.ok((await uiOpenPanelTool.execute({ tab: 'memory' }, { userId: 'other', sessionId: inProject.id, agentId: 'main' })).error, 'another person\'s chat');
+});
+
 // CHAT-BG-01 (board CH15): Running now lists what this chat has working — its reply, sessions it started, chats its
 // board cards ran in — and counts ended runs; only the caller's own chats count; the Runs list filters the same way.
 test('running now: the chat, its sessions and its card runs; ended counts; other chats and people stay out', async () => {

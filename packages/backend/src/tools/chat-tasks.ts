@@ -31,13 +31,21 @@ export const chatTasksTool: Tool = {
 };
 
 export const PANEL_TABS = ['tasks', 'details', 'changes', 'files'] as const;
+/** CHAT-ENV-ROWS: the two places the Details panel's Rules and Memory rows open, for a chat in a project. */
+export const PROJECT_PLACES = ['rules', 'memory'] as const;
 export const uiOpenPanelTool: Tool = {
   name: 'ui_open_panel',
-  description: 'Show the owner a tab of this chat’s side panel: "tasks" (the plan and what waits), "details", "changes" or "files". Use it once when pointing the owner at something there, instead of pasting it into the reply. It changes nothing else.',
-  input_schema: { type: 'object', properties: { tab: { type: 'string', enum: [...PANEL_TABS], description: 'The tab to show.' } }, required: ['tab'] },
+  description: 'Show the owner a tab of this chat’s side panel: "tasks" (the plan and what waits), "details", "changes" or "files"; or, for a chat in a project, "rules" (Library › Rules for this project) or "memory" (this project’s Memory page). Use it once when pointing the owner at something there, instead of pasting it into the reply. It changes nothing else.',
+  input_schema: { type: 'object', properties: { tab: { type: 'string', enum: [...PANEL_TABS, ...PROJECT_PLACES], description: 'The tab or place to show.' } }, required: ['tab'] },
   async execute(params, context) {
     if (!own(context)) return text('The side panel shows only in the owner’s own chats.', 'not here');
-    if (!(PANEL_TABS as readonly string[]).includes(params?.tab as string)) return text('tab must be tasks, details, changes or files.', 'bad tab');
-    return { content: [{ type: 'text', text: `The owner’s window shows the ${params.tab} tab.` }], data: { success: true, tab: params.tab } } as ToolResult;
+    const tab = params?.tab as string;
+    if ((PROJECT_PLACES as readonly string[]).includes(tab)) {
+      const chat = await findConversation(context!.userId!, context!.sessionId!);
+      if (!chat?.projectId) return text('Rules and Memory open only for a chat in a project; this chat has none.', 'no project');
+      return { content: [{ type: 'text', text: tab === 'rules' ? 'The owner’s window shows Library › Rules for this project.' : 'The owner’s window shows this project’s Memory.' }], data: { success: true, tab, projectId: chat.projectId } } as ToolResult;
+    }
+    if (!(PANEL_TABS as readonly string[]).includes(tab)) return text('tab must be tasks, details, changes, files, rules or memory.', 'bad tab');
+    return { content: [{ type: 'text', text: `The owner’s window shows the ${tab} tab.` }], data: { success: true, tab } } as ToolResult;
   },
 };

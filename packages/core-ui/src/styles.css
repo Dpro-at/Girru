@@ -3225,6 +3225,9 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .app-shell .details-fold { font-size:11.5px; font-weight:600; color:var(--text-3); }
 .app-shell .details-head .link-button, .app-shell .details-head .panel-side { font-size:11.5px; font-weight:400; color:var(--text-4); }
 .app-shell .chat-details .details-row { min-block-size:0; padding:5px 8px; gap:10px; border-radius:8px; font-size:12.5px; }
+/* CHAT-ENV-ROWS: the Rules and Memory rows above From memory: icon and word only, a line under the pair. */
+.app-shell .chat-details .details-env { display:flex; flex-direction:column; gap:1px; padding:2px 0 8px; margin-block-end:8px; border-block-end:1px solid var(--border); }
+.app-shell .chat-details .details-env-row svg { flex:none; color:var(--text-3); }
 .app-shell .chat-details .details-row b { font-weight:400; font-size:12.5px; }
 .app-shell .chat-details .details-row small { font-size:11px; color:var(--text-4); }
 .app-shell .chat-details .details-row .panel-end { font-size:11.5px; color:var(--text-3); }
