@@ -87,6 +87,15 @@ Delete agent
 
 Agents cannot write their own notes; only the owner saves them.
 
+### What Mind can reach
+
+| Route | What it does |
+|---|---|
+| `GET /api/me/mind-reach` | any signed-in person: `{ level, levels, canChange, projects, mac }`; `level` is `projects`, `read` or `change`; `mac` is `given`, `missing`, `not-mac` or `not-needed` |
+| `PUT /api/me/mind-reach` | owner only, body exactly `{ level }`; kept in the audit log (from, to). A new install starts with `read`; an install that already has chats keeps `projects` |
+
+Mind (the primary agent, in the owner's own chat) may then read any folder in the owner's home folder with Girru's file tools. Key and password folders, the app-settings folders (Library, .config, AppData), Girru's own data, `.env`/key/database files and other people's folders are never opened. With `read`, a change outside a project always waits for the owner's approval; with `change` it follows the chat mode. Deleting always asks. Other agents keep their projects. The MCP tool `mind_reach` (`read`, `set` with `confirmed: true`) uses the same routes.
+
 ### Coding-app sessions (`GIRRU_STORE_P6`)
 | Route | Body / answer |
 |---|---|
