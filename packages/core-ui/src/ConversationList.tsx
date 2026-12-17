@@ -18,6 +18,7 @@ import { CHAT_SECTIONS, DEFAULT_PREFS, moveSection, shortTime } from './chat-sid
 import type { ChatSection, SidebarPrefs } from './chat-sidebar-prefs';
 import { tr, trn } from './i18n';
 import { ShareProjectSheet } from './TeamSettings';
+import { useProjectCounts } from './project-links';
 
 /** Today / Yesterday / Previous 7 days / Older, by last activity (newest first). */
 export function dateGroups<T extends { updatedAt: string }>(items: readonly T[], now: Date = new Date()): [string, T[]][] {
@@ -50,7 +51,7 @@ type Chat = Conversation & { schedule?: { next?: string } };
  * someone works, an amber number when approvals wait for the owner.
  * Row actions are on right-click (or the menu key).
  */
-export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient, onOpenInBrowser, botClient, onOpenAgent, onHireAgent }: { /** BOT-CHAT-01: the owner's session; with it, Chat › Bot lists the agents. */ botClient?: SessionClient; onOpenAgent?: (id: string) => void; onHireAgent?: () => void; controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> }; /** BR11: a chat started beside a Browser page opens that page again. */ onOpenInBrowser?: (url: string) => void }) {
+export function ConversationList({ controller, onOpen, search, onNewChat, onAddToBoard, trustClient, onOpenInBrowser, botClient, onOpenAgent, onHireAgent, onOpenProjectMemory, onOpenProjectRules }: { /** CH18: Memory and Rules rows under each open project (owner only). */ onOpenProjectMemory?: (project: { id: string; slug: string }) => void; onOpenProjectRules?: (projectId: string) => void; /** BOT-CHAT-01: the owner's session; with it, Chat › Bot lists the agents. */ botClient?: SessionClient; onOpenAgent?: (id: string) => void; onHireAgent?: () => void; controller: ConversationsController; onOpen: () => void; search?: ChatSearchController; onNewChat?: () => void; onAddToBoard?: (id: string) => void; /** REPO-TRUST-01: the owner's session, for the outside tag and its two actions. */ trustClient?: { request: (r: never) => Promise<{ status: number; body: unknown }> }; /** BR11: a chat started beside a Browser page opens that page again. */ onOpenInBrowser?: (url: string) => void }) {
   const trust = useOutsideProjects(trustClient);
   const [trustToast, setTrustToast] = useState<{ id: number; text: string; undo: boolean } | null>(null);
   const trustUndo = useRef<(() => Promise<void>) | null>(null);
@@ -61,6 +62,7 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     setTrustToast({ id: Date.now(), text: outside ? tr('conversation-list.outsideNow') : tr('conversation-list.trusted'), undo: true });
   }
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  const counts = useProjectCounts(onOpenProjectMemory || onOpenProjectRules ? botClient : undefined, s.projects);
   const found = useSyncExternalStore(search ? search.subscribe : noSearch, search ? search.getSnapshot : idleSearch, search ? search.getSnapshot : idleSearch);
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(false);
@@ -126,8 +128,10 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
     { label: c.archived ? tr('conversation-list.bringBackFromTheArchive') : tr('conversation-list.archive'), icon: 'archive', shortcut: '⌘⌫', run: () => void archive(c, !c.archived) },
     { label: tr('conversation-list.delete'), icon: 'trash', danger: true, shortcut: '⌥⌘⌫', run: () => setConfirmDelete(c.id) },
   ];
-  const projectItems = (p: { id: string; name: string; folder?: string | null }): MenuItem[] => [
+  const projectItems = (p: { id: string; slug: string; name: string; folder?: string | null }): MenuItem[] => [
     { label: tr('conversation-list.newChatHere'), icon: 'compose', run: () => { controller.newChatIn(p.id); onOpen(); } },
+    ...(onOpenProjectMemory ? [{ label: tr('conversation-list.projectMemory'), icon: 'brain' as const, run: () => onOpenProjectMemory({ id: p.id, slug: p.slug }) }] : []),
+    ...(onOpenProjectRules ? [{ label: tr('conversation-list.projectRules'), icon: 'scale' as const, run: () => onOpenProjectRules(p.id) }] : []),
     { label: tr('conversation-list.rename2'), icon: 'pencil', run: () => setProjectForm({ id: p.id }) },
     { label: tr('conversation-list.foldersAndVariables'), icon: 'folder', run: () => setProjectForm({ id: p.id }) },
     // TEAM-ACCESS-01: who on the team may open this project.
@@ -195,7 +199,15 @@ export function ConversationList({ controller, onOpen, search, onNewChat, onAddT
             {folded && needs && <span className="chat-row-waits small" aria-label={tr('conversation-list.waitingForYou2')}/>}
             {folded && count > 0 && <span className="chat-row-time">{count}</span>}
           </button>
-          {!folded && <div className="chat-project-chats">{list.length ? withChildren(list) : <p className="chat-section-empty">{tr('conversation-list.noChatsYet')}</p>}</div>}
+          {!folded && <div className="chat-project-chats">
+            {/* CH18: the project's Memory and Rules, one click away; the count shows when known. */}
+            {onOpenProjectMemory && <button type="button" className="chat-row" data-link="memory" title={tr('conversation-list.projectMemoryTip', { name: p.name })} onClick={() => onOpenProjectMemory({ id: p.id, slug: p.slug })}>
+              <span className="chat-link-icon" aria-hidden="true"><UiIcon name="brain" size={12}/></span><span className="chat-row-name">{tr('conversation-list.projectMemory')}</span>
+              {counts.get(p.id)?.memories != null && <span className="chat-row-time">{counts.get(p.id)!.memories}</span>}</button>}
+            {onOpenProjectRules && <button type="button" className="chat-row" data-link="rules" title={tr('conversation-list.projectRulesTip', { name: p.name })} onClick={() => onOpenProjectRules(p.id)}>
+              <span className="chat-link-icon" aria-hidden="true"><UiIcon name="scale" size={12}/></span><span className="chat-row-name">{tr('conversation-list.projectRules')}</span>
+              {counts.get(p.id)?.rules != null && <span className="chat-row-time">{counts.get(p.id)!.rules}</span>}</button>}
+            {list.length ? withChildren(list) : <p className="chat-section-empty">{tr('conversation-list.noChatsYet')}</p>}</div>}
         </div>;
       })}</section>;
     }
