@@ -8,6 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireAccount } from '../../repositories/scope.js';
 import { getPref, setPref } from '../../repositories/user-prefs.js';
+import { getTranslator } from '../../i18n/index.js';
 
 // Library (Personalities, Specialties, Skills) shows by default; MCP connections live in Settings, not in the footer.
 export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'computers', 'marketing', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'] as const;
@@ -138,7 +139,7 @@ export async function mindReachRoutes(fastify: FastifyInstance) {
     const actor = actorOrReply(reply, actorOf(request), requireAccount); if (!actor?.userId) return reply;
     const { q } = await import('../../repositories/sql-steps.js');
     const owner = actor.role === 'owner' ? actor.userId : (await q.one<{ id: string }>("SELECT id FROM users WHERE role = 'owner' AND status = 'active' ORDER BY created_at LIMIT 1"))?.id;
-    if (!owner) return reply.code(404).send({ error: 'No owner', code: 'not_found' });
+    if (!owner) return reply.code(404).send({ error: getTranslator('en')('server-memory.noOwner'), code: 'not_found' });
     const level = await mindReach(owner);
     // Only the owner sees the owner's project names and the macOS state; others see the level alone.
     if (actor.role !== 'owner') return { level, levels: MIND_REACH_LEVELS, canChange: false, projects: [], mac: 'not-needed' };
@@ -149,9 +150,9 @@ export async function mindReachRoutes(fastify: FastifyInstance) {
     const actor = actorOrReply(reply, actorOf(request), requireAccount); if (!actor) return reply;
     if (!actor.userId || actor.role !== 'owner') return reply.code(403).send({ error: 'Only the owner can change this', code: 'forbidden' });
     // Coding apps (the MCP server marks its calls) only read this; the owner changes it in the app (Mohamed, 2026-12-17).
-    if (request.headers['x-girru-memory-reader'] !== undefined) return reply.code(403).send({ error: 'Change this in Girru › Settings › Permissions', code: 'forbidden' });
+    if (request.headers['x-girru-memory-reader'] !== undefined) return reply.code(403).send({ error: getTranslator('en')('server-memory.changeMindReachInApp'), code: 'forbidden' });
     const body = request.body as { level?: unknown } | null;
-    if (!body || typeof body !== 'object' || Object.keys(body).join() !== 'level') return reply.code(400).send({ error: 'Send level: projects, read or change', code: 'invalid' });
+    if (!body || typeof body !== 'object' || Object.keys(body).join() !== 'level') return reply.code(400).send({ error: getTranslator('en')('server-memory.sendMindReachLevel'), code: 'invalid' });
     try {
       const before = await mindReach(actor.userId);
       const level = await setMindReach(actor.userId, body.level);
@@ -160,6 +161,6 @@ export async function mindReachRoutes(fastify: FastifyInstance) {
       void repositories.audit.record(actor, { event_type: 'data.update', event_category: 'data_modification', severity: 'warning', resource_type: 'mind_reach', resource_id: actor.userId, action: 'mind_reach.set', success: true, metadata: { from: before, to: level } }, requestMeta(request));
       return { level };
     }
-    catch { return reply.code(400).send({ error: 'Send level: projects, read or change', code: 'invalid' }); }
+    catch { return reply.code(400).send({ error: getTranslator('en')('server-memory.sendMindReachLevel'), code: 'invalid' }); }
   });
 }

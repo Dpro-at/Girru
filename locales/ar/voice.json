@@ -50,6 +50,7 @@
   "writingItDown": "جارٍ كتابته…",
   "recordingAVoiceMessage": "جارٍ تسجيل رسالة صوتية",
   "releaseToSendMoveAway": "أفلت للإرسال · ابتعد أو اضغط Esc للإلغاء",
+  "phoneHoldHint": "اترك للإرسال · اسحب لليسار للإلغاء · اسحب للأعلى للقفل",
   "throwAway": "تخلَّ",
   "throwAwayEsc": "تخلَّ (Esc)",
   "goOnRecording": "واصل التسجيل",
@@ -169,10 +170,10 @@
   "languageOnly": "{language} فقط",
   "twoLanguages": "{first} و{second}",
   "languageCount_one": "{count} لغة",
+  "languageCount_other": "{count} لغة",
   "languageCount_two": "{count} لغتان",
   "languageCount_few": "{count} لغات",
   "languageCount_many": "{count} لغة",
-  "languageCount_other": "{count} لغة",
   "sizeDownload": "تنزيل {size}",
   "dictateIntoTheBox": "أملِ في المربع",
   "holdToTalk": "اضغط مطولًا للتحدث",
@@ -268,5 +269,9 @@
   "otherEngines": "محركات أخرى",
   "needsEngine": "منشأ لـ{engine}",
   "noneInTab": "لا شيء هنا في {tab}.",
-  "someInTab": "{count} في {tab} →"
+  "someInTab": "{count} في {tab} →",
+  "dialect": "اللهجة",
+  "dialectModel": "لهجة المحرك نفسه",
+  "dialectHint": "استمع إلى {name} بكل لهجة، ثم اختر واحدة.",
+  "busyTryAgain": "الصوت مشغول. حاول مرة أخرى بعد لحظة."
 }

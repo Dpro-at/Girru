@@ -41,6 +41,7 @@ import { chatReadingHealth } from '../../memory/import/chat-reading-health.js';
 import { isLoopbackPeer } from './terminal.js';
 import { redactImportText } from '../../memory/import/redact.js';
 import { projectKeyOf } from '../../memory/project-keys.js';
+import { getTranslator } from '../../i18n/index.js';
 
 /** base64 of the total limit plus JSON overhead. */
 const PREVIEW_BODY_LIMIT = Math.ceil(MAX_TOTAL_BYTES * 4 / 3) + 1024 * 1024;
@@ -177,7 +178,7 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
   fastify.post('/api/memory/import/local/reread', { config }, async (request, reply) => {
     const owner = localOwner(request, reply); if (!owner) return reply;
     const b = body(request);
-    if (b.confirm !== true || Object.keys(b).length !== 1) return reply.code(400).send({ error: 'Confirm reading the chats again', code: 'invalid_input' });
+    if (b.confirm !== true || Object.keys(b).length !== 1) return reply.code(400).send({ error: getTranslator('en')('server-memory.confirmReadingChatsAgain'), code: 'invalid_input' });
     try {
       const r = await startReread(owner.userId!);
       audit(request, owner, 'memory_import.reread', r.job?.id ?? '-', { chats: r.count, queued: r.queued ? 1 : 0, gone: r.gone });

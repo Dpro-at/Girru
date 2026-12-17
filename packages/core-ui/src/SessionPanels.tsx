@@ -93,7 +93,7 @@ export function MemoryPanel({ client, active = false }: { client: SessionClient;
               {memory.unknownOutcome ? tr('chat.decisionOutcomeUnknownReadAgain') : memory.decisionNotice ? tr('chat.openTheChangeAgainBefore', { decisionNotice: String(memory.decisionNotice) }) : memory.phase === 'accepted' ? tr('chat.approvedAndSaved') : (memoryLabel[memory.phase] ? tr(memoryLabel[memory.phase]) : memory.phase)}</p>}
             {bulk && <MemoryBulkReview adapter={controller.adapter} context={memory.context} proposals={memory.proposals} onClose={changed => { setBulk(false); if (changed) void controller.load(); }}/>}
             {!bulk && memory.proposals.length > 0 && <section className="memory-pending" aria-label={tr('chat.waitingForYourReview')}>
-              <h4>{memory.proposals.length} {memory.proposals.length === 1 ? tr('chat.changeWaits') : tr('chat.changesWait')} {tr('chat.forYourReview')}</h4>
+              <h4>{tr('chat.changesWaitForReview', { count: memory.proposals.length })}</h4>
               {BulkReviewController.eligible(memory.proposals).length > 1 && !!controller.adapter.decide && <button type="button" className="memory-bulk-open" disabled={memory.phase === 'deciding'} onClick={() => setBulk(true)}>{trn('chat.reviewImportedMemoriesTogether', { length: BulkReviewController.eligible(memory.proposals).length })}</button>}
               <ul>{memory.proposals.map(p => <li key={p.id}>
                 <span>{sourceLabel[p.source] ? tr(sourceLabel[p.source]) : p.source}</span><span className="fine-print">{p.createdAt.slice(0, 16).replace('T', ' ')}</span>

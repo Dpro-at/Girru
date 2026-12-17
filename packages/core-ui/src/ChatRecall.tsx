@@ -155,7 +155,7 @@ export function ContextCard({ trace, c }: { trace: RecallTrace | null; c?: ChatR
     <section className="panel-card" aria-label={tr('chat-recall.context')}>
       <h3>{tr('chat-recall.howThisReplySContext')}</h3>
       <div className="context-rows">{rows.map(([label, value, tone]) => <span key={label}><span>{label}</span><span data-tone={tone}>{value}</span></span>)}</div>
-      {c && x.summaries.length > 0 && <button type="button" className="link-button" aria-expanded={s?.showSummaries} onClick={() => void c.toggleSummaries()}>{s?.showSummaries ? tr('chat-recall.hide') : tr('chat-recall.read')} the {x.summaries.length} {x.summaries.length === 1 ? 'summary' : 'summaries'} {trn('chat-recall.ofTurns1', { summarisedTurns: x.summarisedTurns })}</button>}
+      {c && x.summaries.length > 0 && <button type="button" className="link-button" aria-expanded={s?.showSummaries} onClick={() => void c.toggleSummaries()}>{tr(s?.showSummaries ? 'chat-recall.hideSummaries' : 'chat-recall.readSummaries', { count: x.summaries.length, summarisedTurns: String(x.summarisedTurns) })}</button>}
       {x.timings && <TimeWent t={x.timings}/>}
     </section>
     {s?.showSummaries && (s.summaries === null ? <p className="fine-print" role="status">{tr('chat-recall.readingTheSummaries')}</p> : s.summaries.map((m, n) => <section key={m.id} className="panel-card" aria-label={tr('chat-recall.summary')}>

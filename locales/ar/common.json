@@ -1,0 +1,21 @@
+{
+  "done": "تم",
+  "searchPlugins": "البحث في إضافات {name}",
+  "searchPlugins2": "البحث في الإضافات",
+  "noPluginMatchesYourSearch": "لا توجد إضافة تطابق بحثك.",
+  "noPluginsFoundIn": "لم يُعثر على إضافات في {name}.",
+  "readOnlyTurnPluginsOn": "للقراءة فقط. شغّل الإضافات أو أوقفها داخل {name} نفسه؛ لا يشغّل Girru أيًا منها.",
+  "showInTheFooter": "إظهار في الشريط السفلي",
+  "appsPlaces": "أماكن التطبيقات",
+  "searchApps": "البحث في التطبيقات",
+  "searchF": "بحث  ⌘F",
+  "myApps": "تطبيقاتي",
+  "apps": "التطبيقات",
+  "findMoreInTheApp": "اعثر على المزيد في متجر التطبيقات",
+  "lookAgain": "أعد البحث",
+  "refreshApplications": "تحديث قائمة التطبيقات",
+  "code": "الشيفرة",
+  "signInAgainToExport": "سجّل الدخول مرة أخرى لتصدير هذه المحادثة.",
+  "previousSession": "{value} · جلسة سابقة",
+  "namePlugins": "إضافات {name}"
+}

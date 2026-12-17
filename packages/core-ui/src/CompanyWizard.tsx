@@ -63,7 +63,7 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
       const chosen = s.hires.filter(h => h.include);
       return <section className="setup-pane" aria-label={tr('company-wizard.hiringYourTeam')}>
         <h2>{s.step === 'done' ? tr('company-wizard.yourTeamIsReady') : tr('company-wizard.hiringYourTeam')}</h2>
-        <p>{s.step === 'done' ? tr('company-wizard.newJoinedYourTeam', { length: String(chosen.length), value: String(chosen.length === 1 ? 'agent has' : 'agents have') }) : tr('company-wizard.aFewSeconds')}</p>
+        <p>{s.step === 'done' ? tr('company-wizard.newAgentsJoined', { count: chosen.length }) : tr('company-wizard.aFewSeconds')}</p>
         {s.notice && <p role="status">{s.notice}</p>}
         {mode === 'planner' && s.step === 'done' && <div className="setup-actions"><button type="button" className="primary" onClick={onClose}>{tr('company-wizard.backToTeam')}</button></div>}
       </section>;
@@ -71,7 +71,7 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
     const done = s.step === 'done' || !!b?.done;
     return <section className="setup-pane" aria-label={tr('company-wizard.hiringYourTeam')}>
       <h2>{done && mode === 'planner' ? tr('company-wizard.yourTeamIsReady') : tr('company-wizard.hiringYourTeam')}</h2>
-      <p>{b && done && !b.failed ? tr('company-wizard.newJoinedYourTeam2', { created: String(b.created), value: String(b.created === 1 ? 'agent has' : 'agents have') }) : b ? tr('company-wizard.ofHiredIfOneFails', { created: String(b.created), total: String(b.total), value: String(b.failed ? `, ${b.failed} not hired` : '') }) : tr('company-wizard.startingTheHire')}</p>
+      <p>{b && done && !b.failed ? tr('company-wizard.newAgentsJoined', { count: b.created }) : b ? (b.failed ? tr('company-wizard.ofHiredSomeFailed', { created: String(b.created), total: String(b.total), failed: String(b.failed) }) : tr('company-wizard.ofHiredIfOneFails', { created: String(b.created), total: String(b.total) })) : tr('company-wizard.startingTheHire')}</p>
       <ul className="setup-progress" aria-label={tr('company-wizard.progressPerDepartment')}>{(b?.departments ?? []).map(d => { const label = s.shares.find(x => x.department === d.department)?.departmentLabel ?? d.department;
         return <li key={d.department}><b>{label}</b><progress max={d.total} value={d.created}>{d.created} of {d.total}</progress><span>{d.created} of {d.total}{d.failed ? tr('company-wizard.notHired', { failed: String(d.failed) }) : ''}</span></li>; })}</ul>
       {s.notice && <p role="status">{s.notice}</p>}
@@ -128,7 +128,7 @@ export function TeamFlow({ controller, mode, workspaceType, companyKind, onBack,
     const known = new Set([...s.catalogue.departments, ...(s.catalogue.kinds ?? [])].map(d => d.id));
     return <section className="setup-pane" aria-label={tr('company-wizard.whichDepartments')}>
       <h2>{tr('company-wizard.whichDepartments')}</h2>
-      <p>{mainWork ? tr('company-wizard.girruTickedWhatWorkUsually', { toLowerCase: String(mainWork.label.toLowerCase()) }) : tr('company-wizard.pickTheWorkYouNeed', { total: String(s.total), value: String(s.total === 1 ? 'agent' : 'agents') })}</p>
+      <p>{mainWork ? tr('company-wizard.girruTickedWhatWorkUsually', { toLowerCase: String(mainWork.label.toLowerCase()) }) : tr('company-wizard.pickTheWorkYouNeed', { count: s.total ?? 0 })}</p>
       {mainWork && <div className="setup-mainwork-row"><button type="button" className="setup-mainwork" aria-pressed disabled={busy} onClick={() => controller.toggleDepartment(mainWork.id)}>
         <DepartmentTile department={mainWork.label} size={26}/><span><b>{mainWork.label}</b><small>{tr('company-wizard.yourMainWork')}</small></span><UiIcon name="check" size={15}/></button>
         {workspaceType === 'company' && <button type="button" className="link-button setup-mainwork-change" disabled={busy} onClick={() => setKind(null)}>{tr('company-wizard.change')}</button>}</div>}
@@ -230,7 +230,7 @@ export function TeamPicture({ shares, busy = false, onOpen, onMove }: { shares: 
   };
   return <div ref={box} className={`ag-team-picture${shares.length > 6 ? ' ag-team-grid' : ''}`} aria-label={tr('company-wizard.agentsOverDepartments', { total: String(total), length: String(shares.length) })}>{shares.map((x, i) => { const tone = departmentTone(x.departmentLabel);
     return <Fragment key={x.department}>
-      <button type="button" className="ag-band" disabled={!onOpen} style={{ flexGrow: Math.max(1, x.count), ...tileStyle(tone) }} aria-label={tr('company-wizard.change2', { departmentLabel: String(x.departmentLabel), count: String(x.count), value: String(x.count === 1 ? 'agent' : 'agents') })} onClick={() => onOpen?.(x.department)}>
+      <button type="button" className="ag-band" disabled={!onOpen} style={{ flexGrow: Math.max(1, x.count), ...tileStyle(tone) }} aria-label={tr('company-wizard.change2', { departmentLabel: String(x.departmentLabel), count: x.count })} onClick={() => onOpen?.(x.department)}>
         <span><UiIcon name={departmentIcon(x.departmentLabel)} size={14}/>{x.departmentLabel}</span><b>{x.count}</b><small>{rolesSummary(shareRoles(x))}</small>
       </button>
       {onMove && shares.length <= 6 && i < shares.length - 1 && <span className="ag-band-line" role="separator" tabIndex={busy ? -1 : 0} aria-orientation="vertical" aria-label={tr('company-wizard.movePeopleBetweenAnd', { departmentLabel: String(x.departmentLabel), departmentLabel2: String(shares[i + 1].departmentLabel) })}

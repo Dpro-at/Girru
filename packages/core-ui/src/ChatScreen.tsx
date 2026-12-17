@@ -81,7 +81,7 @@ function TurnView({ turn, last, sending }: { turn: Turn; last: boolean; sending:
         : <div className="turn-pending">{streaming ? <span className="typing" aria-label={tr('chat.waitingForTheReply')}><i/><i/><i/></span> : tr('chat.noMessageTextReceived')}</div>}
       {turn.content && !streaming && <div className="turn-actions"><CopyButton text={turn.content}/></div>}
       {(turn.events > 0 || turn.partial || turn.replayed) && <p className="turn-meta">
-        {turn.events > 0 && <span>{trn('chat.toolEvent', { events: turn.events })}{turn.events === 1 ? '' : 's'}</span>}
+        {turn.events > 0 && <span>{tr('chat.toolEvent', { count: turn.events })}</span>}
         {turn.partial && <span>incomplete</span>}
         {turn.replayed && <span>replayed</span>}
       </p>}

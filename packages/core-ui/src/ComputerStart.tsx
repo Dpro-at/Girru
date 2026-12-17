@@ -253,7 +253,7 @@ export function SameSetupArrived({client, status}: {client: SessionClient; statu
       const pill = !of.length ? tr('computer-start.pillWaiting') : coming ? tr('computer-start.pillArriving', { arrived: String(arrived), total: String(of.length) }) : tr('computer-start.pillArrived', { arrived: String(arrived) });
       return <div key={kind} className="computer-task" role="listitem">
         <UiIcon name={coming || !of.length ? 'clock' : 'check'} size={15}/>
-        <span className="computer-task-text"><b>{tr(label)}</b>{kind === 'agent' && <small>{tr('computer-start.theyUseThisComputerS')}</small>}{skipped > 0 && <small className="cp-warn">{trn('computer-start.couldNotComeOverAdd', { skipped: skipped })} {skipped === 1 ? 'it' : 'them'} {tr('computer-start.hereByHand')}</small>}</span>
+        <span className="computer-task-text"><b>{tr(label)}</b>{kind === 'agent' && <small>{tr('computer-start.theyUseThisComputerS')}</small>}{skipped > 0 && <small className="cp-warn">{tr('computer-start.couldNotComeOver', { count: skipped })}</small>}</span>
         <span className="computer-task-actions"><small>{pill}</small></span>
       </div>;
     })}
