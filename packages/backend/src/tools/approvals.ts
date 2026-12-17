@@ -94,7 +94,7 @@ export const APPROVAL_REQUIRED_TOOLS: Readonly<Record<string, ApprovalCategory>>
   project_databases_apply: 'settings', // PROJECT-TECH-01: changes what an agent sees of a project's databases; the approval is the confirm
   // changing how memory is organised and who may read it
   memory_scope_apply: 'settings', // MEM-SCALE-01: project lifecycle, departments, pinned facts; the approval is the confirm
-  memory_access_apply: 'settings', // MEM-SCALE-01: inherited access policies; the approval is the confirm
+  memory_access_apply: 'other', // MEM-SCALE-01: who reads/writes which memory; Mohamed 2026-12-17: always the owner's Allow ('other': no permission mode lifts it)
   memory_move: 'other', // MEM-CACHE-01: moving a memory changes which turns may load it; the owner approves each move
   memory_review_decide: 'other', // CORE-MEM-CONFLICT: keep new / old / both changes a memory; the approval is the confirm
   memory_review_routine: 'other', // MEM-GAPS-02: accepts every routine review of a preview; the approval is the confirm

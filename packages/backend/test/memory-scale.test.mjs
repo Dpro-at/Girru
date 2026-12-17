@@ -425,7 +425,7 @@ test('explorer: server-side filters, facets and cursor paging', async () => {
 test('agent tools: same actions and owner gates; changes need the preview hash', async () => {
   assert.ok(['memory_scopes', 'memory_scope_apply', 'memory_access_apply', 'memory_scope_forget'].every((t) => DEFAULT_AGENT_TOOLS.includes(t)));
   assert.equal(APPROVAL_REQUIRED_TOOLS.memory_scope_apply, 'settings');
-  assert.equal(APPROVAL_REQUIRED_TOOLS.memory_access_apply, 'settings');
+  assert.equal(APPROVAL_REQUIRED_TOOLS.memory_access_apply, 'other', 'who may reach which memory always waits for the owner');
   assert.equal(APPROVAL_REQUIRED_TOOLS.memory_scope_forget, 'delete');
   const ctx = { workspaceDir: dir, userId: OWNER, agentId: 'agent-a', memoryDrawers: [{ kind: 'owner' }, project('alpha')] };
 

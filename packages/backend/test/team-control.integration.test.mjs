@@ -21,7 +21,7 @@ const { createConversation } = await import('../src/repositories/chat-conversati
 const { createAgentToolsRegistry } = await import('../src/tools/index.ts'); const { setAgentGrants } = await import('../src/tools/grants.ts');
 const scope = { workspaceDir: root, userId: owner, agentId: lead.id, sessionId: chat.id, chatPlan: true };
 let registry = await createAgentToolsRegistry(scope);
-const names = ['team_admin_read', 'team_access_apply', 'team_mcp_apply', 'team_department_apply', 'team_agent_delete', 'team_agent_update', 'mind_reach_apply'];
+const names = ['team_admin_read', 'team_access_apply', 'team_mcp_apply', 'team_department_apply', 'team_agent_delete', 'team_agent_update', 'mind_reach_apply', 'memory_scopes', 'memory_access_apply'];
 await setAgentGrants(lead.id, { grants: names }, owner, registry.listRegistered()); registry = await createAgentToolsRegistry(scope);
 const lead_id = () => lead.id;
 const { getApprovalDetail, approveAndRun } = await import('../src/tools/approvals.ts');
@@ -181,5 +181,26 @@ test('R40: Mind asks to change what it can reach; nothing changes until the owne
   assert.ok(refused.error, JSON.stringify(refused));
   assert.equal(await mindReach(owner), want);
   const logged = await q.one("SELECT COUNT(*) n FROM audit_logs WHERE action='mind_reach.set'");
+  assert.ok(Number(logged.n) >= 1);
+});
+
+test('the owner tells Mind "let agent X reach this project memory": a card in Approvals, applied only after Allow, even with settings on allow', async () => {
+  const perms = await import('../src/tools/agent-permissions.ts');
+  const cur = await perms.getAgentPermissionsView(lead.id);
+  const modes = { ...cur.modes, settings: 'allow' };
+  await perms.setAgentPermissions(lead.id, { memoryRead: cur.memoryRead, memoryWrite: cur.memoryWrite, sharedMemory: cur.sharedMemory, modes }, cur.version, owner);
+  await q.run("INSERT INTO chat_projects (id, user_id, name, slug) VALUES ('p-reach', ?, 'Reach', 'reach') ON CONFLICT(id) DO NOTHING", owner);
+  const { previewAccessChanges } = await import('../src/memory/scopes/access.ts');
+  const changes = [{ op: 'set_rule', scope: 'project:p-reach', agentId: worker.id, drawerKind: 'project', read: 'allow', write: 'deny' }];
+  const preview = await previewAccessChanges(owner, changes, 'test');
+  const pending = await registry.execute('memory_access_apply', { changes, preview_hash: preview.previewHash });
+  assert.equal(pending.details?.status, 'pending_approval', JSON.stringify(pending));
+  const { effectiveAccess } = await import('../src/memory/scopes/access.ts');
+  const before = JSON.stringify(await effectiveAccess(owner, worker.id, 'p-reach'));
+  const out = await change('memory_access_apply', { changes, preview_hash: preview.previewHash });
+  assert.equal(out.error, undefined, JSON.stringify(out));
+  const after = await effectiveAccess(owner, worker.id, 'p-reach');
+  assert.notEqual(JSON.stringify(after), before, 'the agent page (same effective view) shows the new level after Allow');
+  const logged = await q.one("SELECT COUNT(*) n FROM audit_logs WHERE action='memory_access.apply'");
   assert.ok(Number(logged.n) >= 1);
 });
