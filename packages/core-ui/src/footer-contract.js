@@ -5,12 +5,17 @@
 
 export const FOOTER_PATH = '/api/me/footer';
 export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'computers', 'marketing', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
-/** The usual footer: eight sections (Runs next to Board, RUNS-01); the rest live as places inside Library and the Store. MCP connections live in Settings. */
-export const DEFAULT_FOOTER = Object.freeze({ order: FOOTER_SECTIONS, hidden: ['security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'], iconsOnly: false, approvalsWhenWaiting: true });
+/** FOOTER-FULL-01: sections that moved to their places (Runs and Reports in Board, Vault and Security in Settings ›
+ *  Security, Computers in Settings, Marketing in App Store › My apps) and Approvals, which comes back only while
+ *  something waits. They stay in ⋯ More and ⌘K and can be pinned back. */
+export const MOVED_SECTIONS = ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security'];
+/** The usual footer: Chat, Agents, Library, Board, Memory, App Store; MCP connections live in Settings. */
+export const FOOTER_LAYOUT = 2;
+export const DEFAULT_FOOTER = Object.freeze({ order: FOOTER_SECTIONS, hidden: [...MOVED_SECTIONS, 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'], iconsOnly: false, approvalsWhenWaiting: true, layout: FOOTER_LAYOUT });
 const ADDED_AFTER = { library: 'agents', runs: 'board', reports:'runs', computers:'store', marketing:'store', vault:'memory' };
 /** SA6: Apps became Store › My apps; an older saved order keeps the Store where Apps was. */
 const renamed = id => id === 'apps' ? 'store' : id;
-const KEYS = ['order', 'hidden', 'iconsOnly', 'approvalsWhenWaiting'];
+const KEYS = ['order', 'hidden', 'iconsOnly', 'approvalsWhenWaiting', 'layout'];
 const record = x => typeof x === 'object' && x !== null && !Array.isArray(x);
 const ids = x => Array.isArray(x) && x.length <= FOOTER_SECTIONS.length && x.every(v => FOOTER_SECTIONS.includes(v)) && new Set(x).size === x.length;
 
@@ -20,7 +25,7 @@ export function footerChangeOk(x) {
   if ('order' in x && !ids(x.order)) return false;
   if ('hidden' in x && !ids(x.hidden)) return false;
   for (const k of ['iconsOnly', 'approvalsWhenWaiting']) if (k in x && typeof x[k] !== 'boolean') return false;
-  return true;
+  return !('layout' in x) || x.layout === FOOTER_LAYOUT;
 }
 
 /** Any saved value made whole: unknown ids dropped, a new section shows in its usual place. */
@@ -30,8 +35,10 @@ export function footerPrefs(x) {
   const order = [...known, ...FOOTER_SECTIONS.filter(id => !known.includes(id))];
   // A section added later lands next to its neighbour in an older saved order (Library after Agents, Runs after Board).
   for (const [id, after] of Object.entries(ADDED_AFTER)) if (!known.includes(id) && known.includes(after)) { order.splice(order.indexOf(id), 1); order.splice(order.indexOf(after) + 1, 0, id); }
-  const hidden = Array.isArray(v.hidden) ? FOOTER_SECTIONS.filter(id => v.hidden.includes(id)) : [...DEFAULT_FOOTER.hidden];
-  return { order, hidden, iconsOnly: typeof v.iconsOnly === 'boolean' ? v.iconsOnly : false, approvalsWhenWaiting: typeof v.approvalsWhenWaiting === 'boolean' ? v.approvalsWhenWaiting : true };
+  // FOOTER-FULL-01: a footer saved before the six-section layout moves the moved sections into ⋯ More once.
+  const saved = Array.isArray(v.hidden) ? v.hidden : null, moved = saved && v.layout !== FOOTER_LAYOUT ? [...saved, ...MOVED_SECTIONS] : saved;
+  const hidden = moved ? FOOTER_SECTIONS.filter(id => moved.includes(id)) : [...DEFAULT_FOOTER.hidden];
+  return { order, hidden, iconsOnly: typeof v.iconsOnly === 'boolean' ? v.iconsOnly : false, approvalsWhenWaiting: typeof v.approvalsWhenWaiting === 'boolean' ? v.approvalsWhenWaiting : true, layout: FOOTER_LAYOUT };
 }
 
 export function footerRoute(path) { return path === FOOTER_PATH; }

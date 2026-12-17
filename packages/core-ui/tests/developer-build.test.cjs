@@ -33,6 +33,7 @@ test('SH2: the account chip says plain words, never the raw role key', () => {
   assert.equal(accountRoleLabel('user'), '');
   const shell = fs.readFileSync(path.join(__dirname, '../src/SignedInShell.tsx'), 'utf8');
   assert.doesNotMatch(shell, /<small>\{user\.role\}<\/small>/);
-  const extra = shell.split('\n').find(line => /\bextra=/.test(line)) ?? '';
-  assert.match(extra, /isDeveloperBuild\(client\) && <button[^\n]*Leave to fixture/);
+  // FOOTER-FULL-01: the developer-only Leave to fixture line sits at the end of the footer's ⋯ More, only in developer builds.
+  const more = shell.split('\n').find(line => /\bmoreExtra=/.test(line)) ?? '';
+  assert.match(more, /moreExtra=\{isDeveloperBuild\(client\) \? \[\{ label: (tr\('shell\.leaveToFixture'\)|'Leave to fixture')/);
 });

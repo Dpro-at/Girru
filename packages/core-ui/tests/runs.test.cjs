@@ -24,17 +24,17 @@ test('only known fields come back; the projection is stable on both sides',()=>{
  assert.deepEqual(runsResponse(d,404,{error:'Run not found'}),{code:'not_found'});
  assert.equal(runsRoute('/api/runs/item/chat%3Ar-1/retry').kind,'retry');
 });
-test('Runs is a footer section after Board; the page renders its places with no automatic request',()=>{
+test('Runs is a footer section after Board (in ⋯ More by default); the page renders its places with no automatic request',()=>{
  const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),{RunsDestination,RUN_PLACES}=require('../src/RunsDestination.tsx');
  const {FOOTER_SECTIONS,DEFAULT_FOOTER}=require('../src/footer-contract.js');
- assert.equal(FOOTER_SECTIONS[FOOTER_SECTIONS.indexOf('board')+1],'runs');assert.ok(!DEFAULT_FOOTER.hidden.includes('runs'));
+ assert.equal(FOOTER_SECTIONS[FOOTER_SECTIONS.indexOf('board')+1],'runs');assert.ok(DEFAULT_FOOTER.hidden.includes('runs'),'FOOTER-FULL-01: Runs lives in Board › Work and ⋯ More');
  assert.deepEqual(RUN_PLACES.map(p=>p.label),['Running now','Waiting','Scheduled','Finished','Failed or stopped']);
  let calls=0;const client={subscribe:()=>()=>{},getSnapshot:()=>({phase:'authenticated',epoch:1,user:{role:'owner'}}),request:()=>{calls++;return new Promise(()=>{});}};
  const html=renderToStaticMarkup(React.createElement(RunsDestination,{client,active:true,onOpenChat(){},onOpenCard(){},onOpenAgent(){},onOpenApprovals(){}}));
  for(const s of ['Running now','Waiting','Scheduled','Finished','Failed or stopped','Search runs','Show or hide the details'.slice(0,0)||'the details (⌥⌘I)'])assert.ok(html.includes(s),s);
  assert.match(html,/aria-label="Runs places"/);assert.equal(calls,0);
  const shell=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/SignedInShell.tsx'),'utf8');
- assert.match(shell,/runs:entry\('runs',user\.role!=='guest'\)/);assert.match(shell,/<RunsDestination /);
+ assert.match(shell,/runs:entry\('runs',user\.role!=='guest',go\('runs'\),undefined,'board'\)/);assert.match(shell,/<RunsDestination /);
  const settings=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/AppSettings.tsx'),'utf8');
  assert.doesNotMatch(settings,/ScheduledTasks|'schedules'/,'the old Settings page is gone');
 });

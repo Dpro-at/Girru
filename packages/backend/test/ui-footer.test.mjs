@@ -40,8 +40,10 @@ test('footer: usual footer first, each person saves their own, unknown values re
   assert.equal((await call('GET')).statusCode, 401);
   const first = (await call('GET', 'ft-owner')).json().footer;
   assert.deepEqual(first.order.slice(0, 10), ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store']);
-  assert.ok(!first.hidden.includes('reports'), 'Reports shows by default');
-  assert.ok(!first.hidden.includes('runs'), 'RUNS-01: Runs shows by default');
+  // FOOTER-FULL-01: six sections; Runs, Reports, Vault, Approvals, Computers, Marketing and Security wait in ⋯ More.
+  assert.deepEqual(first.order.filter(id => !first.hidden.includes(id)), ['chat', 'agents', 'library', 'board', 'memory', 'store']);
+  for (const id of ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security']) assert.ok(first.hidden.includes(id), `${id} moved to ⋯ More`);
+  assert.equal(first.layout, 2);
   assert.ok(first.hidden.includes('skills') && !first.hidden.includes('chat') && !first.hidden.includes('library'));
   assert.ok(!first.order.includes('mcp'));
   assert.equal(first.approvalsWhenWaiting, true);
@@ -67,6 +69,10 @@ test('footer: an older saved footer gets Library after Agents, shown, and loses 
   const old = footerPrefs({ order: ['board', 'chat', 'agents', 'memory', 'approvals', 'apps', 'mcp'], hidden: ['memory', 'mcp'] });
   assert.deepEqual(old.order.slice(0, 5), ['board', 'runs', 'chat', 'agents', 'library']);
   assert.ok(!old.order.includes('mcp') && !old.hidden.includes('library'));
-  assert.deepEqual(old.hidden, ['memory']);
+  // FOOTER-FULL-01: a footer saved before the six-section layout moves the moved sections into ⋯ More once.
+  assert.deepEqual(old.hidden, ['runs', 'reports', 'memory', 'vault', 'approvals', 'computers', 'marketing', 'security']);
+  assert.deepEqual(footerPrefs({ hidden: ['memory'], layout: 2 }).hidden, ['memory'], 'a footer saved in the new layout keeps what the person pinned');
+  assert.equal((await call('PUT', 'ft-owner', { hidden: [], layout: 2 })).json().footer.hidden.length, 0, 'pinning every section back keeps them all');
+  assert.equal((await call('PUT', 'ft-owner', { layout: 1 })).statusCode, 400);
   assert.equal(old.order[old.order.indexOf('memory') + 1], 'vault', 'the Vault lands after Memory in an older saved footer');
 });

@@ -5323,3 +5323,25 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .rule-file-lines input[type=checkbox]{width:14px;height:14px;min-width:0;flex:none;margin:3px 0 0;padding:0;appearance:auto}
 .rule-file-lead{margin:0 0 12px;color:var(--text-2,var(--muted));font-size:13px;line-height:1.5}
 .rule-file-lines label{padding:4px 8px}
+
+/* FOOTER-FULL-01: ⋯ More shows how many sections folded into it; menus can carry a quiet second line. */
+.footer-more-count { font-size:10.5px; color:var(--muted); margin-inline-start:2px; }
+.dk-menu .dk-menu-two { display:flex; flex-direction:column; align-items:flex-start; min-inline-size:0; line-height:1.2; padding-block:3px; }
+.dk-menu .dk-menu-hint { font-size:11px; color:var(--muted); }
+.dk-menu button:has(.dk-menu-two) { min-block-size:36px; }
+.dk-menu button:hover .dk-menu-hint, .dk-menu button:focus-visible .dk-menu-hint { color:inherit; opacity:.8; }
+/* FOOTER-FULL-01 (board F3): the one status light and its Status panel above it. */
+.footer-light-anchor { position:relative; display:inline-flex; }
+.footer-light svg circle { fill:#3DDC97; }
+.footer-light[data-tone="busy"] svg circle { fill:#3DDC97; opacity:.6; }
+.footer-light[data-tone="needs"] svg circle { fill:#F0B429; }
+.footer-light[data-tone="down"] svg circle { fill:var(--danger); }
+.shell .footer-light-panel, .footer-light-panel { position:fixed; top:auto; left:auto; inline-size:300px; display:grid; gap:2px; z-index:70; }
+.footer-light-panel[hidden] { display:none; }
+.footer-light-panel .footer-light-title { margin:0; padding:6px 10px 4px; font-size:11px; color:var(--muted); }
+.shell .footer-light-panel .status-item { display:flex; align-items:center; inline-size:100%; justify-content:flex-start; text-align:start; margin:0; gap:8px; min-block-size:28px; padding:0 8px; border-radius:5px; color:var(--text); }
+.shell .footer-light-panel .status-item:hover { background:var(--subtle); }
+.footer-light-panel .footer-label, .footer-light-panel .mind-reach-chip-text { display:inline !important; }
+/* Board's Work group (Runs, Reports). */
+.board-rail .board-work .board-rail-item svg { flex:none; color:var(--muted); }
+.shell .footer-light-panel .status-dot, .shell .footer-light-panel .helper-dot { margin:0 2px; flex:none; }

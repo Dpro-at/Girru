@@ -1,5 +1,7 @@
 export type FooterSectionId = 'chat' | 'agents' | 'library' | 'board' | 'runs' | 'reports' | 'memory' | 'vault' | 'approvals' | 'store' | 'computers' | 'marketing' | 'security' | 'genvr' | 'terminal' | 'code' | 'browser' | 'skills' | 'personalities' | 'specialties';
-export type FooterValue = { order: FooterSectionId[]; hidden: FooterSectionId[]; iconsOnly: boolean; approvalsWhenWaiting: boolean };
+export type FooterValue = { order: FooterSectionId[]; hidden: FooterSectionId[]; iconsOnly: boolean; approvalsWhenWaiting: boolean; layout: 2 };
+export const MOVED_SECTIONS: readonly FooterSectionId[];
+export const FOOTER_LAYOUT: 2;
 export const FOOTER_PATH: '/api/me/footer';
 export const FOOTER_SECTIONS: readonly FooterSectionId[];
 export const DEFAULT_FOOTER: Readonly<FooterValue>;

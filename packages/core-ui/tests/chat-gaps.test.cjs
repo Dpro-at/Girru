@@ -58,8 +58,9 @@ test('a chat that already worked in its folder stays there: the refusal passes a
 
 test('the footer never swaps names and icons forever at the edge width (that left a blank window)', () => {
   const footer = src('ShellFooter.tsx');
-  assert.match(footer, /needed\.current=el\.scrollWidth-el\.clientWidth;wentAt\.current=window\.innerWidth;setCompact\(true\)/, 'remember the window width and how much did not fit');
-  assert.match(footer, /window\.innerWidth>=wentAt\.current\+Math\.max\(24,needed\.current\)\)setCompact\(false\)/, 'names come back only once the window grew by what did not fit (the footer\'s own width changes with the layout and could swap forever)');
+  // FOOTER-FULL-01: sections fold into ⋯ More instead of turning into icons; the same rule keeps them from swapping.
+  assert.match(footer, /foldedAt\.current=window\.innerWidth;setFold\(f=>f\+1\)/, 'remember the window width when a section folds');
+  assert.match(footer, /fold>0&&window\.innerWidth>=foldedAt\.current\+72\)setFold\(0\)/, 'sections come back only once the window really grew (the footer\'s own width changes with the layout and could swap forever)');
 });
 
 test('approval card: the request is read at once (Allow once with no extra step) and ⋯ opens Approvals', () => {

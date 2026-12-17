@@ -13,12 +13,16 @@ import { getTranslator } from '../../i18n/index.js';
 // Library (Personalities, Specialties, Skills) shows by default; MCP connections live in Settings, not in the footer.
 export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'computers', 'marketing', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'] as const;
 type Section = typeof FOOTER_SECTIONS[number];
-export interface FooterPrefs { order: Section[]; hidden: Section[]; iconsOnly: boolean; approvalsWhenWaiting: boolean }
-const DEFAULT_HIDDEN: Section[] = ['genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
+export interface FooterPrefs { order: Section[]; hidden: Section[]; iconsOnly: boolean; approvalsWhenWaiting: boolean; layout: 2 }
+/** FOOTER-FULL-01: the footer shows Chat, Agents, Library, Board, Memory and App Store; these moved to their places
+ *  (Board, Settings, App Store › My apps) and stay in ⋯ More and ⌘K; Approvals comes back only while something waits. */
+export const MOVED_SECTIONS: Section[] = ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security'];
+const LAYOUT = 2;
+const DEFAULT_HIDDEN: Section[] = [...MOVED_SECTIONS, 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
 const ADDED_AFTER: Partial<Record<Section, Section>> = { library: 'agents', runs: 'board', reports:'runs', computers:'store', marketing:'store', vault:'memory' };
 /** SA6: Apps became Store › My apps; an older saved order keeps the Store where Apps was. */
 const renamed = (id: unknown) => id === 'apps' ? 'store' : id;
-const KEYS = ['order', 'hidden', 'iconsOnly', 'approvalsWhenWaiting'];
+const KEYS = ['order', 'hidden', 'iconsOnly', 'approvalsWhenWaiting', 'layout'];
 const known = (v: unknown): v is Section => typeof v === 'string' && (FOOTER_SECTIONS as readonly string[]).includes(v);
 const record = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const ids = (x: unknown) => Array.isArray(x) && x.length <= FOOTER_SECTIONS.length && x.every(known) && new Set(x).size === x.length;
@@ -28,7 +32,7 @@ export function footerChangeOk(x: unknown): x is Partial<FooterPrefs> {
   if (!record(x) || !Object.keys(x).length || !Object.keys(x).every(k => KEYS.includes(k))) return false;
   if ('order' in x && !ids(x.order)) return false;
   if ('hidden' in x && !ids(x.hidden)) return false;
-  return ['iconsOnly', 'approvalsWhenWaiting'].every(k => !(k in x) || typeof x[k] === 'boolean');
+  return ['iconsOnly', 'approvalsWhenWaiting'].every(k => !(k in x) || typeof x[k] === 'boolean') && (!('layout' in x) || x.layout === LAYOUT);
 }
 
 /** Any saved value made whole: unknown ids dropped, a new section appears in its usual place. */
@@ -38,8 +42,10 @@ export function footerPrefs(x: unknown): FooterPrefs {
   const order = [...listed, ...FOOTER_SECTIONS.filter(id => !listed.includes(id))];
   // A section added later lands next to its neighbour in an older saved order (Library after Agents).
   for (const [id, after] of Object.entries(ADDED_AFTER) as [Section, Section][]) if (!listed.includes(id) && listed.includes(after)) { order.splice(order.indexOf(id), 1); order.splice(order.indexOf(after) + 1, 0, id); }
-  const hidden = Array.isArray(v.hidden) ? FOOTER_SECTIONS.filter(id => (v.hidden as unknown[]).includes(id)) : [...DEFAULT_HIDDEN];
-  return { order, hidden, iconsOnly: typeof v.iconsOnly === 'boolean' ? v.iconsOnly : false, approvalsWhenWaiting: typeof v.approvalsWhenWaiting === 'boolean' ? v.approvalsWhenWaiting : true };
+  // A footer saved before the six-section layout moves the moved sections into ⋯ More once (pin brings any back).
+  const saved = Array.isArray(v.hidden) ? v.hidden as unknown[] : null, moved = saved && v.layout !== LAYOUT ? [...saved, ...MOVED_SECTIONS] : saved;
+  const hidden = moved ? FOOTER_SECTIONS.filter(id => moved.includes(id)) : [...DEFAULT_HIDDEN];
+  return { order, hidden, iconsOnly: typeof v.iconsOnly === 'boolean' ? v.iconsOnly : false, approvalsWhenWaiting: typeof v.approvalsWhenWaiting === 'boolean' ? v.approvalsWhenWaiting : true, layout: LAYOUT };
 }
 
 const THEMES = ['system', 'light', 'dark'] as const;

@@ -4,6 +4,7 @@ import {UiIcon} from './ui-icons';
 import {ContextMenu,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
 import {footerSections} from './footer-prefs';
+import {MOVED_SECTIONS} from './footer-contract.js';
 import type {FooterController,FooterSection} from './footer-prefs';
 import { tr } from './i18n';
 
@@ -15,7 +16,11 @@ export type FooterEntry={available:boolean;current:boolean;run:()=>void;badge?:s
  * it shows (right-click or ⋯), drags them into order and can undo; hidden
  * sections stay in ⌘K. The Settings gear and the section you are in always show.
  */
-export function ShellFooter({controller,entries,status,extra,settingsCurrent,settingsAlert,onSettings,onCustomize}:{controller:FooterController;entries:Record<FooterSection,FooterEntry>;status:ReactNode;extra?:ReactNode;settingsCurrent:boolean;settingsAlert?:string;onSettings:()=>void;onCustomize:()=>void}){
+/** FOOTER-FULL-01: where each moved section lives now, shown beside it in ⋯ More. */
+const placeOf=(id:FooterSection)=>id==='runs'||id==='reports'?tr('shell.placeInBoard'):id==='vault'||id==='security'?tr('shell.placeSettingsSecurity'):id==='computers'?tr('shell.placeSettings'):id==='marketing'?tr('shell.placeMyApps'):undefined;
+export function ShellFooter({controller,entries,status,light,extra,moreExtra,settingsCurrent,settingsAlert,onSettings,onCustomize,onCommands}:{controller:FooterController;entries:Record<FooterSection,FooterEntry>;status:ReactNode;
+ /** FOOTER-FULL-01: the one status light, before the bell. */light?:ReactNode;extra?:ReactNode;
+ /** Extra lines at the end of ⋯ More (developer builds). */moreExtra?:MenuItem[];settingsCurrent:boolean;settingsAlert?:string;onSettings:()=>void;onCustomize:()=>void;onCommands?:()=>void}){
  const {prefs,undo,notice}=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
  const {menu,at,close}=useMenu(),[dragging,setDragging]=useState<FooterSection|null>(null);
  useEffect(()=>{void controller.load();const back=()=>void controller.load();window.addEventListener('focus',back);return()=>window.removeEventListener('focus',back);},[controller]);
@@ -27,16 +32,28 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
  // ⌘1–⌘9 open the footer's sections in their order; ⌘Z undoes a footer change while its notice shows.
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(!(e.metaKey||e.ctrlKey)||e.altKey||e.shiftKey)return;const n=Number(e.key);if(n>=1&&n<=9&&numbered[n-1]){e.preventDefault();entries[numbered[n-1]].run();}else if(e.key==='z'&&undo&&notice&&!(e.target as HTMLElement)?.closest?.('input,textarea,[contenteditable]')){e.preventDefault();controller.undo();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);});
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>controller.clearNotice(),8000);return()=>clearTimeout(t);},[notice,controller]);
- // Too narrow for the names: show icons only until the names fit again (the person's own choice stays as it is).
- const groupRef=useRef<HTMLSpanElement>(null),needed=useRef(0),wentAt=useRef(0),[compact,setCompact]=useState(false),shownKey=shown.join(),lastKey=useRef(shownKey);
- useLayoutEffect(()=>{const el=groupRef.current;if(!el||prefs.iconsOnly)return;
-  // Other sections shown: measure again with the names.
-  if(lastKey.current!==shownKey){lastKey.current=shownKey;if(compact){setCompact(false);return;}}
-  // Names come back only once the footer really got wider: at the edge width the two layouts would swap forever (a blank window).
-  const check=()=>{if(!compact){if(el.scrollWidth>el.clientWidth+1){needed.current=el.scrollWidth-el.clientWidth;wentAt.current=window.innerWidth;setCompact(true);}}else if(window.innerWidth>=wentAt.current+Math.max(24,needed.current))setCompact(false);};check();const ro=new ResizeObserver(check);ro.observe(el);return()=>ro.disconnect();},[compact,shownKey,prefs.iconsOnly]);
- // Turning names back on measures again at once (before, a footer that once shrank kept its icons until the window grew).
- useLayoutEffect(()=>{if(!prefs.iconsOnly)setCompact(false);},[prefs.iconsOnly]);
- const iconsOnly=prefs.iconsOnly||compact;
+ // FOOTER-FULL-01: too narrow for every name: the last sections fold into ⋯ More one by one (the section you are in stays).
+ // They come back once the footer really got wider again, so the two layouts never swap at the edge width.
+ const groupRef=useRef<HTMLSpanElement>(null),foldedAt=useRef(0),[fold,setFold]=useState(0),shownKey=shown.join(),lastKey=useRef(shownKey);
+ const foldable=shown.filter(id=>!lit(id));
+ useLayoutEffect(()=>{const el=groupRef.current;if(!el)return;
+  if(lastKey.current!==shownKey){lastKey.current=shownKey;if(fold){setFold(0);return;}}
+  const check=()=>{if(el.scrollWidth>el.clientWidth+1){if(fold<foldable.length){foldedAt.current=window.innerWidth;setFold(f=>f+1);}}else if(fold>0&&window.innerWidth>=foldedAt.current+72)setFold(0);};
+  check();const ro=new ResizeObserver(check);ro.observe(el);window.addEventListener('resize',check);return()=>{ro.disconnect();window.removeEventListener('resize',check);};},[fold,shownKey,prefs.iconsOnly,foldable.length]);
+ const folded=new Set(foldable.slice(foldable.length-fold)),visible=shown.filter(id=>!folded.has(id));
+ const iconsOnly=prefs.iconsOnly;
+ // ⋯ More (board F2/F5): folded sections first, then the sections that moved to their places, then Pin and ⌘K.
+ const more=():MenuItem[]=>{
+  const fold=[...folded].map((id):MenuItem=>({label:entries[id].badge?tr('shell.labelWaiting',{label:String(footerSections[id].label),badge:String(entries[id].badge)}):footerSections[id].label,icon:footerSections[id].icon,shortcut:keyOf(id),run:entries[id].run}));
+  const moved=(MOVED_SECTIONS as readonly FooterSection[]).filter(id=>id!=='approvals'&&entries[id].available&&!shown.includes(id)).map((id):MenuItem=>({label:footerSections[id].label,icon:footerSections[id].icon,hint:placeOf(id),run:entries[id].run}));
+  return [...fold,...(fold.length&&moved.length?['sep' as const]:[]),...moved,...(fold.length||moved.length?['sep' as const]:[]),
+   {label:tr('shell.pinToFooter'),icon:'pin',run:()=>setPinAt(true)},
+   ...(onCommands?[{label:tr('shell.allSectionsCommands'),icon:'search' as const,shortcut:'⌘K',run:onCommands}]:[]),
+   ...(moreExtra?.length?['sep' as const,...moreExtra]:[])];
+ };
+ const moreRef=useRef<HTMLButtonElement>(null),[pinAt,setPinAt]=useState(false);
+ // Pin to the footer…: the same choices as right-clicking the footer, under ⋯.
+ useEffect(()=>{if(!pinAt)return;setPinAt(false);const b=moreRef.current;if(b)at({type:'click',preventDefault(){},stopPropagation(){},currentTarget:b} as never,items());},[pinAt]);
  const items=():MenuItem[]=>[
   ...prefs.order.filter(id=>entries[id].available).map((id):MenuItem=>{return {label:entries[id].current?tr('shell.youAreHere', { label: String(footerSections[id].label) }):footerSections[id].label,icon:footerSections[id].icon,checked:!prefs.hidden.includes(id),disabled:entries[id].current,shortcut:keyOf(id),run:()=>controller.toggle(id)};}),
   'sep',
@@ -53,7 +70,7 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
   </button>
   <span className="statusbar-group" ref={groupRef}>
    {status}
-   {shown.map(id=>{const e=entries[id],s=footerSections[id];return <button key={id} type="button" className="status-item" data-notice-place={`footer:${id}`} draggable aria-current={lit(id)?'page':undefined} data-dragging={dragging===id||undefined}
+   {visible.map(id=>{const e=entries[id],s=footerSections[id];return <button key={id} type="button" className="status-item" data-notice-place={`footer:${id}`} draggable aria-current={lit(id)?'page':undefined} data-dragging={dragging===id||undefined}
     title={s.label+(keyOf(id)?` (${keyOf(id)})`:'')} aria-label={e.badge?tr('shell.labelWaiting', { label: String(s.label), badge: String(e.badge) }):s.label} onClick={e.run}
     onDragStart={ev=>{setDragging(id);ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setData('text/plain',id);}} onDragEnd={()=>setDragging(null)}
     onDragOver={ev=>{if(dragging&&dragging!==id){ev.preventDefault();ev.dataTransfer.dropEffect='move';}}} onDrop={ev=>{ev.preventDefault();if(dragging)controller.move(dragging,id);setDragging(null);}}>
@@ -61,8 +78,9 @@ export function ShellFooter({controller,entries,status,extra,settingsCurrent,set
   </span>
   <span className="statusbar-group">
    {notice&&<span className="status-item footer-notice" role="status">{notice}{undo&&<button type="button" className="link-button" onClick={()=>controller.undo()}>{tr('shell.undo')}</button>}</span>}
+   {light}
    {extra}
-   <button type="button" className="status-item footer-more" aria-label={tr('shell.chooseWhatTheFooterShows')} title={tr('shell.chooseWhatTheFooterShows2')} onClick={e=>at(e,items())}><UiIcon name="more" size={14}/></button>
+   <button type="button" ref={moreRef} className="status-item footer-more" aria-haspopup="menu" aria-label={fold?tr('shell.moreFolded',{count:fold}):tr('shell.more')} title={tr('shell.moreTip')} onClick={e=>at(e,more())}><UiIcon name="more" size={14}/>{fold>0&&<span className="footer-more-count">+{fold}</span>}</button>
    <button type="button" className="status-item" aria-current={settingsCurrent?'page':undefined} title={settingsAlert?`Settings (⌘,) · ${settingsAlert}`:'Settings (⌘,)'} aria-label={settingsAlert?tr('shell.settings', { settingsAlert: String(settingsAlert) }):tr('shell.settings2')} onClick={onSettings}><UiIcon name="gear" size={14}/>{!iconsOnly&&<span>{tr('shell.settings2')}</span>}{settingsAlert&&<span className="footer-alert-dot" aria-hidden="true"/>}</button>
   </span>
   <ContextMenu menu={menu} onClose={close}/>

@@ -79,6 +79,7 @@ Use these MCP tools through the owner's authenticated local session.
 ## Footer (tool `workspace_footer`)
 
 - The footer shows the sections the owner chose. Hidden sections stay in the command box (⌘K), and each section keeps its ⌘ number. Settings always stays.
+- Usual footer: Chat, Agents, Library, Board, Memory, App Store; Approvals appears only while something waits. Runs and Reports are in Board (Work group), Vault and Security in Settings › Security, Computers in Settings, Marketing in App Store › My apps; all of them are in the footer's ⋯ More menu and ⌘K. To pin one back, remove it from `hidden`. One status light on the right gathers the connection, Mind's reach, the memory helper, computers, the online copy and the company link; it turns amber or red when one needs the owner.
 - Change it only when the owner asks.
 
 ## Your work online (tool `workspace_database`, Settings › Database)
@@ -155,7 +156,7 @@ Use these MCP tools through the owner's authenticated local session.
 
 ## Memory helper (tool `memory_helper`; in Girru `memory_helper_status`, `memory_helper_settings`, `memory_night_run`, `memory_night_stop`)
 
-- The memory helper is Memory › Memory helper (the footer pill opens it). It finds memories by meaning in any language and works every night (01:00–06:00, only while the computer rests and charges): it reads new and changed files, turns notes into ideas that wait in Needs you, writes summaries per project and tidies. It never forgets anything by itself.
+- The memory helper is Memory › Memory helper (its row in the footer's status light opens it). It finds memories by meaning in any language and works every night (01:00–06:00, only while the computer rests and charges): it reads new and changed files, turns notes into ideas that wait in Needs you, writes summaries per project and tidies. It never forgets anything by itself.
 - `status` reads its state (Ready, Checking, Learning, Needs you), the RAM its models use, the RAM limit and the free RAM, the night writer, whether tonight's work runs now and what last night read per project. No memory text.
 - When the owner asks what the helper is doing, use `status`: while night work runs it gives the step, the file it is on and the newest things it did (file names and counts, no memory text); after it ends, the last run. The footer pill says the same in a few words.
 - `start` (Run now) and `stop` (Stop, after the file it is on) only when the owner asks. Night work waits while the computer has less than 2 GB of free RAM; Run now does not wait.

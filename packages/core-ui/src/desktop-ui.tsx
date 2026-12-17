@@ -9,7 +9,7 @@ import { initial, tileColour } from './memory-desktop';
 import { AgentFace } from './AgentFace';
 import { tr } from './i18n';
 
-export type MenuItem = { label: string; run: () => void; icon?: UiIconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean } | 'sep';
+export type MenuItem = { label: string; run: () => void; icon?: UiIconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean; /** A quiet second line (where a moved section lives now). */ hint?: string } | 'sep';
 export type MenuAt = { x: number; y: number; items: MenuItem[]; invoker?: HTMLElement } | null;
 
 /** Opens a menu at the pointer (right-click) or under a button (⋯). */
@@ -49,7 +49,7 @@ export function ContextMenu({ menu, onClose }: { menu: MenuAt; onClose: () => vo
   const host = typeof document === 'undefined' ? null : menu.invoker?.closest<HTMLElement>('.app-shell') ?? null;
   const list = <div ref={ref} className="dk-menu" role="menu" style={{ left, top, inlineSize: width }} onKeyDown={move}>
     {menu.items.map((m, i) => m === 'sep' ? <hr key={i}/> : <button key={i} type="button" role={m.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={m.checked} disabled={m.disabled} data-danger={m.danger || undefined} onClick={() => { onClose(); m.run(); }}>
-      {m.checked !== undefined && <span className="dk-menu-check">{m.checked && <UiIcon name="check" size={13}/>}</span>}{m.icon ? <UiIcon name={m.icon} size={14}/> : <span className="dk-menu-gap"/>}<span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span>{m.shortcut && <kbd>{m.shortcut}</kbd>}
+      {m.checked !== undefined && <span className="dk-menu-check">{m.checked && <UiIcon name="check" size={13}/>}</span>}{m.icon ? <UiIcon name={m.icon} size={14}/> : <span className="dk-menu-gap"/>}{m.hint ? <span className="dk-menu-two"><span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span><small className="dk-menu-hint">{m.hint}</small></span> : <span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span>}{m.shortcut && <kbd>{m.shortcut}</kbd>}
     </button>)}
   </div>;
   return host ? createPortal(list, host) : list;
