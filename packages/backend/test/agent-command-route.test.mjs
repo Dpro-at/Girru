@@ -98,6 +98,8 @@ test('R40: What Mind can reach — everyone signed in reads it, only the owner c
   assert.equal((await call('cr-user', { level: 'change' }, '/api/me/mind-reach', 'PUT')).statusCode, 403);
   assert.equal((await call('cr-owner', { level: 'all' }, '/api/me/mind-reach', 'PUT')).statusCode, 400);
   assert.equal((await call('cr-owner', { level: 'read', extra: 1 }, '/api/me/mind-reach', 'PUT')).statusCode, 400);
+  const fromApp = await app.inject({ method: 'PUT', url: '/api/me/mind-reach', headers: { authorization: `Bearer ${generateToken('cr-owner', 1)}`, 'x-girru-memory-reader': 'coding-app' }, payload: { level: 'change' } });
+  assert.equal(fromApp.statusCode, 403);
   assert.equal((await call('cr-owner', { level: 'change' }, '/api/me/mind-reach', 'PUT')).json().level, 'change');
   const owner = (await call('cr-owner', undefined, '/api/me/mind-reach', 'GET')).json();
   assert.equal(owner.level, 'change'); assert.equal(owner.canChange, true); assert.deepEqual(owner.projects, ['Demo']);

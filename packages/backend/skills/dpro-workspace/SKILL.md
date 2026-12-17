@@ -38,8 +38,8 @@ Use these MCP tools through the owner's authenticated local session.
 ## What Mind can reach (tool `mind_reach`, Settings › Permissions)
 
 - The owner chooses what Mind (the main agent) may open on this computer: Projects only, Read everywhere (any folder in the home folder; changing a file outside a project waits for the owner in Approvals) or Read and change everywhere (deleting still asks). Other agents always keep their own projects.
-- Use a full path (for example ~/Notes/plan.md written out in full) to read outside the project. Passwords and keys (.env, .ssh, Keychain), Girru's own data and other people's folders are never opened, whatever the choice.
-- `read` shows the choice. `set` only on the owner's explicit instruction (confirmed: true); only the owner can change it.
+- Use a full path (for example ~/Notes/plan.md written out in full) to read outside the project. Passwords and keys (.env, .ssh, Keychain, token files, shell history, coding-app sign-ins), Girru's own data and other people's folders are never opened, whatever the choice.
+- `read` shows the choice. Nobody changes it through a tool: the owner changes it in Settings › Permissions. When asked to change it, tell the owner where.
 
 ## Runs (tool `workspace_runs`, the Runs section)
 

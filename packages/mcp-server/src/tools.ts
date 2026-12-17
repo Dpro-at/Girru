@@ -139,8 +139,8 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name:'mind_reach',title:'What Mind can reach',
-    description:'Owner-session only. What Mind (the owner\u2019s main agent) can open on this computer, the same choice as Settings \u203a Permissions \u203a What Mind can reach. read: the level (projects = only project folders; read = read any folder in the home folder, changing a file outside a project asks the owner first; change = also change files anywhere in the home folder, deleting still asks), the project folders, whether macOS lets Girru open Documents, Desktop and Downloads. set (level, confirmed:true): only on the owner\u2019s explicit instruction; the backend refuses anyone but the owner and keeps it in the audit log. Never, at any level: passwords and keys (.env, .ssh, Keychain), Girru\u2019s own data, other people\u2019s user folders. Other agents keep their projects.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['read','set']},level:{type:'string',enum:['projects','read','change']},confirmed:{type:'boolean',const:true}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. Read only: what Mind (the owner\u2019s main agent) can open on this computer, the same choice as Settings \u203a Permissions \u203a What Mind can reach. level: projects (only project folders), read (any folder in the home folder; changing a file outside a project asks the owner first) or change (also change files anywhere in the home folder; deleting still asks). Keys, passwords, Girru\u2019s data and other people\u2019s folders are never opened. Only the owner changes it, in the app; a coding app cannot.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['read']}},required:['operation'],additionalProperties:false},
   },
   {
     name:'account_settings',title:'Account security and updates',
@@ -1462,10 +1462,8 @@ async function boundedChatTool(args:Record<string,unknown>,backend:BackendClient
 
 /** R40: What Mind can reach (owner choice; the backend enforces the owner gate and audits the change). */
 async function mindReachTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
- if(args.operation==='read'){only(args,['operation']);return ok('What Mind can reach on this computer.',await backend.request('GET','/api/me/mind-reach'));}
- if(args.operation!=='set')throw new InputError('operation must be read or set');
- only(args,['operation','level','confirmed']);
- if(!['projects','read','change'].includes(args.level as string))throw new InputError('level must be projects, read or change');
- if(args.confirmed!==true)throw new InputError('Only on the owner\u2019s explicit instruction: send confirmed: true');
- return ok('Saved. Mind uses it from its next step.',await backend.request('PUT','/api/me/mind-reach',{level:args.level}));
+ // Read only (Mohamed, 2026-12-17): a coding app never changes what Mind can reach; the owner does that in the app.
+ if(args.operation!=='read')throw new InputError('operation must be read; only the owner changes what Mind can reach, in Settings \u203a Permissions');
+ only(args,['operation']);
+ return ok('What Mind can reach on this computer.',await backend.request('GET','/api/me/mind-reach'));
 }

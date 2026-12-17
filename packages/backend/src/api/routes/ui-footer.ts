@@ -148,6 +148,8 @@ export async function mindReachRoutes(fastify: FastifyInstance) {
   fastify.put<{ Body: unknown }>('/api/me/mind-reach', async (request, reply) => {
     const actor = actorOrReply(reply, actorOf(request), requireAccount); if (!actor) return reply;
     if (!actor.userId || actor.role !== 'owner') return reply.code(403).send({ error: 'Only the owner can change this', code: 'forbidden' });
+    // Coding apps (the MCP server marks its calls) only read this; the owner changes it in the app (Mohamed, 2026-12-17).
+    if (request.headers['x-girru-memory-reader'] !== undefined) return reply.code(403).send({ error: 'Change this in Girru › Settings › Permissions', code: 'forbidden' });
     const body = request.body as { level?: unknown } | null;
     if (!body || typeof body !== 'object' || Object.keys(body).join() !== 'level') return reply.code(400).send({ error: 'Send level: projects, read or change', code: 'invalid' });
     try {
