@@ -67,15 +67,15 @@ test('the everywhere rules are written into the three home files; the owner text
   await assert.rejects(G.undoGlobalFiles(), /Nothing to undo/);
 });
 
-test('R40: the owner text comes in as rules by itself, once, merged across files; an old waiting file suggestion is adopted', async () => {
-  writeFileSync(join(proj, 'CLAUDE.md'), '- Read the backlog before every task please\n');
+test('R40: home-file text comes in as rules by itself, once, merged across files; project-file lines wait for the owner; notes never come in', async () => {
+  writeFileSync(join(proj, 'CLAUDE.md'), '- Read the backlog before every task please\n- History before 2026-11-05: docs/archive/girru-1.4.x/\n- Tracks and ownership:\n');
   assert.deepEqual(G.ownInstructions(MINE), ['Chat with me in Arabic; code in English.', 'Do not start implementing until I give the go signal.']);
   // A file suggestion left from before R40 waits no longer.
   const old = await rules.suggestRule({ text: 'An old line from a file.' }, null, 'From ~/.codex/AGENTS.md', 'file');
   const n = await G.suggestFromOwnFiles('g-owner', true);
   assert.equal(n, 3);
   const { rules: all, suggestions } = await rules.listRules();
-  assert.equal(suggestions.filter((s) => s.source === 'file').length, 0, 'no Suggested step for file lines');
+  assert.deepEqual(suggestions.filter((s) => s.source === 'file').map((s) => s.text), ['Read the backlog before every task please.'], 'only the project line waits; notes never come in');
   assert.equal(all.find((r) => r.id === old.id).status, 'active');
   const go = all.find((s) => s.text.startsWith('Do not start'));
   assert.equal(go.projectId, null); assert.equal(go.reason, 'From ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md');
@@ -84,7 +84,27 @@ test('R40: the owner text comes in as rules by itself, once, merged across files
   const fake = await rules.suggestRule({ text: 'An agent pretending to be a file.' }, null, 'From ~/.claude/CLAUDE.md');
   assert.equal(fake.source, 'agent', 'a reason that starts with "From" never makes a suggestion look like a file');
   assert.equal(fake.status, 'suggested', 'an agent idea still waits for the owner (in Approvals)');
-  assert.equal(all.find((s) => s.text.startsWith('Read the backlog')).projectId, 'p-shop');
+  const shop = suggestions.find((s) => s.text.startsWith('Read the backlog'));
+  assert.equal(shop.projectId, 'p-shop'); assert.equal(shop.status, 'suggested'); assert.equal(shop.reason, 'From Shop/CLAUDE.md');
+  assert.ok(!all.some((r) => r.text.startsWith('Read the backlog')), 'not in use before the owner adds it');
+  assert.equal(G.isRuleLine('History before 2026-11-05: docs/archive/girru-1.4.x/.'), false);
+  assert.equal(G.isRuleLine('See docs/HANDOFF.md for the latest state.'), false);
+  assert.equal(G.isRuleLine('Bind every service to 127.0.0.1.'), true);
   await rules.deleteRule(go.id);
   assert.equal(await G.suggestFromOwnFiles('g-owner', true), 0, 'nothing comes in twice');
+});
+
+test('R40: a line already in use that is only a note goes back to Approvals once; real rules stay in use', async () => {
+  const { q } = await import('../src/repositories/sql-steps.ts');
+  await q.run("DELETE FROM agent_rule_file_seen WHERE hash = 'once:r40-file-notes'");
+  const note = await rules.adoptFileRule({ text: 'Full text: docs/DECISIONS.md.', projectId: null }, 'From ~/.claude/CLAUDE.md');
+  const real = await rules.adoptFileRule({ text: 'Bind every service to the loopback address only.', projectId: null }, 'From ~/.claude/CLAUDE.md');
+  await G.suggestFromOwnFiles('g-owner', true);
+  const { rules: all, suggestions } = await rules.listRules();
+  assert.ok(suggestions.some((s) => s.id === note.id && s.reason.startsWith('Not a rule?')));
+  assert.ok(all.some((r) => r.id === real.id));
+  // Once only: if the owner adds it back, it stays.
+  await rules.decideSuggestion(note.id, true);
+  await G.suggestFromOwnFiles('g-owner', true);
+  assert.ok((await rules.listRules()).rules.some((r) => r.id === note.id));
 });

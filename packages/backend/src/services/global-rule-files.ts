@@ -10,9 +10,11 @@
  * kept so Undo puts them back. After that, a rule change re-writes them by itself, except when
  * Girru runs from source (a developer copy never rewrites the real home files on its own).
  *
- * IN2 — what the owner already wrote in those files (and in linked projects' CLAUDE.md, AGENTS.md
- * and GEMINI.md, outside Girru's parts) comes in as rules by itself (R40): one per list item, the same
- * text once even when it is in several files. Girru never edits the owner's own text (Q-IN-1).
+ * IN2 — what the owner already wrote in those files comes in as rules by itself (R40): one per list
+ * item, the same text once even when it is in several files. Lines from linked projects' CLAUDE.md,
+ * AGENTS.md and GEMINI.md (outside Girru's parts) wait for the owner instead (Mohamed, 2026-12-17): one
+ * request per file in Approvals, Add or Deny. Headings, pointers to other files and history notes are
+ * not rules and never come in. Girru never edits the owner's own text (Q-IN-1).
  */
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -141,9 +143,42 @@ export function ownInstructions(text: string): string[] {
     if (!m) continue;
     const line = m[1].replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim();
     if (line.length < 15 || line.length > 300 || /^\[[ x]\]/i.test(line) || /^https?:\/\/\S+$/.test(line)) continue;
+    if (!isRuleLine(line)) continue;
     out.push(/[.!?:)]$/.test(line) ? line : `${line}.`);
   }
   return out;
+}
+
+/** A path, file or link, as written in notes: docs/x.md, ~/a/b, ./c, C:\d, https://… */
+const POINTER_SRC = String.raw`(?:~\/|\.{1,2}\/|[A-Za-z]:\\|https?:\/\/)\S*|\S+\/\S+|\S+\.(?:md|txt|json|ya?ml|toml|ts|js|mjs|cjs|py|sh)\b`;
+const pointers = (t: string) => t.match(new RegExp(POINTER_SRC, 'g')) ?? [];
+const wordsOf = (t: string) => t.replace(new RegExp(POINTER_SRC, 'g'), ' ').replace(/[^\p{L}\p{N}\s]+/gu, ' ').split(/\s+/).filter(Boolean);
+/**
+ * R40: is this list item an instruction, not a note? Not when it only introduces a list ("Tracks:"),
+ * points to another file or place ("History before 2026-11-05: docs/archive/…", "Full text: DECISIONS.md"),
+ * or is mostly paths and links.
+ */
+export function isRuleLine(line: string): boolean {
+  const t = line.trim().replace(/\.+$/, '');
+  if (!t || /:$/.test(t) || wordsOf(t).length < 3) return false;
+  const label = /^([^:]{1,40}):\s*(.+)$/.exec(t);
+  // "Label: <a path>" (a word or two around it at most) is a pointer.
+  if (label && pointers(label[2]).length && wordsOf(label[2]).length <= 2) return false;
+  if (/^(see|history|full text|public text|details|more|source|evidence|archive|read more)\b/i.test(t) && pointers(t).length) return false;
+  return pointers(t).join('').length / t.length < 0.5;
+}
+
+/**
+ * Once (2026-12-17): lines read from files before the note filter existed that are not rules (headings,
+ * pointers to other files) wait for the owner again in Approvals, where Deny drops them. Rules already
+ * in use from project files stay in use; only new or changed lines ask.
+ */
+async function askAgainForNotes(): Promise<void> {
+  const mark = 'once:r40-file-notes';
+  if (await q.one('SELECT hash FROM agent_rule_file_seen WHERE hash = ?', mark)) return;
+  const rows = await q.all<{ id: string; text: string }>("SELECT id, text FROM agent_rules WHERE status = 'active' AND source = 'file'");
+  for (const r of rows) if (!isRuleLine(r.text)) await q.run("UPDATE agent_rules SET status='suggested', reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='active'", 'Not a rule? It looks like a note or a pointer to another file.', r.id);
+  await q.run('INSERT INTO agent_rule_file_seen (hash, seen_at) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING', mark, new Date().toISOString());
 }
 const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -171,13 +206,18 @@ export async function suggestFromOwnFiles(ownerId: string, force = false): Promi
     }
   }
   await adoptWaitingFileSuggestions();
+  await askAgainForNotes();
   const existing = new Set((await q.all<{ text: string }>("SELECT text FROM agent_rules WHERE status IN ('active','suggested','dismissed')")).map((r) => norm(r.text)));
-  let offered = 0;
+  let offered = 0, asked = 0;
   for (const [key, f] of found) {
     const hash = createHash('sha256').update(key).digest('hex');
     if (existing.has(norm(f.text)) || await q.one('SELECT hash FROM agent_rule_file_seen WHERE hash = ?', hash)) continue;
-    // R40: the owner's own line comes in as a rule by itself (no Suggested step).
-    try { if (await adoptFileRule({ text: f.text, projectId: f.projectId }, `From ${f.from.slice(0, 3).join(' and ')}`)) offered++; }
+    // The home-folder files are the owner's general rules: they come in by themselves. A project's own
+    // files may be written by anyone who works in that folder, so each new or changed line waits for the
+    // owner in Approvals (one request per file; at most 60 new lines a look, the rest next time).
+    const fromProject = !!f.projectId;
+    if (fromProject && asked >= 60) continue;
+    try { if (await adoptFileRule({ text: f.text, projectId: f.projectId }, `From ${f.from.slice(0, 3).join(' and ')}`, fromProject ? 'suggested' : 'active')) { offered++; if (fromProject) asked++; } }
     catch { /* Refused (a rule that does not pass the checks): never added, never retried. */ }
     await q.run('INSERT INTO agent_rule_file_seen (hash, seen_at) VALUES (?, ?) ON CONFLICT(hash) DO NOTHING', hash, new Date().toISOString());
   }

@@ -11,5 +11,17 @@
   "changeLater": "You can change or delete it later in Library › Rules.",
   "notSaved": "This could not be saved. Try again.",
   "added": "Rule added. It is in Library › Rules.",
-  "denied": "Rule idea denied."
+  "denied": "Rule idea denied.",
+  "fileLines": "{count} new lines in {file}",
+  "fileOneLine": "A new line in {file}",
+  "notesWaiting": "{count} lines that look like notes, not rules",
+  "fileTitle": "Rules from a project file",
+  "notesTitle": "Notes, not rules?",
+  "fileLead": "These lines are new or changed in the project's own file. Anyone who works in the folder can write there, so they wait for you. Ticked lines become rules for every agent in this project.",
+  "notesLead": "These lines came in from your files before, but they look like headings or pointers to other files. Tick a line only if it is really a rule.",
+  "addOne": "Add 1 rule",
+  "addCount": "Add {count} rules",
+  "denyAll": "Deny all",
+  "untickedDropped": "Unticked lines are denied and do not come back. You can change or delete rules later in Library › Rules.",
+  "addRules": "Add rules"
 }

@@ -5307,3 +5307,9 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 /* R40: a quiet footer line; it gives way (shortens) before the section names fold to icons. */
 .mind-reach-chip { flex:0 1 auto; min-width:28px; overflow:hidden; }
 .mind-reach-chip-text { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0; }
+.rule-file-lines{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rule-file-lines label{display:flex;align-items:flex-start;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer}
+.rule-file-lines label:hover{background:var(--row-hover,rgba(255,255,255,.04))}
+.rule-file-lines input[type=checkbox]{width:14px;height:14px;min-width:0;flex:none;margin:3px 0 0;padding:0;appearance:auto}
+.rule-file-lead{margin:0 0 12px;color:var(--text-2,var(--muted));font-size:13px;line-height:1.5}
+.rule-file-lines label{padding:4px 8px}

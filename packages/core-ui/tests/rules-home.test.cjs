@@ -62,10 +62,12 @@ test('Library › Rules: places under Rules in the sidebar; a place shows only i
 });
 
 test('Approvals › Waiting for me: an agent\'s rule idea is a request with Add rule / Deny (file lines never are)', async () => {
-  assert.deepEqual(ruleIdeas([{ id: 'a', source: 'agent' }, { id: 'f', source: 'file' }]).map(i => i.id), ['a']);
+  const grouped = ruleIdeas([{ id: 'a', source: 'agent' }, { id: 'f1', source: 'file', projectId: 'p1', reason: 'From Shop/CLAUDE.md', text: 'One' }, { id: 'f2', source: 'file', projectId: 'p1', reason: 'From Shop/CLAUDE.md', text: 'Two' }, { id: 'n1', source: 'file', projectId: null, reason: 'Not a rule? It looks like a note.', text: 'Full text: x.md' }]);
+  assert.deepEqual(grouped.map(i => i.id), ['a', 'file:p1:Shop/CLAUDE.md', 'file::notes'], 'one request per file');
+  assert.deepEqual(grouped[1].lines.map(l => l.id), ['f1', 'f2']); assert.equal(grouped[1].file, 'Shop/CLAUDE.md'); assert.equal(grouped[2].notes, true);
   const sent = [];
   let ideas = [{ id: 'r1', text: 'Ask before installing a package', when: null, projectId: 'p1', who: 'all', targets: [], suggestedBy: 'coder', reason: 'I learned it', createdAt: '', source: 'agent', status: 'suggested' }];
-  const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => { sent.push(`${r.method} ${r.path}`);
+  const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => { sent.push(`${r.method} ${r.path}`); if (/\/(accept|dismiss)$/.test(r.path) && r.body !== undefined) return { status: 403, body: {} }; // the bridge takes no body here
     if (r.path === '/api/agent-rules') return { status: 200, body: { rules: [], suggestions: ideas } };
     if (r.path === '/api/chat/projects') return { status: 200, body: { projects: [{ id: 'p1', name: 'agent_player' }] } };
     if (r.path === '/api/agents') return { status: 200, body: { agents: [{ id: 'coder', name: 'Coder' }] } };
@@ -89,6 +91,35 @@ test('Approvals › Waiting for me: an agent\'s rule idea is a request with Add 
   sent.length = 0;
   await act(async () => root.render(React.createElement(ApprovalPage, { client: { ...client, getSnapshot: () => ({ user: { role: 'member' } }) }, active: true }))); await flush();
   assert.equal(sent.filter(x => x.includes('/api/agent-rules')).length, 0);
+  await act(async () => root.unmount()); box.remove();
+});
+
+test('Approvals: a project file\'s new lines are one request; ticked lines are added, the others denied', async () => {
+  const sent = [];
+  const line = (id, text) => ({ id, text, when: null, projectId: 'p1', who: 'all', targets: [], suggestedBy: null, reason: 'From agent_player/CLAUDE.md', createdAt: '', source: 'file', status: 'suggested' });
+  let ideas = [line('l1', 'Run the type check before you say a change is done.'), line('l2', 'Write every commit message in English.')];
+  const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => { sent.push(`${r.method} ${r.path}`); if (/\/(accept|dismiss)$/.test(r.path) && r.body !== undefined) return { status: 403, body: {} }; // the bridge takes no body here
+    if (r.path === '/api/agent-rules') return { status: 200, body: { rules: [], suggestions: ideas } };
+    if (r.path === '/api/chat/projects') return { status: 200, body: { projects: [{ id: 'p1', name: 'agent_player' }] } };
+    if (r.path === '/api/agents') return { status: 200, body: { agents: [] } };
+    if (r.path.startsWith('/api/approvals')) return { status: 200, body: { approvals: [] } };
+    if (/^\/api\/agent-rules\/l\d\/(accept|dismiss)$/.test(r.path)) { ideas = ideas.filter(i => !r.path.includes(`/${i.id}/`)); return { status: 200, body: {} }; }
+    return { status: 404, body: {} }; } };
+  const { box, root } = await mount(React.createElement(ApprovalPage, { client, active: true }));
+  await flush(); await flush();
+  const rows = box.querySelectorAll('[data-rule-idea]');
+  assert.equal(rows.length, 1, 'one request for the file');
+  assert.match(rows[0].textContent, /2 new lines in agent_player\/CLAUDE\.md/);
+  await act(async () => rows[0].click()); await flush();
+  const insp = box.querySelector('.approval-inspector');
+  assert.match(insp.textContent, /Rules from a project file/);
+  const boxes = insp.querySelectorAll('.rule-file-lines input[type=checkbox]');
+  assert.equal(boxes.length, 2); assert.ok(boxes[0].checked && boxes[1].checked);
+  await act(async () => boxes[1].click()); await flush();
+  const add = [...insp.querySelectorAll('button')].find(b => b.textContent === 'Add 1 rule');
+  assert.ok(add, 'the button counts the ticked lines');
+  await act(async () => add.click()); await flush();
+  assert.ok(sent.includes('POST /api/agent-rules/l1/accept')); assert.ok(sent.includes('POST /api/agent-rules/l2/dismiss'));
   await act(async () => root.unmount()); box.remove();
 });
 
