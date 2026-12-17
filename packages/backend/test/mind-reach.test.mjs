@@ -3,7 +3,7 @@
 // write outside the project always asks the owner in "Read everywhere"; other agents keep their projects.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -56,6 +56,13 @@ test('the guard: home folders yes; keys, Library, Girru data, other users and sy
   assert.match(homeReadRefusal(join(home, '.data', 'note.txt')), /Girru/);
   assert.match(homeReadRefusal(otherUser), /outside your home/);
   assert.match(homeReadRefusal('/etc/hosts'), /outside your home/);
+  // Another spelling of a key folder is the same folder on macOS and Windows.
+  if (process.platform === 'darwin' || process.platform === 'win32') assert.match(homeReadRefusal(join(home, '.SSH', 'id_ed25519')), /keys/);
+  // A new file behind a link to a key folder is checked on its real place.
+  symlinkSync(ssh, join(notes, 'keys-link'));
+  assert.match(homeReadRefusal(join(notes, 'keys-link', 'new', 'file.txt')), /keys/);
+  // Shell history, token files and coding-app sign-ins stay closed.
+  for (const f of ['.zsh_history', '.netrc', '.git-credentials', join('.codex', 'auth.json'), join('.claude', 'x.json')]) assert.match(homeReadRefusal(join(home, f)), /keys|settings/, f);
 });
 
 const { createConversation, createProject } = await import(join(backend, 'src/repositories/chat-conversations.ts'));

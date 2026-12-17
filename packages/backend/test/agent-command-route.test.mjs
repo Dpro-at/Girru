@@ -94,6 +94,7 @@ test('R40: What Mind can reach — everyone signed in reads it, only the owner c
   assert.equal((await call(null, undefined, '/api/me/mind-reach', 'GET')).statusCode, 401);
   const seen = (await call('cr-user', undefined, '/api/me/mind-reach', 'GET')).json();
   assert.equal(seen.canChange, false); assert.ok(['projects', 'read', 'change'].includes(seen.level));
+  assert.deepEqual(seen.projects, []); assert.equal(seen.mac, 'not-needed');
   assert.equal((await call('cr-user', { level: 'change' }, '/api/me/mind-reach', 'PUT')).statusCode, 403);
   assert.equal((await call('cr-owner', { level: 'all' }, '/api/me/mind-reach', 'PUT')).statusCode, 400);
   assert.equal((await call('cr-owner', { level: 'read', extra: 1 }, '/api/me/mind-reach', 'PUT')).statusCode, 400);

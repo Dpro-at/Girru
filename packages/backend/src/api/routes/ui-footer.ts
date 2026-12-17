@@ -140,6 +140,8 @@ export async function mindReachRoutes(fastify: FastifyInstance) {
     const owner = actor.role === 'owner' ? actor.userId : (await q.one<{ id: string }>("SELECT id FROM users WHERE role = 'owner' AND status = 'active' ORDER BY created_at LIMIT 1"))?.id;
     if (!owner) return reply.code(404).send({ error: 'No owner', code: 'not_found' });
     const level = await mindReach(owner);
+    // Only the owner sees the owner's project names and the macOS state; others see the level alone.
+    if (actor.role !== 'owner') return { level, levels: MIND_REACH_LEVELS, canChange: false, projects: [], mac: 'not-needed' };
     const projects = (await q.all<{ name: string }>('SELECT name FROM chat_projects WHERE user_id = ? AND folder IS NOT NULL ORDER BY name LIMIT 50', owner).catch(() => [])).map((p) => p.name);
     return { level, levels: MIND_REACH_LEVELS, canChange: actor.role === 'owner', projects, mac: level === 'projects' ? 'not-needed' : macAccess() };
   });
