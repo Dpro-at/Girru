@@ -524,7 +524,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {/* NOTIFY-01: a new computer asking to join is a side card now (Allow / Don't allow); the same-setup request keeps its notice. */}
     {ACCOUNT_MOVE && owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')} sameSetupOnly/>}
     {/* ACCOUNT-ONLINE-01: the Girru password is required (FR2a, NC1 · 3). */}
-    {owner && mode === 'live' && !phone && <PasswordGate client={client} enabled={owner && mode === 'live'}/>}
+    {/* Owner, 2026-12-18: the Girru password is asked only for moving work between computers (off); it stays in Settings › Account. */}
+    {ACCOUNT_MOVE && owner && mode === 'live' && !phone && <PasswordGate client={client} enabled={owner && mode === 'live'}/>}
     {noticesOn && <NoticeCards client={client} onOpen={openPlace} onSettings={()=>openSettings('general')}/>}
     {noticesOn && <NoticeCenter client={client} onOpen={openPlace} onSettings={()=>openSettings('general')}/>}
     <CommandPalette open={palette} commands={commands} onClose={() => setPalette(false)}

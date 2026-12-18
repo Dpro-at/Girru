@@ -45,6 +45,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const [selected, setSelected] = useState('');
   // CP17 E: the sidebar's search and filter; the filter is remembered while Girru is open (no browser storage).
   const [query, setQuery] = useState('');
+  // Owner, 2026-12-18: linking this computer to the account is optional; the Google question shows only when asked for.
+  const [linking, setLinking] = useState(false);
   const [place, setPlaceState] = useState<Place>(() => lastPlace);
   const setPlace = (v: Place) => { lastPlace = v; setPlaceState(v); };
   const searchRef = useRef<HTMLInputElement>(null);
@@ -191,7 +193,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   if (!view) main = <div className="dk-empty"><p role="status">{tr('computers-section.readingYourComputers')}</p></div>;
   // Right after Girru starts it reconnects to the account by itself: say so, never offer to add a computer that is already added.
   else if (account === undefined || account?.configured && !!account.mapping && !account.connected && !(account as {resumeRefused?: boolean}).resumeRefused || account?.connected && account.view?.deviceStatus === 'approved' && !usable) main = <div className="dk-empty computers-empty" role="status"><UiIcon name="screen" size={28}/><b>{account?.connected ? tr('computers-section.gettingYourComputersReady') : tr('computers-section.connectingToYourAccount')}</b><p>{tr('computers-section.thisTakesAFewSeconds')}</p></div>;
-  else if (!usable || account?.view?.deviceStatus === 'pending') main = <div className="computers-main"><AddThisComputer client={client} status={account} knownName={(self ? nameOf(self.id, self.name) : accountSelf ? nameOf(accountSelf.id, accountSelf.label) : '').trim() || undefined}/></div>;
+  else if (!usable && account?.view?.deviceStatus !== 'pending' && !linking) main = <div className="dk-empty computers-empty computers-alone"><UiIcon name="screen" size={28}/><b>{(self ? nameOf(self.id, self.name) : accountSelf ? nameOf(accountSelf.id, accountSelf.label) : '').trim() || tr('computers-section.thisComputer')}</b><p>{tr('computers-section.worksOnItsOwn')}</p><p><small>{tr('computers-section.linkIsOptional')}</small></p><button type="button" onClick={() => setLinking(true)}>{tr('computers-section.linkThisComputer')}</button></div>;
+  else if (!usable || account?.view?.deviceStatus === 'pending') main = <div className="computers-main">{account?.view?.deviceStatus !== 'pending' && <p><button type="button" className="link-button" onClick={() => setLinking(false)}>{tr('computers-section.notNow')}</button></p>}<AddThisComputer client={client} status={account} knownName={(self ? nameOf(self.id, self.name) : accountSelf ? nameOf(accountSelf.id, accountSelf.label) : '').trim() || undefined}/></div>;
   else if (selectedPerson) main = <div className="computers-main">
       <header className="computers-head">
         <span className="computers-tile"><Avatar person name={personName(selectedPerson.person)} size={26}/></span>

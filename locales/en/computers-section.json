@@ -103,5 +103,9 @@
   "statusWorksOn": "{state} · works on {project}",
   "statusNoProject": "{state} · no project yet",
   "tryingAgain": "Trying again.",
-  "stillCannotStart": "It still cannot start. Fix the reason shown, then try again."
+  "stillCannotStart": "It still cannot start. Fix the reason shown, then try again.",
+  "worksOnItsOwn": "This computer works on its own.",
+  "linkIsOptional": "Link it to your account only if you want to add your other computers and people by their ID.",
+  "linkThisComputer": "Link to your account…",
+  "notNow": "Not now"
 }
