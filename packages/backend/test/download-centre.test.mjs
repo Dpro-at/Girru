@@ -67,9 +67,15 @@ function listFor(id, body, extra = {}) {
 const folder = () => mkdtempSync(join(tmpdir(), 'dl-centre-'));
 const plenty = async () => 1e12;
 
-test('the shipped list is valid and keeps outside items as being checked', () => {
+test('the shipped list is valid; a single-file item is pinned and carries its recorded hash', () => {
   assert.ok(SHIPPED_DOWNLOADS.length >= 2);
-  for (const row of SHIPPED_DOWNLOADS) assert.equal(row.file, undefined, `${row.id} must stay unchecked until its hash is recorded`);
+  const files = SHIPPED_DOWNLOADS.filter(row => row.file);
+  // Only the Whisper models so far: their SHA-256 is the publisher's at one pinned revision (in the address).
+  assert.deepEqual(files.map(row => row.id).sort(), ['whisper-large', 'whisper-large-fast']);
+  for (const row of files) {
+    assert.match(row.file.url, /\/resolve\/[a-f0-9]{40}\//, `${row.id} must name a pinned revision`);
+    assert.match(row.file.sha256, /^[a-f0-9]{64}$/);
+  }
 });
 
 test('the list refuses plain http, foreign hosts and a single file without a name', () => {

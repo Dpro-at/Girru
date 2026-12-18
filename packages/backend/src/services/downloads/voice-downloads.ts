@@ -2,7 +2,7 @@
  * The portable voice models (Settings › Voice) as Downloads items (DOWNLOADS-01).
  * Same pinned revisions, files, sizes and fingerprints as core-ui/scripts/portable-voice-models.json;
  * a test keeps both equal. The voice host uses the files from Downloads when they are there.
- * Generated from that file; edit both together.
+ * Generated from that file; edit both together. Names are the Voice page names (one name per thing).
  */
 /** Hugging Face serves large files from its file hosts after a redirect; only these are followed. */
 export const HF_HOSTS = ['huggingface.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co'];
@@ -11,7 +11,7 @@ export const HF_HOSTS = ['huggingface.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co'
 export const VOICE_DOWNLOADS: unknown[] = [
   {
     "id": "voice-chatterbox-torch",
-    "name": "Chatterbox Multilingual",
+    "name": "Natural voice for any computer",
     "publisher": "Resemble AI",
     "summary": "Speaks 23 languages and can copy a voice. Runs on the processor or graphics card.",
     "group": "models",
@@ -69,7 +69,7 @@ export const VOICE_DOWNLOADS: unknown[] = [
   },
   {
     "id": "voice-supertonic-3",
-    "name": "Supertonic 3",
+    "name": "Compact voice",
     "publisher": "Supertone",
     "summary": "A small voice for many languages, Arabic included. Runs on the processor.",
     "group": "models",
@@ -193,7 +193,7 @@ export const VOICE_DOWNLOADS: unknown[] = [
   },
   {
     "id": "voice-kitten-nano",
-    "name": "KittenTTS Nano",
+    "name": "English only, tiny",
     "publisher": "KittenML",
     "summary": "A very small English voice. Runs on the processor.",
     "group": "models",
@@ -242,7 +242,7 @@ export const VOICE_DOWNLOADS: unknown[] = [
   },
   {
     "id": "voice-piper-voices",
-    "name": "Piper",
+    "name": "Fast voice",
     "publisher": "Rhasspy",
     "summary": "One Arabic and one English voice. Small and fast.",
     "group": "models",
@@ -299,4 +299,32 @@ export const VOICE_DOWNLOADS: unknown[] = [
       ]
     }
   }
+];
+
+/**
+ * Listening (speech to text, local-stt.ts): the Whisper models whisper.cpp publishes, pinned at one revision.
+ * local-stt uses the copy in Downloads when ~/.local/share/dpro/whisper has none.
+ */
+const WHISPER_BASE = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/';
+export const WHISPER_DOWNLOADS: unknown[] = [
+  {
+    id: 'whisper-large',
+    name: 'Whisper large',
+    publisher: 'OpenAI, packed by whisper.cpp',
+    summary: 'Understands speech best, dialects included. Used for listening when it is here.',
+    group: 'models',
+    usedBy: ['Voice'],
+    licence: { id: 'MIT', words: 'MIT licence: free to use, also in your own work.', terms: 'https://github.com/openai/whisper/blob/main/LICENSE' },
+    file: { url: `${WHISPER_BASE}ggml-large-v3-q5_0.bin`, hosts: HF_HOSTS, bytes: 1081140203, sha256: 'd75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1', kind: 'file', name: 'ggml-large-v3-q5_0.bin' },
+  },
+  {
+    id: 'whisper-large-fast',
+    name: 'Whisper large, faster',
+    publisher: 'OpenAI, packed by whisper.cpp',
+    summary: 'Listens faster with a little less care. Used when Whisper large is not here.',
+    group: 'models',
+    usedBy: ['Voice'],
+    licence: { id: 'MIT', words: 'MIT licence: free to use, also in your own work.', terms: 'https://github.com/openai/whisper/blob/main/LICENSE' },
+    file: { url: `${WHISPER_BASE}ggml-large-v3-turbo-q5_0.bin`, hosts: HF_HOSTS, bytes: 574041195, sha256: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2', kind: 'file', name: 'ggml-large-v3-turbo-q5_0.bin' },
+  },
 ];

@@ -8,10 +8,15 @@ import {ENGINE_WORDS,FitBadge,LanguageList,computerWord,engineName,languageName,
 import type {Catalog,Model} from './voice-ui';
 import { tr, trn } from './i18n';
 
-export type EngineActions={install(m:Model):void;use(id:string):void;remove(m:Model):void;languages(list:string[]):void;refresh():void};
+export type EngineActions={install(m:Model):void;use(id:string):void;remove(m:Model):void;languages(list:string[]):void;refresh():void;show?(m:Model):void};
+// DOWNLOADS-01 (DL5): the engine's files in App Store › Downloads, when it is listed there.
+export type EngineDownload={state:string;progress:number|null};
 type Job={model:string;stage:'download'|'try';progress?:number}|null;
 
-export function VoiceEngines({data,busy,job,stt,actions,onBack,focus}:{data:Catalog;busy:boolean;job:Job;stt:boolean|null;actions:EngineActions;onBack:()=>void;focus?:string}){
+export function VoiceEngines({data,busy,job:ownJob,stt,actions,onBack,focus,downloads={}}:{data:Catalog;busy:boolean;job:Job;stt:boolean|null;actions:EngineActions;onBack:()=>void;focus?:string;downloads?:Record<string,EngineDownload>}){
+ // A download started in App Store › Downloads shows here the same way (DL5).
+ const busyIn=Object.entries(downloads).find(([,d])=>d.state==='downloading'||d.state==='waiting');
+ const job:Job=ownJob??(busyIn?{model:busyIn[0],stage:'download',progress:busyIn[1].progress??undefined}:null);
  const c=data.computer,word=computerWord(c);
  const engines=data.models,best=engines.find(m=>m.id===data.recommendedEngine);
  const [selected,setSelected]=useState(focus||data.recommendedEngine||engines[0]?.id||'');
@@ -30,7 +35,7 @@ export function VoiceEngines({data,busy,job,stt,actions,onBack,focus}:{data:Cata
   <span className="vs-engine-icon"><UiIcon name={w?.icon??'cpu'} size={16}/></span>
   <span className="vs-engine-text"><span>{engineName(m.id)}<FitBadge fit={m.fit} computer={c}/></span><small>{w?.says??''} · {m.languages.length===1?tr('voice.languageOnly', { language: String(languageName(m.languages[0])) }):m.languages.length===2?tr('voice.twoLanguages', { first: String(languageName(m.languages[0])), second: String(languageName(m.languages[1])) }):tr('voice.languageCount', { count: m.languages.length })}</small></span>
   <span className="vs-engine-state">{state(m)}</span></button>;};
- const items=(m:Model)=>[{label:tr('voice.aboutThisEngine'),icon:'info' as UiIconName,run:()=>setAbout(m)},...(m.installed?[{label:tr('voice.useThisEngine'),icon:'check' as UiIconName,disabled:!m.defaultable||data.engineId===m.id||!m.runtimeAvailable,run:()=>actions.use(m.id)},'sep' as const,{label:tr('voice.removeDownload'),icon:'trash' as UiIconName,danger:true,run:()=>actions.remove(m)}]:[{label:tr('voice.download', { size: String(size(m.downloadBytes)) }),icon:'download' as UiIconName,disabled:busy||!m.compatible,run:()=>actions.install(m)}])];
+ const items=(m:Model)=>[{label:tr('voice.aboutThisEngine'),icon:'info' as UiIconName,run:()=>setAbout(m)},...(m.installed?[{label:tr('voice.useThisEngine'),icon:'check' as UiIconName,disabled:!m.defaultable||data.engineId===m.id||!m.runtimeAvailable,run:()=>actions.use(m.id)},'sep' as const,{label:downloads[m.id]?.state==='added'?tr('voice.forget'):tr('voice.removeDownload'),icon:'trash' as UiIconName,danger:true,run:()=>actions.remove(m)}]:[{label:tr('voice.download', { size: String(size(m.downloadBytes)) }),icon:'download' as UiIconName,disabled:busy||!m.compatible,run:()=>actions.install(m)}])];
  const can=(yes:boolean,t:string)=><span className="vs-can" data-yes={yes||undefined}><UiIcon name={yes?'check':'close'} size={13}/>{t}</span>;
  const spoken=data.yourLanguages.filter(l=>chosen?.languages.includes(l));
  const why=(m:Model)=>m.fit.label==='best'?(m.id==='chatterbox-multilingual-v3'?tr('voice.whyBestAppleGraphics',{word}):m.id==='chatterbox-torch'?tr('voice.whyBestGraphicsCard'):tr('voice.whyBestSmall'))
@@ -68,6 +73,7 @@ export function VoiceEngines({data,busy,job,stt,actions,onBack,focus}:{data:Cata
      :chosen.installed?(data.engineId===chosen.id?<span className="vs-ok"><UiIcon name="check" size={13}/>{tr('voice.readyAndInUse')}</span>:chosen.defaultable?<button type="button" className="primary" disabled={busy||!chosen.runtimeAvailable} onClick={()=>actions.use(chosen.id)}>{tr('voice.useThisEngine')}</button>:<span className="vs-ok"><UiIcon name="check" size={13}/>{tr('voice.downloaded')}</span>)
      :<button type="button" className="primary" disabled={busy||!chosen.compatible||chosen.fit.needsSpace||(!chosen.runtimeAvailable&&!chosen.runtimeInstallAvailable)} onClick={()=>actions.install(chosen)}><UiIcon name="download" size={14}/>{trn('voice.download', { size: size(chosen.downloadBytes) })}</button>}
     {!chosen.installed&&chosen.compatible&&!chosen.runtimeAvailable&&!chosen.runtimeInstallAvailable&&<small className="vs-muted">{tr('voice.thisComputerNeedsPython3')}</small>}
+    {actions.show&&downloads[chosen.id]&&(job?.model===chosen.id||downloads[chosen.id].state!=='available')&&<button type="button" className="link-button" onClick={()=>actions.show?.(chosen)}><UiIcon name="download" size={13}/>{tr('voice.showInDownloads')}</button>}
    </aside>}
   </div>
   <ContextMenu menu={menu.menu} onClose={menu.close}/>

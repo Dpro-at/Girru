@@ -13,7 +13,7 @@
  *   shows here and starts from here, and its own code checks it.
  */
 import { z } from 'zod';
-import { VOICE_DOWNLOADS } from './voice-downloads.js';
+import { VOICE_DOWNLOADS, WHISPER_DOWNLOADS } from './voice-downloads.js';
 
 export const DOWNLOAD_ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
 export const DOWNLOAD_MAX_BYTES = 8 * 1024 * 1024 * 1024; // 8 GB: phone systems are big
@@ -154,6 +154,7 @@ export const SHIPPED_DOWNLOADS: DownloadItem[] = parseDownloadList([
     handler: { id: 'memory-helper', bytes: 640 * 1024 * 1024 },
   },
   ...VOICE_DOWNLOADS,
+  ...WHISPER_DOWNLOADS,
 ]);
 
 /** The size of an item, when known. */

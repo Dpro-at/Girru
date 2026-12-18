@@ -154,3 +154,13 @@ test('the shipped voice items match the voice page list file for file', () => {
   }
   assert.ok(SHIPPED_DOWNLOADS.some(item => item.id === 'memory-helper' && item.required && item.handler));
 });
+
+test('voice items in Downloads carry the Voice page names (one name per thing)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const words = JSON.parse(await readFile(new URL('../../../locales/en/voice.json', import.meta.url), 'utf8'));
+  const page = { 'chatterbox-torch': 'engineNaturalAnyComputer', 'supertonic-3': 'engineCompact', 'piper-voices': 'engineFast', 'kitten-nano': 'engineEnglishTiny' };
+  for (const [engine, key] of Object.entries(page)) {
+    const row = SHIPPED_DOWNLOADS.find(r => r.id === `voice-${engine}`);
+    assert.equal(row?.name, words[key], `voice-${engine}`);
+  }
+});

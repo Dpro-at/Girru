@@ -305,7 +305,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const openSettings=(tab:SettingsTab)=>{setSettingsTab(tab);setSettingsVisit(n=>n+1);setPage('settings');};
   // NOTIFY-01: a card's Open goes to a named place of Girru (never a free address).
   const PLACES:readonly Page[]=['computers','reports','browser','rules','code','trading','library','store','approvals','chat','genvr','agents','board','runs','memory','skills','mcp','terminal','specialties','personalities','security','marketing','vault'];
-  const openPlace=(place:string)=>{if(place==='settings')setPage('settings');else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
+  const openPlace=(place:string)=>{if(place==='settings')setPage('settings');else if(place==='downloads'){if(user.role==='owner'){setStoreRequest(r=>({updates:false,downloads:true,n:(r?.n??0)+1}));setPage('store');}}else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
   useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string}>).detail?.place;if(typeof p==='string')openPlace(p);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
   const noticesOn=user.role!=='guest'&&mode==='live'&&!phone;
   const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);

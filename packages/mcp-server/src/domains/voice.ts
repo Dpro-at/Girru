@@ -57,6 +57,8 @@ export async function workspaceVoiceTool(args:Record<string,unknown>,backend:Bac
  if(me?.user?.role!=='owner'||me.user.status!=='active')throw new BackendError('Active owner required',403);
  const post=(body:Any)=>backend.request('POST',PATH,body);
  const catalog=async()=>await backend.request('GET',PATH) as Any;
+ // DOWNLOADS-01 (DL5): engines listed in App Store › Downloads (voice-<engine>) get their files there, like the page.
+ const listed=async(engine:string):Promise<Any|null>=>{try{const r=await backend.request('GET','/api/downloads') as Any;return (Array.isArray(r?.items)?r.items:[]).find((x:Any)=>x?.id==='voice-'+engine)??null;}catch{return null;}};
 
  if(op==='status'){
   const c=await catalog(),voices=(c.voices??[]) as Any[];
@@ -101,9 +103,18 @@ export async function workspaceVoiceTool(args:Record<string,unknown>,backend:Bac
   if(m.installed)return {message:'Already downloaded.',data:{engine,installed:true}};
   if(m.fit?.needsSpace)throw new BackendError('Not enough free space on this computer for this engine',409);
   if(!m.runtimeAvailable){const data=await post({action:'install_runtime',model:engine,confirm:true});return {message:'Setting up the engine first. Follow the job; when it is done, call download again.',data};}
+  const row=await listed(engine);
+  if(row){const dl=`/api/downloads/${encodeURIComponent(row.id)}`;
+   // Agents never accept a publisher's terms: the owner does, in App Store › Downloads (Needs you).
+   if(row.licence?.accept&&!row.accepted){await backend.request('POST',`${dl}/suggest`,{why:'The owner asked for this voice engine.',by:'Voice'});
+    return {message:'Its makers ask the owner to accept their terms. It waits under Needs you in App Store › Downloads; the owner adds it there. Then call use_engine.',data:{engine,download:row.id,needsOwner:true}};}
+   const r=await backend.request('POST',`${dl}/add`,{}) as Any;
+   return {message:'Downloading in App Store › Downloads. Read engines until it shows installed, then use_engine.',data:{engine,download:row.id,state:r?.state??null}};}
   return {message:'Downloading. Follow the job until it is done.',data:await post({action:'install',model:engine,confirm:true})};}
- case 'remove':if(!ENGINES.includes(String(args.engine)))throw bad('Unknown engine');
-  return {message:'Removed from this computer.',data:await post({action:'remove',model:args.engine,confirm:true})};
+ case 'remove':{if(!ENGINES.includes(String(args.engine)))throw bad('Unknown engine');
+  const row=await listed(String(args.engine));
+  if(row?.state==='added'){const r=await backend.request('POST',`/api/downloads/${encodeURIComponent(row.id)}/forget`,{}) as Any;return {message:'Forgotten. The owner can bring it back with Undo in Settings › Voice.',data:{engine:args.engine,download:row.id,kept:r?.kept??null}};}
+  return {message:'Forgotten.',data:await post({action:'remove',model:args.engine,confirm:true})};}
  case 'design':
   if(!VOICE_LANGUAGES.includes(String(args.language))||!['male','female','child'].includes(String(args.voiceType))||!words(args.text,600)||(args.description!==undefined&&(typeof args.description!=='string'||args.description.length>400)))throw bad('language, voiceType, a sample text (up to 600 characters) and an optional description are required');
   return {message:'Making a try of this voice. Follow the job; then save_design with its audio id to keep it.',data:await post({action:'design',language:args.language,voiceType:args.voiceType,description:args.description??'',text:args.text})};

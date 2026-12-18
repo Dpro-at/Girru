@@ -68,6 +68,20 @@ test('download sets up the engine first and respects free space',async()=>{
  assert.deepEqual(posts(calls),[{action:'install_runtime',model:'supertonic-3',confirm:true},{action:'install',model:'piper-voices',confirm:true}]);
 });
 
+test('engines listed in Downloads get their files there; terms stay with the owner',async()=>{
+ const rows=[{id:'voice-piper-voices',state:'available',licence:{accept:true},accepted:null},{id:'voice-supertonic-3',state:'added',licence:{accept:false}}];
+ const calls=[];const backend={request:async(method,path,body)=>{calls.push({method,path,body});if(path==='/api/auth/me')return {user:{role:'owner',status:'active'}};
+  if(path==='/api/downloads')return {items:rows};if(method==='GET')return {...CATALOG,models:CATALOG.models.map(m=>({...m,runtimeAvailable:true}))};return {ok:true,state:'downloading',kept:'voice-supertonic-3-1'};}};
+ const asked=await workspaceVoiceTool({operation:'download',engine:'piper-voices',confirmed:true},backend);
+ assert.equal(asked.data.needsOwner,true);
+ rows[0].accepted={at:'x'};
+ const added=await workspaceVoiceTool({operation:'download',engine:'piper-voices',confirmed:true},backend);
+ assert.equal(added.data.state,'downloading');
+ const gone=await workspaceVoiceTool({operation:'remove',engine:'supertonic-3',confirmed:true},backend);
+ assert.equal(gone.data.kept,'voice-supertonic-3-1');
+ assert.deepEqual(calls.filter(c=>c.method==='POST').map(c=>c.path),['/api/downloads/voice-piper-voices/suggest','/api/downloads/voice-piper-voices/add','/api/downloads/voice-supertonic-3/forget']);
+});
+
 test('cloning needs consent, whose voice it is and a real WAV file',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'voice-mcp-'));const wav=join(dir,'me.wav');
  const head=Buffer.alloc(2000);head.write('RIFF',0,'ascii');head.write('WAVE',8,'ascii');await writeFile(wav,head);

@@ -14,7 +14,9 @@ import type {MenuItem} from './desktop-ui';
 import {browserMic,chooseMicrophone} from './mic';
 import {VoiceEngines} from './VoiceEngines';
 import {avatarPath} from './agent-avatar-contract.js';
-import type {EngineActions} from './VoiceEngines';
+import type {EngineActions,EngineDownload} from './VoiceEngines';
+import {DOWNLOADS_PATH,DOWNLOADS_RESTORE_PATH,downloadActionPath,downloadRow} from './downloads-contract.js';
+import type {DownloadRow} from './downloads-contract.js';
 import {ENGINE_WORDS,Face,LanguageFilter,LanguagePicker,baseLanguage,emptyCatalog,engineName,languageName,origin,size,voiceEngine} from './voice-ui';
 import type {Catalog,Clip,Voice} from './voice-ui';
 import { tr, trn } from './i18n';
@@ -32,7 +34,7 @@ export function sampleNotice(seconds:number){return seconds<MIN_SECONDS?tr('voic
 const seconds=(s:number)=>`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,'0')}`;
 type Toast={id:number;text:string;undo:boolean;then?:()=>void}|null;
 type Job={model:string;stage:'download'|'try';progress?:number}|null;
-type Confirm={title:string;words:string;button:string;danger?:boolean;go:()=>void}|null;
+type Confirm={title:string;words:string;button:string;danger?:boolean;terms?:{words:string;link:string|null};go:()=>void}|null;
 
 // A16: another page (the GenVR Voice tab's Make or copy a voice link) asks Settings › Voice to open New voice.
 let newVoiceWanted=false;const newVoiceListeners=new Set<()=>void>();
@@ -71,6 +73,16 @@ export function VoiceSettings({client}:{client:SessionClient}){
  async function play(result:Record<string,unknown>,id=''){if(typeof result.data!=='string')return;stopAudio();const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));audioUrl.current=url;audio.current=new Audio(url);audio.current.onended=stopAudio;audio.current.onerror=()=>{stopAudio();setFailure(tr('voice.recordingCouldNotBePlayed'));};setSaying({id,phase:'playing'});await audio.current.play();}
  async function wait(result:Record<string,unknown>,progress?:(p:number)=>void){let r=result;const start=Date.now();while(r.status==='running'){if(!alive.current)return null;if(Date.now()-start>1805000)throw Error('This took too long. Try again.');await new Promise(resolve=>setTimeout(resolve,1200));r=await request({action:'job',jobId:r.id});const p=r.progress as {completed?:number;total?:number}|undefined;if(progress&&p?.total)progress(Math.min(1,Number(p.completed)/Number(p.total)));}
   if(r.status==='failed')throw Error(r.errorCode==='disk_space'?'There is not enough free space on this computer.':r.errorCode==='language_unsupported'?'This engine does not speak that language.':'The voice engine could not finish. Check Voice engines.');return (r.result??r) as Record<string,unknown>;}
+ // DOWNLOADS-01 (DL5): portable engines are App Store › Downloads items (voice-<engine>). Their files come through
+ // Downloads, so the progress shows here, in Downloads and in the footer. Not listed there (or not the owner): as before.
+ const [dl,setDl]=useState<Record<string,DownloadRow>>({});
+ async function readDownloads():Promise<Record<string,DownloadRow>>{try{const r=await client.request({method:'GET',path:DOWNLOADS_PATH});const items=r.status===200&&r.body&&typeof r.body==='object'&&Array.isArray((r.body as {items?:unknown}).items)?(r.body as {items:unknown[]}).items:null;if(!items)return {};const next:Record<string,DownloadRow>={};for(const x of items){try{const row=downloadRow(x);if(row.id.startsWith('voice-'))next[row.id.slice(6)]=row;}catch{/* skip */}}if(alive.current)setDl(next);return next;}catch{return {};}}
+ async function downloadAction(path:string,body?:unknown){const r=await client.request({method:'POST',path,...(body?{body}:{})});if(r.status!==200||!r.body||typeof r.body!=='object')throw Error(tr('voice.downloadsDidNotTakeIt'));return r.body as {kept?:string};}
+ async function follow(id:string,progress:(p:number)=>void){const start=Date.now();for(;;){if(!alive.current)return false;if(Date.now()-start>6*3600000)throw Error(tr('voice.downloadsDidNotTakeIt'));const row=(await readDownloads())[id];
+  if(row?.state==='added')return true;if(!row||row.state==='failed')throw Error(tr('voice.downloadFailedInDownloads'));if(row.state==='paused'||row.state==='available')throw Error(tr('voice.downloadStoppedInDownloads'));
+  if(row.size)progress(Math.max(.02,Math.min(1,row.received/row.size)));await new Promise(r=>setTimeout(r,1000));}}
+ useEffect(()=>{if(view!=='engines')return;let stop=false,was='';const tick=async()=>{const rows=await readDownloads();const now=Object.entries(rows).map(([k,r])=>k+r.state).join();if(was&&now!==was)void refresh();was=now;if(!stop)setTimeout(()=>void tick(),Object.values(rows).some(r=>r.state==='downloading'||r.state==='waiting')?1500:6000);};void tick();return()=>{stop=true;};},[view,client]);
+ const engineDownloads:Record<string,EngineDownload>=Object.fromEntries(Object.entries(dl).map(([k,r])=>[k,{state:r.state,progress:r.size?r.received/r.size:null}]));
  async function run(work:()=>Promise<void>){if(busy)return;setBusy(true);setFailure('');try{await work();if(alive.current){await refresh();changed();}}catch(e){if(alive.current)setFailure(e instanceof Error?e.message:tr('voice.voiceActionFailed'));}finally{if(alive.current){setBusy(false);setSaying(s=>s?.phase==='making'?null:s);}}}
 
  const usable=(v:Voice)=>{const m=data.models.find(m=>m.id===voiceEngine(v,data.engineId));return !!m&&m.installed&&m.runtimeAvailable&&m.compatible&&v.authorization!=='unknown';};
@@ -131,14 +143,18 @@ export function VoiceSettings({client}:{client:SessionClient}){
   refresh:()=>void refresh(),
   languages:list=>void run(async()=>{await request({action:'languages',languages:list});}),
   use:id=>void run(async()=>{const before=data.engineId;await request({action:'default_engine',model:id});say(tr('voice.toastEngineInUse',{name:engineName(id)}),before?()=>void run(async()=>{await request({action:'default_engine',model:before});}):undefined);}),
-  remove:m=>setConfirm({title:tr('voice.remove', { engineName: String(engineName(m.id)) }),words:tr('voice.removeEngineWords',{size:String(size(m.downloadBytes))}),button:tr('voice.removeDownloadButton'),danger:true,go:()=>void run(async()=>{await wait(await request({action:'remove',model:m.id,confirm:true}));say(tr('voice.toastEngineRemoved',{name:engineName(m.id)}));})}),
-  install:m=>setConfirm({title:tr('voice.download2', { engineName: String(engineName(m.id)) }),words:tr(m.runtimeAvailable?'voice.installEngineWords':'voice.installEngineWordsWithRuntime',{size:String(size(m.downloadBytes))}),button:tr('voice.download',{size:String(size(m.downloadBytes))}),go:()=>void run(async()=>{
+  remove:m=>{const row=dl[m.id];if(row?.state==='added'){void run(async()=>{const r=await downloadAction(downloadActionPath(row.id,'forget'));await readDownloads();const kept=r.kept;say(tr('voice.toastEngineForgotten',{name:engineName(m.id)}),kept?()=>void run(async()=>{await downloadAction(DOWNLOADS_RESTORE_PATH,{kept});await readDownloads();}):undefined);});return;}
+   setConfirm({title:tr('voice.remove', { engineName: String(engineName(m.id)) }),words:tr('voice.removeEngineWords',{size:String(size(m.downloadBytes))}),button:tr('voice.removeDownloadButton'),danger:true,go:()=>void run(async()=>{await wait(await request({action:'remove',model:m.id,confirm:true}));say(tr('voice.toastEngineRemoved',{name:engineName(m.id)}));})});},
+  install:m=>{const row=dl[m.id],terms=row?.licence.accept&&!row.accepted?{words:row.licence.words,link:row.licence.terms}:undefined;
+   setConfirm({title:tr('voice.download2', { engineName: String(engineName(m.id)) }),words:tr(m.runtimeAvailable?'voice.installEngineWords':'voice.installEngineWordsWithRuntime',{size:String(size(m.downloadBytes))}),terms,button:terms?tr('voice.acceptAndDownload',{size:String(size(m.downloadBytes))}):tr('voice.download',{size:String(size(m.downloadBytes))}),go:()=>void run(async()=>{
    const before=data.engineId;setJob({model:m.id,stage:'download',progress:.05});
    try{if(!m.runtimeAvailable)await wait(await request({action:'install_runtime',model:m.id,confirm:true}));
-    await wait(await request({action:'install',model:m.id,confirm:true}),p=>setJob({model:m.id,stage:'download',progress:p}));
+    if(row){await downloadAction(downloadActionPath(row.id,'add'),{accept:!!terms});if(!await follow(m.id,p=>setJob({model:m.id,stage:'download',progress:p})))return;await refresh();}
+    else await wait(await request({action:'install',model:m.id,confirm:true}),p=>setJob({model:m.id,stage:'download',progress:p}));
     if(m.defaultable){setJob({model:m.id,stage:'try',progress:.9});await request({action:'default_engine',model:m.id});say(tr('voice.toastEngineReadyInUse',{name:engineName(m.id)}),before&&before!==m.id?()=>void run(async()=>{await request({action:'default_engine',model:before});}):undefined);}
     else say(tr('voice.toastEngineReady',{name:engineName(m.id)}));}finally{if(alive.current)setJob(null);}
-  })}),
+  })});},
+  show:()=>window.dispatchEvent(new CustomEvent('girru:open-place',{detail:{place:'downloads'}})),
  };
  const openEngines=(focus='')=>{setEngineFocus(focus);setView('engines');};
 
@@ -146,9 +162,9 @@ export function VoiceSettings({client}:{client:SessionClient}){
  const parts=chosen&&testText.trim()?speechParts(testText,{fixed:data.language,appLanguage:chosen.language}):[];
  const visibleCount=data.voices.length;
 
- if(view==='engines')return <div className="voice-settings vs" aria-label={tr('voice.voiceSettings')}><VoiceEngines data={data} busy={busy} job={job} stt={stt} actions={engineActions} focus={engineFocus} onBack={()=>setView('voices')}/>{failure&&<p className="vs-failure" role="alert">{failure}</p>}{confirmSheet()}<Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/></div>;
+ if(view==='engines')return <div className="voice-settings vs" aria-label={tr('voice.voiceSettings')}><VoiceEngines data={data} busy={busy} job={job} downloads={engineDownloads} stt={stt} actions={engineActions} focus={engineFocus} onBack={()=>setView('voices')}/>{failure&&<p className="vs-failure" role="alert">{failure}</p>}{confirmSheet()}<Notice toast={toast} onUndo={()=>{const t=toast?.then;setToast(null);t?.();}} onDone={id=>setToast(t=>t?.id===id?null:t)}/></div>;
 
- function confirmSheet(){return confirm&&<Sheet title={confirm.title} onClose={()=>setConfirm(null)} actions={<><button type="button" onClick={()=>setConfirm(null)}>{tr('voice.cancel')}</button><button type="button" className="primary" data-danger={confirm.danger||undefined} onClick={()=>{const go=confirm.go;setConfirm(null);go();}}>{confirm.button}</button></>}><p>{confirm.words}</p></Sheet>;}
+ function confirmSheet(){return confirm&&<Sheet title={confirm.title} onClose={()=>setConfirm(null)} actions={<><button type="button" onClick={()=>setConfirm(null)}>{tr('voice.cancel')}</button><button type="button" className="primary" data-danger={confirm.danger||undefined} onClick={()=>{const go=confirm.go;setConfirm(null);go();}}>{confirm.button}</button></>}><p>{confirm.words}</p>{confirm.terms&&<p>{tr('voice.termsAsk',{words:confirm.terms.words})}{confirm.terms.link&&<> <a href={confirm.terms.link} target="_blank" rel="noreferrer">{tr('voice.readTerms')}</a></>}</p>}</Sheet>;}
 
  const recommended=data.models.find(m=>m.id===data.recommendedEngine);
  return <div className="voice-settings vs" aria-label={tr('voice.voiceSettings')}>

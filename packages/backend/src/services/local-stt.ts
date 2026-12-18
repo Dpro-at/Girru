@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { dataPath } from '../config/data-root.js';
 
 export const MAX_AUDIO_BYTES = 6 * 1024 * 1024;
 // VOICE-LANG-01: every language Girru speaks (Whisper understands all of them).
@@ -35,7 +36,9 @@ export const WHISPER_MODELS = ['ggml-large-v3-q5_0.bin', 'ggml-large-v3-turbo-q5
 export function sttSetup() {
   // STT-QUALITY-01 (Mohamed 2026-12-16): the full large-v3 understands dialects better than turbo; used once downloaded.
   const dir = path.join(os.homedir(), '.local/share/dpro/whisper');
-  const model = process.env.DPRO_WHISPER_MODEL || WHISPER_MODELS.map(name => path.join(dir, name)).find(file => existsSync(file)) || path.join(dir, WHISPER_MODELS[WHISPER_MODELS.length - 1]);
+  // DOWNLOADS-01: App Store › Downloads keeps them in <data>/downloads/whisper-large{,-fast}/files.
+  const fromDownloads = (name: string) => dataPath('downloads', name === WHISPER_MODELS[0] ? 'whisper-large' : 'whisper-large-fast', 'files', name);
+  const model = process.env.DPRO_WHISPER_MODEL || WHISPER_MODELS.flatMap(name => [path.join(dir, name), fromDownloads(name)]).find(file => existsSync(file)) || path.join(dir, WHISPER_MODELS[WHISPER_MODELS.length - 1]);
   const whisper = find('DPRO_WHISPER_CLI', ['whisper-cli', 'whisper-cpp']);
   const ffmpeg = find('DPRO_FFMPEG', ['ffmpeg']);
   // A Mac converts the phone's recordings (MP4/AAC) and WAV with its own afconvert when ffmpeg is missing or broken.
