@@ -405,3 +405,32 @@ test('CAPTURE-01: a picture of the page goes to Captures and the clipboard; Undo
   assert.equal(asked.length, 1); assert.equal(asked[0].kind, 'captured'); assert.equal(asked[0].url, ''); assert.equal(fs.existsSync(path.join(captures, asked[0].title)), true);
   await browser.close();
 });
+
+test('CAPTURE-01 P2: the whole page and a picked part', async () => {
+  const f = fakeElectron(), dir = temp(), captures = path.join(dir, 'Captures');
+  const made = [];
+  const img = (tag, size) => ({ tag, isEmpty: () => false, toPNG: () => Buffer.from(tag), getSize: () => size, resize: () => ({ toDataURL: () => 'data:image/png;base64,AAAA' }) });
+  f.electron.nativeImage = { createFromBuffer: buf => { made.push(buf.toString()); return img('whole', { width: 800, height: 3000 }); } };
+  f.electron.clipboard = { writeImage() {} };
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl'), capturesDir: () => captures });
+  await browser.open();
+  const wc = f.views[0].webContents;
+  let rect = 'none';
+  wc.capturePage = async r => { rect = r; return img(r ? 'part' : 'visible', { width: 400, height: 300 }); };
+  wc.debugger.sendCommand = async function (method, params) { this.calls.push([method, params]); return method === 'Page.getLayoutMetrics' ? { cssContentSize: { width: 800.4, height: 99999 } } : method === 'Page.captureScreenshot' ? { data: Buffer.from('whole-png').toString('base64') } : {}; };
+  let picked = { x: 10, y: 20, width: 300, height: 200 }, code = '';
+  wc.executeJavaScriptInIsolatedWorld = async (world, scripts, gesture) => { assert.notEqual(world, 0, 'never the page’s own world'); assert.equal(gesture, true); code = scripts[0].code; return picked; };
+  await browser.command({ action: 'navigate', url: 'https://example.com/' }); await new Promise(r => setTimeout(r, 20));
+  const whole = (await browser.command({ action: 'capture', kind: 'full' })).capture;
+  const shot = wc.debugger.calls.find(c => c[0] === 'Page.captureScreenshot')[1];
+  assert.equal(shot.captureBeyondViewport, true); assert.deepEqual(shot.clip, { x: 0, y: 0, width: 801, height: 16384, scale: 1 }, 'very long pages stop at 16384 px');
+  assert.equal(made[0], 'whole-png'); assert.equal(fs.readFileSync(path.join(captures, whole.name), 'utf8'), 'whole');
+  assert.equal(wc.debugger.isAttached(), false, 'the protocol is let go again when it was not attached before');
+  assert.equal(whole.thumb, 'data:image/png;base64,AAAA');
+  const part = (await browser.command({ action: 'capture', kind: 'part' })).capture;
+  assert.deepEqual(rect, picked); assert.match(code, /Click to capture this part · Esc cancels/); assert.equal(fs.readFileSync(path.join(captures, part.name), 'utf8'), 'part');
+  picked = null; assert.deepEqual(await browser.command({ action: 'capture', kind: 'part' }), { ok: true }, 'Esc saves nothing');
+  picked = { x: -5, y: 0, width: 1e9, height: 2 }; assert.deepEqual(await browser.command({ action: 'capture', kind: 'part' }), { ok: true }, 'a strange answer from the page saves nothing');
+  assert.equal(fs.readdirSync(captures).length, 2);
+  await browser.close();
+});

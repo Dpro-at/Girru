@@ -261,7 +261,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 |---|---|---|
 | **Agent browsing** | Agents can open pages, click, type, fill forms, read pages and take screenshots, within their permissions. | ✅ Built |
 | **Built-in browser** | A browser tab inside Girru with an address bar, device sizes, extensions and import from Chrome. It needs a browser runtime that is not yet in every installer. | 🟡 Partly built |
-| **Page captures** | A picture of the page you see, from the camera button or ⌘⇧S. It is saved in the Captures folder in your data folder and copied to the clipboard, and it never leaves your computer. Whole-page pictures, a chosen part, tab recordings and the Captures place come next. | 🟡 Partly built |
+| **Page captures** | The Capture menu in the Browser: a picture of what you see (⌘⇧S, also in the page's right-click menu), of the whole page, or of one part you point at. It is saved in the Captures folder in your data folder and copied to the clipboard, and it never leaves your computer; a small notice offers Show in folder and Undo. Tab recordings, the Captures place and the Chrome extension come next. | 🟡 Partly built |
 | **Visual page editor** | Select parts of a page and change layout, styles and text, linked to reviewed source changes. | 🧭 Planned |
 
 ## 🔑 Models and connections

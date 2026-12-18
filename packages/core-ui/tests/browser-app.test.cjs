@@ -184,3 +184,12 @@ test('CAPTURE-01: page pictures pass the bridge by file name only, never as a pa
  const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
  assert.match(page,/k==='s'&&e\.shiftKey/,'⌘⇧S takes a picture while Girru has the keys');
 });
+test('CAPTURE-01 P2: the capture kind and its small picture pass the bridge in their exact shape',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e',name='example.com 2026-12-18 13.05.02.png';
+ for(const kind of ['visible','full','part'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture',id,kind}),true,kind);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture',id,kind:'screen'}),false);
+ assert.deepEqual(browserAppResponse(200,{capture:{name,copied:false,thumb:'data:image/png;base64,AAAA'}}),{capture:{name,copied:false,thumb:'data:image/png;base64,AAAA'}});
+ assert.deepEqual(browserAppResponse(200,{capture:{name,thumb:'javascript:alert(1)'}}),{capture:{name,copied:false}});
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserCapture.tsx'),'utf8');
+ assert.match(page,/setTimeout\(onDone,6000\)/,'the notice stays 6 s, longer while the pointer is on it');
+});
