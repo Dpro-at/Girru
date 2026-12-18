@@ -11,7 +11,9 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
  const python = spawnWorker!==spawn ? (env.DPRO_VOICE_PYTHON||env.GENVR_VOICE_PYTHON) : require('./voice-runtime.cjs').voicePython(env);
  const cache = path.resolve(env.DPRO_GENVR_VOICE_MODELS || path.join(os.homedir(), '.genvr/voice-models'));
  const jobs = new Map(); let busy = null;
- const configured = () => !!python && path.isAbsolute(python) && existsSync(python) && existsSync(worker) && existsSync(path.join(directory, 'chatterbox-multilingual-v3.installed.json'));
+ const configured = () => !!python && path.isAbsolute(python) && existsSync(python) && existsSync(worker) && (existsSync(path.join(directory, 'chatterbox-multilingual-v3.installed.json')) || downloadedNow);
+ // DOWNLOADS-01: the Natural voice may be kept by App Store › Downloads instead of the voice-models cache.
+ let downloadedNow = false; const readDownloaded = async () => { const folders = await require('./apple-voice-models.cjs').downloadedModel('chatterbox-multilingual-v3', env); downloadedNow = !!folders; return folders ?? {}; };
  const voices = async () => {
   try { const library = JSON.parse(await fs.readFile(path.join(directory, 'library.json'), 'utf8'));
    return (library.voices || []).filter(v => /^[a-f0-9-]{36}$/.test(v.id) && (v.authorization === 'synthetic-design' || v.authorization === 'publisher-demo' || typeof v.consentAt === 'string') && v.model === 'chatterbox-multilingual-v3' && /^[a-z]{2}$/.test(v.language)).map(v => ({id:v.id,name:String(v.name).slice(0,80),language:v.language}));
@@ -20,6 +22,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
  const error = code => { throw Object.assign(Error(code), {code}); };
  async function call(userId, input) {
   if (!userId) return error('forbidden');
+  const folders = await readDownloaded();
   for (const [id, j] of jobs) if (j.status !== 'working' && Date.now() - j.finished > 60000) jobs.delete(id);
   if (!input) { let library={},settings={};try{library=JSON.parse(await fs.readFile(path.join(directory,'library.json'),'utf8'));settings=JSON.parse(await fs.readFile(path.join(directory,'girru-settings.json'),'utf8'));}catch{} return {available:configured(),voices:await voices(),selectedVoiceId:library.assignments?.['girru:'+userId+':main']??'',readAloud:settings[userId]?.readAloud===true,language:settings[userId]?.language??'auto'}; }
   if (input.action !== 'speak') {
@@ -48,7 +51,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
    try {
     temp = await fs.mkdtemp(path.join(os.tmpdir(), 'girru-voice-')); const output = path.join(temp,'reply.wav');
     await new Promise((resolve,reject) => {
-     const child = spawnWorker(python,[worker], {env:{...env,HF_HUB_CACHE:cache,HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1'},stdio:['pipe','ignore','ignore']}); j.child = child;
+     const child = spawnWorker(python,[worker], {env:{...env,HF_HUB_CACHE:cache,HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',GIRRU_MODEL_FOLDERS:JSON.stringify(folders)},stdio:['pipe','ignore','ignore']}); j.child = child;
      const timer = setTimeout(() => { child.kill('SIGKILL'); reject(Error('timeout')); },180000);
      child.once('error', e => {clearTimeout(timer);reject(e);}); child.once('close', code => {clearTimeout(timer);code === 0 ? resolve() : reject(Error('worker'));});
      child.stdin.on('error', () => {});

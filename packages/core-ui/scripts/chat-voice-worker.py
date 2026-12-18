@@ -6,12 +6,16 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 import huggingface_hub
 from huggingface_hub import snapshot_download
+# DOWNLOADS-01: models App Store › Downloads keeps (repo -> folder); the host passes only complete, checked copies.
+DOWNLOADED = json.loads(os.environ.get("GIRRU_MODEL_FOLDERS") or "{}")
 S3_MODEL = ("mlx-community/S3TokenizerV2", "e0c9886f0e1c35ae85b1f27277416fb19fc72bec")  # Public model commit, not a credential. gitleaks:allow
 
 
 def pinned(repo_id=None, *args, **kwargs):
     # The model loader asks for the tokenizer's latest revision, which offline mode cannot
     # resolve after a pinned install. Serve it the installed pinned commit instead.
+    if repo_id in DOWNLOADED:
+        return DOWNLOADED[repo_id]
     if repo_id == S3_MODEL[0]:
         kwargs["revision"] = S3_MODEL[1]
     return snapshot_download(repo_id, *args, **kwargs)
@@ -23,7 +27,7 @@ import numpy as np
 import soundfile as sf
 from mlx_audio.tts.utils import load_model
 request = json.loads(sys.stdin.readline())
-folder = snapshot_download("mlx-community/chatterbox-multilingual-v3", revision="03565773edd72e949572557597af8063bb49a18a", local_files_only=True)
+folder = pinned("mlx-community/chatterbox-multilingual-v3", revision="03565773edd72e949572557597af8063bb49a18a", local_files_only=True)
 model = load_model(folder)
 
 

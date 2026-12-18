@@ -158,9 +158,43 @@ test('the shipped voice items match the voice page list file for file', () => {
 test('voice items in Downloads carry the Voice page names (one name per thing)', async () => {
   const { readFile } = await import('node:fs/promises');
   const words = JSON.parse(await readFile(new URL('../../../locales/en/voice.json', import.meta.url), 'utf8'));
-  const page = { 'chatterbox-torch': 'engineNaturalAnyComputer', 'supertonic-3': 'engineCompact', 'piper-voices': 'engineFast', 'kitten-nano': 'engineEnglishTiny' };
+  const page = { 'chatterbox-multilingual-v3': 'engineNaturalVoice', 'voice-design-4bit': 'engineDesigner', 'chatterbox-torch': 'engineNaturalAnyComputer', 'supertonic-3': 'engineCompact', 'piper-voices': 'engineFast', 'kitten-nano': 'engineEnglishTiny' };
   for (const [engine, key] of Object.entries(page)) {
     const row = SHIPPED_DOWNLOADS.find(r => r.id === `voice-${engine}`);
     assert.equal(row?.name, words[key], `voice-${engine}`);
   }
+});
+
+test('the Apple-chip voice items match their list file; a part from another repository keeps its own pinned address', () => {
+  const require = createRequire(import.meta.url);
+  for (const model of require('../../core-ui/scripts/apple-voice-models.json')) {
+    const row = SHIPPED_DOWNLOADS.find(item => item.id === `voice-${model.id}`);
+    assert.ok(row, model.id);
+    assert.deepEqual(row.platforms, ['darwin-arm64']);
+    assert.equal(row.set.base, `https://huggingface.co/${model.repo}/resolve/${model.revision}/`);
+    assert.deepEqual(row.set.files.map(f => [f.path, f.bytes, f.sha256 ?? f.git]), model.files.map(f => [f.path, f.size, f.sha256 ?? f.git]));
+    for (const part of model.parts) {
+      const from = row.set.files.filter(f => f.path.startsWith(part.into + '/'));
+      assert.ok(from.length > 0);
+      for (const f of from) assert.deepEqual(f.source, { base: `https://huggingface.co/${part.repo}/resolve/${part.revision}/`, path: f.path.slice(part.into.length + 1) });
+    }
+  }
+  const bad = { id: 'voice-x', name: 'X', publisher: 'P', group: 'models', licence: { id: 'l', words: 'w' }, set: { base: BASE, hosts: ['huggingface.co'], revision: 'r1', files: [{ path: 'p/a.json', bytes: 1, git: 'a'.repeat(40), source: { base: 'https://other.example/x/', path: 'a.json' } }] } };
+  assert.throws(() => parseDownloadList([bad]), /host/);
+});
+
+test('a set file with a source is fetched from that address and kept under its own path', async () => {
+  const body = Buffer.from('tokenizer'), other = 'https://huggingface.co/test/tokenizer/resolve/def456/';
+  const urls = [];
+  const open = async (url) => { urls.push(url); return { status: 200, headers: {}, body: (async function* () { yield url.startsWith(other) ? body : FILES['config.json']; })() }; };
+  const list = parseDownloadList([{ id: 'voice-two', name: 'Two', publisher: 'P', group: 'models', licence: { id: 'MIT', words: 'Free.' },
+    set: { base: BASE, hosts: ['huggingface.co'], revision: 'abc123', files: [
+      { path: 'config.json', bytes: FILES['config.json'].length, git: git(FILES['config.json']) },
+      { path: 'tok/model.bin', bytes: body.length, sha256: sha(body), source: { base: other, path: 'model.bin' } }] } }]);
+  const dir = folder(), centre = createDownloadCentre({ folder: dir, list, open, freeBytes: plenty });
+  await centre.add({ id: 'voice-two' });
+  for (let i = 0; i < 50 && (await centre.item('voice-two')).state !== 'added'; i++) await new Promise(done => setTimeout(done, 10));
+  assert.equal((await centre.item('voice-two')).state, 'added');
+  assert.deepEqual(urls, [`${BASE}config.json`, `${other}model.bin`]);
+  assert.equal(readFileSync(join(dir, 'voice-two', 'files', 'tok', 'model.bin'), 'utf8'), 'tokenizer');
 });

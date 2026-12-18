@@ -71,3 +71,19 @@ test('the place while reading and when it cannot read', () => {
   const failed = renderToStaticMarkup(React.createElement(DownloadsPlace, { client, rows: null, failed: true, reload: () => {}, say: () => {}, onMenu: () => {} }));
   assert.match(failed, /could not be read/);
 });
+
+test('DOWNLOADS-01: the Apple-chip voice engines use a complete Downloads copy only', async () => {
+  const fs = require('node:fs/promises'), path = require('node:path'), os = require('node:os');
+  const { APPLE_VOICE_MODELS, downloadedModel } = require('../scripts/apple-voice-models.cjs');
+  const data = await fs.mkdtemp(path.join(os.tmpdir(), 'apple-voice-')), env = { AGENT_PLAYER_DATA_DIR: data };
+  const m = APPLE_VOICE_MODELS.find(x => x.id === 'chatterbox-multilingual-v3'), kept = path.join(data, 'downloads', 'voice-' + m.id);
+  for (const f of m.files) { const file = path.join(kept, 'files', f.path); await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, ''); await fs.truncate(file, f.size); }
+  assert.equal(await downloadedModel(m.id, env), null, 'no item.json: not kept by Downloads');
+  await fs.writeFile(path.join(kept, 'item.json'), JSON.stringify({ revision: 'other' }));
+  assert.equal(await downloadedModel(m.id, env), null, 'another revision');
+  await fs.writeFile(path.join(kept, 'item.json'), JSON.stringify({ revision: m.revision }));
+  assert.deepEqual(await downloadedModel(m.id, env), { [m.repo]: path.join(kept, 'files'), 'mlx-community/S3TokenizerV2': path.join(kept, 'files', 's3-tokenizer') });
+  await fs.truncate(path.join(kept, 'files', 'config.json'), 1);
+  assert.equal(await downloadedModel(m.id, env), null, 'a file of another size');
+  await fs.rm(data, { recursive: true, force: true });
+});

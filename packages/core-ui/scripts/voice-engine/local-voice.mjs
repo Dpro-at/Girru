@@ -133,6 +133,8 @@ export function createLocalVoice({
   directory = resolve(homedir(), '.genvr', 'voices'),
   python = process.env.GENVR_VOICE_PYTHON,
   modelCache = resolve(homedir(), '.genvr', 'voice-models'),
+  // DOWNLOADS-01: (id) => { repo: folder } when App Store › Downloads keeps a complete copy, else null.
+  downloaded = async () => null,
   generated = async () => {},
   run,
 } = {}) {
@@ -143,6 +145,7 @@ export function createLocalVoice({
   // a cleaned cache folder must show "Download" again instead of failing every voice job.
   const installedModel = async (id) => {
     const model = VOICE_MODELS.find((row) => row.id === id);
+    if (model && !run && (await downloaded(id))) return true;
     if (!model || !(await stat(resolve(directory, id + '.installed.json')).then(() => true, () => false))) return false;
     if (run || !model.modelUrl) return true;
     const snapshots = resolve(modelCache, 'models--' + new URL(model.modelUrl).pathname.slice(1).replace('/', '--'), 'snapshots');
@@ -169,8 +172,9 @@ export function createLocalVoice({
   };
   const invoke =
     run ??
-    ((request) =>
-      new Promise((ok, fail) => {
+    (async (request) => {
+      const folders = Object.assign({}, ...(await Promise.all(VOICE_MODELS.map((row) => downloaded(row.id)))).filter(Boolean));
+      return new Promise((ok, fail) => {
         if (!python)
           return fail(
             new Error(
@@ -178,7 +182,7 @@ export function createLocalVoice({
             ),
           );
         const child = spawn(python, [worker], {
-          env: { ...process.env, HF_HUB_CACHE: modelCache },
+          env: { ...process.env, HF_HUB_CACHE: modelCache, GIRRU_MODEL_FOLDERS: JSON.stringify(folders) },
           stdio: ['pipe', 'pipe', 'pipe'],
         });
         children.add(child);
@@ -209,7 +213,8 @@ export function createLocalVoice({
           }
         });
         child.stdin.end(JSON.stringify(request) + '\n');
-      }));
+      });
+    });
   const job = (work) => {
     if (busy) throw new Error('A voice job is already running.');
     busy = true;

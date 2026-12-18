@@ -303,7 +303,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
       job.received = before + start;
       if (file.bytes === 0) await writeFile(part, '', { mode: 0o600 });
       else if (start < file.bytes) {
-        const response = await open(set.base + file.path.split('/').map(encodeURIComponent).join('/'), { start, signal: job.controller.signal, hosts: set.hosts });
+        const response = await open((file.source?.base ?? set.base) + (file.source?.path ?? file.path).split('/').map(encodeURIComponent).join('/'), { start, signal: job.controller.signal, hosts: set.hosts });
         if (start > 0 && response.status === 200) {
           start = 0;
           job.received = before;

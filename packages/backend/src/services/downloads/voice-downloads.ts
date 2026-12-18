@@ -328,3 +328,179 @@ export const WHISPER_DOWNLOADS: unknown[] = [
     file: { url: `${WHISPER_BASE}ggml-large-v3-turbo-q5_0.bin`, hosts: HF_HOSTS, bytes: 574041195, sha256: '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2', kind: 'file', name: 'ggml-large-v3-turbo-q5_0.bin' },
   },
 ];
+
+/**
+ * The Apple-chip voice models (Natural voice, Voice designer) as Downloads items. Generated from
+ * core-ui/scripts/apple-voice-models.json (a test keeps both equal); the voice engine uses the copy in Downloads.
+ */
+export const APPLE_VOICE_DOWNLOADS: unknown[] = [
+  {
+    "id": "voice-chatterbox-multilingual-v3",
+    "name": "Natural voice",
+    "publisher": "Resemble AI, for Apple chips",
+    "summary": "Sounds most human, copies a voice and speaks 23 languages. Apple chip only.",
+    "licence": {
+      "id": "MIT",
+      "words": "MIT licence: free to use, also in your own work. Its speech tokenizer part names no licence.",
+      "terms": "https://huggingface.co/mlx-community/chatterbox-multilingual-v3",
+      "accept": false
+    },
+    "group": "models",
+    "platforms": [
+      "darwin-arm64"
+    ],
+    "usedBy": [
+      "Voice"
+    ],
+    "set": {
+      "base": "https://huggingface.co/mlx-community/chatterbox-multilingual-v3/resolve/03565773edd72e949572557597af8063bb49a18a/",
+      "hosts": HF_HOSTS,
+      "revision": "03565773edd72e949572557597af8063bb49a18a",
+      "files": [
+        {
+          "path": "Cangjie5_TC.json",
+          "bytes": 1920163,
+          "git": "d77891f84ca1db0d6f7058a4ee081d4bb0bfe88e"
+        },
+        {
+          "path": "README.md",
+          "bytes": 1289,
+          "git": "1227f0d11d0e9b5c73b27acd19045d8954a42ba4"
+        },
+        {
+          "path": "config.json",
+          "bytes": 666,
+          "git": "d53329554e3ca5e3cf7441a9e9cbe0893251b8b1"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 2711113780,
+          "sha256": "e702f2c441e040bd360e59a86c85d462539759d665e41cfd1938adadd74187a3"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 69989,
+          "git": "d27fb3f2fd38ca39b7bbfbf83a13b3c617e551df"
+        },
+        {
+          "path": "s3-tokenizer/README.md",
+          "bytes": 459,
+          "git": "0f7d26c02743dc16f9ea37eff62dd1a38ff1aa6c",
+          "source": {
+            "base": "https://huggingface.co/mlx-community/S3TokenizerV2/resolve/e0c9886f0e1c35ae85b1f27277416fb19fc72bec/",
+            "path": "README.md"
+          }
+        },
+        {
+          "path": "s3-tokenizer/config.json",
+          "bytes": 126,
+          "git": "59938193a24f642ca668d3f692be0a4c2964afcc",
+          "source": {
+            "base": "https://huggingface.co/mlx-community/S3TokenizerV2/resolve/e0c9886f0e1c35ae85b1f27277416fb19fc72bec/",
+            "path": "config.json"
+          }
+        },
+        {
+          "path": "s3-tokenizer/model.safetensors",
+          "bytes": 494868984,
+          "sha256": "928726bc1f206a613d36b8f49e297eae9c5593a21bf9b92ddfe2c23f85eb92cc",
+          "source": {
+            "base": "https://huggingface.co/mlx-community/S3TokenizerV2/resolve/e0c9886f0e1c35ae85b1f27277416fb19fc72bec/",
+            "path": "model.safetensors"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "voice-voice-design-4bit",
+    "name": "Voice designer",
+    "publisher": "Qwen, for Apple chips",
+    "summary": "Makes a new voice from a description. Apple chip only.",
+    "licence": {
+      "id": "Apache-2.0",
+      "words": "Apache 2.0 licence: free to use.",
+      "terms": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit",
+      "accept": false
+    },
+    "group": "models",
+    "platforms": [
+      "darwin-arm64"
+    ],
+    "usedBy": [
+      "Voice"
+    ],
+    "set": {
+      "base": "https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-4bit/resolve/5c390979e4b93af5f2932f90742ca99c7dd04687/",
+      "hosts": HF_HOSTS,
+      "revision": "5c390979e4b93af5f2932f90742ca99c7dd04687",
+      "files": [
+        {
+          "path": "README.md",
+          "bytes": 1068,
+          "git": "adf557c15facb95ce8e352bcb45716f5fbb5d991"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5437,
+          "git": "6683911a4a79648a8d0ea01709d666ab08de361f"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 245,
+          "git": "1872b16d4535564abf2db5d6debe6cddd82b7f2e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671839,
+          "git": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 1625226859,
+          "sha256": "d8627de7ef411f6775182925059e140a9e1edb1fde8feeb540b4fba0edee1e58"
+        },
+        {
+          "path": "model.safetensors.index.json",
+          "bytes": 71786,
+          "git": "914561eb3f7e5e8db03e88a1b47e77c243dacc22"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 127,
+          "git": "0525dd953bb9241912f7147666f0d535165d5d4f"
+        },
+        {
+          "path": "speech_tokenizer/config.json",
+          "bytes": 2336,
+          "git": "06cc8dc4c5ec8a1929086b71b98c313020d9268b"
+        },
+        {
+          "path": "speech_tokenizer/configuration.json",
+          "bytes": 76,
+          "git": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd"
+        },
+        {
+          "path": "speech_tokenizer/model.safetensors",
+          "bytes": 682293092,
+          "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258"
+        },
+        {
+          "path": "speech_tokenizer/preprocessor_config.json",
+          "bytes": 234,
+          "git": "ba40914f4f49ab98a8ca545d4892ef7291a39592"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 7344,
+          "git": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "git": "4783fe10ac3adce15ac8f358ef5462739852c569"
+        }
+      ]
+    }
+  }
+];

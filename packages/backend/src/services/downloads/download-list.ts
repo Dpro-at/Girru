@@ -13,7 +13,7 @@
  *   shows here and starts from here, and its own code checks it.
  */
 import { z } from 'zod';
-import { VOICE_DOWNLOADS, WHISPER_DOWNLOADS } from './voice-downloads.js';
+import { APPLE_VOICE_DOWNLOADS, VOICE_DOWNLOADS, WHISPER_DOWNLOADS } from './voice-downloads.js';
 
 export const DOWNLOAD_ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
 export const DOWNLOAD_MAX_BYTES = 8 * 1024 * 1024 * 1024; // 8 GB: phone systems are big
@@ -70,6 +70,8 @@ export const DownloadItemSchema = z.object({
       sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       /** Git blob id (SHA-1 of "blob <size>\0" + content) for small files the publisher lists without SHA-256. */
       git: z.string().regex(/^[a-f0-9]{40}$/).optional(),
+      /** A file another pinned address serves (e.g. a model's tokenizer from its own repository): base + path there. */
+      source: z.object({ base: z.url(), path: z.string().regex(SET_PATH) }).optional(),
     })).min(1).max(200),
   }).optional(),
   /** Downloaded by another part of Girru (see DownloadHandler); `bytes` is the size to show. */
@@ -92,6 +94,11 @@ export function parseDownloadList(raw: unknown): DownloadItem[] {
       const paths = new Set<string>();
       for (const file of row.set.files) {
         if (!file.sha256 && !file.git) throw new Error(`${row.id}: ${file.path} has no fingerprint.`);
+        if (file.source) {
+          const from = new URL(file.source.base);
+          if (from.protocol !== 'https:' || !file.source.base.endsWith('/')) throw new Error(`${row.id}: ${file.path} must come from an https address ending in /.`);
+          if (!row.set.hosts.includes(from.hostname.toLowerCase())) throw new Error(`${row.id}: ${file.path} comes from a host not on its hosts list.`);
+        }
         if (paths.has(file.path.toLowerCase())) throw new Error(`${row.id}: ${file.path} twice.`);
         paths.add(file.path.toLowerCase());
       }
@@ -153,6 +160,7 @@ export const SHIPPED_DOWNLOADS: DownloadItem[] = parseDownloadList([
     licence: { id: 'Apache-2.0', words: 'Apache 2.0 licence: free to use. Ollama keeps the model on this computer.' },
     handler: { id: 'memory-helper', bytes: 640 * 1024 * 1024 },
   },
+  ...APPLE_VOICE_DOWNLOADS,
   ...VOICE_DOWNLOADS,
   ...WHISPER_DOWNLOADS,
 ]);

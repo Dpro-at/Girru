@@ -10,6 +10,24 @@ MODELS = {
 S3_MODEL = ("mlx-community/S3TokenizerV2", "e0c9886f0e1c35ae85b1f27277416fb19fc72bec")  # Public model commit, not a credential. gitleaks:allow
 
 
+def use_downloaded():
+    """DOWNLOADS-01: models App Store › Downloads keeps (repo -> folder); the host passes only complete, checked copies."""
+    import os
+    import huggingface_hub
+    folders = json.loads(os.environ.get("GIRRU_MODEL_FOLDERS") or "{}")
+    original = huggingface_hub.snapshot_download
+    if not folders or getattr(original, "uses_downloads", False):
+        return
+
+    def local(repo_id=None, *args, **kwargs):
+        if repo_id in folders:
+            return folders[repo_id]
+        return original(repo_id, *args, **kwargs)
+
+    local.uses_downloads = True
+    huggingface_hub.snapshot_download = local
+
+
 def pin_tokenizer():
     """The model loader asks for the tokenizer's latest revision, which offline mode cannot resolve
     after a pinned install. Serve it the installed pinned commit instead."""
@@ -29,6 +47,7 @@ def pin_tokenizer():
 def main():
     request = json.loads(sys.stdin.readline())
     repo, revision = MODELS[request["model"]]
+    use_downloaded()
     if request["action"] == "demo":
         import io
         from urllib.request import urlopen
