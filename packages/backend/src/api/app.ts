@@ -154,6 +154,7 @@ import { worldBuilderRoutes } from './routes/world-builder.js';
 import { extensionsRoutes } from './routes/extensions.js';
 import { systemRoutes } from './routes/system.js';
 import { appUpdateRoutes } from './routes/app-updates.js';
+import { downloadsRoutes } from './routes/downloads.js';
 import { voiceSettingsBridgeRoutes } from './routes/voice-settings-bridge.js';
 import {loadCallCenterRuntime} from '../services/call-center-runtime.js';
 import { agentFilesRoutes } from './routes/agent-files.js';
@@ -551,6 +552,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   const callCenter=await loadCallCenterRuntime().catch(()=>{fastify.log.warn('Call Center is unavailable; add it again from the Store.');return null;});
   if(callCenter)await fastify.register(async scope=>{scope.addHook('onRequest',async()=>callCenter.check());await callCenter.routes.registerTelephonyRoutes(scope);});
   await fastify.register(appUpdateRoutes()); // Settings › About and updates (owner)
+  await fastify.register(downloadsRoutes()); // App Store › Downloads (owner; DOWNLOADS-01)
   await fastify.register(voiceSettingsBridgeRoutes()); // VOICE-SETTINGS-02: agents reach Settings › Voice (owner only)
   await fastify.register(systemRoutes);        // ⚙️ System Operations (Restart, Shutdown)
   await fastify.register(agentAvatarRoutes);    // agent avatars + versions (AVATAR-01)

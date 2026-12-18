@@ -21,6 +21,7 @@ import {initial} from './memory-desktop';
 import {skillTitle} from './skill-display';
 import { tr, trn, dateLocale } from './i18n';
 import {AvatarSetsPlace} from './AvatarSetsPlace';
+import {DownloadsPlace,needsYou,useDownloads} from './DownloadsPlace';
 /** Coding-app add-ons keep their package names; show them as words ("code-review" → "Code review"). */
 export const itemName=(x:Pick<StoreItem,'name'|'source'>)=>x.source==='girru'?x.name:skillTitle(x.name);
 
@@ -30,7 +31,7 @@ export type StoreKind='all'|'app'|'mcp'|'skill'|'specialty';
 const kindRow=(kind:StoreKind,key:string,icon:UiIconName):[StoreKind,string,UiIconName]=>{const row:[StoreKind,string,UiIconName]=[kind,'',icon];Object.defineProperty(row,1,{get:()=>tr(key),enumerable:true});return row;};
 export const STORE_KINDS:ReadonlyArray<[StoreKind,string,UiIconName]>=[kindRow('all','store.kindAll','store'),kindRow('app','store.kindApps','puzzle'),kindRow('mcp','store.kindMcpServers','server'),kindRow('skill','store.kindSkills','star'),kindRow('specialty','store.kindSpecialties','layers')];
 /** What the page shows: a kind, a category of the row ('all' for every one), and a "See all" shelf. */
-export type StoreView={kind:StoreKind;category:string;shelf:'girru'|'new'|null;local?:'claude-code'|'codex'|null;mine?:boolean;setups?:boolean;avatars?:boolean};
+export type StoreView={kind:StoreKind;category:string;shelf:'girru'|'new'|null;local?:'claude-code'|'codex'|null;mine?:boolean;setups?:boolean;avatars?:boolean;downloads?:boolean};
 /** SA6: long lists draw this many rows, then the next part as you near the end (or press Show more). */
 export const STORE_PART=40;
 /** How many rows of a long list are drawn: one part to start, one more each time the end comes near. */
@@ -117,7 +118,7 @@ function Chips({item}:{item:StoreItem}){
  * its page (SA2); Get opens a short sheet (SA3); updates that need the owner
  * are a toolbar icon with a badge.
  */
-export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPermissions,onAccounts,footerItem,canCode=true,canBrowser=false,codeMissing=false,onOpenAgent,onOpenAgents,onOpenCard}:{client:SessionClient;codeMissing?:boolean;active:boolean;sidebarSlot?:HTMLElement|null;onOpenApp:(id:IncludedApp)=>void;onOpenAgent?:(id:string)=>void;onOpenAgents?:()=>void;onOpenCard?:(boardId:string,cardId:string)=>void;request?:{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string};onPermissions:()=>void;onAccounts:()=>void;footerItem?:(id:string)=>MenuItem|null;canCode?:boolean;canBrowser?:boolean}){
+export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPermissions,onAccounts,footerItem,canCode=true,canBrowser=false,codeMissing=false,onOpenAgent,onOpenAgents,onOpenCard}:{client:SessionClient;codeMissing?:boolean;active:boolean;sidebarSlot?:HTMLElement|null;onOpenApp:(id:IncludedApp)=>void;onOpenAgent?:(id:string)=>void;onOpenAgents?:()=>void;onOpenCard?:(boardId:string,cardId:string)=>void;request?:{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string;downloads?:boolean};onPermissions:()=>void;onAccounts:()=>void;footerItem?:(id:string)=>MenuItem|null;canCode?:boolean;canBrowser?:boolean}){
  const owner=client.getSnapshot().user?.role==='owner',store=useStore(client,active&&owner,0),{data,error}=store,onReload=store.reload;
  // SA6 (Mohamed): the owner's Store opens on All, then My apps (what is on this computer), then the kinds; others have My apps only.
  const [view,setView]=useState<StoreView>({kind:'all',category:'all',shelf:null,mine:!owner}),[mineRefresh,setMineRefresh]=useState(0),[folderOpen,setFolderOpen]=useState(false),[folder,setFolder]=useState(''),[sort,setSort]=useState<StoreSort>('new'),[query,setQuery]=useState('');
@@ -126,12 +127,13 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
  const undoRef=useRef<(()=>void)|null>(null),search=useRef<HTMLInputElement>(null),scroll=useRef<HTMLDivElement>(null),{menu,at,close}=useMenu();
  useEffect(()=>{if(request?.updates)setUpdatesOpen(true);if(request?.local||request?.mine){setView({kind:'all',category:'all',shelf:null,local:request.local??null,mine:!!request.mine});setPage(null);setQuery('');}
   // CODE-STORE-01: "Code" while it is not installed opens its page here (Get, then the usual steps).
+  if(request?.downloads&&owner){setView({kind:'all',category:'all',shelf:null,downloads:true});setPage(null);setQuery('');return;}
   if(request?.item&&!owner){setProblem(tr('store.askTheWorkspaceOwnerTo'));return;}
   if(request?.item){setView(v=>({...v,mine:false,local:null,shelf:null}));setQuery('');setPage(request.item);}
   // CHAT-STORE-01: "Show all in the Store" from a chat card opens the Store's search with the agent's words.
   if(request?.search&&owner){setView({kind:'all',category:'all',shelf:null,mine:false});setPage(null);setQuery(request.search);}},[request?.n]);
  const [picked,setPicked]=useState<string|null>(null);
- const show=(next:Partial<StoreView>)=>{setView(v=>({...v,shelf:null,local:null,mine:false,setups:false,avatars:false,...next}));setPage(null);setPicked(null);setQuery('');scroll.current?.scrollTo?.(0,0);};
+ const show=(next:Partial<StoreView>)=>{setView(v=>({...v,shelf:null,local:null,mine:false,setups:false,avatars:false,downloads:false,...next}));setPage(null);setPicked(null);setQuery('');scroll.current?.scrollTo?.(0,0);};
  const item=page?data?.items.find(x=>x.id===page)??null:null;
  const say=(text:string,undo?:()=>void)=>{undoRef.current=undo??null;setToast({id:Date.now(),text,undo:!!undo});};
  const change=async(path:string,body:object)=>{const r=await client.request({method:'POST',path,body} as never);return r.body as StoreChange;};
@@ -184,14 +186,15 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
  const onKey=(e:ReactKeyboardEvent)=>{if(e.defaultPrevented||(e.currentTarget as HTMLElement).querySelector('.dk-sheet'))return;const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();if(mod&&k==='f'){e.preventDefault();search.current?.focus();}else if(mod&&e.key==='['&&page){e.preventDefault();setPage(null);}else if(mod&&k==='r'){e.preventDefault();onReload();}};
  const open=(x:StoreItem)=>setPage(x.id),ctx=(x:StoreItem)=>(e:ReactMouseEvent)=>at(e,itemMenu(x));
  const kindTitle=STORE_KINDS.find(([k])=>k===view.kind)![1],category=data?.categories.find(c=>c.id===view.category);
- const mine=!!view.mine||!owner,searching=!mine&&!!query.trim(),setups=!mine&&!searching&&!!view.setups,avatars=!mine&&!searching&&!setups&&!!view.avatars,home=!searching&&!mine&&!setups&&!avatars&&view.kind==='all'&&view.category==='all'&&!view.shelf&&!view.local;
+ const mine=!!view.mine||!owner,searching=!mine&&!!query.trim(),setups=!mine&&!searching&&!!view.setups,avatars=!mine&&!searching&&!setups&&!!view.avatars,downloads=!mine&&!searching&&!setups&&!avatars&&!!view.downloads,home=!searching&&!mine&&!setups&&!avatars&&!downloads&&view.kind==='all'&&view.category==='all'&&!view.shelf&&!view.local;
  const localTitle=LOCAL_APPS.find(([k])=>k===view.local)?.[1]??null;
- const title=item?itemName(item):mine?tr('store.myApps'):searching?tr('store.searchTitle'):setups?tr('store.setupsTitle'):avatars?tr('avatar-sets.avatars'):localTitle?localTitle:view.shelf==='girru'?tr('store.madeByGirru'):view.shelf==='new'?tr('store.newInTheStore'):category?category.title:kindTitle;
+ const title=item?itemName(item):mine?tr('store.myApps'):searching?tr('store.searchTitle'):setups?tr('store.setupsTitle'):avatars?tr('avatar-sets.avatars'):downloads?tr('downloads.title'):localTitle?localTitle:view.shelf==='girru'?tr('store.madeByGirru'):view.shelf==='new'?tr('store.newInTheStore'):category?category.title:kindTitle;
  // ST3/ST5: skills, specialties, MCP servers and a coding app's add-ons are a list; the selected one shows beside it.
- const inspecting=!item&&!searching&&!setups&&!avatars&&!home&&(!!view.local||view.kind==='skill'||view.kind==='specialty'||view.kind==='mcp');
+ const inspecting=!item&&!searching&&!setups&&!avatars&&!downloads&&!home&&(!!view.local||view.kind==='skill'||view.kind==='specialty'||view.kind==='mcp');
  const count=(k:StoreKind)=>data?(k==='all'?data.items.length:data.items.filter(x=>x.kind===k).length):null;
  const place=(on:boolean,label:string,icon:UiIconName,n:number|null|string,run:()=>void,key?:string,tip?:string)=><button type="button" key={key??label} className="nav-item dk-place" title={tip} aria-current={on?'page':undefined} onClick={run}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span>{n!==null&&n!==0&&<span className="dk-count">{n}</span>}</button>;
- const kindOn=(k:StoreKind)=>view.kind===k&&!view.local&&!view.setups&&!view.avatars&&!mine&&!searching;
+ const kindOn=(k:StoreKind)=>view.kind===k&&!view.local&&!view.setups&&!view.avatars&&!view.downloads&&!mine&&!searching;
+ const dl=useDownloads(client,owner&&active,active&&downloads),dlAsks=dl.rows?needsYou(dl.rows).length:0;
  const items=!data?[]:searching?matchStore(data.items,query):viewItems(data,view,view.shelf==='new'?'new':sort);
  const updates=data?.items.filter(x=>x.update)??[];
  const {shown,more,end}=useShown(`${view.kind}|${view.category}|${view.shelf}|${view.local}|${mine}|${query}|${sort}`);
@@ -202,6 +205,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   {owner&&STORE_KINDS.filter(([k])=>k!=='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
   {owner&&place(setups,tr('store.setupsTitle'),'briefcase',data?data.items.filter(x=>x.kind==='setup').length:null,()=>show({kind:'all',category:'all',setups:true}),'setups',tr('store.readyCompaniesInOneStep'))}
   {owner&&place(avatars,tr('avatar-sets.avatars'),'person',null,()=>show({kind:'all',category:'all',avatars:true}),'avatars',tr('avatar-sets.avatarsTip'))}
+  {owner&&place(downloads,tr('downloads.title'),'download',dlAsks||null,()=>show({kind:'all',category:'all',downloads:true}),'downloads',dlAsks?tr('downloads.placeTipAsks',{count:String(dlAsks)}):tr('downloads.placeTip'))}
   {owner&&data&&LOCAL_APPS.some(([src])=>data.items.some(x=>x.source===src))&&<><p className="section-label dk-label st-local-label">{tr('store.onThisComputer')}</p>
    {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=>place(view.local===src&&!searching,label,'code',data.items.filter(x=>x.source===src&&x.present).length,()=>show({kind:'all',category:'all',local:src}),src,`Add-ons turned on in ${label} on this computer`))}</>}
  </nav>;
@@ -210,7 +214,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   <header className="apps-toolbar">{item&&<IconButton icon="arrow-left" label={tr('store.back')} shortcut="⌘[" onClick={()=>setPage(null)}/>}<h2>{title}</h2>
    {mine?<span className="st-tools"><IconButton icon="refresh" label={tr('store.lookAgain')} onClick={()=>setMineRefresh(n=>n+1)}/>
     {owner&&<IconButton icon="more" label={tr('store.more')} onClick={e=>at(e,[{label:tr('store.addAnAppFromA'),icon:'folder',run:()=>{setProblem('');setFolderOpen(true);}}])}/>}</span>
-   :<span className="st-tools">{!item&&!searching&&!setups&&!avatars&&!view.local&&data&&data.categories.length>0&&<button type="button" className="st-cat-menu" aria-haspopup="menu" title={tr('store.showOneCategory')} onClick={e=>at(e,[{label:tr('store.allCategories'),icon:'store',checked:view.category==='all',run:()=>show({kind:view.kind,category:'all'})},'sep',...data.categories.map(c=>({label:c.title,icon:(ICONS.has(c.icon)?c.icon:'puzzle') as UiIconName,checked:view.category===c.id,run:()=>show({kind:view.kind,category:c.id})}))])}><UiIcon name="filter" size={13}/>{category?category.title:tr('store.allCategories')}<UiIcon name="chevron-down" size={12}/></button>}
+   :<span className="st-tools">{!item&&!searching&&!setups&&!avatars&&!downloads&&!view.local&&data&&data.categories.length>0&&<button type="button" className="st-cat-menu" aria-haspopup="menu" title={tr('store.showOneCategory')} onClick={e=>at(e,[{label:tr('store.allCategories'),icon:'store',checked:view.category==='all',run:()=>show({kind:view.kind,category:'all'})},'sep',...data.categories.map(c=>({label:c.title,icon:(ICONS.has(c.icon)?c.icon:'puzzle') as UiIconName,checked:view.category===c.id,run:()=>show({kind:view.kind,category:c.id})}))])}><UiIcon name="filter" size={13}/>{category?category.title:tr('store.allCategories')}<UiIcon name="chevron-down" size={12}/></button>}
    <IconButton icon="refresh" label={updates.length?tr('store.updatesThatNeedYourOk', { length: String(updates.length) }):tr('store.updates')} badge={updates.length||undefined} onClick={()=>setUpdatesOpen(true)}/>
    <IconButton icon="more" label={tr('store.more')} onClick={e=>at(e,[{label:tr('store.checkForNewApps'),icon:'refresh',shortcut:'⌘R',run:onReload},{label:tr('store.updates'),icon:'download',run:()=>setUpdatesOpen(true)}])}/></span>}</header>
   {mine?<div className="apps-mine">
@@ -222,6 +226,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    :item&&item.kind==='setup'&&item.setup?<SetupPage key={item.id} client={client} data={data} useMedia={sha=>useStoreImage(client,sha)} item={item} onChanged={onReload} onOpenAgent={id=>onOpenAgent?.(id)} onOpenAgents={()=>onOpenAgents?.()} onOpenCard={(b,c)=>onOpenCard?.(b,c)} onMenu={(e,items)=>at(e,items)} say={say}/>
    :item?<AppPage item={item} data={data} onAct={act} onUpdate={()=>void add(item)} onRemove={()=>void remove(item)} onCategory={id=>show({category:id})}/>
    :avatars?<AvatarSetsPlace client={client} active={active&&avatars} say={say}/>
+   :downloads?<DownloadsPlace client={client} rows={dl.rows} failed={dl.failed} reload={dl.reload} say={say} onMenu={(e,items)=>at(e,items)}/>
    :setups?<SetupsPlace data={data} useMedia={sha=>useStoreImage(client,sha)} onOpen={open} onMenu={ctx}/>
    :home?<Home data={data} onOpen={open} onAct={act} onMenu={ctx} onShelf={shelf=>{show({});setView(v=>({...v,shelf}));}} onKind={k=>show({kind:k,category:'all'})}/>
    :view.local&&!items.length?<p className="st-empty">{trn('store.noAddOnsOnThis', { localTitle: localTitle, localTitle2: localTitle })}</p>

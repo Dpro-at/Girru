@@ -68,6 +68,7 @@ import { allowedTerminal, terminalPath, terminalRoute, terminalResponse, Termina
 import { allowedFooter, footerRoute, footerResponse } from './footer-contract.js';
 import { allowedNotice, noticeRoute, noticeResponse } from './notifications-contract.js';
 import { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } from './memory-helper-contract.js';
+import { allowedDownloads, downloadsRoute, downloadsResponse } from './downloads-contract.js';
 import { allowedDocIndex, docIndexResponse, docIndexRoute } from './doc-index-contract.js';
 import { allowedProjectTrust, projectTrustResponse, projectTrustRoute } from './project-trust-contract.js';
 import { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } from './store-switches-contract.js';
@@ -182,6 +183,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (path === MIND_REACH_PATH) return allowedMePrefs(method, path, body);
   if (path === THEME_PATH) return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'theme' && ['system', 'light', 'dark'].includes(body.theme as string);
   if (memoryHelperRoute(path)) return allowedMemoryHelper(method, path, body);
+  if (downloadsRoute(path)) return allowedDownloads(method, path, body);
   if (docIndexRoute(path)) return allowedDocIndex(method, path, body);
   if (projectTrustRoute(path)) return allowedProjectTrust(method, path, body);
   if (storeSwitchesRoute(path)) return allowedStoreSwitches(method, path, body);
@@ -311,6 +313,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (path === MIND_REACH_PATH) return { status: response.status, body: response.status === 200 ? mindReachView(response.body) : mePrefsResponse(path, response.status, response.body) };
   if (path === THEME_PATH) return { status: response.status, body: record(response.body) && ['system', 'light', 'dark', null].includes(response.body.theme as string) ? { theme: response.body.theme } : {} };
   if (memoryHelperRoute(path)) return { status: response.status, body: memoryHelperResponse(path, response.status, response.body) };
+  if (downloadsRoute(path)) return { status: response.status, body: downloadsResponse(path, response.status, response.body) };
   if (docIndexRoute(path)) return { status: response.status, body: docIndexResponse(path, response.status, response.body) };
   if (projectTrustRoute(path)) return { status: response.status, body: projectTrustResponse(path, response.status, response.body) };
   if (storeSwitchesRoute(path)) return { status: response.status, body: storeSwitchesResponse(response.status, response.body) };

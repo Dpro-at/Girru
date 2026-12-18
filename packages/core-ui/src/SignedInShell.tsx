@@ -48,6 +48,7 @@ import { AgentsDestination } from './AgentsDestination';
 import { BoardController } from './board';
 import { TaskBoard } from './TaskBoard';
 import { FooterStatusLight } from './FooterStatusLight';
+import { DownloadsFooterStatus } from './DownloadsPlace';
 import { RunsDestination } from './RunsDestination';
 import type { RunsPlace } from './RunsDestination';
 import { GenVRPage } from './GenVRPage';
@@ -309,7 +310,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const noticesOn=user.role!=='guest'&&mode==='live'&&!phone;
   const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);
   const openRuns=(place:RunsPlace,chat?:{id:string;title:string})=>{setRunsRequest(r=>({place,n:(r?.n??0)+1,...(chat?{chat}:{})}));setPage('runs');};
-  const [storeRequest,setStoreRequest]=useState<{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string}>();
+  const [storeRequest,setStoreRequest]=useState<{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string;downloads?:boolean}>();
   const openCodeInStore=()=>{setStoreRequest(r=>({updates:false,item:'girru:code',n:(r?.n??0)+1}));setPage('store');};
   const openGenvr=async()=>{
     const seq=++genvrOpenSeq.current;
@@ -512,7 +513,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?tr('shell.theLastBackupFailed'):securityNeeds?tr('security-status.stateNeedsYou'):undefined} onSettings={()=>backupFailed?openSettings('backups'):securityNeeds?openSettings('status'):setPage('settings')} onCustomize={()=>openSettings('general')}
       status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>{tr('shell.offlinePracticeFictionalData')}</span> : null}
       light={mode === 'mock' ? undefined : <FooterStatusLight connected={<span className="status-item footer-light-row" role="status"><span className={`status-dot ${mode}`} aria-hidden="true"/><span>{tr('shell.connectedThisInstallation')}</span></span>}>
-        {company && <CompanyFooterStatus company={company}/>}{mode === 'live' && user.role !== 'guest' && <MindReachFooter client={client} onOpen={() => openSettings('permissions')}/>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{owner && mode === 'live' && <FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/>}
+        {company && <CompanyFooterStatus company={company}/>}{mode === 'live' && user.role !== 'guest' && <MindReachFooter client={client} onOpen={() => openSettings('permissions')}/>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{owner && mode === 'live' && <FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/>}{owner && mode === 'live' && <DownloadsFooterStatus client={client} onOpen={() => { setStoreRequest(r => ({ updates: false, downloads: true, n: (r?.n ?? 0) + 1 })); setPage('store'); }}/>}
       </FooterStatusLight>}
       extra={<>{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <JoinBring client={client}/>}</>}
       moreExtra={isDeveloperBuild(client) ? [{ label: tr('shell.leaveToFixture'), icon: 'undo', run: () => client.selectMode('fixture') }] : undefined}

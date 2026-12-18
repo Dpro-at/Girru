@@ -281,5 +281,6 @@
   "packages/core-ui/src/skill-display.ts": "skill-display-text",
   "packages/core-ui/src/task-links.ts": "task-links-text",
   "packages/core-ui/src/trading-runtime-input.ts": "trading-runtime-input-text",
-  "packages/core-ui/src/ComputerLook.tsx": "computer-look-text"
+  "packages/core-ui/src/ComputerLook.tsx": "computer-look-text",
+  "packages/core-ui/src/DownloadsPlace.tsx": "downloads"
 }

@@ -148,6 +148,7 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: ['GET'], exact: '/api/onboarding/team-catalogue', access: 'owner' }, // company setup catalogue (ONBOARD-TEAM-01)
   { methods: ['POST'], exact: '/api/onboarding/team-plan', access: 'owner' },
   { methods: '*', exact: '/api/settings/voice', access: 'owner' },    // voices, engines, downloads (VOICE-SETTINGS-02)
+  { methods: '*', prefix: '/api/downloads', access: 'owner' },     // App Store › Downloads: add, pause, forget; agents list + suggest via MCP (DOWNLOADS-01)
   { methods: '*', prefix: '/api/store', access: 'owner' },           // Store: read, add and remove apps (STORE-UI-01)     // proposed team; reads only (ONBOARD-TEAM-01)
   { methods: ['POST'], exact: '/api/onboarding/team-distribution', access: 'owner' }, // total headcount split; reads nothing (ONBOARD-TEAM-02)
   { methods: '*', prefix: '/api/onboarding/team-batches', access: 'owner' },      // batch hire of a reviewed plan (ONBOARD-TEAM-02)

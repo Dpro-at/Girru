@@ -8,6 +8,7 @@ import {workspaceReportsDefinition,workspaceReportsTool,ReportsInputError} from 
 import {workspaceMemoryDefinition,workspaceMemoryTool,MemoryInputError} from './domains/memory.js';
 import {workspaceGenvrDefinition,workspaceGenvrTool,GenvrInputError} from './domains/genvr.js';
 import {workspaceNotifyDefinition,workspaceNotifyTool,NotifyInputError} from './domains/notify.js';
+import {downloadsListDefinition,downloadSuggestDefinition,downloadsListTool,downloadSuggestTool,DownloadsInputError} from './domains/downloads.js';
 /**
  * The MCP tools and the result-card rendering.
  *
@@ -63,6 +64,8 @@ export const TOOL_DEFINITIONS = [
   workspaceControlDefinition,
   workspaceGenvrDefinition,
   workspaceNotifyDefinition,
+  downloadsListDefinition,
+  downloadSuggestDefinition,
   {
     name:'meetings',title:'Department meetings',
     description:'Owner-session only. Read meetings, departments and paged participants. On the owner’s explicit instruction create a meeting: with only a requestId it starts at once with just the main agent (the owner’s first message becomes its question), or with a title, objective and selected departments, all departments, heads only or exact agents. On the owner’s explicit instruction invite agents into one of the owner’s ordinary or project chats: create with only requestId and conversationId attaches a live meeting to that same chat (it keeps its title, project and sidebar place; repeating it returns the same meeting), then attendance invites them. On the owner’s explicit instruction change who attends a live meeting (attendance: invite, dismiss, keep or replace; departments, everyone, heads only or exact agents; the main agent always stays; the result lists who was present before so the owner can undo); invitations do not start any model call. Edit draft decisions only while the owner is reviewing the meeting. Problems and decisions from the meeting summary are proposed tasks (read lists them with their department): only on the owner’s explicit instruction for one named proposal, approve_task (body: decisionId, optional boardId, confirmed=true) adds it to its department’s board and dismiss_task (body: decisionId, confirmed=true) hides it for good. Starting speaking rounds, media capture and approving the whole meeting are performed by the owner in the app and are not offered by this tool. Never claim a task exists until a saved card id is returned by the meeting.',
@@ -412,6 +415,8 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
     case 'workspace_memory': {const out=await workspaceMemoryTool(args,deps.backend);return ok(out.message,out.data);}
       case 'genvr_spaces': {const out=await workspaceGenvrTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_notify': {const out=await workspaceNotifyTool(args,deps.backend);return ok(out.message,out.data);}
+      case 'downloads_list': {const out=await downloadsListTool(args,deps.backend);return ok(out.message,out.data);}
+      case 'download_suggest': {const out=await downloadSuggestTool(args,deps.backend);return ok(out.message,out.data);}
       case 'workspace_settings': return await workspaceSettingsTool(args,deps);
       case 'trading_practice': return await tradingPracticeTool(args,deps);
       case 'workspace_apps': return await workspaceAppsTool(args,deps);
@@ -444,7 +449,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       default: return fail(`Unknown tool "${name}"`);
     }
   } catch (err) {
-    if (err instanceof InputError || err instanceof ControlInputError || err instanceof DraftInputError || err instanceof ProblemReportInputError || err instanceof ReportsInputError || err instanceof MemoryInputError || err instanceof GenvrInputError || err instanceof NotifyInputError) return fail(`Invalid arguments: ${err.message}`);
+    if (err instanceof InputError || err instanceof ControlInputError || err instanceof DraftInputError || err instanceof ProblemReportInputError || err instanceof ReportsInputError || err instanceof MemoryInputError || err instanceof GenvrInputError || err instanceof NotifyInputError || err instanceof DownloadsInputError) return fail(`Invalid arguments: ${err.message}`);
     if (err instanceof BackendError) {
       if (err.status === 429 && err.data?.capacity) {
         return fail(`The small agent is busy (${capacityLine(err.data.capacity)}). Do the task yourself or try again after a run finishes.`, { refused: 'capacity', capacity: err.data.capacity });

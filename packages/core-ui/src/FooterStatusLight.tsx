@@ -11,7 +11,7 @@ function toneOf(el:HTMLElement):{tone:Tone;tip:string}{
  if(down)return {tone:'down',tip:down.getAttribute('title')||down.textContent||''};
  const needs=pick('.dk-badge-pill,.helper-pill[data-state="needs-you"],.footer-online.is-warn,[data-light="needs"]');
  if(needs)return {tone:'needs',tip:needs.getAttribute('title')||needs.textContent||''};
- const busy=pick('.helper-pill[data-state="working"],.footer-online.is-wait');
+ const busy=pick('.helper-pill[data-state="working"],.footer-online.is-wait,[data-light="busy"]');
  if(busy)return {tone:'busy',tip:busy.getAttribute('title')||busy.textContent||''};
  return {tone:'ok',tip:''};
 }

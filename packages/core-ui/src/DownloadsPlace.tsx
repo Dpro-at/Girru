@@ -1,0 +1,194 @@
+// DOWNLOADS-01 (boards DL1–DL3): App Store › Downloads — what Girru can bring to this computer.
+// Groups: Needs you · Downloading · On this computer · Can be downloaded. Select a row; its details,
+// licence and one main button show on the right. Outside items ask once for the publisher's terms.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import type { SessionClient } from './session';
+import { UiIcon } from './ui-icons';
+import type { UiIconName } from './ui-icons';
+import { Sheet } from './desktop-ui';
+import type { MenuItem } from './desktop-ui';
+import { tr } from './i18n';
+import { DOWNLOADS_PATH, DOWNLOADS_RESTORE_PATH, downloadActionPath } from './downloads-contract.js';
+import type { DownloadGroup, DownloadRow } from './downloads-contract.js';
+
+/** A size in plain words: MB under 1 GB, else GB with one decimal. */
+export const sizeWords = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+const percent = (row: DownloadRow) => row.size ? Math.min(100, Math.floor((row.received / row.size) * 100)) : 0;
+const ICON: Record<DownloadGroup, UiIconName> = { girru: 'brain', phones: 'mobile', characters: 'person', models: 'cpu', pictures: 'image' };
+const busy = (row: DownloadRow) => row.state === 'downloading' || row.state === 'waiting';
+const moving = (row: DownloadRow) => busy(row) || row.state === 'paused' || row.state === 'failed';
+
+export type DownloadFilter = 'all' | 'girru' | 'phones' | 'characters' | 'models' | 'pictures';
+const FILTERS: DownloadFilter[] = ['all', 'girru', 'phones', 'characters', 'models', 'pictures'];
+const FILTER_KEYS: Record<DownloadFilter, string> = { all: 'downloads.filterAll', girru: 'downloads.filterGirru', phones: 'downloads.filterPhones', characters: 'downloads.filterCharacters', models: 'downloads.filterModels', pictures: 'downloads.filterPictures' };
+const filterLabel = (f: DownloadFilter) => tr(FILTER_KEYS[f]);
+
+/** Rows the owner has to decide on (agents' suggestions not yet added). */
+export const needsYou = (rows: DownloadRow[]) => rows.filter(row => row.suggested && row.state !== 'added' && !moving(row));
+
+/** The groups of the place, in order; empty groups are left out. */
+export function downloadGroups(rows: DownloadRow[]) {
+  const asked = new Set(needsYou(rows).map(row => row.id));
+  return [
+    { key: 'needs', title: tr('downloads.groupNeedsYou'), rows: rows.filter(row => asked.has(row.id)) },
+    { key: 'moving', title: tr('downloads.groupDownloading'), rows: rows.filter(moving) },
+    { key: 'here', title: tr('downloads.groupOnThisComputer'), rows: rows.filter(row => row.state === 'added') },
+    { key: 'can', title: tr('downloads.groupCanBeDownloaded'), rows: rows.filter(row => !asked.has(row.id) && !moving(row) && row.state !== 'added') },
+  ].filter(group => group.rows.length);
+}
+
+/** The line under a row's name. */
+export function rowLine(row: DownloadRow): string {
+  const size = row.size ? sizeWords(row.size) : null;
+  switch (row.state) {
+    case 'downloading': return row.size ? tr('downloads.lineDownloading', { percent: String(percent(row)), size: size! }) : tr('downloads.lineStarting');
+    case 'waiting': return tr('downloads.lineWaiting');
+    case 'paused': return tr('downloads.linePaused', { percent: String(percent(row)) });
+    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : tr('downloads.lineFailed');
+    case 'checking': return tr('downloads.lineChecking');
+    case 'not-here': return tr('downloads.lineNotHere');
+    case 'added': return size ? tr('downloads.lineAdded', { publisher: row.publisher, size }) : row.publisher;
+    default: return row.suggested ? tr('downloads.lineSuggested', { by: row.suggested.by }) : size ? `${row.publisher} · ${size}` : row.publisher;
+  }
+}
+
+/** Reads /api/downloads; fast while something moves and the place is open. */
+export function useDownloads(client: SessionClient, enabled: boolean, open: boolean) {
+  const [rows, setRows] = useState<DownloadRow[] | null>(null), [failed, setFailed] = useState(false), [tick, setTick] = useState(0);
+  const reload = useCallback(() => setTick(n => n + 1), []);
+  const anyBusy = !!rows?.some(busy);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    void client.request({ method: 'GET', path: DOWNLOADS_PATH } as never).then(r => {
+      if (!alive) return;
+      const items = (r.body as { items?: DownloadRow[] })?.items;
+      if (r.status === 200 && Array.isArray(items)) { setRows(items); setFailed(false); } else setFailed(true);
+    }, () => { if (alive) setFailed(true); });
+    const t = setTimeout(() => setTick(n => n + 1), anyBusy ? (open ? 1000 : 3000) : 20000);
+    return () => { alive = false; clearTimeout(t); };
+  }, [client, enabled, open, tick, anyBusy]);
+  return { rows, failed, reload };
+}
+
+const CODE_WORDS: Record<string, string> = {
+  space: 'downloads.errorSpace', accept: 'downloads.errorAccept', 'not-ready': 'downloads.errorNotReady', 'not-here': 'downloads.errorNotHere',
+  required: 'downloads.errorRequired', restore: 'downloads.errorRestore', 'not-added': 'downloads.errorNotAdded',
+};
+
+export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
+  client: SessionClient; rows: DownloadRow[] | null; failed: boolean; reload: () => void;
+  say: (text: string, undo?: () => void) => void; onMenu: (e: ReactMouseEvent, items: MenuItem[]) => void;
+}) {
+  const [filter, setFilter] = useState<DownloadFilter>('all'), [picked, setPicked] = useState<string | null>(null);
+  const [terms, setTerms] = useState<DownloadRow | null>(null), [agreed, setAgreed] = useState(false), [problem, setProblem] = useState('');
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const act = useCallback(async (row: DownloadRow, action: 'add' | 'pause' | 'stop' | 'forget' | 'dismiss', body?: { accept: boolean }) => {
+    const r = await client.request({ method: 'POST', path: downloadActionPath(row.id, action), ...(body ? { body } : {}) } as never).catch(() => null);
+    const out = (r?.body ?? {}) as { code?: string; kept?: string };
+    if (!r || r.status !== 200) { const words = tr(CODE_WORDS[out.code ?? ''] ?? 'downloads.errorGeneric'); setProblem(words); say(words); reload(); return false; }
+    if (action === 'forget' && out.kept) {
+      const kept = out.kept;
+      say(tr('downloads.forgotten', { name: row.name }), () => void client.request({ method: 'POST', path: DOWNLOADS_RESTORE_PATH, body: { kept } } as never).then(() => reload(), () => reload()));
+    }
+    reload();
+    return true;
+  }, [client, reload, say]);
+  const add = (row: DownloadRow) => { setProblem(''); if (row.licence.accept && !row.accepted) { setAgreed(false); setTerms(row); } else void act(row, 'add'); };
+
+  if (!rows) return failed ? <div className="dk-empty st-empty"><p>{tr('downloads.cannotRead')}</p><button type="button" onClick={reload}>{tr('store.tryAgain')}</button></div>
+    : <p className="st-empty" role="status">{tr('downloads.reading')}</p>;
+  const shown = rows.filter(row => filter === 'all' || row.group === filter);
+  const groups = downloadGroups(shown);
+  const sel = shown.find(row => row.id === picked) ?? groups[0]?.rows[0] ?? null;
+  const main = (row: DownloadRow): [string, () => void] | null =>
+    row.state === 'available' ? [row.size ? tr('downloads.addSize', { size: sizeWords(row.size) }) : tr('downloads.add'), () => add(row)]
+    : row.state === 'paused' ? [tr('downloads.resume'), () => add(row)]
+    : row.state === 'failed' ? [tr('downloads.tryAgain'), () => add(row)]
+    : row.state === 'downloading' || row.state === 'waiting' ? [tr('downloads.pause'), () => void act(row, 'pause')]
+    : null;
+  const menu = (row: DownloadRow): MenuItem[] => [
+    ...(main(row) ? [{ label: main(row)![0], icon: (busy(row) ? 'pause' : 'download') as UiIconName, run: main(row)![1] }] : []),
+    ...(moving(row) ? [{ label: tr('downloads.stop'), icon: 'stop' as UiIconName, run: () => void act(row, 'stop') }] : []),
+    ...(row.suggested && row.state !== 'added' ? [{ label: tr('downloads.notNow'), icon: 'close' as UiIconName, run: () => void act(row, 'dismiss') }] : []),
+    ...(row.state === 'added' && !row.required ? ['sep' as const, { label: tr('downloads.forget'), icon: 'trash' as UiIconName, run: () => void act(row, 'forget') }] : []),
+  ];
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (!sel) return;
+    const flat = groups.flatMap(g => g.rows), at = flat.findIndex(row => row.id === sel.id);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = flat[Math.max(0, Math.min(flat.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) setPicked(next.id); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.state === 'added' && !sel.required) { e.preventDefault(); void act(sel, 'forget'); }
+  };
+  const list = <section className="st-list dl-list" aria-label={tr('downloads.title')} ref={listRef as never} tabIndex={-1} onKeyDown={onKey}>
+    <header className="st-list-head"><strong>{tr('downloads.title')}</strong>
+      <span className="st-seg" role="radiogroup" aria-label={tr('downloads.show')}>{FILTERS.map(f => <button type="button" key={f} role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}>{filterLabel(f)}</button>)}</span></header>
+    {!groups.length ? <p className="st-empty">{tr('downloads.emptyFilter')}</p> : groups.map(group => <div key={group.key} role="group" aria-label={group.title}>
+      <p className="st-group">{group.title}</p>
+      {group.rows.map(row => <div key={row.id} className="st-row dl-row" data-selected={sel?.id === row.id || undefined} data-state={row.state} onContextMenu={e => { e.preventDefault(); setPicked(row.id); onMenu(e, menu(row)); }}>
+        <button type="button" className="st-row-main" aria-current={sel?.id === row.id || undefined} onClick={() => setPicked(row.id)}>
+          <span className="dl-icon" aria-hidden="true"><UiIcon name={ICON[row.group]} size={18} /></span>
+          <span><strong>{row.name}</strong><small>{rowLine(row)}</small>
+            {(row.state === 'downloading' || row.state === 'paused') && row.size ? <progress className="st-progress-bar dl-bar" max={row.size} value={row.received} aria-label={tr('downloads.progressOf', { name: row.name })} /> : null}</span>
+        </button>
+        {group.key === 'needs' ? <button type="button" className="st-get" onClick={() => setPicked(row.id)}>{tr('downloads.review')}</button>
+          : row.state === 'downloading' ? <button type="button" className="dk-icon" aria-label={tr('downloads.pause')} title={tr('downloads.pause')} onClick={() => void act(row, 'pause')}><UiIcon name="pause" size={14} /></button>
+          : row.state === 'added' ? <span className="st-chip" data-tone="ok"><UiIcon name="check" size={11} />{tr('downloads.chipAdded')}</span>
+          : row.state === 'checking' ? <span className="st-chip" title={tr('downloads.checkingTip')}>{tr('downloads.chipChecking')}</span>
+          : row.state === 'not-here' ? <span className="st-chip">{tr('downloads.chipNotHere')}</span> : null}
+      </div>)}
+    </div>)}
+    <p className="st-help">{tr('downloads.footnote')}</p>
+  </section>;
+  const inspector = sel && <aside className="st-inspector dl-inspector" aria-label={tr('downloads.detailsOf', { name: sel.name })}>
+    <span className="dl-icon dl-icon-big" aria-hidden="true"><UiIcon name={ICON[sel.group]} size={26} /></span>
+    <h3>{sel.name}</h3><p className="st-maker">{sel.publisher}</p>
+    {sel.suggested && sel.state !== 'added' && <div className="dl-asked"><UiIcon name="message" size={13} /><span><strong>{tr('downloads.suggestedBy', { by: sel.suggested.by })}</strong>{sel.suggested.why && <small dir="auto">“{sel.suggested.why}”</small>}</span></div>}
+    {sel.summary && <p className="st-inspector-text">{sel.summary}</p>}
+    <dl className="dl-info">
+      <dt>{tr('downloads.licence')}</dt><dd>{sel.licence.words || tr('downloads.licenceUnknown')}{sel.licence.terms && <> <a href={sel.licence.terms} target="_blank" rel="noreferrer">{tr('downloads.readTerms')}</a></>}</dd>
+      {sel.size !== null && <><dt>{tr('downloads.size')}</dt><dd>{sizeWords(sel.size)}</dd></>}
+      {sel.usedBy.length > 0 && <><dt>{tr('downloads.usedBy')}</dt><dd>{sel.usedBy.join(', ')}</dd></>}
+      <dt>{tr('downloads.state')}</dt><dd>{rowLine(sel)}</dd>
+      {sel.accepted?.at && <><dt>{tr('downloads.accepted')}</dt><dd>{new Date(sel.accepted.at).toLocaleDateString()}</dd></>}
+    </dl>
+    {sel.required && <p className="st-help">{tr('downloads.requiredNote')}</p>}
+    {problem && <p className="st-problem" role="alert">{problem}</p>}
+    <div className="st-inspector-actions">
+      {main(sel) && <button type="button" className="primary" onClick={main(sel)![1]}>{main(sel)![0]}</button>}
+      {moving(sel) && <button type="button" onClick={() => void act(sel, 'stop')}>{tr('downloads.stop')}</button>}
+      {sel.suggested && sel.state !== 'added' && !moving(sel) && <button type="button" onClick={() => void act(sel, 'dismiss')}>{tr('downloads.notNow')}</button>}
+      {sel.state === 'added' && !sel.required && <button type="button" onClick={() => void act(sel, 'forget')}>{tr('downloads.forget')}</button>}
+    </div>
+  </aside>;
+  return <>
+    {sel ? <div className="st-split">{list}{inspector}</div> : list}
+    {terms && <Sheet title={tr('downloads.termsTitle', { name: terms.name })} onClose={() => setTerms(null)} actions={<>
+      <button type="button" onClick={() => setTerms(null)}>{tr('store.cancel')}</button>
+      <button type="button" className="primary" disabled={!agreed} onClick={() => { const row = terms; setTerms(null); void act(row, 'add', { accept: true }); }}>{terms.size ? tr('downloads.downloadSize', { size: sizeWords(terms.size) }) : tr('downloads.download')}</button></>}>
+      <p>{tr('downloads.termsFrom', { publisher: terms.publisher })}</p>
+      <p className="dl-terms-words" dir="auto">{terms.licence.words}</p>
+      {terms.licence.terms && <p><a href={terms.licence.terms} target="_blank" rel="noreferrer">{tr('downloads.readTerms')}</a></p>}
+      <label className="dl-agree"><input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />{tr('downloads.iAccept', { publisher: terms.publisher })}</label>
+      <p className="st-help">{tr('downloads.termsNote')}</p>
+    </Sheet>}
+  </>;
+}
+
+/** DL1/DL3 card 2: a row in the footer's status light while something downloads or an agent asks; hidden otherwise. */
+export function DownloadsFooterStatus({ client, onOpen }: { client: SessionClient; onOpen: () => void }) {
+  const { rows } = useDownloads(client, true, false);
+  if (!rows) return null;
+  const going = rows.filter(row => row.state === 'downloading' || row.state === 'waiting');
+  const asks = needsYou(rows).length;
+  if (going.length) {
+    const total = going.reduce((n, row) => n + (row.size ?? 0), 0), got = going.reduce((n, row) => n + row.received, 0);
+    const words = tr('downloads.footerBusy', { percent: String(total ? Math.min(99, Math.floor((got / total) * 100)) : 0) });
+    return <button type="button" className="status-item footer-light-row" data-light="busy" title={words} onClick={onOpen}><UiIcon name="download" size={13} /><span className="footer-label">{words}</span></button>;
+  }
+  if (asks) {
+    const words = tr('downloads.footerAsks', { count: String(asks) });
+    return <button type="button" className="status-item footer-light-row" data-light="needs" title={words} onClick={onOpen}><UiIcon name="download" size={13} /><span className="footer-label">{words}</span></button>;
+  }
+  return null;
+}

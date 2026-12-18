@@ -1,0 +1,73 @@
+// DOWNLOADS-01: App Store › Downloads — wire contract, groups and the place (boards DL1–DL3).
+require('./load.cjs');
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const React = require('../node_modules/react');
+const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
+const { allowedRequest } = require('../src/session.ts');
+const { DOWNLOADS_PATH, DOWNLOADS_RESTORE_PATH, downloadActionPath, downloadsResponse, downloadRow } = require('../src/downloads-contract.js');
+const { DownloadsPlace, downloadGroups, needsYou, rowLine, sizeWords } = require('../src/DownloadsPlace.tsx');
+
+const row = (over = {}) => downloadRow({
+  id: 'android-phone', name: 'Android phone for agents', publisher: 'Google', summary: 'Android tools and one phone system.', group: 'phones',
+  licence: { id: 'android-sdk', words: 'Google terms in plain words.', terms: 'https://developer.android.com/studio/terms', accept: true },
+  size: 3.1 * 1024 ** 3, state: 'available', usedBy: ['Computers'], ...over,
+});
+
+test('the window may read and act, never suggest; bodies are checked', () => {
+  assert.equal(allowedRequest('GET', DOWNLOADS_PATH), true);
+  assert.equal(allowedRequest('POST', downloadActionPath('android-phone', 'add'), { accept: true }), true);
+  assert.equal(allowedRequest('POST', downloadActionPath('android-phone', 'add')), true);
+  for (const a of ['pause', 'stop', 'forget', 'dismiss']) assert.equal(allowedRequest('POST', downloadActionPath('android-phone', a)), true, a);
+  assert.equal(allowedRequest('POST', DOWNLOADS_RESTORE_PATH, { kept: 'android-phone-1797600000000' }), true);
+  assert.equal(allowedRequest('POST', '/api/downloads/android-phone/suggest', { why: 'x' }), false);
+  assert.equal(allowedRequest('POST', downloadActionPath('android-phone', 'add'), { accept: 'yes' }), false);
+  assert.equal(allowedRequest('POST', downloadActionPath('android-phone', 'add'), { accept: true, url: 'https://x' }), false);
+  assert.equal(allowedRequest('POST', '/api/downloads/../x/add'), false);
+  assert.equal(allowedRequest('POST', DOWNLOADS_RESTORE_PATH, { kept: '../x' }), false);
+  assert.equal(allowedRequest('DELETE', DOWNLOADS_PATH), false);
+  assert.throws(() => downloadActionPath('../x', 'add'));
+});
+
+test('replies keep names, words and sizes; addresses and paths are dropped', () => {
+  const out = downloadsResponse(DOWNLOADS_PATH, 200, { items: [{ ...row(), file: { url: 'https://dl.example/x.zip' }, folder: '/Users/x', licence: { words: 'w', terms: 'javascript:alert(1)' } }] });
+  assert.equal(out.items.length, 1);
+  assert.doesNotMatch(JSON.stringify(out), /dl\.example|\/Users|javascript/);
+  assert.deepEqual(downloadsResponse(DOWNLOADS_PATH, 507, { code: 'space', error: 'Not enough space: 4 GB' }), { code: 'space' });
+  assert.deepEqual(downloadsResponse(DOWNLOADS_PATH, 500, { code: 'weird' }), { code: 'unavailable' });
+});
+
+test('groups: Needs you, Downloading, On this computer, Can be downloaded', () => {
+  const rows = [
+    row({ id: 'asked-one', suggested: { by: 'Tester', why: 'To test the app on Android', at: '2026-12-18T10:00:00Z' } }),
+    row({ id: 'going-one', state: 'downloading', received: 1024 ** 3 }),
+    row({ id: 'paused-one', state: 'paused', received: 10 }),
+    row({ id: 'here-one', state: 'added', group: 'pictures', size: 38 * 1024 ** 2 }),
+    row({ id: 'later-one', state: 'checking', size: null }),
+  ];
+  assert.deepEqual(downloadGroups(rows).map(g => [g.key, g.rows.map(r => r.id)]), [
+    ['needs', ['asked-one']], ['moving', ['going-one', 'paused-one']], ['here', ['here-one']], ['can', ['later-one']],
+  ]);
+  assert.equal(needsYou(rows).length, 1);
+  assert.equal(rowLine(rows[1]), 'Downloading · 32% of 3.1 GB');
+  assert.equal(rowLine(rows[3]), 'Google · 38 MB');
+  assert.equal(rowLine(rows[4]), 'Not ready yet: we are still checking it');
+  assert.equal(sizeWords(512 * 1024), '1 MB');
+});
+
+test('the place: one main button, licence in plain words, the agent who asked', () => {
+  const client = { request: async () => ({ status: 200, body: {} }) };
+  const rows = [row({ suggested: { by: 'Tester', why: 'To test the app on Android', at: null } }), row({ id: 'team-pictures', name: 'Girru team pictures', publisher: 'Girru', group: 'pictures', state: 'added', size: 38 * 1024 ** 2, licence: { words: 'Ours.' } })];
+  const html = renderToStaticMarkup(React.createElement(DownloadsPlace, { client, rows, failed: false, reload: () => {}, say: () => {}, onMenu: () => {} }));
+  for (const words of ['Needs you', 'On this computer', 'Review', 'Tester suggests it', 'To test the app on Android', 'Google terms in plain words.', 'Add · 3.1 GB', 'Not now', 'Read the publisher&#x27;s terms']) assert.ok(html.includes(words), words);
+  assert.equal((html.match(/class="primary"/g) || []).length, 1);
+  assert.doesNotMatch(html, /border-inline-start|border-left/);
+});
+
+test('the place while reading and when it cannot read', () => {
+  const client = { request: async () => ({ status: 200, body: {} }) };
+  const reading = renderToStaticMarkup(React.createElement(DownloadsPlace, { client, rows: null, failed: false, reload: () => {}, say: () => {}, onMenu: () => {} }));
+  assert.match(reading, /Reading Downloads/);
+  const failed = renderToStaticMarkup(React.createElement(DownloadsPlace, { client, rows: null, failed: true, reload: () => {}, say: () => {}, onMenu: () => {} }));
+  assert.match(failed, /could not be read/);
+});

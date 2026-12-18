@@ -59,6 +59,7 @@ const { allowedFooter, footerRoute, footerResponse } = require('../src/footer-co
 const { allowedNotice, noticeRoute, noticeResponse } = require('../src/notifications-contract.js');
 const { allowedMePrefs, mePrefsRoute, mePrefsResponse } = require('../src/me-prefs-contract.js');
 const { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } = require('../src/memory-helper-contract.js');
+const { allowedDownloads, downloadsRoute, downloadsResponse } = require('../src/downloads-contract.js');
 const { allowedDocIndex, docIndexResponse, docIndexRoute, READ_PDF_BASE64 } = require('../src/doc-index-contract.js');
 const { allowedProjectTrust, projectTrustResponse, projectTrustRoute } = require('../src/project-trust-contract.js');
 const { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } = require('../src/store-switches-contract.js');
@@ -186,6 +187,7 @@ function allowed(method, target, body) {
   if (noticeRoute(target)) return allowedNotice(method, target, body);
   if (mePrefsRoute(target)) return allowedMePrefs(method, target, body);
   if (memoryHelperRoute(target)) return allowedMemoryHelper(method, target, body);
+  if (downloadsRoute(target)) return allowedDownloads(method, target, body);
   if (docIndexRoute(target)) return allowedDocIndex(method, target, body);
   if (projectTrustRoute(target)) return allowedProjectTrust(method, target, body);
   if (storeSwitchesRoute(target)) return allowedStoreSwitches(method, target, body);
@@ -304,6 +306,7 @@ function project(target, status, body) {
   if (noticeRoute(target)) return noticeResponse(status, body, target);
   if (mePrefsRoute(target)) return mePrefsResponse(target, status, body);
   if (memoryHelperRoute(target)) return memoryHelperResponse(target, status, body);
+  if (downloadsRoute(target)) return downloadsResponse(target, status, body);
   if (docIndexRoute(target)) return docIndexResponse(target, status, body);
   if (projectTrustRoute(target)) return projectTrustResponse(target, status, body);
   if (storeSwitchesRoute(target)) return storeSwitchesResponse(status, body);

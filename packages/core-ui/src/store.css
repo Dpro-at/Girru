@@ -217,3 +217,18 @@ button.st-part:not(:disabled){cursor:pointer}button.st-part:not(:disabled):hover
 .st-switch{display:flex;align-items:center;gap:8px;margin-block-start:8px;font-size:13px}
 .st-asks-sub{margin-block-start:6px!important;gap:4px!important;font-size:12px}
 @media(max-width:900px){.st-setup-body{grid-template-columns:minmax(0,1fr)}}
+/* DOWNLOADS-01 (boards DL1–DL3): App Store › Downloads. */
+.dl-icon{flex:none;display:inline-grid;place-items:center;inline-size:36px;block-size:36px;border-radius:9px;background:var(--secondary);color:var(--text-2)}
+.dl-icon-big{inline-size:52px;block-size:52px;border-radius:12px}
+.dl-row .st-row-main>span{flex:1}
+.dl-row .dl-bar{margin:6px 0 0;max-inline-size:320px}
+.dl-row[data-state=failed] small{color:var(--danger)}
+.dl-asked{display:flex;gap:8px;align-items:flex-start;inline-size:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;background:var(--secondary);font-size:12.5px;color:var(--text)}
+.dl-asked svg{flex:none;margin-block-start:2px;color:var(--text-2)}
+.dl-asked span{display:flex;flex-direction:column;gap:2px}
+.dl-asked small{color:var(--text-2);line-height:1.5}
+.dl-info{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;margin:6px 0 0;font-size:12.5px;inline-size:100%}
+.dl-info dt{color:var(--muted)}
+.dl-info dd{margin:0;color:var(--text);line-height:1.5;overflow-wrap:anywhere}
+.dl-terms-words{padding:10px 12px;border-radius:9px;background:var(--secondary);font-size:12.5px;line-height:1.55;color:var(--text)}
+.dl-agree{display:flex;align-items:center;gap:8px;margin-block:10px 4px;font-size:13px;color:var(--text)}
