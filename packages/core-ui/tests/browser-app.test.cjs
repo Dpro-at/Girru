@@ -129,6 +129,7 @@ test('BR13–BR18: bookmarks pass the bridge only as a tree of web addresses, tw
  assert.deepEqual(v,{bar:[{id,type:'link',name:'A',url:'https://a.example/'},{id:id2,type:'folder',name:'F',children:[]}],other:[],showBar:false});
  const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
  assert.match(page,/\.dk-menu, \[data-covers-page\]/,'the web view steps aside under Girru menus and cards');
+ assert.match(page,/\.some\(x=>!x\.closest\('\[hidden\]'\)\)/,'a hidden menu (the footer status panel) does not hide the page');
  assert.match(page,/k==='d'&&!e\.shiftKey/);assert.match(page,/k==='b'&&e\.shiftKey/);
 });
 test('BR2/BR11: History and Open page in Browser',()=>{
@@ -182,7 +183,7 @@ test('CAPTURE-01: page pictures pass the bridge by file name only, never as a pa
  const r=browserAppResponse(200,{requests:[{id:'1',kind:'captured',tabId:id,title:name,url:'C:/data/Captures/'+name,copied:true},{id:'2',kind:'captured',tabId:id,title:'../x.png'}]});
  assert.deepEqual(r.requests,[{id:'1',kind:'captured',tabId:id,selection:'',title:name,url:'',copied:true}]);
  const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
- assert.match(page,/k==='s'&&e\.shiftKey/,'⌘⇧S takes a picture while Girru has the keys');
+ assert.match(page,/\(k==='s'\|\|e\.code==='KeyS'\)&&e\.shiftKey/,'⌘⇧S takes a picture while Girru has the keys');
 });
 test('CAPTURE-01 P2: the capture kind and its small picture pass the bridge in their exact shape',()=>{
  const id='0f8fad5b-d9cb-469f-a165-70867728950e',name='example.com 2026-12-18 13.05.02.png';
@@ -192,4 +193,6 @@ test('CAPTURE-01 P2: the capture kind and its small picture pass the bridge in t
  assert.deepEqual(browserAppResponse(200,{capture:{name,thumb:'javascript:alert(1)'}}),{capture:{name,copied:false}});
  const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserCapture.tsx'),'utf8');
  assert.match(page,/setTimeout\(onDone,6000\)/,'the notice stays 6 s, longer while the pointer is on it');
+ const css=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','browser-workspace.css'),'utf8');
+ assert.match(css,/\.browser-workspace>\.dk-notice\{position:relative;[^}]*transform:none/,'Browser notices sit above the web page, never under it');
 });

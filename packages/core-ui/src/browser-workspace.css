@@ -117,4 +117,7 @@
 .browser-rules-sites input{height:28px;min-width:200px}
 /* CAPTURE-01: the Capture menu (CAP1) and the notice after a capture (CAP2). */
 .browser-capture-panel{width:min(260px,calc(100vw - 28px));padding:6px}.browser-capture-panel kbd{font:inherit;font-size:11px;color:var(--muted,#a5adbb)}.browser-capture>summary[aria-disabled=true]{opacity:.45;cursor:default}
-.browser-capture-notice{gap:8px;padding:6px 8px 6px 6px}.browser-capture-notice img{width:48px;height:32px;object-fit:cover;border-radius:5px;flex-shrink:0}.browser-capture-notice .tool{color:inherit;width:26px;height:26px;display:grid;place-items:center}
+.browser-capture-notice{gap:8px;padding:6px 8px 6px 6px}.browser-capture-notice img{width:48px;height:32px;object-fit:cover;border-radius:5px;flex-shrink:0}.browser-capture-notice .tool{color:inherit;background:transparent;border:0;border-radius:6px;width:26px;height:26px;display:grid;place-items:center}.browser-capture-notice .tool:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+/* The web page is drawn by the desktop app above Girru's own page, so a notice that floats over the page area
+   would be hidden under it. In the Browser a notice is a strip above the page: the page moves down while it shows. */
+.browser-workspace>.dk-notice{position:relative;z-index:auto;inset:auto;transform:none;align-self:center;margin:6px auto;inline-size:max-content;max-inline-size:calc(100% - 16px);box-sizing:border-box;flex-shrink:0}

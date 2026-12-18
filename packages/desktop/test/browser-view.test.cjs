@@ -399,17 +399,22 @@ test('CAPTURE-01: a picture of the page goes to Captures and the clipboard; Undo
   // ⌘⇧S inside the page takes one too and tells the Browser page.
   let stopped = false;
   wc.emit('before-input-event', { preventDefault: () => { stopped = true; } }, { type: 'keyDown', key: 'S', shift: true, meta: true, control: false, alt: false });
-  await new Promise(r => setTimeout(r, 20));
-  assert.equal(stopped, true);
+  await new Promise(r => setTimeout(r, 2600));
+  assert.equal(stopped, true); // (a capture waits up to 1.5 s for the owner's page to be on screen)
   const asked = (await browser.command({ action: 'requests' })).requests;
-  assert.equal(asked.length, 1); assert.equal(asked[0].kind, 'captured'); assert.equal(asked[0].url, ''); assert.equal(fs.existsSync(path.join(captures, asked[0].title)), true);
+  assert.equal(asked.length, 1, 'one picture'); assert.equal(asked[0].kind, 'captured');
+  // An Arabic keyboard sends another letter for the S key; its place (KeyS) still counts.
+  wc.emit('before-input-event', { preventDefault() {} }, { type: 'keyDown', key: '\u064d', code: 'KeyS', shift: true, meta: false, control: true, alt: false });
+  await new Promise(r => setTimeout(r, 2600));
+  assert.equal((await browser.command({ action: 'requests' })).requests.length, 1, 'a picture from an Arabic keyboard too'); assert.equal(asked[0].url, ''); assert.equal(fs.existsSync(path.join(captures, asked[0].title)), true);
   await browser.close();
 });
 
 test('CAPTURE-01 P2: the whole page and a picked part', async () => {
   const f = fakeElectron(), dir = temp(), captures = path.join(dir, 'Captures');
   const made = [];
-  const img = (tag, size) => ({ tag, isEmpty: () => false, toPNG: () => Buffer.from(tag), getSize: () => size, resize: () => ({ toDataURL: () => 'data:image/png;base64,AAAA' }) });
+  let cropped = null;
+  const img = (tag, size) => ({ tag, isEmpty: () => false, toPNG: () => Buffer.from(tag), getSize: () => size, crop: r => { cropped = r; return img(tag, { width: r.width, height: r.height }); }, resize: () => ({ toDataURL: () => 'data:image/png;base64,AAAA' }) });
   f.electron.nativeImage = { createFromBuffer: buf => { made.push(buf.toString()); return img('whole', { width: 800, height: 3000 }); } };
   f.electron.clipboard = { writeImage() {} };
   const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl'), capturesDir: () => captures });
@@ -427,10 +432,32 @@ test('CAPTURE-01 P2: the whole page and a picked part', async () => {
   assert.equal(made[0], 'whole-png'); assert.equal(fs.readFileSync(path.join(captures, whole.name), 'utf8'), 'whole');
   assert.equal(wc.debugger.isAttached(), false, 'the protocol is let go again when it was not attached before');
   assert.equal(whole.thumb, 'data:image/png;base64,AAAA');
+  assert.deepEqual(cropped, { x: 0, y: 0, width: 800, height: 533 }, 'the small picture of a long page is its top');
   const part = (await browser.command({ action: 'capture', kind: 'part' })).capture;
   assert.deepEqual(rect, picked); assert.match(code, /Click to capture this part · Esc cancels/); assert.equal(fs.readFileSync(path.join(captures, part.name), 'utf8'), 'part');
   picked = null; assert.deepEqual(await browser.command({ action: 'capture', kind: 'part' }), { ok: true }, 'Esc saves nothing');
   picked = { x: -5, y: 0, width: 1e9, height: 2 }; assert.deepEqual(await browser.command({ action: 'capture', kind: 'part' }), { ok: true }, 'a strange answer from the page saves nothing');
   assert.equal(fs.readdirSync(captures).length, 2);
+  await browser.close();
+});
+
+test('CAPTURE-01: on Electron 44 the picture is copied with ClipboardItem (there is no writeImage)', async () => {
+  const f = fakeElectron(), dir = temp(), captures = path.join(dir, 'Captures');
+  const written = [];
+  class ClipboardItem { constructor(items) { this.items = items; } }
+  f.electron.ClipboardItem = ClipboardItem;
+  let refuse = false;
+  f.electron.clipboard = { write: async items => { if (refuse) throw Error('busy'); written.push(...items); } };
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl'), capturesDir: () => captures });
+  await browser.open();
+  const wc = f.views[0].webContents;
+  wc.capturePage = async () => ({ isEmpty: () => false, toPNG: () => Buffer.from('png'), getSize: () => ({ width: 4, height: 3 }) });
+  await browser.command({ action: 'navigate', url: 'https://example.com/' }); await new Promise(r => setTimeout(r, 20));
+  const shot = (await browser.command({ action: 'capture' })).capture;
+  assert.equal(shot.copied, true);
+  assert.equal(written.length, 1); assert.ok(written[0] instanceof ClipboardItem);
+  assert.equal(written[0].items['image/png'].type, 'image/png');
+  refuse = true;
+  assert.equal((await browser.command({ action: 'capture' })).capture.copied, false, 'a refused copy still saves the picture');
   await browser.close();
 });

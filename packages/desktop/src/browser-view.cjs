@@ -232,7 +232,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (agentId === 'owner') wc.on('context-menu', (_e, params) => pageMenu(tab, params));
     // CAPTURE-01: ⌘⇧S (Ctrl+Shift+S) takes a picture while the page has the keys; the Browser page shows the notice.
     if (agentId === 'owner') wc.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || !input.shift || input.alt || !(input.meta || input.control) || String(input.key).toLowerCase() !== 's') return;
+      if (input.type !== 'keyDown' || !input.shift || input.alt || !(input.meta || input.control) || !(input.code === 'KeyS' || String(input.key).toLowerCase() === 's')) return; // the key's place, so Arabic and other keyboards work too
       event.preventDefault();
       captureForPage(tab, 'visible');
     });
@@ -366,9 +366,19 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     const ok = n => Number.isFinite(n) && n >= 0 && n <= 16384;
     return r && ok(r.x) && ok(r.y) && ok(r.width) && ok(r.height) && r.width >= 1 && r.height >= 1 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
   }
+  // Electron 44 copies with clipboard.write([ClipboardItem]); older Electron has writeImage. Never throws.
+  async function copyImage(image) {
+    try {
+      if (typeof clipboard?.writeImage === 'function') { clipboard.writeImage(image); return true; }
+      if (typeof electron.ClipboardItem === 'function' && typeof clipboard?.write === 'function') { await clipboard.write([new electron.ClipboardItem({ 'image/png': new Blob([image.toPNG()], { type: 'image/png' }) })]); return true; }
+    } catch { /* saved anyway */ }
+    return false;
+  }
   /** CAPTURE-01: a picture of the tab (what you see, the whole page or a part), saved to Captures and copied. */
   async function capture(t, kind = 'visible') {
     if (!t || !capturesDir) throw Error('No tab');
+    // The Capture menu hides the owner's page while it is open; wait until the page is back on screen.
+    if (t.agentId === 'owner') { for (let i = 0; i < 30 && !(visible && area && active === t.id); i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 60)); }
     const wc = t.view.webContents;
     let image;
     if (kind === 'full') image = await wholePage(t);
@@ -379,11 +389,11 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
     const file = await writeNew(dir, captureName(wc.getURL(), new Date()), image.toPNG());
     captured.add(path.basename(file));
-    let copied = false;
-    try { clipboard?.writeImage?.(image); copied = !!clipboard?.writeImage; } catch { /* saved anyway */ }
+    const copied = await copyImage(image);
     const size = image.getSize?.() || { width: 0, height: 0 };
+    // A small picture for the notice: the top of a long page, so it stays small.
     let thumb;
-    try { const small = image.resize?.({ width: Math.min(240, size.width || 240) }); const url = small?.toDataURL?.(); if (typeof url === 'string' && url.length <= 300000) thumb = url; } catch { /* no thumbnail */ }
+    try { const top = size.width && size.height > size.width * 2 / 3 && image.crop ? image.crop({ x: 0, y: 0, width: size.width, height: Math.round(size.width * 2 / 3) }) : image; const small = top.resize?.({ width: Math.min(240, size.width || 240) }); const url = small?.toDataURL?.(); if (typeof url === 'string' && url.length <= 300000) thumb = url; } catch { /* no thumbnail */ }
     return { name: path.basename(file), width: size.width, height: size.height, copied, ...(thumb ? { thumb } : {}) };
   }
   // Only a bare name made in this run, inside Captures; never a path from the page.
