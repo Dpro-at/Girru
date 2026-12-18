@@ -1,0 +1,156 @@
+// DOWNLOADS-01: items made of several files (voice models) and items another part of Girru downloads (memory helper).
+// No network: the publisher is a stub. Run: node --import tsx --import ../../scripts/test-temp-root.mjs --test test/download-sets.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { createDownloadCentre, DownloadError } = await import('../src/services/downloads/download-centre.ts');
+const { parseDownloadList, SHIPPED_DOWNLOADS, itemBytes } = await import('../src/services/downloads/download-list.ts');
+
+const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+const git = (buf) => createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
+const folder = () => mkdtempSync(join(tmpdir(), 'dl-sets-'));
+const plenty = async () => 1e12;
+
+const FILES = { 'config.json': Buffer.from('{"a":1}'), 'onnx/model.onnx': Buffer.alloc(50, 7), 'voices/F1.json': Buffer.from('[1,2,3]') };
+const BASE = 'https://huggingface.co/test/voice/resolve/abc123/';
+
+/** Serves FILES by path; can stall one file after `stallAt` bytes until aborted. */
+function publisher({ stall = '', stallAt = Infinity, wrong = '' } = {}) {
+  const calls = [];
+  const open = async (url, { start, signal }) => {
+    const path = decodeURIComponent(url.slice(BASE.length));
+    calls.push({ path, start });
+    const body = path === wrong ? Buffer.from('changed!') : FILES[path];
+    async function* stream() {
+      let at = start;
+      while (at < body.length) {
+        if (path === stall && at >= stallAt) await new Promise((_, fail) => { if (signal.aborted) fail(new Error('aborted')); signal.addEventListener('abort', () => fail(new Error('aborted')), { once: true }); });
+        const next = Math.min(at + 9, body.length, path === stall && at < stallAt ? stallAt : body.length);
+        yield body.subarray(at, next);
+        at = next;
+      }
+    }
+    return { status: start > 0 ? 206 : 200, headers: {}, body: stream() };
+  };
+  return { open, calls };
+}
+
+const setList = (extra = {}) => parseDownloadList([{
+  id: 'voice-test', name: 'Test voice', publisher: 'Tester', group: 'models', usedBy: ['Voice'],
+  licence: { id: 'MIT', words: 'Free.' },
+  set: {
+    base: BASE, hosts: ['huggingface.co'], revision: 'abc123',
+    files: [
+      { path: 'config.json', bytes: FILES['config.json'].length, git: git(FILES['config.json']) },
+      { path: 'onnx/model.onnx', bytes: 50, sha256: sha(FILES['onnx/model.onnx']) },
+      { path: 'voices/F1.json', bytes: FILES['voices/F1.json'].length, git: git(FILES['voices/F1.json']) },
+    ],
+  },
+  ...extra,
+}]);
+
+test('a set downloads file by file, checks SHA-256 and Git ids, and keeps the revision', async () => {
+  const dir = folder(), pub = publisher();
+  const centre = createDownloadCentre({ folder: dir, list: setList(), open: pub.open, freeBytes: plenty });
+  assert.equal((await centre.item('voice-test')).size, 64);
+  await centre.add({ id: 'voice-test' });
+  await centre.settle();
+  const row = await centre.item('voice-test');
+  assert.equal(row.state, 'added');
+  for (const [path, body] of Object.entries(FILES)) assert.deepEqual(readFileSync(join(dir, 'voice-test', 'files', path)), body);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'voice-test', 'item.json'), 'utf8')).revision, 'abc123');
+  assert.equal(existsSync(join(dir, '.incoming', 'voice-test')), false);
+});
+
+test('a changed file in a set is refused and that file is not kept', async () => {
+  const dir = folder(), pub = publisher({ wrong: 'voices/F1.json' });
+  const centre = createDownloadCentre({ folder: dir, list: setList(), open: pub.open, freeBytes: plenty });
+  await centre.add({ id: 'voice-test' });
+  await centre.settle();
+  const row = await centre.item('voice-test');
+  assert.equal(row.state, 'failed');
+  assert.equal(row.reason, 'not-expected');
+  assert.equal(existsSync(join(dir, 'voice-test')), false);
+});
+
+test('pause in the middle of a set keeps finished files; resume asks only for the rest', async () => {
+  const dir = folder(), pub = publisher({ stall: 'onnx/model.onnx', stallAt: 20 });
+  const centre = createDownloadCentre({ folder: dir, list: setList(), open: pub.open, freeBytes: plenty });
+  await centre.add({ id: 'voice-test' });
+  for (let i = 0; i < 50 && (await centre.item('voice-test')).received < 27; i++) await new Promise(done => setTimeout(done, 5));
+  await centre.pause({ id: 'voice-test' });
+  const paused = await centre.item('voice-test');
+  assert.equal(paused.state, 'paused');
+  assert.equal(paused.received, FILES['config.json'].length + 20);
+  // A new centre (Girru restarted) goes on from there with a fresh publisher.
+  const next = publisher();
+  const again = createDownloadCentre({ folder: dir, list: setList(), open: next.open, freeBytes: plenty });
+  await again.add({ id: 'voice-test' });
+  await again.settle();
+  assert.equal((await again.item('voice-test')).state, 'added');
+  assert.deepEqual(next.calls, [{ path: 'onnx/model.onnx', start: 20 }, { path: 'voices/F1.json', start: 0 }]);
+});
+
+test('stop on a set keeps nothing', async () => {
+  const dir = folder(), pub = publisher({ stall: 'onnx/model.onnx', stallAt: 10 });
+  const centre = createDownloadCentre({ folder: dir, list: setList(), open: pub.open, freeBytes: plenty });
+  await centre.add({ id: 'voice-test' });
+  await new Promise(done => setTimeout(done, 20));
+  await centre.stop({ id: 'voice-test' });
+  assert.equal(existsSync(join(dir, '.incoming', 'voice-test')), false);
+  assert.equal((await centre.item('voice-test')).state, 'available');
+});
+
+test('the list refuses a set with no fingerprint, a hidden path or a base on another host', () => {
+  const file = { path: 'a.json', bytes: 1, git: 'a'.repeat(40) };
+  const row = (set) => [{ id: 'voice-x', name: 'X', publisher: 'P', group: 'models', licence: { id: 'l', words: 'w' }, set: { base: BASE, hosts: ['huggingface.co'], revision: 'r1', files: [file], ...set } }];
+  assert.throws(() => parseDownloadList(row({ files: [{ path: 'a.json', bytes: 1 }] })), /fingerprint/);
+  assert.throws(() => parseDownloadList(row({ files: [{ ...file, path: '../a.json' }] })));
+  assert.throws(() => parseDownloadList(row({ files: [{ ...file, path: 'x/.git/a' }] })));
+  assert.throws(() => parseDownloadList(row({ base: 'https://other.example/x/' })), /hosts/);
+  assert.throws(() => parseDownloadList(row({ base: 'https://huggingface.co/x' })), /ending/);
+});
+
+test('platform-arch items: an Intel Mac does not get an Apple Silicon only model', async () => {
+  const list = setList({ platforms: ['darwin-arm64', 'win32-x64'] });
+  const intel = createDownloadCentre({ folder: folder(), list, open: publisher().open, freeBytes: plenty, platform: 'darwin', arch: 'x64' });
+  assert.equal((await intel.item('voice-test')).state, 'not-here');
+  const silicon = createDownloadCentre({ folder: folder(), list, open: publisher().open, freeBytes: plenty, platform: 'darwin', arch: 'arm64' });
+  assert.equal((await silicon.item('voice-test')).state, 'available');
+});
+
+test('a handler item shows its own state and starts from Downloads; no Pause, Stop or Forget', async () => {
+  let state = { state: 'available', size: 640 }, started = 0;
+  const handler = { status: async () => state, start: async () => { started++; state = { state: 'downloading', received: 64, size: 640 }; } };
+  const list = parseDownloadList([{ id: 'memory-helper', name: 'Memory helper model', publisher: 'Qwen', group: 'girru', required: true, licence: { id: 'Apache-2.0', words: 'Free.' }, handler: { id: 'memory-helper', bytes: 640 } }]);
+  const centre = createDownloadCentre({ folder: folder(), list, handlers: { 'memory-helper': handler }, freeBytes: plenty });
+  assert.equal((await centre.item('memory-helper')).managed, true);
+  assert.equal((await centre.add({ id: 'memory-helper' })).state, 'downloading');
+  assert.equal(started, 1);
+  assert.equal((await centre.item('memory-helper')).received, 64);
+  await assert.rejects(centre.pause({ id: 'memory-helper' }), DownloadError);
+  await assert.rejects(centre.stop({ id: 'memory-helper' }), DownloadError);
+  await assert.rejects(centre.forget({ id: 'memory-helper' }), DownloadError);
+  const without = createDownloadCentre({ folder: folder(), list, freeBytes: plenty });
+  assert.equal((await without.item('memory-helper')).state, 'checking');
+});
+
+test('the shipped voice items match the voice page list file for file', () => {
+  const require = createRequire(import.meta.url);
+  const portable = require('../../core-ui/scripts/portable-voice-models.json');
+  for (const model of portable) {
+    const row = SHIPPED_DOWNLOADS.find(item => item.id === `voice-${model.id}`);
+    assert.ok(row, model.id);
+    assert.equal(row.set.revision, model.revision);
+    assert.equal(row.set.base, `https://huggingface.co/${model.repo}/resolve/${model.revision}/`);
+    assert.deepEqual(row.platforms, model.platforms);
+    assert.deepEqual(row.set.files.map(f => [f.path, f.bytes, f.sha256 ?? null, f.git ?? null]), model.files.map(f => [f.path, f.size, f.sha256 ?? null, f.sha256 ? null : f.git]));
+    assert.equal(itemBytes(row), model.files.reduce((n, f) => n + f.size, 0));
+  }
+  assert.ok(SHIPPED_DOWNLOADS.some(item => item.id === 'memory-helper' && item.required && item.handler));
+});

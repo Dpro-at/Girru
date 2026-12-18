@@ -67,5 +67,6 @@
   "errorNotAdded": "This is not on this computer.",
   "errorGeneric": "That did not work. Try again.",
   "footerBusy": "Downloads · {percent}%",
-  "footerAsks": "Downloads · {count} waiting for you"
+  "footerAsks": "Downloads · {count} waiting for you",
+  "lineNeedsRunner": "Waiting for the local model runner. Girru installs it in Settings › Memory."
 }

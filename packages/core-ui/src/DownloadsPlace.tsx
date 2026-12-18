@@ -18,6 +18,8 @@ const percent = (row: DownloadRow) => row.size ? Math.min(100, Math.floor((row.r
 const ICON: Record<DownloadGroup, UiIconName> = { girru: 'brain', phones: 'mobile', characters: 'person', models: 'cpu', pictures: 'image' };
 const busy = (row: DownloadRow) => row.state === 'downloading' || row.state === 'waiting';
 const moving = (row: DownloadRow) => busy(row) || row.state === 'paused' || row.state === 'failed';
+/** Pause and Stop are ours only for files this centre downloads itself. */
+const ours = (row: DownloadRow) => !row.managed;
 
 export type DownloadFilter = 'all' | 'girru' | 'phones' | 'characters' | 'models' | 'pictures';
 const FILTERS: DownloadFilter[] = ['all', 'girru', 'phones', 'characters', 'models', 'pictures'];
@@ -45,7 +47,7 @@ export function rowLine(row: DownloadRow): string {
     case 'downloading': return row.size ? tr('downloads.lineDownloading', { percent: String(percent(row)), size: size! }) : tr('downloads.lineStarting');
     case 'waiting': return tr('downloads.lineWaiting');
     case 'paused': return tr('downloads.linePaused', { percent: String(percent(row)) });
-    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : tr('downloads.lineFailed');
+    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : row.reason === 'needs-runner' ? tr('downloads.lineNeedsRunner') : tr('downloads.lineFailed');
     case 'checking': return tr('downloads.lineChecking');
     case 'not-here': return tr('downloads.lineNotHere');
     case 'added': return size ? tr('downloads.lineAdded', { publisher: row.publisher, size }) : row.publisher;
@@ -106,19 +108,19 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
     row.state === 'available' ? [row.size ? tr('downloads.addSize', { size: sizeWords(row.size) }) : tr('downloads.add'), () => add(row)]
     : row.state === 'paused' ? [tr('downloads.resume'), () => add(row)]
     : row.state === 'failed' ? [tr('downloads.tryAgain'), () => add(row)]
-    : row.state === 'downloading' || row.state === 'waiting' ? [tr('downloads.pause'), () => void act(row, 'pause')]
+    : (row.state === 'downloading' || row.state === 'waiting') && ours(row) ? [tr('downloads.pause'), () => void act(row, 'pause')]
     : null;
   const menu = (row: DownloadRow): MenuItem[] => [
     ...(main(row) ? [{ label: main(row)![0], icon: (busy(row) ? 'pause' : 'download') as UiIconName, run: main(row)![1] }] : []),
-    ...(moving(row) ? [{ label: tr('downloads.stop'), icon: 'stop' as UiIconName, run: () => void act(row, 'stop') }] : []),
+    ...(moving(row) && ours(row) ? [{ label: tr('downloads.stop'), icon: 'stop' as UiIconName, run: () => void act(row, 'stop') }] : []),
     ...(row.suggested && row.state !== 'added' ? [{ label: tr('downloads.notNow'), icon: 'close' as UiIconName, run: () => void act(row, 'dismiss') }] : []),
-    ...(row.state === 'added' && !row.required ? ['sep' as const, { label: tr('downloads.forget'), icon: 'trash' as UiIconName, run: () => void act(row, 'forget') }] : []),
+    ...(row.state === 'added' && !row.required && ours(row) ? ['sep' as const, { label: tr('downloads.forget'), icon: 'trash' as UiIconName, run: () => void act(row, 'forget') }] : []),
   ];
   const onKey = (e: ReactKeyboardEvent) => {
     if (!sel) return;
     const flat = groups.flatMap(g => g.rows), at = flat.findIndex(row => row.id === sel.id);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const next = flat[Math.max(0, Math.min(flat.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]; if (next) setPicked(next.id); }
-    else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.state === 'added' && !sel.required) { e.preventDefault(); void act(sel, 'forget'); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.state === 'added' && !sel.required && ours(sel)) { e.preventDefault(); void act(sel, 'forget'); }
   };
   const list = <section className="st-list dl-list" aria-label={tr('downloads.title')} ref={listRef as never} tabIndex={-1} onKeyDown={onKey}>
     <header className="st-list-head"><strong>{tr('downloads.title')}</strong>
@@ -132,7 +134,7 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
             {(row.state === 'downloading' || row.state === 'paused') && row.size ? <progress className="st-progress-bar dl-bar" max={row.size} value={row.received} aria-label={tr('downloads.progressOf', { name: row.name })} /> : null}</span>
         </button>
         {group.key === 'needs' ? <button type="button" className="st-get" onClick={() => setPicked(row.id)}>{tr('downloads.review')}</button>
-          : row.state === 'downloading' ? <button type="button" className="dk-icon" aria-label={tr('downloads.pause')} title={tr('downloads.pause')} onClick={() => void act(row, 'pause')}><UiIcon name="pause" size={14} /></button>
+          : row.state === 'downloading' && ours(row) ? <button type="button" className="dk-icon" aria-label={tr('downloads.pause')} title={tr('downloads.pause')} onClick={() => void act(row, 'pause')}><UiIcon name="pause" size={14} /></button>
           : row.state === 'added' ? <span className="st-chip" data-tone="ok"><UiIcon name="check" size={11} />{tr('downloads.chipAdded')}</span>
           : row.state === 'checking' ? <span className="st-chip" title={tr('downloads.checkingTip')}>{tr('downloads.chipChecking')}</span>
           : row.state === 'not-here' ? <span className="st-chip">{tr('downloads.chipNotHere')}</span> : null}
@@ -156,9 +158,9 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
     {problem && <p className="st-problem" role="alert">{problem}</p>}
     <div className="st-inspector-actions">
       {main(sel) && <button type="button" className="primary" onClick={main(sel)![1]}>{main(sel)![0]}</button>}
-      {moving(sel) && <button type="button" onClick={() => void act(sel, 'stop')}>{tr('downloads.stop')}</button>}
+      {moving(sel) && ours(sel) && <button type="button" onClick={() => void act(sel, 'stop')}>{tr('downloads.stop')}</button>}
       {sel.suggested && sel.state !== 'added' && !moving(sel) && <button type="button" onClick={() => void act(sel, 'dismiss')}>{tr('downloads.notNow')}</button>}
-      {sel.state === 'added' && !sel.required && <button type="button" onClick={() => void act(sel, 'forget')}>{tr('downloads.forget')}</button>}
+      {sel.state === 'added' && !sel.required && ours(sel) && <button type="button" onClick={() => void act(sel, 'forget')}>{tr('downloads.forget')}</button>}
     </div>
   </aside>;
   return <>

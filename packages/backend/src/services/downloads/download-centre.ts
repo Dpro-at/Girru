@@ -15,7 +15,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'n
 import https from 'node:https';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { checkUrl, resolvePublicAddress } from '../net/safe-fetch.js';
-import { DOWNLOAD_ID, type DownloadItem } from './download-list.js';
+import { DOWNLOAD_ID, itemBytes, type DownloadItem } from './download-list.js';
 import { safeEntryPath, unzipEntries } from './zip.js';
 
 export interface OpenedDownload {
@@ -44,6 +44,15 @@ export interface DownloadRow {
   addedAt?: string;
   accepted?: { at: string; by: string };
   suggested?: { by: string; why: string; at: string };
+  /** Another part of Girru downloads it (handler items): no Pause or Stop here. */
+  managed?: boolean;
+}
+
+/** A part another piece of Girru downloads itself (e.g. the memory helper model through Ollama). */
+export interface DownloadHandler {
+  status(): Promise<{ state: 'added' | 'downloading' | 'available' | 'failed'; received?: number; size?: number | null; reason?: string }>;
+  /** Starts it (or does nothing when it already runs); never waits for the download. */
+  start(): Promise<void>;
 }
 
 export interface DownloadCentreOptions {
@@ -53,9 +62,12 @@ export interface DownloadCentreOptions {
   /** Free bytes on the disk that holds `folder`. */
   freeBytes?: (folder: string) => Promise<number>;
   platform?: NodeJS.Platform;
+  arch?: string;
   now?: () => Date;
   /** Downloads running at the same time; the rest wait. */
   parallel?: number;
+  /** Handlers for `handler` items, by handler id. */
+  handlers?: Record<string, DownloadHandler>;
 }
 
 interface Job {
@@ -74,7 +86,9 @@ interface Kept {
   id: string;
   addedAt: string;
   bytes: number;
-  sha256: string;
+  sha256?: string;
+  /** Set items: the pinned revision the files came from. */
+  revision?: string;
   files: { path: string; bytes: number }[];
 }
 
@@ -143,8 +157,10 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
   const open = options.open ?? openPinned;
   const freeBytes = options.freeBytes ?? diskFree;
   const platform = options.platform ?? process.platform;
+  const arch = options.arch ?? process.arch;
   const now = options.now ?? (() => new Date());
   const parallel = Math.max(1, options.parallel ?? 1);
+  const handlers = options.handlers ?? {};
   const jobs = new Map<string, Job>();
   const queue: string[] = [];
   const failed = new Map<string, string>();
@@ -162,7 +178,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     if (!row) throw new DownloadError('Unknown download.', 'unknown');
     return row;
   };
-  const here = (row: DownloadItem) => !row.platforms.length || row.platforms.includes(platform as 'darwin');
+  const here = (row: DownloadItem) => !row.platforms.length || (row.platforms as string[]).some(p => p === platform || p === `${platform}-${arch}`);
 
   async function load(): Promise<Saved> {
     if (saved) return saved;
@@ -184,6 +200,18 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
   const partPath = (id: string) => inside('.incoming', `${id}.part`);
   const partNote = (id: string) => inside('.incoming', `${id}.json`);
   async function partSize(row: DownloadItem): Promise<number> {
+    if (row.set) {
+      try {
+        const note = JSON.parse(await readFile(partNote(row.id), 'utf8')) as { revision?: string; done?: string[] };
+        if (note.revision !== row.set.revision) return 0;
+        let total = 0;
+        for (const file of row.set.files) {
+          if (note.done?.includes(file.path)) total += file.bytes;
+          else total += (await stat(inside('.incoming', row.id, `${file.path}.part`)).catch(() => null))?.size ?? 0;
+        }
+        return total;
+      } catch { return 0; }
+    }
     if (!row.file) return 0;
     try {
       const note = JSON.parse(await readFile(partNote(row.id), 'utf8')) as { sha256?: string };
@@ -195,19 +223,29 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
   async function rowOf(row: DownloadItem, state: Saved): Promise<DownloadRow> {
     const base: DownloadRow = {
       id: row.id, name: row.name, publisher: row.publisher, summary: row.summary, group: row.group, required: row.required,
-      usedBy: row.usedBy, licence: row.licence, size: row.file?.bytes ?? null, state: 'available',
+      usedBy: row.usedBy, licence: row.licence, size: itemBytes(row), state: 'available',
     };
+    if (row.handler) base.managed = true;
     const accepted = state.accepted[row.id];
     if (accepted) base.accepted = { at: accepted.at, by: accepted.by };
     const suggestion = state.suggestions.find(entry => entry.id === row.id);
     if (suggestion) base.suggested = { by: suggestion.by, why: suggestion.why, at: suggestion.at };
+    if (row.handler) {
+      if (!here(row)) return { ...base, state: 'not-here' };
+      const handler = handlers[row.handler.id];
+      if (!handler) return { ...base, state: 'checking' };
+      try {
+        const now = await handler.status();
+        return { ...base, state: now.state, size: now.size ?? base.size, ...(now.received !== undefined ? { received: now.received } : {}), ...(now.reason ? { reason: now.reason } : {}) };
+      } catch { return { ...base, state: 'failed', reason: 'unavailable' }; }
+    }
     const job = jobs.get(row.id);
     if (job) return { ...base, state: 'downloading', received: job.received };
     if (queue.includes(row.id)) return { ...base, state: 'waiting', received: await partSize(row) };
     const record = await kept(row.id);
     if (record) return { ...base, state: 'added', addedAt: record.addedAt };
     if (!here(row)) return { ...base, state: 'not-here' };
-    if (!row.file) return { ...base, state: 'checking' };
+    if (!row.file && !row.set) return { ...base, state: 'checking' };
     if (failed.has(row.id)) return { ...base, state: 'failed', reason: failed.get(row.id), received: await partSize(row) };
     const part = await partSize(row);
     if (part > 0) return { ...base, state: 'paused', received: part };
@@ -232,19 +270,88 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
       } else if (!(response.status === 200 || (start > 0 && response.status === 206))) {
         throw new Error(`The publisher answered ${response.status}.`);
       }
-      await writeBody(row, job, response, hash, start > 0);
+      await writeBody(partPath(row.id), job, response, [hash], start > 0, file.bytes);
     }
     await finish(row, hash.digest('hex'), job.received);
   }
 
-  async function writeBody(row: DownloadItem, job: Job, response: OpenedDownload, hash: ReturnType<typeof createHash>, append: boolean): Promise<void> {
-    const file = row.file!;
-    const out = createWriteStream(partPath(row.id), { flags: append ? 'a' : 'w', mode: 0o600 });
+  /** Git's blob id: SHA-1 of "blob <size>\0" followed by the content. */
+  const gitHash = (bytes: number) => createHash('sha1').update(`blob ${bytes}\0`);
+
+  /** A set: file by file into .incoming/<id>/, each checked before the next; done files survive a restart. */
+  async function fetchSet(row: DownloadItem, job: Job): Promise<void> {
+    const set = row.set!;
+    const dir = inside('.incoming', row.id);
+    const note = { revision: set.revision, done: [] as string[] };
+    try {
+      const old = JSON.parse(await readFile(partNote(row.id), 'utf8')) as { revision?: string; done?: unknown };
+      if (old.revision === set.revision && Array.isArray(old.done)) note.done = set.files.map(file => file.path).filter(path => (old.done as unknown[]).includes(path));
+      else await rm(dir, { recursive: true, force: true });
+    } catch { await rm(dir, { recursive: true, force: true }); }
+    await mkdir(dir, { recursive: true });
+    await writeFile(partNote(row.id), JSON.stringify(note), { mode: 0o600 });
+    job.received = set.files.filter(file => note.done.includes(file.path)).reduce((n, file) => n + file.bytes, 0);
+    for (const file of set.files) {
+      if (note.done.includes(file.path)) continue;
+      const out = inside('.incoming', row.id, file.path), part = `${out}.part`;
+      await mkdir(dirname(out), { recursive: true });
+      let start = (await stat(part).catch(() => null))?.size ?? 0;
+      if (start > file.bytes) { await rm(part, { force: true }); start = 0; }
+      const before = job.received;
+      let sha = createHash('sha256'), git = gitHash(file.bytes);
+      if (start > 0) for await (const chunk of createReadStream(part, { end: start - 1 })) { sha.update(chunk as Buffer); git.update(chunk as Buffer); }
+      job.received = before + start;
+      if (file.bytes === 0) await writeFile(part, '', { mode: 0o600 });
+      else if (start < file.bytes) {
+        const response = await open(set.base + file.path.split('/').map(encodeURIComponent).join('/'), { start, signal: job.controller.signal, hosts: set.hosts });
+        if (start > 0 && response.status === 200) {
+          start = 0;
+          job.received = before;
+          sha = createHash('sha256');
+          git = gitHash(file.bytes);
+        } else if (!(response.status === 200 || (start > 0 && response.status === 206))) {
+          throw new Error(`The publisher answered ${response.status}.`);
+        }
+        await writeBody(part, job, response, [sha, git], start > 0, before + file.bytes);
+      }
+      const good = job.received - before === file.bytes && (file.sha256 ? sha.digest('hex') === file.sha256 : git.digest('hex') === file.git);
+      if (!good) { await rm(part, { force: true }); throw new Error('not-expected'); }
+      await rename(part, out);
+      note.done.push(file.path);
+      await writeFile(partNote(row.id), JSON.stringify(note), { mode: 0o600 });
+    }
+    const target = inside(`.${row.id}-${randomBytes(4).toString('hex')}`);
+    try {
+      await mkdir(target, { recursive: true });
+      await rename(dir, join(target, 'files'));
+      const record: Kept = { id: row.id, addedAt: now().toISOString(), bytes: itemBytes(row) ?? 0, revision: set.revision, files: set.files.map(file => ({ path: file.path, bytes: file.bytes })) };
+      await writeFile(join(target, 'item.json'), JSON.stringify(record, null, 2));
+      await rm(inside(row.id), { recursive: true, force: true });
+      await rename(target, inside(row.id));
+    } catch (error) {
+      await rm(target, { recursive: true, force: true });
+      throw error;
+    }
+    await rm(partNote(row.id), { force: true });
+    const state = await load();
+    state.suggestions = state.suggestions.filter(entry => entry.id !== row.id);
+    await save();
+  }
+
+  /** Stop: nothing of this item's download stays. */
+  async function dropPart(row: DownloadItem): Promise<void> {
+    await rm(partPath(row.id), { force: true });
+    await rm(partNote(row.id), { force: true });
+    await rm(inside('.incoming', row.id), { recursive: true, force: true });
+  }
+
+  async function writeBody(path: string, job: Job, response: OpenedDownload, hashes: ReturnType<typeof createHash>[], append: boolean, limit: number): Promise<void> {
+    const out = createWriteStream(path, { flags: append ? 'a' : 'w', mode: 0o600 });
     try {
       for await (const chunk of response.body) {
         job.received += chunk.length;
-        if (job.received > file.bytes) throw new Error('not-expected');
-        hash.update(chunk);
+        if (job.received > limit) throw new Error('not-expected');
+        for (const hash of hashes) hash.update(chunk);
         if (!out.write(chunk)) await new Promise<void>(done => out.once('drain', () => done()));
       }
     } finally {
@@ -300,12 +407,12 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     while (jobs.size < parallel && queue.length) {
       const id = queue.shift()!;
       const row = find(id);
-      const job: Job = { controller: new AbortController(), received: 0, total: row.file!.bytes, done: Promise.resolve() };
+      const job: Job = { controller: new AbortController(), received: 0, total: itemBytes(row) ?? 0, done: Promise.resolve() };
       jobs.set(id, job);
       failed.delete(id);
-      job.done = fetchFile(row, job).catch(async (error: unknown) => {
+      job.done = (row.set ? fetchSet(row, job) : fetchFile(row, job)).catch(async (error: unknown) => {
         const why = job.controller.signal.reason;
-        if (why === 'stop') { await rm(partPath(id), { force: true }); await rm(partNote(id), { force: true }); return; }
+        if (why === 'stop') { await dropPart(row); return; }
         if (why === 'pause') return;
         const message = error instanceof Error ? error.message : 'failed';
         failed.set(id, message === 'not-expected' ? 'not-expected' : message);
@@ -317,9 +424,9 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     if (jobs.has(row.id)) return 'downloading';
     if (queue.includes(row.id)) return 'waiting';
     if (await kept(row.id)) return 'added';
-    const file = row.file!;
-    if (file.kind === 'zip' && file.bytes > ZIP_MAX_BYTES) throw new DownloadError('This ZIP is larger than we unpack.', 'not-ready');
-    const need = file.bytes - (await partSize(row)) + (file.kind === 'zip' ? file.bytes : 0) + SPACE_MARGIN;
+    const zip = row.file?.kind === 'zip' ? row.file.bytes : 0;
+    if (zip > ZIP_MAX_BYTES) throw new DownloadError('This ZIP is larger than we unpack.', 'not-ready');
+    const need = (itemBytes(row) ?? 0) - (await partSize(row)) + zip + SPACE_MARGIN;
     const free = await freeBytes(folder);
     if (free < need) throw new DownloadError(`Not enough space: it needs ${sizeWords(need)} free, this computer has ${sizeWords(free)}.`, 'space');
     queue.push(row.id);
@@ -344,12 +451,17 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     async add({ id, accept = false, by = 'owner' }: { id: string; accept?: boolean; by?: string }) {
       const row = find(id);
       if (!here(row)) throw new DownloadError('This is not for this computer.', 'not-here');
-      if (!row.file) throw new DownloadError('This is still being checked; it cannot be added yet.', 'not-ready');
+      const handler = row.handler ? handlers[row.handler.id] : undefined;
+      if (!row.file && !row.set && !handler) throw new DownloadError('This is still being checked; it cannot be added yet.', 'not-ready');
       const state = await load();
       if (row.licence.accept && !state.accepted[row.id]) {
         if (accept !== true) throw new DownloadError('Accept the publisher\'s terms first.', 'accept');
         state.accepted[row.id] = { at: now().toISOString(), by: String(by).slice(0, 60), licence: row.licence.id, ...(row.licence.terms ? { terms: row.licence.terms } : {}) };
         await save();
+      }
+      if (handler) {
+        await handler.start();
+        return { id: row.id, state: (await rowOf(row, state)).state };
       }
       return { id: row.id, state: await begin(row) };
     },
@@ -358,7 +470,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     async startRequired(): Promise<string[]> {
       const started: string[] = [];
       for (const row of list) {
-        if (!row.required || !row.file || !here(row) || row.licence.accept) continue;
+        if (!row.required || !(row.file || row.set) || !here(row) || row.licence.accept) continue;
         if (await kept(row.id)) continue;
         try { await begin(row); started.push(row.id); } catch { /* space: shown in the list */ }
       }
@@ -368,6 +480,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     /** Owner only: Pause keeps what came; Resume (add) goes on from there. */
     async pause({ id }: { id: string }) {
       const row = find(id);
+      if (row.handler) throw new DownloadError('This one finishes by itself.', 'not-ready');
       const at = queue.indexOf(row.id);
       if (at >= 0) queue.splice(at, 1);
       const job = jobs.get(row.id);
@@ -379,13 +492,13 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     /** Owner only: Stop keeps nothing. */
     async stop({ id }: { id: string }) {
       const row = find(id);
+      if (row.handler) throw new DownloadError('This one finishes by itself.', 'not-ready');
       const at = queue.indexOf(row.id);
       if (at >= 0) queue.splice(at, 1);
       const job = jobs.get(row.id);
       job?.controller.abort('stop');
       await job?.done;
-      await rm(partPath(row.id), { force: true });
-      await rm(partNote(row.id), { force: true });
+      await dropPart(row);
       failed.delete(row.id);
       return { id: row.id, stopped: true };
     },
@@ -394,6 +507,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     async forget({ id }: { id: string }) {
       const row = find(id);
       if (row.required) throw new DownloadError('Girru needs this; it cannot be forgotten.', 'required');
+      if (row.handler) throw new DownloadError('This one is kept by the part of Girru that uses it.', 'not-ready');
       if (!(await kept(row.id))) throw new DownloadError('This is not on this computer.', 'not-added');
       const name = `${row.id}-${now().getTime()}`;
       await mkdir(inside('.forgotten'), { recursive: true });

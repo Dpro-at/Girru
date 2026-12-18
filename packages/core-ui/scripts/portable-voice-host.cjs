@@ -8,7 +8,18 @@ function createPortableVoice({packageRoot,env=process.env,blocked=()=>false}={})
  const basePython=()=>require('./voice-runtime.cjs').voicePython(env)||((env.PATH||'').split(path.delimiter).flatMap(p=>['python3','python.exe','python'].map(n=>path.resolve(p,n))).find(p=>sync.existsSync(p)));
  const manifest=async(file)=>{try{return JSON.parse(await fs.readFile(file,'utf8'));}catch{return null;}};
  const exists=f=>fs.stat(f).then(s=>s.isFile()).catch(()=>false);
- async function models(){return Promise.all(catalogue.map(async m=>{const python=pythonFor(m.id),runtime=JSON.stringify((await manifest(path.join(root,m.id,'runtime-ready.json')))?.packages)===JSON.stringify(m.packages)&&await exists(python),installed=(await manifest(path.join(root,m.id,'model-ready.json')))?.revision===m.revision&&(await Promise.all(m.files.map(async f=>{try{return (await fs.stat(path.join(root,m.id,'model',f.path))).size===f.size;}catch{return false;}}))).every(Boolean);return {...m,platform:'macOS / Windows / Linux',compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:runtime,runtimeInstallAvailable:!!basePython(),installed,defaultable:true};}));}
+ // DOWNLOADS-01: a model added in App Store › Downloads is kept in Girru's data folder (<data>/downloads/voice-<id>); the
+ // Downloads centre checked every file's size and fingerprint at the same pinned revision. Use it when our own copy is missing.
+ const downloads=path.resolve(env.AGENT_PLAYER_DATA_DIR||path.join(process.cwd(),'.data'),'downloads');
+ const sizesMatch=async(m,folder)=>(await Promise.all(m.files.map(async f=>{try{return (await fs.stat(path.join(folder,f.path))).size===f.size;}catch{return false;}}))).every(Boolean);
+ async function modelFolder(m){
+  const own=path.join(root,m.id,'model');
+  if((await manifest(path.join(root,m.id,'model-ready.json')))?.revision===m.revision&&await sizesMatch(m,own))return own;
+  const kept=path.join(downloads,'voice-'+m.id);
+  if((await manifest(path.join(kept,'item.json')))?.revision===m.revision&&await sizesMatch(m,path.join(kept,'files')))return path.join(kept,'files');
+  return null;
+ }
+ async function models(){return Promise.all(catalogue.map(async m=>{const python=pythonFor(m.id),runtime=JSON.stringify((await manifest(path.join(root,m.id,'runtime-ready.json')))?.packages)===JSON.stringify(m.packages)&&await exists(python),installed=!!(await modelFolder(m));return {...m,platform:'macOS / Windows / Linux',compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:runtime,runtimeInstallAvailable:!!basePython(),installed,defaultable:true};}));}
  const presets=(engine)=>{
   if(engine==='chatterbox-torch')return [{id:'chatterbox-default',name:'Chatterbox · Default voice',language:'ar',model:engine,authorization:'built-in'}];
   if(engine==='kitten-nano')return [2,3,4,5].flatMap(i=>['m','f'].map(g=>({id:`kitten-expr-voice-${i}-${g}`,name:`Kitten ${i} · ${g==='m'?'Man':'Woman'}`,language:'en',model:engine,authorization:'built-in',description:'English CPU voice. No cloning.'})));
@@ -25,7 +36,7 @@ function createPortableVoice({packageRoot,env=process.env,blocked=()=>false}={})
   if(action==='speak'&&!info.installed)throw Error('model_missing');
   python=action==='runtime'?basePython():pythonFor(m.id);if(!python)throw Error('runtime_missing');}catch(e){busy=false;throw e;}
   busy=true;while(jobs.size>=30)jobs.delete(jobs.keys().next().value);const j={id:randomUUID(),owner,status:'running'};jobs.set(j.id,j);
-  void(async()=>{let temp;try{let request={action,engine:m.id};if(action==='speak'){temp=await fs.mkdtemp(path.join(os.tmpdir(),'girru-portable-speech-'));request={...request,text:input.text,language:input.language,voice:input.voiceId,output:path.join(temp,'speech.wav'),...(reference?{reference}:{})};}const result=await invoke(python,request);if(j.cancelled)return;if(action==='speak'){const bytes=await fs.readFile(request.output);if(bytes.length>8*1024*1024)throw Error('audio_limit');j.audio=bytes.toString('base64');j.result={audioId:j.id,duration:result.duration};}else j.result=result;j.status='done';}catch(e){j.status='failed';j.errorCode=['disk_space','language_unsupported'].includes(e.message)?e.message:'voice_failed';}finally{busy=false;child=null;if(temp)await fs.rm(temp,{recursive:true,force:true}).catch(()=>{});}})();return {id:j.id,status:j.status};
+  void(async()=>{let temp;try{let request={action,engine:m.id};if(action==='speak'){temp=await fs.mkdtemp(path.join(os.tmpdir(),'girru-portable-speech-'));request={...request,folder:await modelFolder(m),text:input.text,language:input.language,voice:input.voiceId,output:path.join(temp,'speech.wav'),...(reference?{reference}:{})};}const result=await invoke(python,request);if(j.cancelled)return;if(action==='speak'){const bytes=await fs.readFile(request.output);if(bytes.length>8*1024*1024)throw Error('audio_limit');j.audio=bytes.toString('base64');j.result={audioId:j.id,duration:result.duration};}else j.result=result;j.status='done';}catch(e){j.status='failed';j.errorCode=['disk_space','language_unsupported'].includes(e.message)?e.message:'voice_failed';}finally{busy=false;child=null;if(temp)await fs.rm(temp,{recursive:true,force:true}).catch(()=>{});}})();return {id:j.id,status:j.status};
  }
  function job(owner,id){const j=jobs.get(id);if(!j||j.owner!==owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});return {id:j.id,status:j.status,result:j.result,errorCode:j.errorCode};}
  function audio(owner,id){const j=jobs.get(id);if(!j||j.owner!==owner||j.status!=='done'||!j.audio)throw Error('not_found');return {mime:'audio/wav',data:j.audio};}

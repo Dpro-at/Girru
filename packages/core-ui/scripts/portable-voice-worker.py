@@ -16,6 +16,11 @@ models = json.loads(Path(__file__).with_name('portable-voice-models.json').read_
 model = next(m for m in models if m['id'] == request['engine'])
 root = Path(request['root']).resolve()
 folder = root / model['id'] / 'model'
+# DOWNLOADS-01: speaking may use the copy kept by App Store › Downloads (the host checked it); downloads and removal use our own folder.
+if request.get('action') == 'speak' and isinstance(request.get('folder'), str):
+    kept = Path(request['folder']).resolve()
+    if kept.is_dir() and kept.name == 'files' and kept.parent.name == 'voice-' + model['id']:
+        folder = kept
 runtime = root / model['id'] / 'runtime'
 python = runtime / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
 action = request['action']

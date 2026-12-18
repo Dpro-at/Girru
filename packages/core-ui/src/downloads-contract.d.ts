@@ -3,7 +3,9 @@ export type DownloadState = 'added' | 'downloading' | 'waiting' | 'paused' | 'fa
 export type DownloadRow = {
   id: string; name: string; publisher: string; summary: string; group: DownloadGroup; required: boolean; usedBy: string[];
   licence: { words: string; terms: string | null; accept: boolean };
-  size: number | null; state: DownloadState; received: number; reason: 'not-expected' | 'other' | null; addedAt: string | null;
+  size: number | null; state: DownloadState; received: number; reason: 'not-expected' | 'needs-runner' | 'other' | null;
+  /** Another part of Girru downloads it: no Pause, Stop or Forget here. */
+  managed: boolean; addedAt: string | null;
   accepted: { at: string | null } | null;
   suggested: { by: string; why: string; at: string | null } | null;
 };

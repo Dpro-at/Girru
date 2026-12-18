@@ -1,0 +1,302 @@
+/**
+ * The portable voice models (Settings › Voice) as Downloads items (DOWNLOADS-01).
+ * Same pinned revisions, files, sizes and fingerprints as core-ui/scripts/portable-voice-models.json;
+ * a test keeps both equal. The voice host uses the files from Downloads when they are there.
+ * Generated from that file; edit both together.
+ */
+/** Hugging Face serves large files from its file hosts after a redirect; only these are followed. */
+export const HF_HOSTS = ['huggingface.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co'];
+
+/** Raw rows; download-list.ts checks them with the rest of the list. */
+export const VOICE_DOWNLOADS: unknown[] = [
+  {
+    "id": "voice-chatterbox-torch",
+    "name": "Chatterbox Multilingual",
+    "publisher": "Resemble AI",
+    "summary": "Speaks 23 languages and can copy a voice. Runs on the processor or graphics card.",
+    "group": "models",
+    "platforms": [
+      "darwin-arm64",
+      "win32-x64",
+      "linux-x64"
+    ],
+    "usedBy": [
+      "Voice"
+    ],
+    "licence": {
+      "id": "MIT",
+      "words": "MIT licence: free to use, also in your own work. Keep the licence note with the files.",
+      "terms": "https://huggingface.co/ResembleAI/chatterbox",
+      "accept": false
+    },
+    "set": {
+      "base": "https://huggingface.co/ResembleAI/chatterbox/resolve/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/",
+      "hosts": HF_HOSTS,
+      "revision": "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+      "files": [
+        {
+          "path": "Cangjie5_TC.json",
+          "bytes": 1920163,
+          "git": "d77891f84ca1db0d6f7058a4ee081d4bb0bfe88e"
+        },
+        {
+          "path": "conds.pt",
+          "bytes": 107374,
+          "sha256": "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e"
+        },
+        {
+          "path": "grapheme_mtl_merged_expanded_v1.json",
+          "bytes": 69989,
+          "git": "d27fb3f2fd38ca39b7bbfbf83a13b3c617e551df"
+        },
+        {
+          "path": "s3gen.pt",
+          "bytes": 1057165844,
+          "sha256": "9b9ff07e60b20c136e2b1b3d7563a24604e8d2c4c267888d1ee929dd0151d2a3"
+        },
+        {
+          "path": "t3_mtl23ls_v2.safetensors",
+          "bytes": 2143989752,
+          "sha256": "b1237586127ce98e7800a68e49938eb5092846862aabcb6e17b2fda7889a6c75"
+        },
+        {
+          "path": "ve.pt",
+          "bytes": 5698626,
+          "sha256": "4b16d836bc598509860f6fa068165a8bb5e9ac84f05582dfcf278a5a372879f1"
+        }
+      ]
+    }
+  },
+  {
+    "id": "voice-supertonic-3",
+    "name": "Supertonic 3",
+    "publisher": "Supertone",
+    "summary": "A small voice for many languages, Arabic included. Runs on the processor.",
+    "group": "models",
+    "platforms": [
+      "darwin-arm64",
+      "darwin-x64",
+      "win32-x64",
+      "linux-x64"
+    ],
+    "usedBy": [
+      "Voice"
+    ],
+    "licence": {
+      "id": "MIT runtime / OpenRAIL-M weights",
+      "words": "MIT for the code; the voice weights use the OpenRAIL-M licence, which forbids some harmful uses. Supertone's words decide.",
+      "terms": "https://huggingface.co/supertone-oss-archive/supertonic-3",
+      "accept": true
+    },
+    "set": {
+      "base": "https://huggingface.co/supertone-oss-archive/supertonic-3/resolve/aafc6e32416a594460b32413efc49d7fe4ce6d46/",
+      "hosts": HF_HOSTS,
+      "revision": "aafc6e32416a594460b32413efc49d7fe4ce6d46",
+      "files": [
+        {
+          "path": "LICENSE",
+          "bytes": 15007,
+          "git": "1e2cbe6cef94c8cdf3ed1fcebc0f5317ca7ad5a1"
+        },
+        {
+          "path": "README.md",
+          "bytes": 9189,
+          "git": "6f4f5c5d7afbe9d45bc107ebc9c6629c3ea5c135"
+        },
+        {
+          "path": "config.json",
+          "bytes": 174,
+          "git": "19c2e8b0aa701c1017ca22a22cd519354854e4b1"
+        },
+        {
+          "path": "onnx/duration_predictor.onnx",
+          "bytes": 3700147,
+          "sha256": "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db"
+        },
+        {
+          "path": "onnx/text_encoder.onnx",
+          "bytes": 36416150,
+          "sha256": "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff"
+        },
+        {
+          "path": "onnx/tts.json",
+          "bytes": 8253,
+          "git": "28575b0793c92607a0f0a292550df9bd17709a79"
+        },
+        {
+          "path": "onnx/unicode_indexer.json",
+          "bytes": 277676,
+          "git": "3aaf4d33024aff0be455633c24b3636b3a810150"
+        },
+        {
+          "path": "onnx/vector_estimator.onnx",
+          "bytes": 256534781,
+          "sha256": "883ac868ea0275ef0e991524dc64f16b3c0376efd7c320af6b53f5b780d7c61c"
+        },
+        {
+          "path": "onnx/vocoder.onnx",
+          "bytes": 101424195,
+          "sha256": "085de76dd8e8d5836d6ca66826601f615939218f90e519f70ee8a36ed2a4c4ba"
+        },
+        {
+          "path": "voice_styles/F1.json",
+          "bytes": 292046,
+          "git": "421365f307ed1535d8da16845031d0e9fa3e60c5"
+        },
+        {
+          "path": "voice_styles/F2.json",
+          "bytes": 292423,
+          "git": "b09a3a433df8a4856d1d7d64736a56ddf37a4ea3"
+        },
+        {
+          "path": "voice_styles/F3.json",
+          "bytes": 290794,
+          "git": "a366f94c77c4b440404071f1a52bed3ccf83a5ff"
+        },
+        {
+          "path": "voice_styles/F4.json",
+          "bytes": 291808,
+          "git": "39c78a52795320c6101b7eaf984c0e2352fbdc18"
+        },
+        {
+          "path": "voice_styles/F5.json",
+          "bytes": 291479,
+          "git": "06983f8816ad00a8eeb7efd37a33d457587e16f8"
+        },
+        {
+          "path": "voice_styles/M1.json",
+          "bytes": 291748,
+          "git": "bddfff85a7c4c140c11620bd7005d86681dccdac"
+        },
+        {
+          "path": "voice_styles/M2.json",
+          "bytes": 292055,
+          "git": "602ff6c4d6d48cdb71c37461f7c175d71fe8b34b"
+        },
+        {
+          "path": "voice_styles/M3.json",
+          "bytes": 290198,
+          "git": "000b60436b77619b933fdc33628ad737595e6794"
+        },
+        {
+          "path": "voice_styles/M4.json",
+          "bytes": 291522,
+          "git": "aae253ae81185fa06a6469c3f1cdff04ed121ddf"
+        },
+        {
+          "path": "voice_styles/M5.json",
+          "bytes": 291469,
+          "git": "0536b252698830f8536c077edcb94e1ce4768ab6"
+        }
+      ]
+    }
+  },
+  {
+    "id": "voice-kitten-nano",
+    "name": "KittenTTS Nano",
+    "publisher": "KittenML",
+    "summary": "A very small English voice. Runs on the processor.",
+    "group": "models",
+    "platforms": [
+      "darwin-arm64",
+      "darwin-x64",
+      "win32-x64",
+      "linux-x64"
+    ],
+    "usedBy": [
+      "Voice"
+    ],
+    "licence": {
+      "id": "Apache-2.0",
+      "words": "Apache 2.0 licence: free to use, also in your own work. Keep the licence note with the files.",
+      "terms": "https://huggingface.co/KittenML/kitten-tts-nano-0.1",
+      "accept": false
+    },
+    "set": {
+      "base": "https://huggingface.co/KittenML/kitten-tts-nano-0.1/resolve/7d99aae46867223af52d5ea16d076d8839ce1a2e/",
+      "hosts": HF_HOSTS,
+      "revision": "7d99aae46867223af52d5ea16d076d8839ce1a2e",
+      "files": [
+        {
+          "path": "README.md",
+          "bytes": 1141,
+          "git": "6a136b236220d1b36851e7f2a66667e87e987d84"
+        },
+        {
+          "path": "config.json",
+          "bytes": 177,
+          "git": "37a1a9c9cafd684eb1786e262fa9c10fa6eed694"
+        },
+        {
+          "path": "kitten_tts_nano_v0_1.onnx",
+          "bytes": 23847845,
+          "sha256": "8818e8f06eb34bc9d17ba3987a9b513c5759e2f5f119b1242cfbb503d12bdc0a"
+        },
+        {
+          "path": "voices.npz",
+          "bytes": 10294,
+          "sha256": "d1f3b3ce46c5fa79fa0019824bf572fea74f6a84c88b079cfecd700118d00b62"
+        }
+      ]
+    }
+  },
+  {
+    "id": "voice-piper-voices",
+    "name": "Piper",
+    "publisher": "Rhasspy",
+    "summary": "One Arabic and one English voice. Small and fast.",
+    "group": "models",
+    "platforms": [
+      "darwin-arm64",
+      "darwin-x64",
+      "win32-x64",
+      "linux-x64"
+    ],
+    "usedBy": [
+      "Voice"
+    ],
+    "licence": {
+      "id": "GPL-3.0 runtime / separate voice terms",
+      "words": "Each voice has its own terms from the people who recorded it (see its model card). Their words decide.",
+      "terms": "https://huggingface.co/rhasspy/piper-voices",
+      "accept": true
+    },
+    "set": {
+      "base": "https://huggingface.co/rhasspy/piper-voices/resolve/b4e358ffcb232591bf73a540e70f7de528e4174a/",
+      "hosts": HF_HOSTS,
+      "revision": "b4e358ffcb232591bf73a540e70f7de528e4174a",
+      "files": [
+        {
+          "path": "ar/ar_JO/kareem/medium/MODEL_CARD",
+          "bytes": 283,
+          "git": "5499b54a46815442889e683c2e4fdaa00a4b1109"
+        },
+        {
+          "path": "ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx",
+          "bytes": 63201294,
+          "sha256": "9e95cab07b679da603bba17c4dec7ab3111320571964ee95c0379603c086491e"
+        },
+        {
+          "path": "ar/ar_JO/kareem/medium/ar_JO-kareem-medium.onnx.json",
+          "bytes": 5024,
+          "git": "b59e045bb026c7000fb0d4f8269d0cfbff4e8989"
+        },
+        {
+          "path": "en/en_US/lessac/medium/MODEL_CARD",
+          "bytes": 351,
+          "git": "c0b9a3d60eb5b2e852aedb2a806031f85d02d40b"
+        },
+        {
+          "path": "en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+          "bytes": 63201294,
+          "sha256": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f"
+        },
+        {
+          "path": "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+          "bytes": 4885,
+          "git": "c67cea2c9a7a6501d89f7b2cdff411bc49e54a28"
+        }
+      ]
+    }
+  }
+];

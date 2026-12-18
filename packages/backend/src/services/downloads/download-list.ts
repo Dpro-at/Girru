@@ -7,8 +7,13 @@
  * - Outside items come only from a list we checked (address, size, hash, licence text). The publisher's
  *   own words decide; our licence summary is plain words for the owner.
  * - Files come from the publisher straight to this computer; our servers are not in between.
+ * - Three kinds of item: one file (`file`, a file or a ZIP), a set of files at one pinned revision (`set`,
+ *   e.g. a voice model: each file checked by SHA-256, or by its Git blob id for small files), or a part
+ *   another piece of Girru downloads itself (`handler`, e.g. the memory helper model through Ollama): it
+ *   shows here and starts from here, and its own code checks it.
  */
 import { z } from 'zod';
+import { VOICE_DOWNLOADS } from './voice-downloads.js';
 
 export const DOWNLOAD_ID = /^[a-z0-9][a-z0-9-]{1,59}$/;
 export const DOWNLOAD_MAX_BYTES = 8 * 1024 * 1024 * 1024; // 8 GB: phone systems are big
@@ -17,6 +22,8 @@ export const DOWNLOAD_GROUPS = ['girru', 'phones', 'characters', 'models', 'pict
 export type DownloadGroup = typeof DOWNLOAD_GROUPS[number];
 
 const Host = z.string().regex(/^[a-z0-9.-]{3,253}$/);
+/** A relative path inside an item: plain names joined by "/", no hidden or parent parts. */
+export const SET_PATH = /^(?:[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/){0,6}[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
 export const DownloadItemSchema = z.object({
   id: z.string().regex(DOWNLOAD_ID),
@@ -27,8 +34,8 @@ export const DownloadItemSchema = z.object({
   group: z.enum(DOWNLOAD_GROUPS),
   /** Girru needs it to work (memory helper model…): downloads without asking, has no Forget (D2). */
   required: z.boolean().default(false),
-  /** Only on these systems (process.platform names). Empty = every system. */
-  platforms: z.array(z.enum(['darwin', 'win32', 'linux'])).default([]),
+  /** Only on these systems: a process.platform name, or platform-arch ("darwin-arm64"). Empty = every system. */
+  platforms: z.array(z.enum(['darwin', 'win32', 'linux', 'darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64', 'linux-x64', 'linux-arm64'])).default([]),
   /** Who uses it inside Girru, in plain words ("Memory", "GenVR characters"). */
   usedBy: z.array(z.string().max(60)).max(8).default([]),
   licence: z.object({
@@ -51,6 +58,22 @@ export const DownloadItemSchema = z.object({
     kind: z.enum(['zip', 'file']),
     name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/).optional(),
   }).optional(),
+  /** Several files at one pinned revision: each from `base` + its path. */
+  set: z.object({
+    /** https address ending in "/", e.g. https://huggingface.co/<repo>/resolve/<revision>/ */
+    base: z.url(),
+    hosts: z.array(Host).min(1).max(6),
+    revision: z.string().regex(/^[A-Za-z0-9._-]{1,80}$/),
+    files: z.array(z.object({
+      path: z.string().regex(SET_PATH),
+      bytes: z.number().int().nonnegative().max(DOWNLOAD_MAX_BYTES),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+      /** Git blob id (SHA-1 of "blob <size>\0" + content) for small files the publisher lists without SHA-256. */
+      git: z.string().regex(/^[a-f0-9]{40}$/).optional(),
+    })).min(1).max(200),
+  }).optional(),
+  /** Downloaded by another part of Girru (see DownloadHandler); `bytes` is the size to show. */
+  handler: z.object({ id: z.string().regex(DOWNLOAD_ID), bytes: z.number().int().positive().max(DOWNLOAD_MAX_BYTES).optional() }).optional(),
 });
 
 export type DownloadItem = z.infer<typeof DownloadItemSchema>;
@@ -61,6 +84,19 @@ export function parseDownloadList(raw: unknown): DownloadItem[] {
   for (const row of rows) {
     if (seen.has(row.id)) throw new Error(`Download list has ${row.id} twice.`);
     seen.add(row.id);
+    if ([row.file, row.set, row.handler].filter(Boolean).length > 1) throw new Error(`${row.id}: one kind of download per item.`);
+    if (row.set) {
+      const url = new URL(row.set.base);
+      if (url.protocol !== 'https:' || !row.set.base.endsWith('/')) throw new Error(`${row.id}: the base must be an https address ending in /.`);
+      if (!row.set.hosts.includes(url.hostname.toLowerCase())) throw new Error(`${row.id}: its address is not on its hosts list.`);
+      const paths = new Set<string>();
+      for (const file of row.set.files) {
+        if (!file.sha256 && !file.git) throw new Error(`${row.id}: ${file.path} has no fingerprint.`);
+        if (paths.has(file.path.toLowerCase())) throw new Error(`${row.id}: ${file.path} twice.`);
+        paths.add(file.path.toLowerCase());
+      }
+      if (row.set.files.reduce((n, file) => n + file.bytes, 0) > DOWNLOAD_MAX_BYTES) throw new Error(`${row.id}: too large.`);
+    }
     if (row.file) {
       const url = new URL(row.file.url);
       if (url.protocol !== 'https:') throw new Error(`${row.id}: only https addresses.`);
@@ -105,4 +141,22 @@ export const SHIPPED_DOWNLOADS: DownloadItem[] = parseDownloadList([
       accept: true,
     },
   },
+  {
+    // Downloaded by the memory helper itself through Ollama (memory/helper.ts), which checks it; shown and started here.
+    id: 'memory-helper',
+    name: 'Memory helper model',
+    publisher: 'Qwen, through Ollama',
+    summary: 'Lets Girru find memories by meaning. Downloads by itself after install.',
+    group: 'girru',
+    required: true,
+    usedBy: ['Memory'],
+    licence: { id: 'Apache-2.0', words: 'Apache 2.0 licence: free to use. Ollama keeps the model on this computer.' },
+    handler: { id: 'memory-helper', bytes: 640 * 1024 * 1024 },
+  },
+  ...VOICE_DOWNLOADS,
 ]);
+
+/** The size of an item, when known. */
+export function itemBytes(row: DownloadItem): number | null {
+  return row.file?.bytes ?? (row.set ? row.set.files.reduce((n, file) => n + file.bytes, 0) : null) ?? row.handler?.bytes ?? null;
+}

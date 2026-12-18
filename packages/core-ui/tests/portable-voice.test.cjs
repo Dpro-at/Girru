@@ -30,3 +30,18 @@ test('default engine persists separately, rejects missing engines and routes cha
  assert.equal((await restarted.chatCall('owner',{action:'job',id:'00000000-0000-4000-8000-000000000001'},legacy)).audio,'UklGRg==');
  ready=false;await assert.rejects(restarted.call('owner',{action:'default_engine',model:'supertonic-3'}));
 });
+test('DOWNLOADS-01: a model kept by App Store › Downloads counts as installed; a wrong revision or size does not',async()=>{
+ const data=await fs.mkdtemp(path.join(os.tmpdir(),'girru-dl-voice-')),own=await fs.mkdtemp(path.join(os.tmpdir(),'girru-own-voice-'));
+ const kitten=catalogue.find(m=>m.id==='kitten-nano'),kept=path.join(data,'downloads','voice-kitten-nano');
+ const voice=createPortableVoice({packageRoot:path.resolve(__dirname,'..'),env:{AGENT_PLAYER_DATA_DIR:data,DPRO_PORTABLE_VOICES:own,PATH:''}});
+ const installed=async()=>(await voice.models()).find(m=>m.id==='kitten-nano').installed;
+ assert.equal(await installed(),false);
+ for(const f of kitten.files){const file=path.join(kept,'files',f.path);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,Buffer.alloc(f.size));}
+ await fs.writeFile(path.join(kept,'item.json'),JSON.stringify({id:'voice-kitten-nano',revision:'0'.repeat(40)}));
+ assert.equal(await installed(),false,'another revision');
+ await fs.writeFile(path.join(kept,'item.json'),JSON.stringify({id:'voice-kitten-nano',revision:kitten.revision}));
+ assert.equal(await installed(),true);
+ await fs.writeFile(path.join(kept,'files',kitten.files[0].path),'short');
+ assert.equal(await installed(),false,'a changed size');
+ await fs.rm(data,{recursive:true,force:true});await fs.rm(own,{recursive:true,force:true});
+});

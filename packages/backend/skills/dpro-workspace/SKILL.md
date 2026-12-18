@@ -180,6 +180,7 @@ Use these MCP tools through the owner's authenticated local session.
 - Suggest a download only when a task really needs something Girru does not have. Read `downloads_list` first, then `download_suggest` with the id and why in one short sentence, and tell the owner its size and licence in plain words.
 - Items shown as `checking` are not ready yet; `not-here` are not for this system (the iPhone simulator is Mac only).
 - Adding (which accepts the publisher's terms), pausing, stopping and forgetting are the owner's own clicks in Store › Downloads. Never say an item is on this computer until `downloads_list` shows it as `added`.
+- The list also holds the voice models (Settings › Voice) and the memory helper model. The memory helper downloads by itself after install; its row has no Pause or Stop. When a voice cannot speak because its model is missing, suggest the matching `voice-…` item.
 
 ## Department meetings
 
