@@ -188,5 +188,9 @@
   "theShortcutCouldNotBeSaved": "The shortcut could not be saved. Try again.",
   "alreadyOnYourStartPage": "Already on your start page",
   "startPageAlreadyHas20": "The start page already has 20 shortcuts",
-  "newTab": "New tab"
+  "newTab": "New tab",
+  "pictureOfThePage": "Picture of the page",
+  "pictureOfThePageS": "Picture of the page (⌘⇧S)",
+  "pictureSavedAndCopied": "Picture saved to Captures and copied: {name}",
+  "pictureSaved": "Picture saved to Captures: {name}"
 }

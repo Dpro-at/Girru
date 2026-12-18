@@ -46,8 +46,31 @@ async function keepDownload(from, dir, name) {
   throw new Error('no free download name');
 }
 
-function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir }) {
-  const { ipcMain, WebContentsView, session, app, Menu, clipboard } = electron;
+/**
+ * CAPTURE-01 P1: a picture's file name, from the page's site and the time (local), safe on every system:
+ * "example.com 2026-12-18 13.05.22.png". Pages without a site are "Page …".
+ */
+function captureName(url, when) {
+  let site = '';
+  try { site = new URL(url).hostname.replace(/^www\./, ''); } catch { /* no site */ }
+  site = site.replace(/[^a-z0-9.-]/gi, '').slice(0, 60) || 'Page';
+  const two = n => String(n).padStart(2, '0');
+  return `${site} ${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())} ${two(when.getHours())}.${two(when.getMinutes())}.${two(when.getSeconds())}.png`;
+}
+/** Writes `data` under `name` in `dir`, never over an existing file: "name (1).png" and so on. */
+async function writeNew(dir, name, data) {
+  const ext = path.extname(name), base = name.slice(0, name.length - ext.length);
+  for (let i = 0; i < 1000; i++) {
+    const to = path.join(dir, i ? `${base} (${i})${ext}` : name);
+    try { await fs.writeFile(to, data, { flag: 'wx', mode: 0o600 }); return to; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+  throw new Error('no free capture name');
+}
+
+function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir, capturesDir }) {
+  const { ipcMain, WebContentsView, session, app, Menu, clipboard, shell } = electron;
+  // CAPTURE-01: pictures of pages go to the Captures folder in Girru's data folder; they stay on this computer.
+  const captured = new Set(); // names of pictures made in this run, the only ones Undo and Show may touch
   const requests = []; // BR11: what the owner chose in a page's right-click menu, for the Browser page to act on
   const tabs = new Map(); // id -> { id, agentId, view, viewport, automation, driver, driverUntil }
   const agents = new Map(); // id -> { id, name, department, workspaceId, token }
@@ -207,6 +230,12 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     wc.on('did-navigate-in-page', changed);
     wc.on('dom-ready', () => { tab.ready2 = true; offscreenSize(tab); });
     if (agentId === 'owner') wc.on('context-menu', (_e, params) => pageMenu(tab, params));
+    // CAPTURE-01: ⌘⇧S (Ctrl+Shift+S) takes a picture while the page has the keys; the Browser page shows the notice.
+    if (agentId === 'owner') wc.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || !input.shift || input.alt || !(input.meta || input.control) || String(input.key).toLowerCase() !== 's') return;
+      event.preventDefault();
+      void capture(tab).then(c => { requests.push({ id: randomUUID(), kind: 'captured', tabId: tab.id, selection: '', title: c.name, url: '', copied: c.copied }); }).catch(() => {});
+    });
     if (agentId === 'owner') wc.on('page-favicon-updated', (_e, icons) => { void start.pageIcon(wc.getURL(), icons).catch(() => {}); });
     // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
     tab.ready = wc.loadURL(url && webAddress(url) ? url : 'about:blank').catch(() => {});
@@ -298,6 +327,23 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     };
   }
 
+  /** CAPTURE-01 P1: a picture of what the tab shows now, saved to Captures and copied to the clipboard. */
+  async function capture(t) {
+    if (!t || !capturesDir) throw Error('No tab');
+    const wc = t.view.webContents, image = await wc.capturePage();
+    if (!image || image.isEmpty?.()) throw Error('Nothing to capture yet');
+    const dir = capturesDir();
+    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+    const file = await writeNew(dir, captureName(wc.getURL(), new Date()), image.toPNG());
+    captured.add(path.basename(file));
+    let copied = false;
+    try { clipboard?.writeImage?.(image); copied = !!clipboard?.writeImage; } catch { /* saved anyway */ }
+    const size = image.getSize?.() || { width: 0, height: 0 };
+    return { name: path.basename(file), width: size.width, height: size.height, copied };
+  }
+  // Only a bare name made in this run, inside Captures; never a path from the page.
+  const capturedFile = name => { if (typeof name !== 'string' || path.basename(name) !== name || !captured.has(name)) throw Error('Not a picture from this Browser'); return path.join(capturesDir(), name); };
+
   async function command(body) {
     const t = body.id ? tabs.get(body.id) : tabs.get(active);
     switch (body.action) {
@@ -342,6 +388,9 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       }
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
+      case 'capture': return { capture: await capture(t) };
+      case 'capture-undo': { const file = capturedFile(body.name); await fs.unlink(file).catch(e => { if (e.code !== 'ENOENT') throw e; }); captured.delete(body.name); return { ok: true }; }
+      case 'capture-show': { shell?.showItemInFolder?.(capturedFile(body.name)); return { ok: true }; }
       case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); if (t.devtools) closeDock(t); else inspect(t); return { ok: true }; }
       case 'devtools-dock': {
         if (body.side === 'right' || body.side === 'bottom') settings.devtoolsSide = body.side;
@@ -610,4 +659,4 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
   };
 }
 
-module.exports = { keepDownload, installBrowserView, userAgent };
+module.exports = { keepDownload, installBrowserView, userAgent, captureName };
