@@ -127,6 +127,7 @@ test('a refused refresh logs its reason once, then again only after ten minutes'
   const { storeRefusalReason } = await import(join(backendDir, 'src/services/store-repo.ts'));
   const { StoreSignatureError } = await import(join(backendDir, 'src/security/qsl/store-signature.ts'));
   assert.equal(storeRefusalReason(new StoreSignatureError('revoked_key')), 'signature revoked_key');
+  assert.match(storeRefusalReason(new StoreSignatureError('no_post_quantum')), /no ML-DSA-65.*OpenSSL 3\.5/);
   assert.equal(storeRefusalReason(new Error('status 503')), 'status 503');
   assert.equal(storeRefusalReason(new Error('x'.repeat(500))).length, 160);
   const lines = []; console.warn = (m) => lines.push(String(m));

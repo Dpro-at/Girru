@@ -272,7 +272,7 @@ export async function readStoreRepo(options: { now?: Date; fetch?: Fetch; fresh?
 const REFUSAL_LOG_MS = 10 * 60_000;
 let lastRefusal: { reason: string; at: number } | null = null;
 export function storeRefusalReason(err: unknown): string {
-  if (err instanceof StoreSignatureError) return `signature ${err.reason}`;
+  if (err instanceof StoreSignatureError) return err.reason === 'no_post_quantum' ? 'signature not checked: this Node has no ML-DSA-65, it needs OpenSSL 3.5 or newer (the Node bundled with Girru has it)' : `signature ${err.reason}`;
   const text = err instanceof Error ? `${err.name === 'Error' ? '' : `${err.name}: `}${err.message}` : String(err);
   return text.replace(/\s+/g, ' ').slice(0, 160);
 }

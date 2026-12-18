@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto';
 import { ALG, canonicalJson, parseExactObject, QslError, type Json } from './algorithms.js';
 import { decodeCompositePublicKey, signComposite, verifyComposite, type CompositePrivateKey } from './signatures.js';
 import type { TrustedKey } from './trust-roots.js';
+import { hasPostQuantumSupport } from './node-pq.js';
 
 export const STORE_SIG_FILE = 'index.sig.json';
 export const STORE_SIG_LABEL = 'store.index';
@@ -45,7 +46,9 @@ export interface StoreSignatureState { seq: number; digest: string }
 
 export type StoreSignatureReason =
   | 'unsigned_after_signed' | 'bad_statement' | 'unknown_key' | 'revoked_key' | 'bad_signature'
-  | 'file_mismatch' | 'expired' | 'not_yet_valid' | 'rollback' | 'replaced';
+  | 'file_mismatch' | 'expired' | 'not_yet_valid' | 'rollback' | 'replaced'
+  /** This Node cannot check ML-DSA-65 (it needs OpenSSL 3.5+); the Store itself may be fine. */
+  | 'no_post_quantum';
 
 export class StoreSignatureError extends Error {
   constructor(readonly reason: StoreSignatureReason) {
@@ -120,7 +123,8 @@ export function checkStoreSignature(input: {
   try {
     verifyComposite(decodeCompositePublicKey(key.publicKey, [ALG.ED25519_MLDSA65]), STORE_SIG_LABEL, statementText(statement), sig, [ALG.ED25519_MLDSA65]);
   } catch {
-    throw new StoreSignatureError('bad_signature');
+    // An older Node (OpenSSL before 3.5) has no ML-DSA: say so instead of calling the Store tampered.
+    throw new StoreSignatureError(hasPostQuantumSupport() ? 'bad_signature' : 'no_post_quantum');
   }
   if (statement.files['index.json'] !== sha256Hex(input.indexText)) throw new StoreSignatureError('file_mismatch');
   const setups = input.setupsText === null ? null : sha256Hex(input.setupsText);
