@@ -11,7 +11,7 @@ export function searchAddress(engine:SearchEngine,words:string):string;
 export function browserAddress(value:unknown,engine?:SearchEngine):string|null;
 export type PageContext={title:string;url:string;selection:string;text:string};
 /** `captured` (CAPTURE-01): a picture taken with ⌘⇧S inside the page; `title` is its file name in Captures. */
-export type PageRequest={id:string;kind:'ask'|'task'|'memory'|'watch'|'shortcut'|'captured';tabId:string;selection:string;title:string;url:string;copied?:boolean};
+export type PageRequest={id:string;kind:'ask'|'task'|'memory'|'watch'|'shortcut'|'captured';tabId:string;selection:string;title:string;url:string;copied?:boolean;thumb?:string};
 export type BookmarkLink={id:string;type:'link';name:string;url:string;icon?:string};
 export type BookmarkFolder={id:string;type:'folder';name:string;children:BookmarkItem[]};
 export type BookmarkItem=BookmarkLink|BookmarkFolder;

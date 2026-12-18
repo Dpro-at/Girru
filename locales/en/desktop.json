@@ -229,5 +229,7 @@
   "girruRestartsInTheCompany": "Girru restarts in a new workspace for this company. Your own work stays where it is; switch back with File › Choose Workspace…",
   "openCompany": "Open company",
   "myWork": "My work",
-  "ownersCompany": "{name}'s company"
+  "ownersCompany": "{name}'s company",
+  "pictureOfWhatYouSee": "Picture of what you see",
+  "pickPartHint": "Click to capture this part · Esc cancels"
 }

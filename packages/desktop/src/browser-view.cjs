@@ -68,7 +68,7 @@ async function writeNew(dir, name, data) {
 }
 
 function installBrowserView({ electron, getWindow, getOrigin, profileDir, downloadsDir, capturesDir }) {
-  const { ipcMain, WebContentsView, session, app, Menu, clipboard, shell } = electron;
+  const { ipcMain, WebContentsView, session, app, Menu, clipboard, shell, nativeImage } = electron;
   // CAPTURE-01: pictures of pages go to the Captures folder in Girru's data folder; they stay on this computer.
   const captured = new Set(); // names of pictures made in this run, the only ones Undo and Show may touch
   const requests = []; // BR11: what the owner chose in a page's right-click menu, for the Browser page to act on
@@ -234,7 +234,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     if (agentId === 'owner') wc.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || !input.shift || input.alt || !(input.meta || input.control) || String(input.key).toLowerCase() !== 's') return;
       event.preventDefault();
-      void capture(tab).then(c => { requests.push({ id: randomUUID(), kind: 'captured', tabId: tab.id, selection: '', title: c.name, url: '', copied: c.copied }); }).catch(() => {});
+      captureForPage(tab, 'visible');
     });
     if (agentId === 'owner') wc.on('page-favicon-updated', (_e, icons) => { void start.pageIcon(wc.getURL(), icons).catch(() => {}); });
     // The first load of a new tab; an agent's first navigate waits for it, or the two loads race.
@@ -256,6 +256,8 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     items.push({ label: desktopText('desktop.back'), enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() }, { label: desktopText('desktop.reload'), click: () => wc.reload() }, { type: 'separator' });
     if (!selection) items.push({ label: desktopText('desktop.askGirruAboutThisPage'), click: request('ask') });
     items.push({ label: desktopText('desktop.watchThisPage'), click: request('watch') }, { label: desktopText('desktop.addToStartPage'), click: request('shortcut') });
+    // CAPTURE-01 (CAP0): a picture of what you see, from the page's own menu too.
+    items.push({ type: 'separator' }, { label: desktopText('desktop.pictureOfWhatYouSee'), accelerator: 'CmdOrCtrl+Shift+S', click: () => captureForPage(tab, 'visible') });
     // Developer tools (Elements, Console, Network…) for this page, in their own window, on the clicked element.
     items.push({ type: 'separator' }, { label: desktopText('desktop.inspect'), accelerator: 'Alt+CmdOrCtrl+I', click: () => inspect(tab, params.x, params.y) });
     Menu.buildFromTemplate(items).popup({ window: window() || undefined });
@@ -327,10 +329,51 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     };
   }
 
-  /** CAPTURE-01 P1: a picture of what the tab shows now, saved to Captures and copied to the clipboard. */
-  async function capture(t) {
+  /** CAPTURE-01 P2: the whole page, past the bottom of the window, through the page's own DevTools protocol. */
+  async function wholePage(t) {
+    const dbg = t.view.webContents.debugger, was = dbg.isAttached();
+    try {
+      const { cssContentSize: size } = await t.automation.send('Page.getLayoutMetrics');
+      const width = Math.max(1, Math.ceil(Math.min(size.width, 8192))), height = Math.max(1, Math.ceil(Math.min(size.height, 16384)));
+      const { data } = await t.automation.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, fromSurface: true, clip: { x: 0, y: 0, width, height, scale: 1 } });
+      return nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
+    } finally { if (!was) { try { dbg.detach(); } catch { /* gone */ } } }
+  }
+  /**
+   * CAPTURE-01 P2: "Pick a part of the page". An outline follows the block under the pointer (a card, a table, a
+   * chart); a click picks it, Esc or a minute cancels. It runs in a world of its own, so the page's scripts never
+   * see it; the outline is gone before the picture is taken. Returns the part's place in the window, or null.
+   */
+  async function pickPart(t) {
+    const hint = JSON.stringify(desktopText('desktop.pickPartHint'));
+    const code = `new Promise(done => {
+      const box = document.createElement('div'), tip = document.createElement('div');
+      box.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;border:2px solid #6E8BFF;background:rgba(110,139,255,.12);border-radius:6px;display:none';
+      tip.textContent = ${hint};
+      tip.style.cssText = 'position:fixed;z-index:2147483647;left:50%;top:12px;transform:translateX(-50%);padding:6px 12px;border-radius:8px;background:rgba(20,22,28,.92);color:#fff;font:13px system-ui,sans-serif;pointer-events:none';
+      document.documentElement.append(box, tip);
+      let part = null, timer = 0;
+      const block = el => { while (el && el !== document.body && el !== document.documentElement) { const r = el.getBoundingClientRect(); if (r.width >= 80 && r.height >= 40 && !getComputedStyle(el).display.startsWith('inline')) return el; el = el.parentElement; } return null; };
+      const move = e => { part = block(document.elementFromPoint(e.clientX, e.clientY)); if (!part) { box.style.display = 'none'; return; } const r = part.getBoundingClientRect(); Object.assign(box.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); };
+      const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+      const end = value => { clearTimeout(timer); for (const [n, f] of [['mousemove', move], ['click', click], ['mousedown', stop], ['mouseup', stop], ['keydown', key]]) removeEventListener(n, f, true); box.remove(); tip.remove(); requestAnimationFrame(() => requestAnimationFrame(() => done(value))); };
+      const click = e => { stop(e); if (!part) return; const r = part.getBoundingClientRect(), x = Math.max(0, r.left), y = Math.max(0, r.top); end({ x: Math.floor(x), y: Math.floor(y), width: Math.ceil(Math.min(r.right, innerWidth) - x), height: Math.ceil(Math.min(r.bottom, innerHeight) - y) }); };
+      const key = e => { if (e.key === 'Escape') { stop(e); end(null); } };
+      for (const [n, f] of [['mousemove', move], ['click', click], ['mousedown', stop], ['mouseup', stop], ['keydown', key]]) addEventListener(n, f, true);
+      timer = setTimeout(() => end(null), 60000);
+    })`;
+    const r = await t.view.webContents.executeJavaScriptInIsolatedWorld(1999, [{ code }], true);
+    const ok = n => Number.isFinite(n) && n >= 0 && n <= 16384;
+    return r && ok(r.x) && ok(r.y) && ok(r.width) && ok(r.height) && r.width >= 1 && r.height >= 1 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+  }
+  /** CAPTURE-01: a picture of the tab (what you see, the whole page or a part), saved to Captures and copied. */
+  async function capture(t, kind = 'visible') {
     if (!t || !capturesDir) throw Error('No tab');
-    const wc = t.view.webContents, image = await wc.capturePage();
+    const wc = t.view.webContents;
+    let image;
+    if (kind === 'full') image = await wholePage(t);
+    else if (kind === 'part') { const rect = await pickPart(t); if (!rect) return null; image = await wc.capturePage(rect); }
+    else image = await wc.capturePage();
     if (!image || image.isEmpty?.()) throw Error('Nothing to capture yet');
     const dir = capturesDir();
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -339,9 +382,13 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
     let copied = false;
     try { clipboard?.writeImage?.(image); copied = !!clipboard?.writeImage; } catch { /* saved anyway */ }
     const size = image.getSize?.() || { width: 0, height: 0 };
-    return { name: path.basename(file), width: size.width, height: size.height, copied };
+    let thumb;
+    try { const small = image.resize?.({ width: Math.min(240, size.width || 240) }); const url = small?.toDataURL?.(); if (typeof url === 'string' && url.length <= 300000) thumb = url; } catch { /* no thumbnail */ }
+    return { name: path.basename(file), width: size.width, height: size.height, copied, ...(thumb ? { thumb } : {}) };
   }
   // Only a bare name made in this run, inside Captures; never a path from the page.
+  // A capture started inside the page (keys, page menu): the Browser page shows its notice.
+  const captureForPage = (tab, kind) => { void capture(tab, kind).then(c => { if (c) { requests.push({ id: randomUUID(), kind: 'captured', tabId: tab.id, selection: '', title: c.name, url: '', copied: c.copied, ...(c.thumb ? { thumb: c.thumb } : {}) }); if (requests.length > 8) requests.shift(); } }).catch(() => {}); };
   const capturedFile = name => { if (typeof name !== 'string' || path.basename(name) !== name || !captured.has(name)) throw Error('Not a picture from this Browser'); return path.join(capturesDir(), name); };
 
   async function command(body) {
@@ -388,7 +435,7 @@ function installBrowserView({ electron, getWindow, getOrigin, profileDir, downlo
       }
       case 'page-context': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); return { page: await pageContext(t) }; }
       case 'requests': return { requests: requests.splice(0) };
-      case 'capture': return { capture: await capture(t) };
+      case 'capture': { if (t && t.agentId !== 'owner') throw Error('Your tabs only'); const c = await capture(t, ['full', 'part'].includes(body.kind) ? body.kind : 'visible'); return c ? { capture: c } : { ok: true }; }
       case 'capture-undo': { const file = capturedFile(body.name); await fs.unlink(file).catch(e => { if (e.code !== 'ENOENT') throw e; }); captured.delete(body.name); return { ok: true }; }
       case 'capture-show': { shell?.showItemInFolder?.(capturedFile(body.name)); return { ok: true }; }
       case 'devtools': { if (!t || t.agentId !== 'owner') throw Error('Your tabs only'); if (t.devtools) closeDock(t); else inspect(t); return { ok: true }; }
