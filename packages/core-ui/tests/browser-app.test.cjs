@@ -170,3 +170,17 @@ test('the start page search box keeps its whole focus ring: the field draws no r
  assert.match(css,/\.browser-start-search input\{[^}]*box-shadow:none/);
  assert.match(css,/\.browser-start-search:focus-within\{box-shadow:0 0 0 2px var\(--accent/);
 });
+test('CAPTURE-01: page pictures pass the bridge by file name only, never as a path',()=>{
+ const id='0f8fad5b-d9cb-469f-a165-70867728950e',name='example.com 2026-12-18 13.05.02.png';
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture',id}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture',id,file:'C:/x.png'}),false);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture-undo',name}),true);
+ assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture-show',name:'example.com 2026-12-18 13.05.02 (2).png'}),true);
+ for(const bad of ['../secret.png','C:\\Users\\a.png','/etc/passwd','notes.txt','a/b 2026-12-18 13.05.02.png'])assert.equal(allowedBrowserApp('POST',BROWSER_APP_PATH,{action:'capture-undo',name:bad}),false,bad);
+ assert.deepEqual(browserAppResponse(200,{capture:{name,copied:true,file:'C:/data/Captures/'+name}}),{capture:{name,copied:true}});
+ assert.deepEqual(browserAppResponse(200,{capture:{name:'../x.png'}}),{code:'browser_unavailable'});
+ const r=browserAppResponse(200,{requests:[{id:'1',kind:'captured',tabId:id,title:name,url:'C:/data/Captures/'+name,copied:true},{id:'2',kind:'captured',tabId:id,title:'../x.png'}]});
+ assert.deepEqual(r.requests,[{id:'1',kind:'captured',tabId:id,selection:'',title:name,url:'',copied:true}]);
+ const page=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','src','BrowserWorkspace.tsx'),'utf8');
+ assert.match(page,/k==='s'&&e\.shiftKey/,'⌘⇧S takes a picture while Girru has the keys');
+});

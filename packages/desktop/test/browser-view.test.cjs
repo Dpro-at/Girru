@@ -370,3 +370,38 @@ test('the Browser page hides when the Girru window loads another page (sign-in a
   assert.equal(f.win.webContents.listenerCount('did-start-navigation'), 1, 'watched once');
   await browser.close();
 });
+
+test('CAPTURE-01: a picture of the page goes to Captures and the clipboard; Undo and Show touch only its own files', async () => {
+  const { captureName } = require('../src/browser-view.cjs');
+  assert.equal(captureName('https://www.example.com/a?b', new Date(2026, 11, 18, 13, 5, 2)), 'example.com 2026-12-18 13.05.02.png');
+  assert.equal(captureName('about:blank', new Date(2026, 0, 1, 0, 0, 0)), 'Page 2026-01-01 00.00.00.png');
+  const f = fakeElectron(), dir = temp(), captures = path.join(dir, 'data', 'Captures');
+  let copied = null, shown = null;
+  f.electron.clipboard = { writeImage: img => { copied = img; } };
+  f.electron.shell = { showItemInFolder: file => { shown = file; } };
+  const browser = installBrowserView({ electron: f.electron, getWindow: () => f.win, getOrigin: () => 'http://127.0.0.1:5000', profileDir: dir, downloadsDir: path.join(dir, 'dl'), capturesDir: () => captures });
+  await browser.open();
+  const wc = f.views[0].webContents;
+  const image = { isEmpty: () => false, toPNG: () => Buffer.from('png-bytes'), getSize: () => ({ width: 800, height: 500 }) };
+  wc.capturePage = async () => image;
+  await browser.command({ action: 'navigate', url: 'https://example.com/' }); await new Promise(r => setTimeout(r, 20));
+  const one = (await browser.command({ action: 'capture' })).capture, two = (await browser.command({ action: 'capture' })).capture;
+  assert.equal(fs.existsSync(path.join(captures, one.name)), true);
+  assert.match(one.name, /^example\.com \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.png$/);
+  assert.notEqual(one.name, two.name, 'a second picture in the same second never replaces the first');
+  assert.equal(fs.readFileSync(path.join(captures, one.name), 'utf8'), 'png-bytes'); assert.equal(copied, image); assert.equal(one.copied, true);
+  await browser.command({ action: 'capture-show', name: one.name }); assert.equal(shown, path.join(captures, one.name));
+  await browser.command({ action: 'capture-undo', name: one.name }); assert.equal(fs.existsSync(path.join(captures, one.name)), false);
+  const other = path.join(captures, 'other.png'); fs.writeFileSync(other, 'x');
+  for (const name of ['other.png', '../other.png', two.name.replace('.png', ' (9).png')]) await assert.rejects(browser.command({ action: 'capture-undo', name }), /Not a picture/);
+  assert.equal(fs.existsSync(other), true);
+  await assert.rejects(browser.command({ action: 'capture-show', name: 'other.png' }), /Not a picture/);
+  // ⌘⇧S inside the page takes one too and tells the Browser page.
+  let stopped = false;
+  wc.emit('before-input-event', { preventDefault: () => { stopped = true; } }, { type: 'keyDown', key: 'S', shift: true, meta: true, control: false, alt: false });
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(stopped, true);
+  const asked = (await browser.command({ action: 'requests' })).requests;
+  assert.equal(asked.length, 1); assert.equal(asked[0].kind, 'captured'); assert.equal(asked[0].url, ''); assert.equal(fs.existsSync(path.join(captures, asked[0].title)), true);
+  await browser.close();
+});

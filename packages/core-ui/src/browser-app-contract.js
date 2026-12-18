@@ -2,6 +2,8 @@ export const BROWSER_APP_PATH = '/api/browser/app';
 const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const number=(x,min,max)=>Number.isFinite(x)&&x>=min&&x<=max;
 export const SEARCH_ENGINES=['google','duckduckgo','bing','brave'];
+/** CAPTURE-01: a picture's file name in Captures, as the desktop app makes it (never a path). */
+export const CAPTURE_NAME=/^[A-Za-z0-9.-]{1,60} \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d( \(\d{1,3}\))?\.png$/;
 const web=x=>{try{const u=new URL(x);return typeof x==='string'&&x.length<=4096&&['http:','https:'].includes(u.protocol)&&!u.username&&!u.password;}catch{return false;}};
 export function allowedBrowserApp(method,path,body){
  if(path!==BROWSER_APP_PATH)return false;
@@ -15,6 +17,8 @@ export function allowedBrowserApp(method,path,body){
  if(body.action==='page-context')return only([])&&typeof body.id==='string';
  if(body.action==='history')return only([])&&typeof body.id==='string';
  if(body.action==='devtools')return only([])&&typeof body.id==='string';
+ if(body.action==='capture')return only([])&&typeof body.id==='string';
+ if(['capture-undo','capture-show'].includes(body.action))return keys.length===2&&keys.includes('name')&&typeof body.name==='string'&&CAPTURE_NAME.test(body.name);
  if(body.action==='devtools-dock')return keys.length>=2&&keys.every(k=>['action','side','size'].includes(k))&&(body.side===undefined||['right','bottom'].includes(body.side))&&(body.size===undefined||number(body.size,0.15,0.85));
  if(body.action==='set-settings')return keys.length>=2&&keys.every(k=>['action','askDownloads','searchEngine','showShortcuts','showBookmarks','playwright'].includes(k))&&(body.playwright===undefined||typeof body.playwright==='boolean')&&(body.showBookmarks===undefined||typeof body.showBookmarks==='boolean')&&(body.askDownloads===undefined||typeof body.askDownloads==='boolean')&&(body.showShortcuts===undefined||typeof body.showShortcuts==='boolean')&&(body.searchEngine===undefined||SEARCH_ENGINES.includes(body.searchEngine));
  if(body.action==='set-shortcuts')return keys.length===2&&Array.isArray(body.shortcuts)&&body.shortcuts.length<=20&&body.shortcuts.every(x=>object(x)&&Object.keys(x).every(k=>['id','name','url'].includes(k))&&(x.id===undefined||typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id))&&typeof x.name==='string'&&x.name.length<=60&&web(x.url)&&x.url.length<=2048);
@@ -43,7 +47,8 @@ export function browserAppResponse(status,body){
  if(object(body?.start)&&Array.isArray(body.start.shortcuts))return {start:startView(body.start)};
  if(object(body?.page))return {page:{title:String(body.page.title||'').slice(0,200),url:web(body.page.url)?body.page.url:'',selection:String(body.page.selection||'').slice(0,4000),text:String(body.page.text||'').slice(0,20000)}};
  if(Array.isArray(body?.history))return {history:body.history.slice(0,50).filter(x=>object(x)&&Number.isSafeInteger(x.at)).map(x=>({at:x.at,agent:String(x.agent||'Agent').slice(0,80),text:String(x.text||'').slice(0,120)}))};
- if(Array.isArray(body?.requests))return {requests:body.requests.slice(0,8).filter(x=>object(x)&&['ask','task','memory','watch','shortcut'].includes(x.kind)&&typeof x.tabId==='string').map(x=>({id:String(x.id).slice(0,40),kind:x.kind,tabId:x.tabId.slice(0,40),selection:String(x.selection||'').slice(0,4000),title:String(x.title||'').slice(0,200),url:web(x.url)?x.url:''}))};
+ if(object(body?.capture))return typeof body.capture.name==='string'&&CAPTURE_NAME.test(body.capture.name)?{capture:{name:body.capture.name,copied:body.capture.copied===true}}:{code:'browser_unavailable'};
+ if(Array.isArray(body?.requests))return {requests:body.requests.slice(0,8).filter(x=>object(x)&&['ask','task','memory','watch','shortcut','captured'].includes(x.kind)&&typeof x.tabId==='string'&&(x.kind!=='captured'||typeof x.title==='string'&&CAPTURE_NAME.test(x.title))).map(x=>({id:String(x.id).slice(0,40),kind:x.kind,tabId:x.tabId.slice(0,40),selection:String(x.selection||'').slice(0,4000),title:String(x.title||'').slice(0,200),url:web(x.url)?x.url:'',...(x.kind==='captured'?{copied:x.copied===true}:{})}))};
  if(body?.ok===true)return {ok:true};
  return {available:body?.available===true,running:body?.running===true};
 }
