@@ -7,15 +7,18 @@ const devices = [{ id: 'self', label: 'Office PC', status: 'approved' }, { id: '
 test('the road comes from the account after a restart, never from browser storage', () => {
   assert.equal(S.setupRoad(undefined), null);
   assert.equal(S.setupRoad({ connected: false }), null);
-  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }, true), 'signin');
-  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }, true), 'signin');
+  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }, true, true), 'signin');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }, true, true), 'signin');
   assert.equal(S.SETUP_SAME_AS, false, 'the Same as / Start fresh page is off for now (owner, 2026-12-01)');
-  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }), 'signin', 'an owner with another computer brings the data, never sets up from zero (owner, 2026-12-04)');
-  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), 'signin');
-  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices: [devices[0]] } }), null, 'no other computer: the usual first run');
-  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices: [devices[0]] } }), null, 'first computer of an account: the usual first run');
-  assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'continuity', state: 'waiting_source_review' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), 'same');
-  assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'independent', state: 'ready' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), null);
+  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }, undefined, true), 'signin', 'an owner with another computer brings the data, never sets up from zero (owner, 2026-12-04)');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices } }, undefined, true), 'signin');
+  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices: [devices[0]] } }, undefined, true), null, 'no other computer: the usual first run');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [], view: { deviceId: 'self', deviceStatus: 'approved', devices: [devices[0]] } }, undefined, true), null, 'first computer of an account: the usual first run');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'continuity', state: 'waiting_source_review' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }, undefined, true), 'same');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'independent', state: 'ready' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }, undefined, true), null);
+  assert.equal(S.ACCOUNT_MOVE, false, 'moving the account to another computer is off (owner, 2026-12-18)');
+  assert.equal(S.setupRoad({ connected: true, view: { deviceId: 'self', deviceStatus: 'pending', devices } }), null, 'with the move off, every computer sets up on its own');
+  assert.equal(S.setupRoad({ connected: true, workspaces: [{ id: 'w', label: 'W', mode: 'continuity', state: 'waiting_source_review' }], view: { deviceId: 'self', deviceStatus: 'approved', devices } }), null);
   S.writeSetupEntry('signin'); assert.equal(S.readSetupEntry(), 'signin'); S.writeSetupEntry(null); assert.equal(S.readSetupEntry(), null);
 });
 test('what “Same as” brings is counted in plain words', () => {

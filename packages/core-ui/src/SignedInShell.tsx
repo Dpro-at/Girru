@@ -5,6 +5,7 @@ import {VaultSection} from './VaultSection';
 import {ComputerDevicesProvider} from './ComputerDevices';
 import { ComputersSection } from './ComputersSection';
 import { ComputerJoinNotice } from './ComputerJoin';
+import { ACCOUNT_MOVE } from './ComputerStart';
 import { ComputersFooterStatus, useComputerNotices } from './ComputerActivity';
 import {AppUpdateNotice} from './AppUpdateNotice';
 import {ProblemReportButton,ProblemReportSheet,useProblemReportKey,watchWindowErrors} from './ProblemReport';
@@ -521,7 +522,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       entries={footerEntries}/>}
     {owner && mode === 'live' && !phone && <NewPhoneNotice client={client} onSettings={() => openSettings('phone')}/>}
     {/* NOTIFY-01: a new computer asking to join is a side card now (Allow / Don't allow); the same-setup request keeps its notice. */}
-    {owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')} sameSetupOnly/>}
+    {ACCOUNT_MOVE && owner && mode === 'live' && !phone && page !== 'computers' && <ComputerJoinNotice client={client} enabled={owner && mode === 'live'} onOpen={() => setPage('computers')} sameSetupOnly/>}
     {/* ACCOUNT-ONLINE-01: the Girru password is required (FR2a, NC1 · 3). */}
     {owner && mode === 'live' && !phone && <PasswordGate client={client} enabled={owner && mode === 'live'}/>}
     {noticesOn && <NoticeCards client={client} onOpen={openPlace} onSettings={()=>openSettings('general')}/>}

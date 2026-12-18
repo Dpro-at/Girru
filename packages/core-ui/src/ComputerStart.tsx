@@ -25,7 +25,14 @@ export function writeSetupEntry(value: SetupEntry | null) { entry = value; }
  * A later device check comes only with two-step verification the owner turns on. Set true to bring it back.
  */
 export const SETUP_SAME_AS = false;
-export function setupRoad(status: Status | null | undefined, sameAs: boolean = SETUP_SAME_AS): SetupEntry | null {
+/**
+ * Owner, 2026-12-18: moving the account to another computer is off. Each computer is set up on its own;
+ * people are added by their ID. The code stays; set true to bring back the join road, the "same setup"
+ * requests and bringing work over from another computer.
+ */
+export const ACCOUNT_MOVE = false;
+export function setupRoad(status: Status | null | undefined, sameAs: boolean = SETUP_SAME_AS, move: boolean = ACCOUNT_MOVE): SetupEntry | null {
+  if (!move) return null;
   if (!status?.connected) return null;
   if (status.workspaces?.some(w => w.mode === 'continuity')) return 'same';
   const view = status.view;

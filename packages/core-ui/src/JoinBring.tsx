@@ -1,3 +1,4 @@
+import { ACCOUNT_MOVE } from './ComputerStart';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
 import {Sheet} from './desktop-ui';
@@ -18,6 +19,10 @@ type JoinAnswer={result:'brought';from:{computer:string;instance:string}|null;re
  * says how to turn it on there, and this computer starts with its own work.
  */
 export function JoinBring({client}:{client:SessionClient}){
+ /* Owner, 2026-12-18: bringing work over from another computer is off (ACCOUNT_MOVE). */
+ return ACCOUNT_MOVE ? <JoinBringOn client={client}/> : null;
+}
+function JoinBringOn({client}:{client:SessionClient}){
  const [step,setStep]=useState<JoinStep|null>(null),[unlock,setUnlock]=useState(false);
  /* A computer that does not keep its work online is not asked again until Girru starts again. */
  const offOn=useRef(new Set<string>());
