@@ -1,0 +1,10 @@
+{
+  "validation": "입력한 데이터가 올바르지 않습니다",
+  "boardClosedAfterReview": "검토 후 자동으로 닫혔습니다(검사기가 통과시켰고 체크리스트 항목이 모두 완료됨). 끝나지 않았다면 다시 옮기세요.",
+  "authentication": "인증이 필요합니다",
+  "authorization": "접근이 거부되었습니다",
+  "notFound": "리소스를 찾을 수 없습니다",
+  "conflict": "리소스 충돌이 발생했습니다",
+  "rateLimit": "요청이 너무 많습니다",
+  "internal": "내부 서버 오류가 발생했습니다"
+}
