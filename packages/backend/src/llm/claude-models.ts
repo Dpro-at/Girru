@@ -12,6 +12,13 @@ export const CLAUDE_MODELS = {
 export const DEFAULT_CLAUDE_MODEL = CLAUDE_MODELS.sonnet;
 export const SUPPORTED_CLAUDE_MODELS: readonly string[] = Object.values(CLAUDE_MODELS);
 
+// Previously selectable IDs remain valid when an owner resubmits setup.
+export const SETUP_MODEL_IDS: readonly string[] = [
+  ...SUPPORTED_CLAUDE_MODELS,
+  'claude-opus-4-6',
+  'claude-haiku-4-5-20251001',
+];
+
 // Retired ID -> replacement. Add a line here the next time a model is retired.
 // Only IDs that Anthropic's model deprecations page lists as retired belong here.
 export const RETIRED_CLAUDE_MODELS: Readonly<Record<string, string>> = {

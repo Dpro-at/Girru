@@ -208,3 +208,28 @@ test('skip marks complete; reset starts over', async () => {
   addUser('u-owner2', 'owner');
   assert.equal((await get(bearer('u-owner2'))).json().state.completed, false);
 });
+
+for (const aiModel of ['claude-opus-4-6', 'claude-haiku-4-5-20251001', 'claude-opus-5-5']) {
+  test(`provider step preserves ${aiModel} on resubmission and partial updates`, async () => {
+    const manager = getSettingsManager();
+    const before = (await manager.getSettings()).claude;
+    try {
+      await manager.updateSettings({ claude: { ...before, model: aiModel } });
+      for (const fields of [{ aiModel }, {}, { aiModel: '' }]) {
+        const res = await post('/api/onboarding', {
+          step: 'provider', data: { aiProvider: 'anthropic', ...fields },
+        }, OWNER);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.json().state.data.aiModel, aiModel);
+        assert.equal((await manager.getSettings()).claude.model, aiModel);
+      }
+      const changed = await post('/api/onboarding', {
+        step: 'provider', data: { aiProvider: 'anthropic', aiModel: 'claude-sonnet-5-5' },
+      }, OWNER);
+      assert.equal(changed.statusCode, 200);
+      assert.equal((await manager.getSettings()).claude.model, 'claude-sonnet-5-5');
+    } finally {
+      await manager.updateSettings({ claude: before });
+    }
+  });
+}
