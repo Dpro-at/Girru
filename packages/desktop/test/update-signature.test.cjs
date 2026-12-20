@@ -75,7 +75,7 @@ test('a changed sums file, another version, a future date or a rollback is refus
 
 test('the bundled-Node path gives the same answers (the app runs the check there)', async () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'update-signature.cjs'), 'utf8')
-    .replace('const UPDATE_KEYS = Object.freeze([]);', `const UPDATE_KEYS = Object.freeze(${JSON.stringify(keys)});`);
+    .replace(/const UPDATE_KEYS = Object\.freeze\(\[[\s\S]*?\]\);/, `const UPDATE_KEYS = Object.freeze(${JSON.stringify(keys)});`);
   const request = { sigText: statement(key, { files, issued: new Date().toISOString() }), sumsText, sumsName, version: '1.4.0', state: null };
   const ok = await S.checkWithNode(process.execPath, request, { source });
   assert.equal(ok.mode, 'signed');
@@ -133,6 +133,7 @@ test('the updater refuses an unsigned release, a changed sums file, a statement 
   }
 });
 
-test('no update key is pinned yet: the app checks sums only until the owner pins one', () => {
-  assert.deepEqual(S.UPDATE_KEYS, []);
+test('the shipping trust roots require signed updates', () => {
+  assert.ok(S.UPDATE_KEYS.some(key => !key.revoked && key.keyId === 'update-girru-2026' && key.publicKey.startsWith('gqp1:')));
+  assert.throws(() => S.checkUpdateSignature({ sigText: null }), error => error.reason === 'unsigned');
 });

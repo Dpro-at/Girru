@@ -27,7 +27,7 @@ function setup({sumOk=true,backup={ok:true,id:'x'},appId='app.dpro.desktop',appV
  const apps=path.join(dir,'Applications');fs.mkdirSync(path.join(apps,'Girru.app','Contents','MacOS'),{recursive:true});fs.writeFileSync(path.join(apps,'Girru.app','old.txt'),'1.3.2');
  const zipBytes=Buffer.from('zip of 1.4.0');const sum=createHash('sha256').update(sumOk?zipBytes:Buffer.from('other')).digest('hex');
  const calls=[];let relaunched=0;let t=Date.parse('2026-10-31T12:00:00Z');
- const u=createUpdater({currentVersion:'1.3.2',settingsDir:dir,platform:'darwin',arch:'arm64',execPath:path.join(apps,'Girru.app','Contents','MacOS','Girru'),now:()=>t,
+ const u=createUpdater({updateKeys:[],currentVersion:'1.3.2',settingsDir:dir,platform:'darwin',arch:'arm64',execPath:path.join(apps,'Girru.app','Contents','MacOS','Girru'),now:()=>t,
   fetchRelease:async()=>{calls.push('github');return release('1.4.0');},
   download:async(url,opts={})=>{calls.push(url.endsWith('.txt')?'sums':'zip');if(!opts.file)return `${sum}  Girru-1.4.0-${P}.zip\n`;fs.writeFileSync(opts.file,zipBytes);return createHash('sha256').update(zipBytes).digest('hex');},
   backUp:async()=>{calls.push('backup');return backup;},
@@ -91,7 +91,7 @@ test('P3: the replaced version stays until the new one started; Restore and open
  const kept=fs.readdirSync(s.apps).find(n=>n.startsWith('.Girru.app.old-'));assert.ok(kept,'kept across the next start');
  assert.deepEqual(s.u.previous(),{version:'1.3.2',backupId:backup.id,at:'2026-10-31T12:00:00.000Z'});
  // A new updater (the next start) still knows it; the saved file holds no address.
- const again=createUpdater({currentVersion:'1.4.0',settingsDir:s.dir,platform:'darwin',arch:'arm64',execPath:path.join(s.apps,'Girru.app','Contents','MacOS','Girru'),keepPrevious:true,relaunch:()=>{again.relaunched=(again.relaunched||0)+1;},backUp:async()=>({ok:true})});
+ const again=createUpdater({updateKeys:[],currentVersion:'1.4.0',settingsDir:s.dir,platform:'darwin',arch:'arm64',execPath:path.join(s.apps,'Girru.app','Contents','MacOS','Girru'),keepPrevious:true,relaunch:()=>{again.relaunched=(again.relaunched||0)+1;},backUp:async()=>({ok:true})});
  assert.equal(again.previous().version,'1.3.2');
  assert.doesNotMatch(fs.readFileSync(path.join(s.dir,'app-update.json'),'utf8'),/https?:/);
  const out=again.restorePrevious(data);
@@ -122,7 +122,7 @@ function windows({bytes=Buffer.from('MZ installer of 1.4.0'),sumOk=true,backup={
  const wrel=v=>({tag_name:`v${v}`,draft:false,prerelease:false,published_at:'2026-11-12T10:00:00Z',html_url:`https://github.com/Dpro-at/Girru/releases/tag/v${v}`,body:'New',
   assets:[{name:`Girru-${v}-${W}.exe`,browser_download_url:`https://github.com/Dpro-at/Girru/releases/download/v${v}/Girru-${v}-${W}.exe`},{name:`SHA256SUMS-${W}.txt`,browser_download_url:`https://github.com/Dpro-at/Girru/releases/download/v${v}/SHA256SUMS-${W}.txt`}]});
  const sum=createHash('sha256').update(sumOk?bytes:Buffer.from('other')).digest('hex'),calls=[],ran=[];
- const u=createUpdater({currentVersion:'1.4.1',settingsDir:dir,platform:'win32',arch:'x64',execPath:`C:\\Users\\me\\AppData\\Local\\Programs\\Girru\\${execName}`,
+ const u=createUpdater({updateKeys:[],currentVersion:'1.4.1',settingsDir:dir,platform:'win32',arch:'x64',execPath:`C:\\Users\\me\\AppData\\Local\\Programs\\Girru\\${execName}`,
   fetchRelease:async()=>wrel('1.4.4'),
   download:async(url,opts={})=>{calls.push(url.endsWith('.txt')?'sums':'exe');if(!opts.file)return `${sum}  Girru-1.4.4-${W}.exe\n`;fs.writeFileSync(opts.file,bytes);return createHash('sha256').update(bytes).digest('hex');},
   backUp:async()=>{calls.push('backup');return backup;},relaunch:()=>calls.push('relaunch'),...(runner?{runInstaller:file=>{ran.push(file);calls.push('run');}}:{})});

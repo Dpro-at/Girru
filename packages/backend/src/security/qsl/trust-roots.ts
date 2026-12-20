@@ -28,7 +28,7 @@ export const STORE_INDEX_KEYS: readonly TrustedKey[] = Object.freeze([
 
 /**
  * QSL-01 Q11: whether the desktop app pins an update signing key (UPDATE_KEYS in
- * packages/desktop/src/update-signature.cjs). Flip to true in the same change that pins
- * the key there; test/security-status.test.mjs checks that the two agree.
+ * packages/desktop/src/update-signature.cjs). Keep this flag in sync with the desktop key list.
+ * test/security-status.test.mjs checks that the two agree.
  */
-export const UPDATE_SIGNING_PINNED = false;
+export const UPDATE_SIGNING_PINNED = true;
