@@ -15,6 +15,7 @@
 // statement on a memory table that reaches SQLite is a failure (last test),
 // except inside the one window where the test runs the same recall on
 // SQLite on purpose to compare the ranking.
+import { watchSqlitePrepare } from './fixtures/watch-sqlite-prepare.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -56,15 +57,9 @@ if (URL_) {
   await getDatabase({ path: process.env.DATABASE_PATH }).initialize(); // B2.2d-17: an explicit temp SQLite file, watched for strays
   console.log = quiet.log; console.warn = quiet.warn;
   // Watch SQLite: a memory table must never be touched there on PostgreSQL.
-  const mgr = getDatabase();
-  const raw = mgr.getDb();
-  for (const target of [mgr, raw]) {
-    const original = target.prepare;
-    target.prepare = function (sql) {
-      if (watch && MEMORY_TABLES.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
-      return original.call(this, sql);
-    };
-  }
+  watchSqlitePrepare(getDatabase().getDb(), sql => {
+    if (watch && MEMORY_TABLES.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
+  });
   m = {
     closeDatabase,
     pool: await import('../src/db/pg/pool.ts'),
