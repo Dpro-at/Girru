@@ -69,12 +69,16 @@ test('P3: after a failed update, the data before the update comes back and the v
     assets: [{ name: `Girru-1.6.0-${P}.zip`, browser_download_url: `https://github.com/Dpro-at/Girru/releases/download/v1.6.0/Girru-1.6.0-${P}.zip` }, { name: `SHA256SUMS-${P}.txt`, browser_download_url: `https://github.com/Dpro-at/Girru/releases/download/v1.6.0/SHA256SUMS-${P}.txt` }] };
   let relaunched = 0;
   const u = createUpdater({ currentVersion: '1.5.0', settingsDir: settings, platform: 'darwin', arch: 'arm64', execPath: join(apps, 'Girru.app', 'Contents', 'MacOS', 'Girru'), keepPrevious: true,
+    // This fixture restores a 1.5.0 client, which predates the 1.7.0 signing requirement.
+    updateKeys: [],
     fetchRelease: async () => release,
     download: async (url, o = {}) => { if (!o.file) return `${sum}  Girru-1.6.0-${P}.zip\n`; writeFileSync(o.file, zipBytes); return sum; },
     backUp: async () => ({ ok: true, id: b.id, folder: B.workspaceBackupsDir() }),
     unpack: async (_z, to) => { mkdirSync(join(to, 'Girru.app')); writeFileSync(join(to, 'Girru.app', 'version.txt'), '1.6.0'); },
     readApp: async () => ({ id: 'app.dpro.desktop', version: '1.6.0' }), relaunch: () => { relaunched++; } });
-  await u.check(); await u.install();
+  await u.check();
+  assert.equal(u.view().update.canInstall, true);
+  await u.install();
   assert.equal(readFileSync(join(apps, 'Girru.app', 'version.txt'), 'utf8'), '1.6.0');
   // The new version changed the data, then an update step failed at its first start.
   writeFileSync(rules, 'changed by the failed update\n');

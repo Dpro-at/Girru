@@ -1,4 +1,4 @@
-/** The public gateway serves only this immutable archive. The R2 bucket stays private. */
+/** The public gateway allows only pinned download paths. The R2 bucket stays private. */
 export const CHARACTER_PACK = 'girru-characters-2d';
 export const CHARACTER_ZIP = {
   bytes: 38807522,

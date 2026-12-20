@@ -1,4 +1,4 @@
-// CH18 (board W2): the Memory and Rules rows under each open project in the chat sidebar, with their counts:
+// CH18 (board W2): the Memory and Rules rows for the active project in chat Details, with their counts:
 // the project's memories (Memory tree) and the active rules that reach it (everywhere + this project).
 // Owner only; quiet on failure (the rows then show without a count).
 import { useEffect, useState } from 'react';

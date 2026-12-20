@@ -206,12 +206,20 @@ export async function listLibrary(lang = 'en'): Promise<LibraryAvatar[]> {
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+// A request selects an existing directory by exact name. Only a name returned
+// by the filesystem can become a path, even on case-insensitive filesystems.
+async function lookupIn(root: string, id: string, lang: string, packed: boolean) {
+  if (!ID.test(id) || !await realDir(root)) return null;
+  const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
+  const match = entries.find(item => item.name === id && item.isDirectory());
+  return match ? readEntry(root, match.name, lang, packed) : null;
+}
+
 async function lookup(id: string, lang = 'en') {
-  const local = libraryRoot();
-  const found = await realDir(local) && await readEntry(local, id, lang, false);
+  const found = await lookupIn(libraryRoot(), id, lang, false);
   if (found) return found;
   const pack = await packRoot();
-  return pack ? readEntry(pack, id, lang, true) : null;
+  return pack ? lookupIn(pack, id, lang, true) : null;
 }
 
 async function entry(id: unknown, lang = 'en'): Promise<{ dir: string; avatar: LibraryAvatar }> {

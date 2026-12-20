@@ -3,6 +3,7 @@
 // Place (folders, schedule) · Team (who works, with their model; Stop) · Results (changes, files made)
 // · Rules and Memory rows (CHAT-ENV-ROWS: open Library › Rules and the project's Memory) · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
+import { useProjectCounts } from './project-links';
 import { AgentFace } from './AgentFace';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -23,10 +24,10 @@ import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { tr, trn } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
-// CHAT-PANEL-ARRANGE: 'places' = the Rules and Memory rows, first; From memory last. Arrange the panel hides parts.
+// CHAT-PANEL-ARRANGE: 'places' = the Memory and Rules rows after Team; From memory last. Arrange the panel hides parts.
 export type PanelPart = 'places' | 'place' | 'team' | 'results' | 'mcp' | 'memory';
 export const PANEL_PARTS: readonly { id: PanelPart; name: string; icon: UiIconName }[] = [
-  { id: 'places', get name() { return tr('chat-details.partPlaces'); }, icon: 'scale' }, { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
+  { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'places', get name() { return tr('chat-details.partPlaces'); }, icon: 'scale' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
   { id: 'mcp', get name() { return tr('chat-details.mcpConnections'); }, icon: 'tool' }, { id: 'memory', get name() { return tr('chat-details.fromMemory'); }, icon: 'brain' },
 ];
 export type PanelPrefs = { order: PanelPart[]; folded: PanelPart[]; hidden: PanelPart[] };
@@ -36,9 +37,15 @@ const isPart = (x: unknown): x is PanelPart => typeof x === 'string' && PANEL_PA
 export function readPanel(raw: unknown): PanelPrefs {
   const v = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   let order = [...new Set((Array.isArray(v.order) ? v.order as unknown[] : []).filter(isPart))];
-  // A layout saved before the Rules and Memory rows: the rows go first and From memory last, once.
-  if (order.length && !order.includes('places')) order = ['places', ...order.filter(p => p !== 'memory'), 'memory'];
+  // Adopt the new default for older layouts, preserving deliberately reordered panels.
+  const legacy = order.length > 0 && !order.includes('places');
+  const previousDefault = order.join(',') === 'places,place,team,results,mcp,memory';
   for (const p of DEFAULT_PANEL.order) if (!order.includes(p)) order.push(p);
+  if (legacy || previousDefault) {
+    order = order.filter(p => p !== 'places' && p !== 'memory');
+    order.splice(order.indexOf('team') + 1, 0, 'places');
+    order.push('memory');
+  }
   const list = (y: unknown) => [...new Set((y as unknown[]).filter(isPart))];
   return { order, folded: Array.isArray(v.folded) ? list(v.folded) : [...DEFAULT_PANEL.folded], hidden: Array.isArray(v.hidden) ? list(v.hidden) : [] };
 }
@@ -283,11 +290,19 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
         end={c.needsYou ? <span className="details-needs-dot" aria-label={tr('chat-details.needsYou2')}/> : undefined}/>)}</>,
       more: onSettings ? <button type="button" className="link-button panel-more" onClick={onSettings}>{conns.length > 3 ? tr('chat-details.viewAllInSettings', { length: String(conns.length) }) : tr('chat-details.viewAllInSettings2')}</button> : undefined },
   };
-  // CHAT-ENV-ROWS: two plain rows above From memory, only for the owner's chat in a project: Rules opens Library › Rules
-  // on this project, Memory opens this project's Memory page. Icon and word only (the counts live in the chat list).
-  const envRows = owner && project && onOpenRules && onOpenMemory ? <nav className="details-env" aria-label={tr('chat-details.projectPlaces', { name: project.name })}>
-    <button type="button" className="details-row details-env-row" data-env="rules" title={tr('chat-details.envRulesTip', { name: project.name })} onClick={onOpenRules}><UiIcon name="scale" size={13}/><span>{tr('chat-details.envRules')}</span></button>
-    <button type="button" className="details-row details-env-row" data-env="memory" title={tr('chat-details.envMemoryTip', { name: project.name })} onClick={onOpenMemory}><UiIcon name="brain" size={13}/><span>{tr('chat-details.envMemory')}</span></button>
+  // The left column lists conversations. Only the active project needs counts.
+  const canOpenPlaces = owner && !!onOpenRules && !!onOpenMemory;
+  const counts = useProjectCounts(canOpenPlaces ? client : undefined, project ? [project] : []);
+  const current = project ? counts.get(project.id) : undefined;
+  const envRows = canOpenPlaces ? <nav className="details-env" aria-label={project ? tr('chat-details.projectPlaces', { name: project.name }) : tr('chat-details.partPlaces')}>
+    <button type="button" className="details-row details-env-row" data-env="memory" title={project ? tr('chat-details.envMemoryTip', { name: project.name }) : tr('chat-details.envMemory')} onClick={onOpenMemory}>
+      <UiIcon name="brain" size={13}/><span>{tr('chat-details.envMemory')}</span>
+      {current?.memories != null && <small>{current.memories}</small>}
+    </button>
+    <button type="button" className="details-row details-env-row" data-env="rules" title={project ? tr('chat-details.envRulesTip', { name: project.name }) : tr('chat-details.envRules')} onClick={onOpenRules}>
+      <UiIcon name="scale" size={13}/><span>{tr('chat-details.envRules')}</span>
+      {current?.rules != null && <small>{current.rules}</small>}
+    </button>
   </nav> : null;
   const shown = prefs.order.filter(id => !prefs.hidden.includes(id) && (id === 'places' ? !!envRows : parts[id].has));
   // CH8c: a rail icon opens the panel at its part (unfolded, in view).

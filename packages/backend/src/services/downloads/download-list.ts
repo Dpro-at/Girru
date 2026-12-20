@@ -161,6 +161,17 @@ export const SHIPPED_DOWNLOADS: DownloadItem[] = parseDownloadList([
     licence: { id: 'Apache-2.0', words: 'Apache 2.0 licence: free to use. Ollama keeps the model on this computer.' },
     handler: { id: 'memory-helper', bytes: 640 * 1024 * 1024 },
   },
+  {
+    id: 'genvr-look-covers', name: 'GenVR film covers', publisher: 'GenVR',
+    summary: 'Preview 59 visual styles in GenVR → Films. Downloads automatically.',
+    group: 'pictures', usedBy: ['GenVR'],
+    licence: { id: 'genvr-art', words: 'Film style previews for use in GenVR.' },
+    file: {
+      kind: 'zip', bytes: 862739, sha256: '7bf705585ce912a05c9356666179c5e631024f759a3db57820d6d3dfa33ec8f4',
+      hosts: ['girru-downloads.developers-748.workers.dev'],
+      url: 'https://girru-downloads.developers-748.workers.dev/genvr/0.3.0-preview.26/genvr-look-covers-0.3.0-preview.26.zip',
+    },
+  },
   ...characterDownloads(),
   ...APPLE_VOICE_DOWNLOADS,
   ...VOICE_DOWNLOADS,

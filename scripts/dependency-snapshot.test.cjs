@@ -43,5 +43,17 @@ test('fails rather than silently omitting unresolved required packages or anothe
   assert.throws(() => manifest({ lockfileVersion: 3, packages: { '': { dependencies: { missing: '1' } } } }, 'fixture', ''), /Missing direct/);
   assert.throws(() => manifest({ lockfileVersion: 3, packages: { '': {}, 'node_modules/a': { link: true } } }, 'fixture', ''), /Unresolved/);
   assert.throws(() => manifest({ lockfileVersion: 3, packages: { '': {}, 'node_modules/a': { version: '1', dependencies: { missing: '1' } } } }, 'fixture', ''), /Missing dependency/);
-  assert.throws(() => snapshot('.', { GITHUB_SHA: 'a'.repeat(40), GITHUB_REF: 'refs/heads/develop' }), /exact main/);
+  assert.throws(() => snapshot('.', { GITHUB_SHA: 'a'.repeat(40), GITHUB_REF: 'refs/heads/develop' }), /exact current default/);
+});
+
+test('only the current default develop revision can submit the three lockfiles', () => {
+  const sha = 'a'.repeat(40);
+  const env = { GITHUB_REF: 'refs/heads/develop', GIRRU_DEFAULT_BRANCH: 'develop', GITHUB_SHA: sha, GIRRU_DEFAULT_SHA: sha };
+  const report = snapshot(require('node:path').resolve(__dirname, '..'), env);
+  assert.equal(report.sha, sha);
+  assert.equal(report.ref, env.GITHUB_REF);
+  assert.equal(Object.keys(report.manifests).length, 3);
+  for (const change of [{ GITHUB_REF: 'refs/heads/main' }, { GIRRU_DEFAULT_BRANCH: 'main' }, { GIRRU_DEFAULT_SHA: 'b'.repeat(40) }, { GITHUB_SHA: 'short' }]) {
+    assert.throws(() => snapshot('.', { ...env, ...change }), /exact current default/);
+  }
 });

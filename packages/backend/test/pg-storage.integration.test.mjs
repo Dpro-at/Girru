@@ -9,6 +9,7 @@
 // The SQLite file (a temp file, never the real .data) is watched: any
 // storage_files statement that reaches SQLite during these tests fails the
 // last test.
+import { watchSqlitePrepare } from './fixtures/watch-sqlite-prepare.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -48,14 +49,9 @@ if (URL_) {
   console.log = () => {}; console.info = () => {};
   const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
   await getDatabase({ path: process.env.DATABASE_PATH }).initialize(); // B2.2d-17: an explicit temp SQLite file, watched for strays
-  const mgrDb = getDatabase();
-  for (const target of [mgrDb, mgrDb.getDb()]) {
-    const original = target.prepare;
-    target.prepare = function (sql) {
-      if (/\bstorage_files\b/i.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
-      return original.call(this, sql);
-    };
-  }
+  watchSqlitePrepare(getDatabase().getDb(), sql => {
+    if (/\bstorage_files\b/i.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
+  });
   const { q } = await import('../src/repositories/sql-steps.ts');
   const { getStorageManager } = await import('../src/services/storage-manager.ts');
   const analytics = await import('../src/services/extension-analytics.ts');

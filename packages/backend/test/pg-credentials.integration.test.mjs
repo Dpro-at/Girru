@@ -149,11 +149,10 @@ test('credentials: store, reveal (server side only), masked hint; ciphertext onl
   assert.equal(row.user_id, u.owner.id);
   assert.notEqual(row.encrypted_value, value);
   assert.ok(!row.encrypted_value.includes(value));
-  assert.match(row.iv, /^[0-9a-f]+$/i);
-  assert.match(row.auth_tag, /^[0-9a-f]+$/i);
+  assert.equal(m.credEncryption.isGq1Stored(row.iv, row.auth_tag), true);
   assert.match(row.created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/, 'ISO text, as on SQLite');
   // Same encryption service as SQLite decrypts the stored row.
-  assert.equal(await m.credEncryption.getEncryptionService().decrypt(row.encrypted_value, row.iv, row.auth_tag), value);
+  assert.equal(await m.credEncryption.getEncryptionService().decrypt(row.encrypted_value, row.iv, row.auth_tag, m.credEncryption.credentialPlace(c.id)), value);
   assert.equal(await m.manager.credentialManagerFor('postgres').getValue(c.id), value);
   const masked = await m.pgCredentials.maskedValue(A.owner, c.id);
   assert.equal(masked, `••••${value.slice(-4)}`);

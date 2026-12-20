@@ -11,6 +11,7 @@
 // The SQLite file (a temp file, never the real .data) is watched: any
 // statement on a ported table that reaches SQLite during these tests is a
 // failure (last test).
+import { watchSqlitePrepare } from './fixtures/watch-sqlite-prepare.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
@@ -43,15 +44,9 @@ if (URL_) {
   const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
   await getDatabase({ path: process.env.DATABASE_PATH }).initialize(); // B2.2d-17: an explicit temp SQLite file, watched for strays
   // Watch SQLite: a ported table must never be touched there on PostgreSQL.
-  const mgr = getDatabase();
-  const raw = mgr.getDb();
-  for (const target of [mgr, raw]) {
-    const original = target.prepare;
-    target.prepare = function (sql) {
-      if (PORTED_TABLES.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
-      return original.call(this, sql);
-    };
-  }
+  watchSqlitePrepare(getDatabase().getDb(), sql => {
+    if (PORTED_TABLES.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
+  });
   m = {
     closeDatabase,
     pool: await import('../src/db/pg/pool.ts'),

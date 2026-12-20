@@ -23,7 +23,7 @@ test('Agents sidebar is the team only: All staff and Main agent; no Departments 
  assert.doesNotMatch(side,/Build agents|>Departments<|No department|DepartmentTile/);assert.doesNotMatch(page,/build=\{owner/);
  assert.match(page,/All staff/);assert.match(page,/Main agent/);
  // The agent page keeps its links to each Library place.
- assert.match(page,/library=\{\{onPersonalities,onSpecialties,onSkills\}\}/);
+ assert.match(page,/library=\{\{onPersonalities,onSpecialties,onSkills,onRules\}\}/);
  const {CardView}=require('../src/AgentCard.tsx');assert.ok(CardView);
  assert.match(src('AgentCard.tsx'),/title=\{`Open \$\{label\} in Library`\}/);
  // The department still shows as a chip on each staff row.

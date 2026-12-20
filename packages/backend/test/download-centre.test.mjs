@@ -77,8 +77,8 @@ test('the shipped list is valid; a single-file item is pinned and carries its re
   assert.equal(pack.file.bytes, 38807522);
   assert.match(pack.file.sha256, /^[a-f0-9]{64}$/);
   // Whisper files pin the upstream revision as well as the hash.
-  assert.deepEqual(files.map(row => row.id).sort(), ['girru-characters-2d', 'whisper-large', 'whisper-large-fast']);
-  for (const row of files.filter(row => row !== pack)) {
+  assert.deepEqual(files.map(row => row.id).sort(), ['genvr-look-covers', 'girru-characters-2d', 'whisper-large', 'whisper-large-fast']);
+  for (const row of files.filter(row => row.id.startsWith('whisper-'))) {
     assert.match(row.file.url, /\/resolve\/[a-f0-9]{40}\//, `${row.id} must name a pinned revision`);
     assert.match(row.file.sha256, /^[a-f0-9]{64}$/);
   }
@@ -223,20 +223,20 @@ test('items for another system and unchecked items cannot be added', async () =>
   assert.equal(existsSync(join(centre.folder, 'state.json')), false);
 });
 
-test('first launch starts only the character pack, reuses it and respects Forget', async () => {
+test('first launch starts the character pack without optional voices, reuses it and respects Forget', async () => {
   const id = 'girru-characters-2d', body = zip({ 'face.txt': 'sample' });
   const dir = folder(), stub = publisher(body);
   const own = { licence: { id: 'ours', words: 'Ours.' } };
   const list = [...listFor(id, body, own), ...listFor('optional-voice', body, own)];
   const create = () => createDownloadCentre({ folder: dir, list, open: stub.open, freeBytes: plenty });
   const first = create();
-  await Promise.all([first.startCharacters(), first.startCharacters()]);
+  await Promise.all([first.startDefaults(), first.startDefaults()]);
   await first.settle();
   assert.equal((await first.item(id)).state, 'added');
   assert.equal((await first.item('optional-voice')).state, 'available');
-  await create().startCharacters();
+  await create().startDefaults();
   await first.forget({ id });
-  await create().startCharacters();
+  await create().startDefaults();
   assert.equal(stub.calls.length, 1);
 });
 
@@ -247,17 +247,35 @@ test('first launch respects manual pause and stop, and skips publisher terms and
     const dir = folder(), stub = publisher(body, { stallAt: 20 });
     const create = () => createDownloadCentre({ folder: dir, list, open: stub.open, freeBytes: plenty });
     const first = create();
-    await first.startCharacters();
+    await first.startDefaults();
     await new Promise(resolve => setTimeout(resolve, 40));
     assert.equal((await first.item(id)).received, 20);
     await first[action]({ id });
     const next = create();
-    await next.startCharacters();
+    await next.startDefaults();
     assert.equal((await next.item(id)).state, action === 'pause' ? 'paused' : 'available');
     assert.equal(stub.calls.length, 1);
   }
   const stub = publisher(body);
-  await createDownloadCentre({ folder: folder(), list: listFor(id, body), open: stub.open, freeBytes: plenty }).startCharacters();
-  await createDownloadCentre({ folder: folder(), list, open: stub.open, freeBytes: async () => 0 }).startCharacters();
+  await createDownloadCentre({ folder: folder(), list: listFor(id, body), open: stub.open, freeBytes: plenty }).startDefaults();
+  await createDownloadCentre({ folder: folder(), list, open: stub.open, freeBytes: async () => 0 }).startDefaults();
   assert.equal(stub.calls.length, 0);
+});
+
+test('film covers start independently on upgrade and stay forgotten across launches', async () => {
+  const dir = folder(), body = zip({ 'create/looks/example.webp': 'fixture' }), stub = publisher(body);
+  const own = { licence: { id: 'ours', words: 'Ours.' } };
+  const id = 'genvr-look-covers';
+  const create = list => createDownloadCentre({ folder: dir, list, open: stub.open, freeBytes: plenty });
+  const old = listFor('girru-characters-2d', body, own);
+  const first = create(old);
+  await first.startDefaults(); await first.settle();
+  const list = [...old, ...listFor(id, body, own)];
+  const upgraded = create(list);
+  await upgraded.startDefaults(); await upgraded.settle();
+  assert.equal((await upgraded.item(id)).state, 'added');
+  await upgraded.forget({ id });
+  const again = create(list);
+  await again.startDefaults(); await again.settle();
+  assert.equal(stub.calls.length, 2);
 });

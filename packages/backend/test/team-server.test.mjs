@@ -2,12 +2,15 @@
 // with stub system tools (no user is made, SSH is not touched); nothing on this Mac changes.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync, existsSync, chmodSync, realpathSync } from 'node:fs';
+import { readdirSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, statSync, rmSync, existsSync, chmodSync, chownSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ap-team-srv-')));
 after(() => rmSync(dir, { recursive: true, force: true }));
+// macOS inherits the parent group even in a private temporary directory. A non-member
+// cannot set setgid there, so give the fixture the test user's group before creating children.
+if (process.platform === 'darwin') chownSync(dir, process.getuid(), process.getgid());
 const S = await import('../src/services/online/team-server.ts');
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGirruTeamTestKeyOnlyForTheScriptAAAAAAAAAAAA sara';
 function tools(name, sshdOk = true, userExists = false, home = join(dir, 'x')) {

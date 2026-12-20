@@ -405,28 +405,39 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     await save();
   }
 
-  // The pack is a first-run default, not a mandatory dependency. Remember explicit
+  // Each optional pack has its own startup marker and retry timer. Remember explicit
   // pause/stop/removal even across restarts. Only interrupted automatic jobs retry.
-  const setupMarker = inside('.characters-setup');
-  let automatic = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let attempts = 0;
-  async function finishSetup() {
-    automatic = false;
-    clearTimeout(retry);
+  const setupState = (marker: string) => ({
+    marker: inside(marker), automatic: false, attempts: 0,
+    retry: undefined as ReturnType<typeof setTimeout> | undefined,
+  });
+  const defaults = new Map([
+    ['genvr-look-covers', setupState('.genvr-covers-setup')],
+    [CHARACTER_PACK, setupState('.characters-setup')],
+  ]);
+
+  async function finishSetup(id: string) {
+    const setup = defaults.get(id);
+    if (!setup) return;
+    setup.automatic = false;
+    clearTimeout(setup.retry);
     await mkdir(folder, { recursive: true });
-    await writeFile(setupMarker, 'done', { mode: 0o600 });
+    await writeFile(setup.marker, 'done', { mode: 0o600 });
   }
 
-  async function startCharacters() {
-    const row = list.find(r => r.id === CHARACTER_PACK);
-    if (!row?.file || row.licence.accept || !here(row) || jobs.has(row.id) || queue.includes(row.id)) return;
-    if (await kept(row.id)) return finishSetup();
-    if (await stat(setupMarker).catch(() => null)) return;
-    // A previous manual removal may predate the first-run marker.
-    if ((await readdir(inside('.forgotten')).catch(() => [])).some(name => name.startsWith(row.id + '-'))) return finishSetup();
-    automatic = true;
-    try { await begin(row, true); } catch { failed.set(row.id, 'unavailable'); }
+  async function startDefault(id: string) {
+    const setup = defaults.get(id);
+    const row = list.find(r => r.id === id);
+    if (!setup || !row?.file || row.licence.accept || !here(row) || jobs.has(id) || queue.includes(id)) return;
+    if (await stat(setup.marker).catch(() => null)) return;
+    if (await kept(id)) return finishSetup(id);
+    if ((await readdir(inside('.forgotten')).catch(() => [])).some(name => name.startsWith(id + '-'))) return finishSetup(id);
+    setup.automatic = true;
+    try { await begin(row, true); } catch { failed.set(id, 'unavailable'); }
+  }
+
+  async function startDefaults() {
+    await Promise.all([...defaults.keys()].map(startDefault));
   }
 
   function pump(): void {
@@ -442,11 +453,12 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
         if (why === 'pause') return;
         const message = error instanceof Error ? error.message : 'failed';
         failed.set(id, message);
-        if (id === CHARACTER_PACK && automatic && message !== 'not-expected' && attempts < 3) {
-          retry = setTimeout(() => {
-            if (automatic) void startCharacters().catch(() => undefined);
-          }, [5000, 30000, 120000][attempts++]);
-          retry.unref();
+        const setup = defaults.get(id);
+        if (setup?.automatic && message !== 'not-expected' && setup.attempts < 3) {
+          setup.retry = setTimeout(() => {
+            if (setup.automatic) void startDefault(id).catch(() => undefined);
+          }, [5000, 30000, 120000][setup.attempts++]);
+          setup.retry.unref();
         }
       }).finally(() => { jobs.delete(id); pump(); });
     }
@@ -466,7 +478,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     const need = spaceNeeded(row, await partSize(row));
     const free = await freeBytes(folder);
     if (free < need) throw new DownloadError(`Not enough space: it needs ${sizeWords(need)} free, this computer has ${sizeWords(free)}.`, 'space');
-    if (fromSetup && !automatic) return 'paused';
+    if (fromSetup && !defaults.get(row.id)?.automatic) return 'paused';
     if (jobs.has(row.id)) return 'downloading';
     if (queue.includes(row.id)) return 'waiting';
     queue.push(row.id);
@@ -521,7 +533,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
       return { id: row.id, state: await begin(row) };
     },
 
-    startCharacters,
+    startDefaults,
 
     /** Girru's required parts download without asking (D2). Call once after start. */
     async startRequired(): Promise<string[]> {
@@ -538,7 +550,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     async pause({ id }: { id: string }) {
       const row = find(id);
       if (row.handler) throw new DownloadError('This one finishes by itself.', 'not-ready');
-      if (id === CHARACTER_PACK) await finishSetup();
+      await finishSetup(id);
       const at = queue.indexOf(row.id);
       if (at >= 0) queue.splice(at, 1);
       const job = jobs.get(row.id);
@@ -551,7 +563,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     async stop({ id }: { id: string }) {
       const row = find(id);
       if (row.handler) throw new DownloadError('This one finishes by itself.', 'not-ready');
-      if (id === CHARACTER_PACK) await finishSetup();
+      await finishSetup(id);
       const at = queue.indexOf(row.id);
       if (at >= 0) queue.splice(at, 1);
       const job = jobs.get(row.id);
@@ -568,7 +580,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
       if (row.required) throw new DownloadError('Girru needs this; it cannot be forgotten.', 'required');
       if (row.handler) throw new DownloadError('This one is kept by the part of Girru that uses it.', 'not-ready');
       if (!(await kept(row.id))) throw new DownloadError('This is not on this computer.', 'not-added');
-      if (id === CHARACTER_PACK) await finishSetup();
+      await finishSetup(id);
       const name = `${row.id}-${now().getTime()}`;
       await mkdir(inside('.forgotten'), { recursive: true });
       await rename(inside(row.id), inside('.forgotten', name));

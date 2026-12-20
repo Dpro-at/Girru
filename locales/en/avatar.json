@@ -216,6 +216,5 @@
   "motionShowHalf": "Half",
   "motionShowFull": "Whole",
   "motionSearch": "Search {set}",
-  "motionAnimates": "Moves by itself",
-  "motionFromStore": "From the Store · one character is downloaded when you use it"
+  "motionAnimates": "Moves by itself"
 }

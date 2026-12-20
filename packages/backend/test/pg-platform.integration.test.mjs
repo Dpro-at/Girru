@@ -12,6 +12,7 @@
 // The SQLite file (a temp file, never the real .data) is watched: any
 // statement on a ported table that reaches SQLite during these tests is a
 // failure (last test). No security event file is created either.
+import { watchSqlitePrepare } from './fixtures/watch-sqlite-prepare.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs';
@@ -47,15 +48,9 @@ if (URL_) {
   const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
   await getDatabase({ path: process.env.DATABASE_PATH }).initialize(); // B2.2d-17: an explicit temp SQLite file, watched for strays
   // Watch SQLite: a ported table must never be touched there on PostgreSQL.
-  const mgr = getDatabase();
-  const raw = mgr.getDb();
-  for (const target of [mgr, raw]) {
-    const original = target.prepare;
-    target.prepare = function (sql) {
-      if (PORTED_TABLES.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
-      return original.call(this, sql);
-    };
-  }
+  watchSqlitePrepare(getDatabase().getDb(), sql => {
+    if (PORTED_TABLES.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
+  });
   m = {
     closeDatabase,
     pool: await import('../src/db/pg/pool.ts'),
@@ -214,8 +209,8 @@ test('named jobs and memory jobs: created once under concurrent processes', { sk
   assert.equal((await one('SELECT COUNT(*) AS n FROM cron_jobs WHERE name = ?', def.name)).n, 1);
   const runs = await Promise.all([m.memoryJobs.ensureMemoryJobs(), m.memoryJobs.ensureMemoryJobs()]);
   const mine = runs.flat().filter((j) => j.actionData.userId === ids.owner);
-  // Weekly summary, retention and trash; P9 adds the doctor and quality jobs, P9B the usage job.
-  assert.equal(mine.length, 3 + (switchOn('GIRRU_STORE_P9') ? 2 : 0) + (switchOn('GIRRU_STORE_P9B') ? 1 : 0), 'memory jobs, once each');
+  // Include document indexing when the workspace has it enabled.
+  assert.equal(mine.length, 3 + (switchOn('GIRRU_STORE_P9') ? 2 : 0) + (switchOn('GIRRU_STORE_P9B') ? 1 : 0) + (switchOn('GIRRU_DOC_INDEX') ? 1 : 0), 'memory jobs, once each');
   for (const name of ['weekly-summary', 'retention', 'trash']) {
     assert.equal((await one('SELECT COUNT(*) AS n FROM cron_jobs WHERE name = ?', m.memoryJobs.memoryJobName(name, ids.owner))).n, 1);
   }
