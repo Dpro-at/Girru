@@ -177,7 +177,9 @@ export function avatarResponse(path, status_, body) {
   if (p.part === 'library' && 'avatar' in body) { const a = libraryAvatar(body.avatar); if (!a) throw Error('protocol'); return { avatar: a }; }
   if (p.part === 'library') {
     if (!Array.isArray(body.avatars) || body.avatars.length > 1000) throw Error('protocol');
-    return { avatars: body.avatars.map(libraryAvatar).filter(Boolean) };
+    // Older servers can still list retired bodies. Keep saved versions readable.
+    return { avatars: body.avatars.map(libraryAvatar).filter(a => a &&
+      a.body !== 'human' && a.body !== 'anime-boy' && a.id !== 'genvr-human' && a.id !== 'genvr-anime-boy') };
   }
   if (p.part === 'model') {
     if (!versionId(body.version) || !['GLB', 'VRM'].includes(body.format) || !base64(body.data, b64len(AVATAR_MODEL_BYTES))) throw Error('protocol');

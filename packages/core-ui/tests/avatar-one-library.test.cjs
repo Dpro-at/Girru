@@ -18,6 +18,12 @@ test('items fall into 2D Yours / Ready-made and 3D Yours / Pixel 3D / Smooth 3D'
  assert.deepEqual(avatarGroup({type:'3d',style:'',own:true}),{side:'3d',group:'Yours'});
 });
 
+test('older galleries omit retired bodies and keep custom avatars with similar names',()=>{
+ const avatars=['human','anime-boy','warrior'].map(body=>({id:'genvr-'+body,body,name:body,type:'3d'}));
+ avatars.push({id:'custom-human',name:'Human',type:'3d',own:true});
+ assert.deepEqual(c.avatarResponse('/api/avatar-library',200,{avatars}).avatars.map(a=>a.id),['genvr-warrior','custom-human']);
+});
+
 test('card lines are short and plain',()=>{
  assert.equal(cardLine({type:'2d-layers',style:'painted-3d',framing:'full-body'}),'Painted · full body');
  assert.equal(cardLine({type:'3d',style:'pixel',framing:'full-body',body:'robot'}),'Pixel 3D · GenVR body');

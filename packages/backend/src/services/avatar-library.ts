@@ -34,7 +34,7 @@ const MAX_OWN = 300;
 /** GenVR's own bodies as built-in 3D library items (board AV17: Pixel 3D and Smooth 3D). */
 export const GENVR_LIBRARY: LibraryAvatar[] = ([
   ['robot', 'Standard robot', 'pixel', 'none'], ['classic', 'Classic', 'pixel', 'none'], ['simple', 'Simple', 'pixel', 'none'], ['starter', 'Starter', 'pixel', 'none'],
-  ['human', 'Human', 'anime', 'none'], ['anime-boy', 'Anime boy', 'anime', 'boy'], ['warrior', 'Warrior', 'anime', 'boy'],
+  ['warrior', 'Warrior', 'anime', 'boy'],
 ] as const).map(([body, name, style, gender]) => ({
   id: `genvr-${body}`, name, summary: 'A GenVR body', version: '1.0.0', updated: null, maker: 'GenVR', type: '3d', gender, framing: 'full-body', style,
   madeWithAI: false, expressions: [], usable: true, body, format: 'GenVR',

@@ -286,7 +286,7 @@ export interface AddExtra { info?: AvatarInfo; /** AV17: a GenVR body (no file; 
 /** The checked files and version of an upload (also used when a file is put in the avatar library, AV17). */
 export type PreparedAvatar = { files: { name: string; bytes: Buffer }[]; version: Omit<AvatarVersion, 'id' | 'createdAt'> };
 /** GenVR's own bodies (recipe `body`), drawn by GenVR; an agent keeps only the body's name. */
-export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'human', 'anime-boy', 'warrior'] as const;
+export const GENVR_BODIES = ['robot', 'classic', 'simple', 'starter', 'warrior'] as const;
 /** Checks an upload and turns it into files, without storing anything. */
 export function prepareAvatar(input: AddInput): PreparedAvatar {
   const kind = input.kind;

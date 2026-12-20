@@ -109,7 +109,11 @@ test('AV17: uploads land in the library (Yours), 3D models and GenVR bodies are 
   // GenVR bodies are built in: listed in the gallery, kept as a body name, no file to draw.
   const gallery = await lib.listGallery();
   assert.ok(gallery.some(a => a.id === 'genvr-robot' && a.type === '3d' && a.style === 'pixel' && a.body === 'robot'));
-  assert.ok(gallery.some(a => a.id === 'genvr-anime-boy' && a.gender === 'boy'));
+  assert.ok(gallery.some(a => a.id === 'genvr-warrior'));
+  for (const body of ['human', 'anime-boy']) {
+    assert.ok(!gallery.some(a => a.body === body || a.id === 'genvr-' + body));
+    assert.throws(() => av.genvrBody(body, body), { code: 'invalid_body' });
+  }
   assert.ok(!gallery.some(a => a.id.startsWith('genvr-rpm-')));
   const robot = await lib.useLibraryAvatar('agent-robot', 'genvr-robot');
   assert.equal(robot.version.kind, 'model'); assert.equal(robot.version.format, 'GenVR'); assert.equal(robot.version.body, 'robot');
