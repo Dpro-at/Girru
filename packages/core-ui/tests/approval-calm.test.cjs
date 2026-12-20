@@ -116,7 +116,7 @@ test('X is later: nothing is sent, the box leaves the dock, Answer now brings it
 
 test('wiring: ChatView keeps the dock above the message box; the amber frame is gone from asks', () => {
   const view = fs.readFileSync(path.join(__dirname, '../src/ChatView.tsx'), 'utf8');
-  assert.match(view, /<div className="approval-dock" ref=\{setDockEl\}\/>\s*<form className="chat-composer"/);
+  assert.match(view, /<div className="approval-dock" ref=\{setDockEl\}\/>\s*\{readOnlyHere && company \? <ReadOnlyLine company=\{company\}\/> : <>\s*<form className="chat-composer"/);
   assert.match(view, /dock: approvalDock/);
   const css = fs.readFileSync(path.join(__dirname, '../src/styles.css'), 'utf8');
   assert.match(css, /\.app-shell \.approval-box \{/);

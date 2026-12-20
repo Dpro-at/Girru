@@ -46,7 +46,7 @@ test('answers are cut down to what the part shows', () => {
 });
 
 test('Files is a part of the agent page', () => {
-  assert.deepEqual(AGENT_SECTIONS.map(s => s.key), ['profile', 'persona', 'skills', 'memory', 'files', 'permissions', 'activity', 'subs']);
+  assert.deepEqual(AGENT_SECTIONS.map(s => s.key), ['profile', 'persona', 'voice', 'skills', 'rules', 'memory', 'files', 'permissions', 'activity', 'subs']);
   const { AgentFiles } = require('../src/AgentFiles.tsx');
   const html = renderToStaticMarkup(React.createElement(AgentFiles, { client: { request: async () => ({ status: 200, body: {} }) }, agentId: 'agent-1', name: 'Coder', onDone() {} }));
   assert.match(html, /Reading its files/);

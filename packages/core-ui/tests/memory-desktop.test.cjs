@@ -218,7 +218,7 @@ test('Settings without a sidebar keeps a short row of sections; the owner sees M
   assert.match(html, /Settings sections/);
   if (client.getSnapshot().user.role === 'owner') assert.match(html, />Memory</);
   const memory = renderToStaticMarkup(React.createElement(AppSettings, { signedIn: true, client, preference: 'system', onTheme() {}, onAccount() {}, initialTab: 'memory', initialMemoryPane: 'rules' }));
-  if (client.getSnapshot().user.role === 'owner') assert.match(memory, /aria-label="Memory: Rules"/);
+  if (client.getSnapshot().user.role === 'owner') assert.match(memory, /aria-label="Memory: Keep and forget"/);
 });
 
 test('restoring Trash refreshes dependent memory lists only after a successful mutation', async () => {

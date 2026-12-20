@@ -36,8 +36,6 @@
   "resume": "Resume",
   "stop": "Stop",
   "tryAgain": "Try again",
-  "add": "Add",
-  "addSize": "Add · {size}",
   "forget": "Forget",
   "forgotten": "{name} forgotten.",
   "notNow": "Not now",
