@@ -61,7 +61,7 @@
   "nMoves": "{count} moves",
   "pack": "Girru 2D characters",
   "getPack": "Open character downloads",
-  "packHint": "Download the pack once to preview 302 animated characters here. Your agent stays unchanged.",
+  "packHint": "Characters download automatically on first launch. Check progress or resume in Downloads.",
   "previewHint": "Open a collection to try its moves. To use a character, go to Settings → Avatar → Choose or Change.",
   "loadingLibrary": "Loading characters…",
   "libraryError": "Could not load your characters.",

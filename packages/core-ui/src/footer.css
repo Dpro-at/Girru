@@ -17,3 +17,5 @@
 .footer-settings li small { color:var(--text-3); font-size:11.5px; }
 .footer-settings .footer-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 10px; font-size:13px; }
 .dk-menu button:hover .dk-menu-check, .dk-menu button:focus-visible .dk-menu-check { color:inherit; }
+
+.shell-footer .dl-footer { display:inline-flex; gap:4px; align-items:center; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--accent); }

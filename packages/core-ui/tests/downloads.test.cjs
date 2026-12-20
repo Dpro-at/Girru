@@ -113,3 +113,16 @@ test('device panel shows the download disk separately from RAM and guards low sp
   assert.match(html(null), /Unknown/);
   assert.match(html(250 * 1024 ** 2), /Download ·/);
 });
+
+test('footer and Downloads show the same character and memory transfer progress', () => {
+  const { DownloadsFooterStatus } = require('../src/DownloadsPlace.tsx');
+  const rows = [row({ id: 'girru-characters-2d', name: 'Girru 2D characters', group: 'characters', state: 'downloading', size: 400, received: 200 }),
+    row({ id: 'memory-helper', name: 'Memory helper model', group: 'girru', managed: true, state: 'downloading', size: 600, received: 300 })];
+  const render = items => renderToStaticMarkup(React.createElement(DownloadsFooterStatus, { rows: items, compact: true, onOpen() {} }));
+  assert.match(render(rows), /<span>50%<\/span>/);
+  assert.match(render(rows), /Girru 2D characters/);
+  assert.match(render(rows), /Memory helper model/);
+  const page = renderToStaticMarkup(React.createElement(DownloadsPlace, { rows }));
+  assert.equal((page.match(/<progress/g) ?? []).length, 2);
+  assert.equal(render(rows.map(r => ({ ...r, state: 'added' }))), '');
+});

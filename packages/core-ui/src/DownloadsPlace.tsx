@@ -62,6 +62,7 @@ export function useDownloads(client: SessionClient, enabled: boolean, open: bool
   const [rows, setRows] = useState<DownloadRow[] | null>(null), [failed, setFailed] = useState(false), [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick(n => n + 1), []);
   const anyBusy = !!rows?.some(busy);
+  const [started] = useState(() => Date.now());
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -70,9 +71,9 @@ export function useDownloads(client: SessionClient, enabled: boolean, open: bool
       const items = (r.body as { items?: DownloadRow[] })?.items;
       if (r.status === 200 && Array.isArray(items)) { setRows(items); setDevice((r.body as { device?: DownloadDevice }).device); setFailed(false); } else setFailed(true);
     }, () => { if (alive) setFailed(true); });
-    const t = setTimeout(() => setTick(n => n + 1), anyBusy ? (open ? 1000 : 3000) : 20000);
+    const t = setTimeout(() => setTick(n => n + 1), anyBusy || Date.now() - started < 30000 ? 1000 : 20000);
     return () => { alive = false; clearTimeout(t); };
-  }, [client, enabled, open, tick, anyBusy]);
+  }, [client, enabled, open, tick, anyBusy, started]);
   return { rows, device, failed, reload };
 }
 
@@ -201,17 +202,24 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
   </>;
 }
 
-/** DL1/DL3 card 2: a row in the footer's status light while something downloads or an agent asks; hidden otherwise. */
-export function DownloadsFooterStatus({ client, onOpen }: { client: SessionClient; onOpen: () => void }) {
-  const { rows } = useDownloads(client, true, false);
+export function DownloadsFooterStatus({ rows, onOpen, compact = false }: {
+  rows: DownloadRow[] | null; onOpen: () => void; compact?: boolean;
+}) {
   if (!rows) return null;
-  const going = rows.filter(row => row.state === 'downloading' || row.state === 'waiting');
-  const asks = needsYou(rows).length;
+  const going = rows.filter(busy);
   if (going.length) {
-    const total = going.reduce((n, row) => n + (row.size ?? 0), 0), got = going.reduce((n, row) => n + row.received, 0);
-    const words = tr('downloads.footerBusy', { percent: String(total ? Math.min(99, Math.floor((got / total) * 100)) : 0) });
-    return <button type="button" className="status-item footer-light-row" data-light="busy" title={words} onClick={onOpen}><UiIcon name="download" size={13} /><span className="footer-label">{words}</span></button>;
+    const details = going.map(row => row.name + ' · ' + rowLine(row)).join('\n');
+    const total = going.reduce((n, row) => n + (row.size ?? 0), 0);
+    const got = going.reduce((n, row) => n + row.received, 0);
+    const value = total ? Math.min(99, Math.floor(got / total * 100)) : 0;
+    const words = tr('downloads.footerBusy', { percent: String(value) });
+    if (compact) return <button type="button" className="status-item dl-footer" title={details} aria-label={words + ' · ' + details} onClick={onOpen}>
+      <UiIcon name="download" size={13}/><span>{value}%</span>
+    </button>;
+    return <button type="button" className="status-item footer-light-row" data-light="busy" title={details} onClick={onOpen}><UiIcon name="download" size={13} /><span className="footer-label">{words}</span></button>;
   }
+  if (compact) return null;
+  const asks = needsYou(rows).length;
   if (asks) {
     const words = tr('downloads.footerAsks', { count: String(asks) });
     return <button type="button" className="status-item footer-light-row" data-light="needs" title={words} onClick={onOpen}><UiIcon name="download" size={13} /><span className="footer-label">{words}</span></button>;

@@ -222,3 +222,42 @@ test('items for another system and unchecked items cannot be added', async () =>
   await assert.rejects(centre.add({ id: 'android-phone', accept: true }), (e) => e.code === 'not-ready');
   assert.equal(existsSync(join(centre.folder, 'state.json')), false);
 });
+
+test('first launch starts only the character pack, reuses it and respects Forget', async () => {
+  const id = 'girru-characters-2d', body = zip({ 'face.txt': 'sample' });
+  const dir = folder(), stub = publisher(body);
+  const own = { licence: { id: 'ours', words: 'Ours.' } };
+  const list = [...listFor(id, body, own), ...listFor('optional-voice', body, own)];
+  const create = () => createDownloadCentre({ folder: dir, list, open: stub.open, freeBytes: plenty });
+  const first = create();
+  await Promise.all([first.startCharacters(), first.startCharacters()]);
+  await first.settle();
+  assert.equal((await first.item(id)).state, 'added');
+  assert.equal((await first.item('optional-voice')).state, 'available');
+  await create().startCharacters();
+  await first.forget({ id });
+  await create().startCharacters();
+  assert.equal(stub.calls.length, 1);
+});
+
+test('first launch respects manual pause and stop, and skips publisher terms and low disk', async () => {
+  const id = 'girru-characters-2d', body = zip({ 'face.txt': 'sample' });
+  const list = listFor(id, body, { licence: { id: 'ours', words: 'Ours.' } });
+  for (const action of ['pause', 'stop']) {
+    const dir = folder(), stub = publisher(body, { stallAt: 20 });
+    const create = () => createDownloadCentre({ folder: dir, list, open: stub.open, freeBytes: plenty });
+    const first = create();
+    await first.startCharacters();
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal((await first.item(id)).received, 20);
+    await first[action]({ id });
+    const next = create();
+    await next.startCharacters();
+    assert.equal((await next.item(id)).state, action === 'pause' ? 'paused' : 'available');
+    assert.equal(stub.calls.length, 1);
+  }
+  const stub = publisher(body);
+  await createDownloadCentre({ folder: folder(), list: listFor(id, body), open: stub.open, freeBytes: plenty }).startCharacters();
+  await createDownloadCentre({ folder: folder(), list, open: stub.open, freeBytes: async () => 0 }).startCharacters();
+  assert.equal(stub.calls.length, 0);
+});

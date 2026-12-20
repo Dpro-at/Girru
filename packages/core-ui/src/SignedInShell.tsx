@@ -49,7 +49,7 @@ import { AgentsDestination } from './AgentsDestination';
 import { BoardController } from './board';
 import { TaskBoard } from './TaskBoard';
 import { FooterStatusLight } from './FooterStatusLight';
-import { DownloadsFooterStatus } from './DownloadsPlace';
+import { DownloadsFooterStatus, useDownloads } from './DownloadsPlace';
 import { RunsDestination } from './RunsDestination';
 import type { RunsPlace } from './RunsDestination';
 import { GenVRPage } from './GenVRPage';
@@ -406,6 +406,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [vaultAttention,setVaultAttention]=useState(0);
   useEffect(()=>{let live=true;const load=async()=>{if(user.role!=='owner'){setMarketingInstalled(false);return;}try{const r=await client.request({method:'GET',path:'/api/apps'} as never);if(live)setMarketingInstalled(r.status===200&&(r.body as {items?:{id:string}[]}).items?.some(x=>x.id==='app:seo')===true);}catch{if(live)setMarketingInstalled(false);}};void load();window.addEventListener('focus',load);return()=>{live=false;window.removeEventListener('focus',load);};},[client,user.id,user.role,page==='store']);
   const entry=(id:Page,available=true,run=go(id),badge?:string,parent?:FooterSection):FooterEntry=>({available,current:page===id,run,badge,parent});
+  const { rows: footerDownloads } = useDownloads(client, owner && mode === 'live', page === 'store');
+  const openDownloads = () => openPlace('downloads');
   const footerEntries:Record<FooterSection,FooterEntry>={computers:entry('computers',owner&&mode==='live'),marketing:entry('marketing',owner&&marketingInstalled,go('marketing'),undefined,'store'),security:entry('security',owner,go('security'),undefined,'store'),chat:entry('chat'),agents:entry('agents'),library:{...entry('library',owner),current:page==='library'||page==='rules'},board:entry('board'),runs:entry('runs',user.role!=='guest',go('runs'),undefined,'board'),reports:entry('reports',owner,go('reports'),undefined,'board'),memory:entry('memory'),vault:entry('vault',owner&&mode==='live',go('vault'),vaultAttention?String(vaultAttention):undefined),approvals:entry('approvals',user.role!=='guest',go('approvals'),approvalsWaiting?(pendingApprovals.count===100?'100+':String(approvalsWaiting)):undefined),store:entry('store',true,go('store')),genvr:entry('genvr',true,()=>void openGenvr(),undefined,'store'),
     browser:{available:owner&&browser.available,current:page==='browser',run:go('browser'),parent:'store'},terminal:entry('terminal',owner,openTerminal,undefined,'store'),code:entry('code',owner&&(nativeEditor||codeMissing),nativeEditor?openCode:openCodeInStore,undefined,'store'),skills:entry('skills',owner,go('skills'),undefined,'library'),personalities:entry('personalities',owner,go('personalities'),undefined,'library'),specialties:entry('specialties',owner,go('specialties'),undefined,'library')};
 
@@ -514,9 +516,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {!phone&&<ShellFooter controller={footer} settingsCurrent={page==='settings'} settingsAlert={backupFailed?tr('shell.theLastBackupFailed'):securityNeeds?tr('security-status.stateNeedsYou'):undefined} onSettings={()=>backupFailed?openSettings('backups'):securityNeeds?openSettings('status'):setPage('settings')} onCustomize={()=>openSettings('general')}
       status={mode === 'mock' ? <span className="status-item"><span className={`status-dot ${mode}`} aria-hidden="true"/>{tr('shell.offlinePracticeFictionalData')}</span> : null}
       light={mode === 'mock' ? undefined : <FooterStatusLight connected={<span className="status-item footer-light-row" role="status"><span className={`status-dot ${mode}`} aria-hidden="true"/><span>{tr('shell.connectedThisInstallation')}</span></span>}>
-        {company && <CompanyFooterStatus company={company}/>}{mode === 'live' && user.role !== 'guest' && <MindReachFooter client={client} onOpen={() => openSettings('permissions')}/>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{owner && mode === 'live' && <FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/>}{owner && mode === 'live' && <DownloadsFooterStatus client={client} onOpen={() => { setStoreRequest(r => ({ updates: false, downloads: true, n: (r?.n ?? 0) + 1 })); setPage('store'); }}/>}
+        {company && <CompanyFooterStatus company={company}/>}{mode === 'live' && user.role !== 'guest' && <MindReachFooter client={client} onOpen={() => openSettings('permissions')}/>}{owner && mode === 'live' && <FooterHelperPill client={client} onOpen={() => { setMemoryFocus(f => ({ helper: true, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/>}{owner && mode === 'live' && <ComputersFooterStatus onOpen={() => setPage('computers')}/>}{owner && mode === 'live' && <FooterOnline client={client} onOpenDatabase={() => openSettings('database')}/>}{owner && mode === 'live' && <DownloadsFooterStatus rows={footerDownloads} onOpen={openDownloads}/>}
       </FooterStatusLight>}
-      extra={<>{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <JoinBring client={client}/>}</>}
+      extra={<>{owner && mode === 'live' && <DownloadsFooterStatus compact rows={footerDownloads} onOpen={openDownloads}/>}{noticesOn && <NoticeBell client={client}/>}{owner && mode === 'live' && <JoinBring client={client}/>}</>}
       moreExtra={isDeveloperBuild(client) ? [{ label: tr('shell.leaveToFixture'), icon: 'undo', run: () => client.selectMode('fixture') }] : undefined}
       onCommands={() => setPalette(true)}
       entries={footerEntries}/>}

@@ -407,6 +407,15 @@ export async function initializeBackend(fastify: FastifyInstance): Promise<Start
       console.warn('[Server] Memory helper not scheduled:', (err as Error).message);
     }
 
+    // Start the optional character pack alongside the memory helper without delaying startup.
+    if (process.env.AGENT_PLAYER_ISOLATED !== '1' && process.env.NODE_ENV !== 'test') {
+      const characters = setTimeout(() => {
+        void import('../services/downloads/index.js').then(m => m.downloadCentre().startCharacters())
+          .catch(() => console.warn('[Downloads] Character setup unavailable. Retry from Downloads.'));
+      }, 5000);
+      characters.unref();
+    }
+
     // Initialize Agent Evolution Scheduler
     const { initializeEvolutionScheduler } = await import('../services/agent-evolution-scheduler.js');
     await initializeEvolutionScheduler();
