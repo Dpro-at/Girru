@@ -12,6 +12,8 @@
 .gm-engine #crewRig { display: none; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .gm-engine.anime #crewRig { display: block; }
 .gm-engine.anime #scene, .gm-engine.anime #world { display: none !important; }
+/* ASCII ink is tuned for dark backgrounds. Dim the glyphs on light surfaces, preserving canvas transparency. */
+.avatar-motion[data-engine="ascii-souls"] .gm-engine .stage:not(.dark) #world { filter: brightness(0.42); }
 /* Stick Figures keep black lines with a light edge, so they read on a dark surface too. */
 .gm-engine.people #viewport #actor { filter: drop-shadow(0 0 1px #eff4ff) drop-shadow(0 0 1px #dce5ff); }
 .gm-engine.people .stage.dark #actor { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff); }

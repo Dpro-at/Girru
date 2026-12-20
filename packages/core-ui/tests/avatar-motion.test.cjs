@@ -95,3 +95,12 @@ test('a painted rig reaches the face: its parts pass the wire contract and the p
   assert.ok(allowedRequest('GET', `/api/agents/${id}/avatar/picture?version=${version.id}&part=rig_mouth_8`));
   assert.ok(!allowedRequest('GET', `/api/agents/${id}/avatar/picture?version=${version.id}&part=rig_nope`));
 });
+
+test('ASCII ink is darkened only on light stages and keeps a transparent canvas', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../src/avatar-motion/engine.css'), 'utf8');
+  const rule = css.split('.avatar-motion[data-engine="ascii-souls"] .gm-engine .stage:not(.dark) #world {')[1]?.split('}')[0];
+  assert.ok(rule);
+  const factor = Number(rule.match(/brightness\(([\d.]+)\)/)?.[1]);
+  assert.ok(factor > 0 && factor <= 0.46);
+  assert.doesNotMatch(rule, /background/);
+});
