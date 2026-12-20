@@ -194,3 +194,14 @@ test('AV19: a character saved in GenVR’s avatar editor shows in the gallery as
   assert.equal(other.usable, true);
   assert.equal(other.format, undefined);
 });
+
+test('avatar lookup requires the exact on-disk directory name and rejects directory aliases', async () => {
+  const dir = join(lib.libraryRoot(), 'mixed-case');
+  await put('mixed-case', manifest('mixed-case'));
+  await fs.rename(dir, join(lib.libraryRoot(), 'Mixed-Case'));
+  await assert.rejects(lib.useLibraryAvatar('agent-case', 'mixed-case'), { code: 'no_avatar' });
+  await fs.writeFile(join(lib.libraryRoot(), 'Mixed-Case', 'avatar.json'), JSON.stringify(manifest('linked-avatar')));
+  const alias = join(lib.libraryRoot(), 'linked-avatar');
+  await fs.symlink(join(lib.libraryRoot(), 'Mixed-Case'), alias, 'junction');
+  await assert.rejects(lib.useLibraryAvatar('agent-link', 'linked-avatar'), { code: 'no_avatar' });
+});

@@ -55,7 +55,7 @@ function manifest(lock, name, digest) {
 }
 
 function snapshot(root, env, now = new Date()) {
-  if (!/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || '') || env.GITHUB_REF !== 'refs/heads/main') throw new Error('Dependency snapshots require an exact main revision');
+  if (!/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || '') || env.GITHUB_REF !== 'refs/heads/develop' || env.GIRRU_DEFAULT_BRANCH !== 'develop' || env.GITHUB_SHA !== env.GIRRU_DEFAULT_SHA) throw new Error('Dependency snapshots require the exact current default branch revision');
   const manifests = {};
   for (const file of LOCKFILES) {
     const bytes = fs.readFileSync(path.join(root, file));
