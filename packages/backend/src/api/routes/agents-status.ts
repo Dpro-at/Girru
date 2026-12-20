@@ -9,6 +9,7 @@ import { getSettingsManager } from '../../settings/index.js';
 
 import { OLLAMA_URL } from '../../llm/ollama.js';
 import { getGlobalProviderApiKey, hasGlobalProviderApiKey } from '../../credentials/authority.js';
+import { DEFAULT_CLAUDE_MODEL } from '../../llm/claude-models.js';
 
 export async function agentsStatusRoutes(fastify: FastifyInstance) {
   // GET /api/agents/status - Get status of all agents
@@ -114,7 +115,7 @@ async function checkClaude(apiKey: string): Promise<{
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model: 'claude-sonnet-4-5-20250929',
+        model: DEFAULT_CLAUDE_MODEL,
         max_tokens: 1,
         messages: [{ role: 'user', content: 'ping' }],
       }),

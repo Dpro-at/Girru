@@ -142,6 +142,7 @@ test('input is validated per step', async () => {
     { step: 'provider', data: { aiProvider: 'ollama', ollamaUrl: 'http://127.0.0.1:11434/' + '../'.repeat(1000) } },
     { step: 'provider', data: { aiProvider: 'ollama', apiKey: 'sk-should-not-be-here' } },
     { step: 'provider', data: { aiProvider: 'anthropic', aiModel: 'claude-x' } },
+    { step: 'provider', data: { aiProvider: 'anthropic', aiModel: 'claude-sonnet-4-5-20250929' } }, // retired 30 Nov 2026
     { step: 'provider', data: { aiProvider: 'openai', apiKey: 'has space in it' } },
     { step: 'channels', data: { selectedChannels: ['web', 'sms'] } },
     { step: 'channels', data: { selectedChannels: 'web' } },
@@ -166,7 +167,7 @@ test('provider step: API key stored encrypted, returned masked, never logged', a
   assert.ok(!res.body.includes(KEY));
   const data = res.json().state.data;
   assert.equal(data.aiProvider, 'anthropic');
-  assert.equal(data.aiModel, 'claude-sonnet-4-5-20250929');
+  assert.equal(data.aiModel, 'claude-sonnet-5-5');
   assert.equal(data.apiKeySet, true);
   assert.equal(data.apiKeyMasked, '••••' + KEY.slice(-4));
   assert.equal(data.ollamaUrl, undefined);
@@ -207,3 +208,28 @@ test('skip marks complete; reset starts over', async () => {
   addUser('u-owner2', 'owner');
   assert.equal((await get(bearer('u-owner2'))).json().state.completed, false);
 });
+
+for (const aiModel of ['claude-opus-4-6', 'claude-haiku-4-5-20251001', 'claude-opus-5-5']) {
+  test(`provider step preserves ${aiModel} on resubmission and partial updates`, async () => {
+    const manager = getSettingsManager();
+    const before = (await manager.getSettings()).claude;
+    try {
+      await manager.updateSettings({ claude: { ...before, model: aiModel } });
+      for (const fields of [{ aiModel }, {}, { aiModel: '' }]) {
+        const res = await post('/api/onboarding', {
+          step: 'provider', data: { aiProvider: 'anthropic', ...fields },
+        }, OWNER);
+        assert.equal(res.statusCode, 200);
+        assert.equal(res.json().state.data.aiModel, aiModel);
+        assert.equal((await manager.getSettings()).claude.model, aiModel);
+      }
+      const changed = await post('/api/onboarding', {
+        step: 'provider', data: { aiProvider: 'anthropic', aiModel: 'claude-sonnet-5-5' },
+      }, OWNER);
+      assert.equal(changed.statusCode, 200);
+      assert.equal((await manager.getSettings()).claude.model, 'claude-sonnet-5-5');
+    } finally {
+      await manager.updateSettings({ claude: before });
+    }
+  });
+}

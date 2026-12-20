@@ -166,7 +166,7 @@ test('sub-agent work lists only work given to its own sub-agents', async () => {
 test('team_list says when an agent does not run on its saved setting (no Claude key, app not signed in) and how to fix it', async () => {
   const { setTeamSignedApps } = await import(join(backendDir, 'src/tools/tasks/team.ts'));
   const db = getDatabase();
-  db.prepare("UPDATE agents_config SET provider = 'claude', model = 'claude-sonnet-4-5-20250929' WHERE id = ?").run(ids.coder);
+  db.prepare("UPDATE agents_config SET provider = 'claude', model = 'claude-sonnet-5-5' WHERE id = ?").run(ids.coder);
   db.prepare("UPDATE agents_config SET provider = 'subscription', model = 'subscription:codex' WHERE id = ?").run(ids.writer);
   const roster = async () => new Map(JSON.parse((await teamListTool.execute({}, { userId: 'og-owner', agentId: ids.dev, sessionId: 'chat-1' })).content[0].text).agents.map(a => [a.id, a]));
   try {

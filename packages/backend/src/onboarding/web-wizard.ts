@@ -24,6 +24,7 @@ import { DEFAULT_SETTINGS } from '../settings/types.js';
 import type { AgentSettings } from '../settings/types.js';
 import { isMaskedSecret, maskSecret } from '../credentials/secret-mask.js';
 import { getGlobalProviderApiKey } from '../credentials/authority.js';
+import { DEFAULT_CLAUDE_MODEL, SETUP_MODEL_IDS } from '../llm/claude-models.js';
 
 export const TOTAL_STEPS = 6;
 
@@ -42,8 +43,6 @@ export const CHANNELS = ['web', 'whatsapp', 'telegram', 'discord'] as const;
 export const DEFAULT_OLLAMA_URL = DEFAULT_SETTINGS.local!.url; // F4: OLLAMA_URL, else http://127.0.0.1:11434
 export const DEFAULT_OLLAMA_MODEL = DEFAULT_SETTINGS.local!.model; // qwen3.5:9b
 
-const CLAUDE_MODELS = ['claude-opus-4-6', 'claude-sonnet-4-5-20250929', 'claude-haiku-4-5-20251001'] as const;
-const DEFAULT_CLAUDE_MODEL = 'claude-sonnet-4-5-20250929';
 const DEFAULT_OPENAI_MODEL = 'gpt-4';
 
 const MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,99}$/;
@@ -121,7 +120,7 @@ export interface ProviderInput {
 
 export type ValidatedStep =
   | { step: 'profile'; answers: { userName: string; language: string } }
-  | { step: 'provider'; answers: Omit<ProviderInput, 'apiKey'>; apiKey?: string }
+  | { step: 'provider'; answers: Omit<ProviderInput, 'apiKey'>; apiKey?: string; keepSavedModel?: boolean }
   | { step: 'channels'; answers: { selectedChannels: string[] } }
   | { step: 'skills'; answers: { selectedSkills: string[] } };
 
@@ -159,7 +158,7 @@ export function validateStep(step: unknown, data: unknown): ValidatedStep {
         provider === 'ollama' ? DEFAULT_OLLAMA_MODEL : provider === 'anthropic' ? DEFAULT_CLAUDE_MODEL : DEFAULT_OPENAI_MODEL;
       const model = aiModel === undefined || aiModel === '' ? defaultModel : aiModel;
       if (typeof model !== 'string' || !MODEL_PATTERN.test(model)) throw new WizardInputError('Invalid model name');
-      if (provider === 'anthropic' && !(CLAUDE_MODELS as readonly string[]).includes(model)) {
+      if (provider === 'anthropic' && !SETUP_MODEL_IDS.includes(model)) {
         throw new WizardInputError('Unsupported Claude model');
       }
 
@@ -188,7 +187,8 @@ export function validateStep(step: unknown, data: unknown): ValidatedStep {
 
       const answers: Omit<ProviderInput, 'apiKey'> = { aiProvider: provider, aiModel: model };
       if (url) answers.ollamaUrl = url;
-      return { step: 'provider', answers, apiKey: key };
+      const keepSavedModel = provider === 'anthropic' && (aiModel === undefined || aiModel === '');
+      return { step: 'provider', answers, apiKey: key, keepSavedModel };
     }
 
     case 'channels': {
@@ -301,6 +301,11 @@ export async function saveWizardStep(
       // The same statement UsersRepository.update ran (SQLite only), on the process driver.
       await q.run('UPDATE users SET full_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', step.answers.userName, userId);
     } else if (step.step === 'provider') {
+      // A key-only update must not reset the model chosen in settings.
+      if (step.keepSavedModel) {
+        const saved = (await getSettingsManager().getSettings()).claude?.model;
+        if (saved) step = { ...step, answers: { ...step.answers, aiModel: saved } };
+      }
       await applyProviderSettings(step.answers, step.apiKey);
     }
   }

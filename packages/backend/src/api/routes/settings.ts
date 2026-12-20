@@ -8,6 +8,7 @@ import { getSettingsManager } from '../../settings/index.js';
 import type { AgentSettings } from '../../settings/types.js';
 import { authorizeActiveRole, OWNER_OR_ADMIN } from '../../auth/route-guards.js';
 import { getGlobalProviderApiKey } from '../../credentials/authority.js';
+import { currentClaudeModel } from '../../llm/claude-models.js';
 import { safeErrorFields } from '../../services/safe-error-log.js';
 import { IsolatedModeError, ISOLATED_MODE_BODY } from '../../config/isolation.js';
 import {
@@ -105,7 +106,7 @@ export async function settingsRoutes(fastify: FastifyInstance) {
               'anthropic-version': '2023-06-01',
             },
             body: JSON.stringify({
-              model: settings.claude?.model || 'claude-sonnet-4-5-20250929',
+              model: currentClaudeModel(settings.claude?.model),
               max_tokens: 10,
               messages: [{ role: 'user', content: 'test' }],
             }),

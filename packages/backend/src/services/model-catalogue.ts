@@ -3,6 +3,13 @@ import { getSettingsManager } from '../settings/index.js';
 import { listLocalModels } from '../llm/local-models.js';
 import { LMSTUDIO_PREFIX, listLmStudioModels, isLmStudioModelId, lmStudioModelName } from '../llm/lmstudio.js';
 import { hasGlobalProviderApiKey } from '../credentials/authority.js';
+import { CLAUDE_MODELS } from '../llm/claude-models.js';
+
+/** "claude-sonnet-5-5" -> "Claude Sonnet 5.5", so the shown name follows the ID. */
+function claudeModelName(id: string): string {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?/.exec(id);
+  return m ? `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}` : id;
+}
 
 /** Existing model enumeration, shared by display and server-resolved selection. */
 export async function loadModelCatalogue() {
@@ -46,8 +53,8 @@ export async function loadModelCatalogue() {
   if (await hasGlobalProviderApiKey('claude')) {
     const claudeModels = [
       {
-        id: 'claude-opus-4-6',
-        name: '🧠 Claude Opus 4.6',
+        id: CLAUDE_MODELS.opus,
+        name: `🧠 ${claudeModelName(CLAUDE_MODELS.opus)}`,
         provider: 'claude',
         description: 'Most powerful, best for complex tasks',
         size: 'API',
@@ -55,8 +62,8 @@ export async function loadModelCatalogue() {
         available: true,
       },
       {
-        id: 'claude-sonnet-4-5-20250929',
-        name: '🧠 Claude Sonnet 4.5',
+        id: CLAUDE_MODELS.sonnet,
+        name: `🧠 ${claudeModelName(CLAUDE_MODELS.sonnet)}`,
         provider: 'claude',
         description: 'Balanced performance and speed',
         size: 'API',
@@ -64,8 +71,8 @@ export async function loadModelCatalogue() {
         available: true,
       },
       {
-        id: 'claude-haiku-4-5-20251001',
-        name: '🧠 Claude Haiku 4.5',
+        id: CLAUDE_MODELS.haiku,
+        name: `🧠 ${claudeModelName(CLAUDE_MODELS.haiku)}`,
         provider: 'claude',
         description: 'Fastest, great for simple tasks',
         size: 'API',

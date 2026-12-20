@@ -10,6 +10,7 @@ import { orderedId } from '../../repositories/ordered-id.js';
 import { run, sql } from '../../repositories/sql-steps.js';
 import { sendInternalError } from '../error-handler.js';
 import { safeErrorFields } from '../../services/safe-error-log.js';
+import { DEFAULT_CLAUDE_MODEL } from '../../llm/claude-models.js';
 import { getClaudeDir, claudeDirExists, cwdToSlug, findMemoryForCwd, loadClaudeProjectMemory } from '../../agent/context/project-memory.js';
 export * from '../../agent/context/project-memory.js';
 
@@ -311,7 +312,7 @@ export async function claudeLocalRoutes(fastify: FastifyInstance): Promise<void>
           yield* run(`
             INSERT INTO chat_sessions (id, user_id, title, model, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?)`,
-            sessionId, ownerId, title, 'claude-sonnet-4-5-20250929', now, now);
+            sessionId, ownerId, title, DEFAULT_CLAUDE_MODEL, now, now);
 
           // Messages keep their original timestamps; time-ordered ids keep
           // the file order for equal timestamps.

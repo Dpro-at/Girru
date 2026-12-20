@@ -10,6 +10,8 @@
  * Source: https://onereach.ai/blog/best-practices-for-ai-agent-implementations/
  */
 
+import { CLAUDE_MODELS } from '../llm/claude-models.js';
+
 export type ModelTier = 'haiku' | 'sonnet' | 'opus';
 export type TaskComplexity = 'simple' | 'medium' | 'complex';
 
@@ -237,11 +239,11 @@ export class ModelRouter {
   static getModelName(tier: ModelTier): string {
     switch (tier) {
       case 'haiku':
-        return 'claude-haiku-4-5-20251001';
+        return CLAUDE_MODELS.haiku;
       case 'sonnet':
-        return 'claude-sonnet-4-5-20250929';
+        return CLAUDE_MODELS.sonnet;
       case 'opus':
-        return 'claude-opus-4-6';
+        return CLAUDE_MODELS.opus;
     }
   }
 }

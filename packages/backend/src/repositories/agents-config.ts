@@ -56,6 +56,7 @@ import { AGENT_ROLES, PersonalityInputError, isAgentRole, normalizeDepartment, t
 import { checkOwnerPersonalityInput, seedPersonalityForNewAgent, type SaveInput } from '../services/personality-store.js';
 import { seedNewAgentPermissionsStep } from '../tools/agent-permissions.js';
 import { releaseReportsStep } from '../services/agent-org.js';
+import { DEFAULT_CLAUDE_MODEL } from '../llm/claude-models.js';
 import { storeP3Enabled } from '../services/store-p3.js';
 import { storeP4Enabled } from '../services/store-p4.js';
 import { copyPersonalityStep, writePersonalityView } from '../services/personality-record.js';
@@ -160,7 +161,7 @@ export function* insertAgentConfigStep(input: {
     body.description || '',
     body.emoji || '🤖',
     body.system_prompt || '',
-    body.model || 'claude-sonnet-4-5-20250929',
+    body.model || DEFAULT_CLAUDE_MODEL,
     body.provider || 'claude',
     body.temperature ?? 0.7,
     body.max_tokens ?? 4096,
