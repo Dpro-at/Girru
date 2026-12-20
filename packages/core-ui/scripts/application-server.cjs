@@ -440,7 +440,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
   const voiceLibrary=createVoiceLibrary({packageRoot,blocked:()=>chatVoice.isBusy()});
   let studioToken = null, genvrRetired = false;
   void studio.token().then(t => { if(!genvrRetired)studioToken = t; }, () => {});
-  const serveGenVR = createGenVRAssets(packageRoot, () => studioToken, {runtime:genvrRuntime});
+  const serveGenVR = createGenVRAssets(packageRoot, () => studioToken, {runtime:genvrRuntime,dataDir:storeAppsDataDir});
   const assets = devUiPort === null ? readCurrent(packageRoot, channel) : null; // Pin validated bytes for this server lifetime.
   const devCsp = devUiPort === null ? null : HEADERS['Content-Security-Policy'].replace("connect-src 'self'", `connect-src 'self' ws://${HOST}:${devUiPort}`) + "; worker-src 'self' blob:";
   const server = http.createServer({ maxHeaderSize: 16384, requestTimeout: 10000, headersTimeout: 10000 }, async (req, res) => {

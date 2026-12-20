@@ -5,15 +5,31 @@ const {PIN}=require('./genvr-runtime-path.cjs');
 const VERSION=PIN.version,SHA256=PIN.archiveSha256;
 const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; media-src 'self' blob:; connect-src 'self' blob:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.wasm':'application/wasm','.json':'application/json','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.glb':'model/gltf-binary'};
-function readAsset(file){
+function readAsset(file,limit=128*1024*1024){
  const fd=fs.openSync(file,fs.constants.O_RDONLY|(fs.constants.O_NOFOLLOW??0)|(fs.constants.O_NONBLOCK??0));
- try{const stat=fs.fstatSync(fd);if(!stat.isFile()||stat.size>128*1024*1024)throw Error();const data=Buffer.alloc(stat.size+1);let used=0;while(used<data.length){const n=fs.readSync(fd,data,used,data.length-used,null);if(!n)break;used+=n;}if(used>stat.size)throw Error();return data.subarray(0,used);}finally{fs.closeSync(fd);}
+ try{const stat=fs.fstatSync(fd);if(!stat.isFile()||stat.size>limit)throw Error();const data=Buffer.alloc(stat.size+1);let used=0;while(used<data.length){const n=fs.readSync(fd,data,used,data.length-used,null);if(!n)break;used+=n;}if(used>stat.size)throw Error();return data.subarray(0,used);}finally{fs.closeSync(fd);}
 }
 function createGenVRAssets(root,studioToken=()=>null,options={}){
  let manifest;try{manifest=JSON.parse(fs.readFileSync(path.join(root,'vendor/genvr/manifest.json')));if(manifest.version!==VERSION||manifest.archiveSha256!==SHA256)manifest=null;}catch{manifest=null;}
  let packageDir=path.resolve(root,'vendor/genvr/package');
  if(Object.hasOwn(options,'runtime')){manifest=options.runtime?.manifest??null;packageDir=options.runtime?.packageDir??null;}
  return function serve(req,res,pathname){
+  // Only serve the 59 pinned images. Never expose the Downloads directory.
+  const cover = /^\/create\/looks\/([a-z0-9-]{1,60})\.webp$/.exec(pathname);
+  if (cover && manifest && options.dataDir) {
+   const expected = require('./genvr-look-covers.cjs')[cover[1]];
+   if (typeof expected !== 'string') return false;
+   if (!['GET','HEAD'].includes(req.method)) {res.writeHead(405);res.end();return true;}
+   try {
+    const file = path.join(fs.realpathSync(options.dataDir),'downloads','genvr-look-covers','files','create','looks',cover[1]+'.webp');
+    if (fs.realpathSync(file)!==file) throw Error();
+    const data = readAsset(file,128*1024);
+    if (crypto.createHash('sha256').update(data).digest('hex')!==expected) throw Error();
+    res.writeHead(200,{'Content-Type':'image/webp','Content-Length':data.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+    res.end(req.method==='HEAD'?undefined:data);
+   } catch {res.writeHead(404,{'Cache-Control':'no-store'});res.end();}
+   return true;
+  }
   const shell=pathname==='/genvr/studio.html'||pathname==='/genvr/avatar.html'||pathname==='/genvr/market.html',host=pathname==='/genvr/host.js'||pathname==='/genvr/avatar-host.js'||pathname==='/genvr/market-host.js';
   const name=pathname.startsWith('/genvr/dist/')?pathname.slice('/genvr/'.length):'dist/studio-assets'+pathname;
   if(!shell&&!host&&!manifest?.files?.[name])return false;

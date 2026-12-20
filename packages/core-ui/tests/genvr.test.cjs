@@ -140,3 +140,21 @@ test('GV1e real chat: the Studio chat sends to the place chat run and streams ba
  assert.match(page,/chatInfo\.current=\{\.\.\.chatInfo\.current,/);assert.match(page,/const syncing=setInterval\(/);
  assert.match(place,/className="details-row"/);assert.doesNotMatch(place,/No agents in this place yet/);
 });
+
+test('film covers only serve pinned local WebP files from the active workspace', t => {
+ const dataDir=fs.mkdtempSync(path.join(os.tmpdir(),'film-covers-'));
+ t.after(()=>fs.rmSync(dataDir,{recursive:true,force:true}));
+ const serve=createGenVRAssets(dataDir,()=>null,{dataDir,runtime:{manifest:{files:{}}}});
+ const url='/create/looks/paper-cut.webp', replies=[];
+ const res={writeHead:code=>replies.push(code),end:body=>assert.equal(body,undefined)};
+ assert.equal(Object.keys(require('../scripts/genvr-look-covers.cjs')).length,59);
+ for(const other of ['/create/looks/unknown.webp','/create/looks/../item.json','/create/looks/paper-cut.svg'])
+   assert.equal(serve({method:'GET'},res,other),false);
+ serve({method:'GET'},res,url);
+ const file=path.join(dataDir,'downloads/genvr-look-covers/files',url);
+ fs.mkdirSync(path.dirname(file),{recursive:true});
+ fs.writeFileSync(file,'modified');
+ serve({method:'GET'},res,url);
+ serve({method:'POST'},res,url);
+ assert.deepEqual(replies,[404,404,405]);
+});
