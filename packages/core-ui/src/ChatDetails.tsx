@@ -3,6 +3,7 @@
 // Place (folders, schedule) · Team (who works, with their model; Stop) · Results (changes, files made)
 // · Rules and Memory rows (CHAT-ENV-ROWS: open Library › Rules and the project's Memory) · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
+import { useProjectCounts } from './project-links';
 import { AgentFace } from './AgentFace';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -283,11 +284,19 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
         end={c.needsYou ? <span className="details-needs-dot" aria-label={tr('chat-details.needsYou2')}/> : undefined}/>)}</>,
       more: onSettings ? <button type="button" className="link-button panel-more" onClick={onSettings}>{conns.length > 3 ? tr('chat-details.viewAllInSettings', { length: String(conns.length) }) : tr('chat-details.viewAllInSettings2')}</button> : undefined },
   };
-  // CHAT-ENV-ROWS: two plain rows above From memory, only for the owner's chat in a project: Rules opens Library › Rules
-  // on this project, Memory opens this project's Memory page. Icon and word only (the counts live in the chat list).
-  const envRows = owner && project && onOpenRules && onOpenMemory ? <nav className="details-env" aria-label={tr('chat-details.projectPlaces', { name: project.name })}>
-    <button type="button" className="details-row details-env-row" data-env="rules" title={tr('chat-details.envRulesTip', { name: project.name })} onClick={onOpenRules}><UiIcon name="scale" size={13}/><span>{tr('chat-details.envRules')}</span></button>
-    <button type="button" className="details-row details-env-row" data-env="memory" title={tr('chat-details.envMemoryTip', { name: project.name })} onClick={onOpenMemory}><UiIcon name="brain" size={13}/><span>{tr('chat-details.envMemory')}</span></button>
+  // The left column lists conversations. Only the active project needs counts.
+  const canOpenPlaces = owner && !!onOpenRules && !!onOpenMemory;
+  const counts = useProjectCounts(canOpenPlaces ? client : undefined, project ? [project] : []);
+  const current = project ? counts.get(project.id) : undefined;
+  const envRows = canOpenPlaces ? <nav className="details-env" aria-label={project ? tr('chat-details.projectPlaces', { name: project.name }) : tr('chat-details.partPlaces')}>
+    <button type="button" className="details-row details-env-row" data-env="memory" title={project ? tr('chat-details.envMemoryTip', { name: project.name }) : tr('chat-details.envMemory')} onClick={onOpenMemory}>
+      <UiIcon name="brain" size={13}/><span>{tr('chat-details.envMemory')}</span>
+      {current?.memories != null && <small>{current.memories}</small>}
+    </button>
+    <button type="button" className="details-row details-env-row" data-env="rules" title={project ? tr('chat-details.envRulesTip', { name: project.name }) : tr('chat-details.envRules')} onClick={onOpenRules}>
+      <UiIcon name="scale" size={13}/><span>{tr('chat-details.envRules')}</span>
+      {current?.rules != null && <small>{current.rules}</small>}
+    </button>
   </nav> : null;
   const shown = prefs.order.filter(id => !prefs.hidden.includes(id) && (id === 'places' ? !!envRows : parts[id].has));
   // CH8c: a rail icon opens the panel at its part (unfolded, in view).
@@ -312,6 +321,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
   return <aside className="chat-panel chat-details" aria-label={tr('chat-details.conversationDetails')} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     {switcher}
     {face}
+    {shown[0] === 'places' && envRows}
     <div className="details-status" role="status">
       <button type="button" className="details-context" aria-expanded={byModel} title={tr('chat-details.tokensByModel')} onClick={() => setByModel(v => !v)}>
         <span className="details-context-line">{tr('chat-details.context')}<b>{ctx === null ? '—' : `${ctx}%`}</b></span>
@@ -337,6 +347,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
     {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <div key={u.model}><span>{answers(u.model)}</span><span>{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? tr('chat-details.free') : ''}</span></div>) : <p className="panel-quiet">{tr('chat-details.tokensShowHereAfterThe')}</p>}</div>}
     {shown.length === 1 && !s.turns.length && <p className="panel-quiet">{tr('chat-details.workFilesAndHelpersShow')}</p>}
     {shown.map(id => {
+      if (id === 'places' && shown[0] === id) return null;
       if (id === 'places') return <Fragment key={id}>{envRows}</Fragment>;
       const p = parts[id], meta = PANEL_PARTS.find(x => x.id === id)!, folded = prefs.folded.includes(id);
       return <Fragment key={id}><section className="details-part" data-part={id} aria-label={meta.name} data-drag={drag === id || undefined}

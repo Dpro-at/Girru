@@ -3232,8 +3232,9 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .app-shell .details-arrange-menu .details-arrange-grip { margin-inline-start:auto; color:var(--text-4); cursor:grab; display:inline-flex; }
 .app-shell .details-arrange-menu button[data-drag] { opacity:.6; }
 .app-shell .details-arrange-menu button[aria-checked="false"] .dk-menu-label { color:var(--text-3); }
-/* CHAT-ENV-ROWS: the Rules and Memory rows above From memory: icon and word only, a line under the pair. */
+/* CHAT-ENV-ROWS: Memory and Rules below the avatar, with counts for project chats. */
 .app-shell .chat-details .details-env { display:flex; flex-direction:column; gap:1px; padding:2px 0 8px; margin-block-end:8px; border-block-end:1px solid var(--border); }
+.app-shell .chat-details .details-env-row small { margin-inline-start:auto; color:var(--text-3); font-variant-numeric:tabular-nums; }
 .app-shell .chat-details .details-env-row svg { flex:none; color:var(--text-3); }
 .app-shell .chat-details .details-row b { font-weight:400; font-size:12.5px; }
 .app-shell .chat-details .details-row small { font-size:11px; color:var(--text-4); }
@@ -4604,8 +4605,6 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 /* Type icon on the right, and none for a plain chat. */
 .app-shell .chat-sidebar .chat-row-type { order:9; margin-inline-start:auto; color:var(--text-3); }
 .app-shell .chat-sidebar .chat-row-type[aria-label="Chat"] { display:none; }
-.app-shell .chat-sidebar .chat-row[data-link] .chat-link-icon { display:inline-flex; flex:none; margin-inline-end:8px; color:var(--text-3); }
-.app-shell .chat-sidebar .chat-row[data-link] .chat-row-name { color:var(--text-2); }
 /* CHAT-MODES-01: Chat · Meeting · Code in the title bar, a small quiet segmented switch. */
 .titlebar-modes { display:inline-grid; grid-auto-flow:column; gap:2px; padding:2px; margin-inline-start:6px; border-radius:8px; background:color-mix(in srgb, var(--text) 7%, transparent); -webkit-app-region:no-drag; }
 .titlebar-modes button { display:flex; align-items:center; justify-content:center; inline-size:30px; block-size:24px; border:0; border-radius:6px; background:transparent; color:var(--text-3); }

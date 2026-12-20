@@ -84,10 +84,6 @@
   "meetings": "Meetings",
   "hideSection": "Hide {name}",
   "showSection": "Show {name}",
-  "projectMemory": "Memory",
-  "projectRules": "Rules",
-  "projectMemoryTip": "Open {name}'s memory",
-  "projectRulesTip": "The rules agents follow in {name}",
   "timeNow": "now",
   "timeMinutes": "{n}m",
   "timeHours": "{n}h"

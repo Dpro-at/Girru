@@ -108,7 +108,7 @@ test('Team: every writer gets the app badge (name in its tooltip), the lead show
   assert.match(team.textContent, /2 agents · 2 models/);
 });
 
-test('CHAT-ENV-ROWS: Rules and Memory rows above From memory, icon and word only; they open Library › Rules and the project Memory', async t => {
+test('CHAT-ENV-ROWS: owner shortcuts follow the avatar with or without a project', async t => {
   const { JSDOM } = require('../../backend/node_modules/jsdom');
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
   const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
@@ -124,23 +124,31 @@ test('CHAT-ENV-ROWS: Rules and Memory rows above From memory, icon and word only
   const asked = [];
   let role = 'owner';
   const client = { getSnapshot: () => ({ user: { role } }), request: async r => { asked.push(r.path);
+    if (r.path === '/api/memory/scopes/tree') return { status: 200, body: { projects: [{ slug: 'p-1', memories: 42 }] } };
+    if (r.path === '/api/agent-rules') return { status: 200, body: { rules: [{ status: 'active' }] } };
     return r.path === '/api/chat/panel' ? { status: 200, body: { panel: { order: [], folded: [] } } } : r.path.endsWith('/usage') ? { status: 200, body: { usage: [] } } : r.path.endsWith('/team') ? { status: 200, body: { team: [], apps: [] } } : { status: 200, body: {} }; } };
   const opened = [];
   const container = document.createElement('div'); document.body.append(container); const root = createRoot(container);
   t.after(async () => { await React.act(async () => root.unmount()); container.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
-  const draw = async key => { await React.act(async () => { root.render(React.createElement(ChatDetails, { key, controller, client, memoryCard: React.createElement('p', null, 'card'), onOpenRules: () => opened.push('rules'), onOpenMemory: () => opened.push('memory'), onOpenPane() {}, onClose() {}, onStop() {}, onSchedule() {}, onAddFolder() {} })); }); };
+  const draw = async key => { await React.act(async () => { root.render(React.createElement(ChatDetails, { key, controller, client, face: React.createElement('div', { id: 'avatar' }), memoryCard: React.createElement('p', null, 'card'), onOpenRules: () => opened.push('rules'), onOpenMemory: () => opened.push('memory'), onOpenPane() {}, onClose() {}, onStop() {}, onSchedule() {}, onAddFolder() {} })); }); };
   await draw('owner');
   const env = container.querySelector('.details-env');
   assert.ok(env, 'the rows show for the owner in a project chat');
-  assert.deepEqual([...env.querySelectorAll('button')].map(b => b.textContent), ['Rules', 'Memory'], 'icon and word only: no counts');
+  assert.deepEqual([...env.querySelectorAll('button')].map(b => b.textContent), ['Memory42', 'Rules1'], 'counts follow the active project');
   assert.equal(container.querySelector('.details-env, .details-part'), env, 'first in the panel');
   assert.equal([...container.querySelectorAll('.details-part')].at(-1).getAttribute('data-part'), 'memory', 'From memory last');
   assert.equal(container.querySelector('[data-part="rules"]'), null, 'the old Rules part is gone');
-  assert.ok(!asked.some(p => p.startsWith('/api/agent-rules')), 'no rules list is read for the panel');
+  assert.equal(env.previousElementSibling.id, 'avatar');
   for (const b of env.querySelectorAll('button')) await React.act(async () => { b.click(); });
-  assert.deepEqual(opened, ['rules', 'memory']);
+  assert.deepEqual(opened, ['memory', 'rules']);
+  asked.length = 0;
   project = null; await draw('no-project');
-  assert.equal(container.querySelector('.details-env'), null, 'no project, no rows');
+  const general = container.querySelector('.details-env');
+  assert.equal(general.previousElementSibling.id, 'avatar');
+  assert.deepEqual([...general.querySelectorAll('button')].map(b => b.textContent), ['Memory', 'Rules']);
+  for (const b of general.querySelectorAll('button')) await React.act(async () => { b.click(); });
+  assert.deepEqual(opened.slice(2), ['memory', 'rules']);
+  assert.ok(!asked.includes('/api/agent-rules'));
   project = { id: 'p-1', slug: 'helios', name: 'Helios', folder: null, repoUrl: null }; role = 'member'; await draw('member');
   assert.equal(container.querySelector('.details-env'), null, 'owner only');
 });
