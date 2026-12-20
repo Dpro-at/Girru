@@ -20,7 +20,7 @@ import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
 import { MAX_TALK_BYTES } from './avatar-talk.js';
 import { randomBytes } from 'node:crypto';
-import { collectionOf, motionSpec, type MotionSpec } from './agent-avatar.js';
+import { RIG_PARTS, collectionOf, motionSpec, type MotionSpec } from './agent-avatar.js';
 import { AvatarError, AVATAR_VIEWS, EXPRESSIONS, MAX_LAYERS, MAX_LAYER_BYTES, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, MAX_PICTURE_BYTES, addAvatar, avatarPicture, avatarStatus, expressionsOf, isBinaryGltf, layerPart, prepareAvatar, sniffAvatarImage, type AddInput, type AvatarInfo } from './agent-avatar.js';
 
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -237,6 +237,25 @@ export async function listGallery(lang = 'en'): Promise<LibraryAvatar[]> {
   const { readStoreAvatars } = await store();
   const fromStore = (await readStoreAvatars().catch(() => [])).filter(a => !local.some(x => x.id === a.id));
   return [...local, ...fromStore.map(({ package: _p, ...a }) => ({ ...a, store: true })), ...GENVR_LIBRARY].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// A preview never creates an agent version. Only read fixed WebP parts from the verified pack.
+export async function previewRig(id: string) {
+  if (id !== 'rin' && id !== 'maple') throw new AvatarError(404, 'no_picture');
+  const root = await packRoot();
+  const entry = root && await readEntry(root, id, 'en', true);
+  if (!entry || entry.avatar.motion?.engine !== 'painted') throw new AvatarError(404, 'no_picture');
+  const dir = path.join(entry.dir, 'layers');
+  if (!await realDir(dir)) throw new AvatarError(404, 'no_picture');
+  const images: Record<string, string> = {};
+  let total = 0;
+  for (const part of RIG_PARTS) {
+    const bytes = await readFile(dir, part + '.webp', MAX_LAYER_BYTES);
+    if (!bytes || sniffAvatarImage(bytes) !== 'image/webp') throw new AvatarError(404, 'no_picture');
+    if ((total += bytes.length) > MAX_LAYER_SET_BYTES) throw new AvatarError(413, 'too_large');
+    images[part] = bytes.toString('base64');
+  }
+  return { images };
 }
 
 /** The card picture of a library avatar (or of a Store avatar not on this computer yet). */

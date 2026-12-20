@@ -6,7 +6,7 @@
 .av-voice-row:hover{background:var(--row-hover)}
 .av-voice-row span{flex:1}
 .app-shell .page-ui .av .av-voice-row{box-shadow:none;display:flex}
-.av-split{min-block-size:460px}
+.vs-split.av-split{min-block-size:460px}
 .av-main{padding-block-start:12px}
 .av-face{display:block;border-radius:50%;object-fit:cover;object-position:50% 0;flex:none;background:var(--surface)}
 .av-face-3d{display:inline-grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
@@ -87,7 +87,7 @@
 .av12 .av-big:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .av12 .avatar-face.av-big-face { border-radius: 18px; background: var(--secondary, rgba(127,127,127,.08)); overflow: hidden; }
 .av12 .av-line { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.av12 .av-actions { display: flex; gap: 8px; }
+.av12 .av-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .av12 .av-actions > button { min-block-size: 32px; padding: 0 16px; border-radius: 8px; font-size: 13px; }
 .av12 .av-drop-hint { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px; border: 1px dashed var(--accent); border-radius: 10px; color: var(--accent); font-size: 13px; }
 .av12 .av-inspector[data-drag] { outline: 2px dashed var(--accent); outline-offset: -6px; border-radius: 12px; }
@@ -95,7 +95,7 @@
 /* AV12 a: the avatar gallery. */
 .avg-scrim { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgba(5,6,8,.6); }
 .avg { inline-size: min(900px, 92vw); block-size: min(700px, 86vh); display: flex; flex-direction: column; border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border), 0 30px 80px rgba(0,0,0,.55); overflow: hidden; }
-.avg-head { display: flex; align-items: center; gap: 12px; padding: 14px 16px 14px 18px; border-block-end: 1px solid var(--border); }
+.avg-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px 14px 18px; border-block-end: 1px solid var(--border); }
 .avg-head > b { font-size: 15px; }
 .avg-search { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; inline-size: 220px; block-size: 28px; padding: 0 10px; border-radius: 7px; background: var(--secondary); color: var(--muted); }
 .avg-search input { flex: 1; min-inline-size: 0; border: 0; background: transparent; color: var(--text); font-size: 12.5px; padding: 0; }
@@ -190,11 +190,12 @@
 .avg-rename { inline-size: 100%; font: inherit; font-size: 13.5px; padding: 1px 4px; border-radius: 4px; border: 1px solid var(--accent); background: var(--surface, transparent); color: inherit; }
 
 /* AV20: Pick at random — a split button beside Choose…, and its small "Pick at random from" popover. */
-.av12 .av-split { display: inline-flex; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); }
-.av12 .av-split > button { display: inline-flex; align-items: center; gap: 7px; min-block-size: 32px; padding: 0 14px; border: 0; border-radius: 0; font-size: 13px; background: var(--secondary); color: var(--text); }
-.av12 .av-split > button.av-split-more { padding: 0 8px; border-inline-start: 1px solid var(--border); }
-.av12 .av-split > button.av-split-more[aria-expanded="true"] { background: var(--hover, rgba(127,127,127,.18)); }
-.av12 .av-random-anchor { position: relative; block-size: 0; }
+.av12 .av-random-buttons { display: inline-flex; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--border); }
+.av12 .av-random-buttons > button { display: inline-flex; align-items: center; gap: 7px; min-block-size: 32px; padding: 0 14px; border: 0; border-radius: 0; font-size: 13px; background: var(--secondary); color: var(--text); }
+.av12 .av-random-buttons > button.av-split-more { padding: 0 8px; border-inline-start: 1px solid var(--border); }
+.av12 .av-random-buttons > button.av-split-more[aria-expanded="true"] { background: var(--hover, rgba(127,127,127,.18)); }
+.av12 .av-random-anchor { position: relative; inline-size: 100%; }
+.av12 .av-random-anchor .av-random-pop { position: static; margin-block: 4px; box-shadow: 0 0 0 1px var(--border); }
 .av-random-pop { position: absolute; inset-block-start: 6px; inset-inline-start: 0; z-index: 30; inline-size: 100%; max-inline-size: 340px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 11px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--border), 0 18px 48px rgba(0,0,0,.45); outline: none; }
 .av-random-pop .dk-segmented { align-self: flex-start; }
 .av-random-pop .dk-segmented button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 16%, var(--surface)); }

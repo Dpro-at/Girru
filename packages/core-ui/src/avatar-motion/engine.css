@@ -21,9 +21,12 @@
 /* The player's own box (a face, the stage, the sheet preview). */
 .avatar-motion { position: relative; display: inline-block; flex: none; overflow: hidden; }
 /* Collection cards and sheet (reuse the avatar set window: .as-*). */
-.gm-set-covers { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 75px 75px; background: var(--surface); }
-.gm-set-covers > span { display: grid; place-items: center; overflow: hidden; }
-.gm-set-covers .avg-cover, .gm-char-pic .avg-cover { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.gm-set-covers { inline-size: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 75px 75px; background: var(--surface); }
+.gm-set-covers[data-count="2"] { grid-template-rows: 150px; }
+.avg-cover[data-engine="ascii-souls"] { background: #101420; }
+.gm-set-covers > span { position: relative; min-inline-size: 0; min-block-size: 0; display: grid; place-items: center; overflow: hidden; }
+.gm-set-covers .avg-cover { position: absolute; inset: 0; border-radius: 0; }
+.gm-set-covers .avg-cover, .gm-char-pic .avg-cover { aspect-ratio: auto; inline-size: 100%; block-size: 100%; object-fit: contain; }
 .gm-char-pic { display: grid; place-items: center; overflow: hidden; }
 .gm-view { place-items: center; }
 .gm-view-show { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; }

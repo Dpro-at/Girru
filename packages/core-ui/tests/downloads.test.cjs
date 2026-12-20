@@ -46,7 +46,7 @@ test('groups: Needs you, Downloading, On this computer, Can be downloaded', () =
     row({ id: 'later-one', state: 'checking', size: null }),
   ];
   assert.deepEqual(downloadGroups(rows).map(g => [g.key, g.rows.map(r => r.id)]), [
-    ['needs', ['asked-one']], ['moving', ['going-one', 'paused-one']], ['here', ['here-one']], ['can', ['later-one']],
+    ['needs', ['asked-one']], ['moving', ['going-one', 'paused-one']], ['here', ['here-one']], ['unavailable', ['later-one']],
   ]);
   assert.equal(needsYou(rows).length, 1);
   assert.equal(rowLine(rows[1]), 'Downloading · 32% of 3.1 GB');
@@ -59,7 +59,7 @@ test('the place: one main button, licence in plain words, the agent who asked', 
   const client = { request: async () => ({ status: 200, body: {} }) };
   const rows = [row({ suggested: { by: 'Tester', why: 'To test the app on Android', at: null } }), row({ id: 'team-pictures', name: 'Girru team pictures', publisher: 'Girru', group: 'pictures', state: 'added', size: 38 * 1024 ** 2, licence: { words: 'Ours.' } })];
   const html = renderToStaticMarkup(React.createElement(DownloadsPlace, { client, rows, failed: false, reload: () => {}, say: () => {}, onMenu: () => {} }));
-  for (const words of ['Needs you', 'On this computer', 'Review', 'Tester suggests it', 'To test the app on Android', 'Google terms in plain words.', 'Add · 3.1 GB', 'Not now', 'Read the publisher&#x27;s terms']) assert.ok(html.includes(words), words);
+  for (const words of ['Needs you', 'On this computer', 'Review', 'Tester suggests it', 'To test the app on Android', 'Google terms in plain words.', 'Download · 3.1 GB', 'Not now', 'Read the publisher&#x27;s terms']) assert.ok(html.includes(words), words);
   assert.equal((html.match(/class="primary"/g) || []).length, 1);
   assert.doesNotMatch(html, /border-inline-start|border-left/);
 });
@@ -86,4 +86,14 @@ test('DOWNLOADS-01: the Apple-chip voice engines use a complete Downloads copy o
   await fs.truncate(path.join(kept, 'files', 'config.json'), 1);
   assert.equal(await downloadedModel(m.id, env), null, 'a file of another size');
   await fs.rm(data, { recursive: true, force: true });
+});
+
+test('characters have a direct download action that becomes Preview when installed', () => {
+  const render = state => renderToStaticMarkup(React.createElement(DownloadsPlace, {
+    rows: [row({ id: 'girru-characters-2d', group: 'characters', state, size: 38807522 })],
+    initialFilter: 'characters', onAvatars() {},
+  }));
+  assert.match(render('available'), /dl-get[^>]*>Download · 37 MB/);
+  assert.match(render('added'), /dl-get[^>]*>Preview characters/);
+  assert.doesNotMatch(render('added'), /Download · 37 MB/);
 });

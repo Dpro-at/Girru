@@ -40,7 +40,8 @@ export function useAvatarSets(client: SessionClient, active: boolean, refresh = 
     let alive = true;
     void client.request({ method: 'GET', path: AVATAR_SETS_PATH } as never).then(r => {
       if (!alive) return;
-      if (r.status !== 200) { setFailed(true); setSets([]); return; }
+      // Older engines do not provide the optional 3D catalogue.
+      if (r.status !== 200) { setFailed(r.status !== 404); setSets([]); return; }
       setFailed(false); setSets(((r.body as { items?: AvatarSet[] }).items) ?? []);
     }, () => { if (alive) { setFailed(true); setSets([]); } });
     return () => { alive = false; };

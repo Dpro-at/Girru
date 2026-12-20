@@ -194,6 +194,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
  const count=(k:StoreKind)=>data?(k==='all'?data.items.length:data.items.filter(x=>x.kind===k).length):null;
  const place=(on:boolean,label:string,icon:UiIconName,n:number|null|string,run:()=>void,key?:string,tip?:string)=><button type="button" key={key??label} className="nav-item dk-place" title={tip} aria-current={on?'page':undefined} onClick={run}><UiIcon name={icon} size={15}/><span className="dk-place-name">{label}</span>{n!==null&&n!==0&&<span className="dk-count">{n}</span>}</button>;
  const kindOn=(k:StoreKind)=>view.kind===k&&!view.local&&!view.setups&&!view.avatars&&!view.downloads&&!mine&&!searching;
+ const [characterDownloads,setCharacterDownloads]=useState(false);
  const dl=useDownloads(client,owner&&active,active&&downloads),dlAsks=dl.rows?needsYou(dl.rows).length:0;
  const items=!data?[]:searching?matchStore(data.items,query):viewItems(data,view,view.shelf==='new'?'new':sort);
  const updates=data?.items.filter(x=>x.update)??[];
@@ -205,7 +206,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
   {owner&&STORE_KINDS.filter(([k])=>k!=='all').map(([k,label,icon])=>place(kindOn(k),label,icon,count(k),()=>show({kind:k,category:'all'}),k))}
   {owner&&place(setups,tr('store.setupsTitle'),'briefcase',data?data.items.filter(x=>x.kind==='setup').length:null,()=>show({kind:'all',category:'all',setups:true}),'setups',tr('store.readyCompaniesInOneStep'))}
   {owner&&place(avatars,tr('avatar-sets.avatars'),'person',null,()=>show({kind:'all',category:'all',avatars:true}),'avatars',tr('avatar-sets.avatarsTip'))}
-  {owner&&place(downloads,tr('downloads.title'),'download',dlAsks||null,()=>show({kind:'all',category:'all',downloads:true}),'downloads',dlAsks?tr('downloads.placeTipAsks',{count:String(dlAsks)}):tr('downloads.placeTip'))}
+  {owner&&place(downloads,tr('downloads.title'),'download',dlAsks||null,()=>{setCharacterDownloads(false);show({kind:'all',category:'all',downloads:true});},'downloads',dlAsks?tr('downloads.placeTipAsks',{count:String(dlAsks)}):tr('downloads.placeTip'))}
   {owner&&data&&LOCAL_APPS.some(([src])=>data.items.some(x=>x.source===src))&&<><p className="section-label dk-label st-local-label">{tr('store.onThisComputer')}</p>
    {LOCAL_APPS.filter(([src])=>data.items.some(x=>x.source===src)).map(([src,label])=>place(view.local===src&&!searching,label,'code',data.items.filter(x=>x.source===src&&x.present).length,()=>show({kind:'all',category:'all',local:src}),src,`Add-ons turned on in ${label} on this computer`))}</>}
  </nav>;
@@ -225,8 +226,8 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    :!data?<p className="st-empty" role="status">{tr('store.readingTheStore')}</p>
    :item&&item.kind==='setup'&&item.setup?<SetupPage key={item.id} client={client} data={data} useMedia={sha=>useStoreImage(client,sha)} item={item} onChanged={onReload} onOpenAgent={id=>onOpenAgent?.(id)} onOpenAgents={()=>onOpenAgents?.()} onOpenCard={(b,c)=>onOpenCard?.(b,c)} onMenu={(e,items)=>at(e,items)} say={say}/>
    :item?<AppPage item={item} data={data} onAct={act} onUpdate={()=>void add(item)} onRemove={()=>void remove(item)} onCategory={id=>show({category:id})}/>
-   :avatars?<AvatarSetsPlace client={client} active={active&&avatars} say={say}/>
-   :downloads?<DownloadsPlace client={client} rows={dl.rows} failed={dl.failed} reload={dl.reload} say={say} onMenu={(e,items)=>at(e,items)}/>
+   :avatars?<AvatarSetsPlace installed={dl.rows?.some(r=>r.id==='girru-characters-2d'&&r.state==='added')??false} onDownloads={()=>{setCharacterDownloads(true);show({kind:'all',category:'all',downloads:true});}} client={client} active={active&&avatars} say={say}/>
+   :downloads?<DownloadsPlace initialFilter={characterDownloads?'characters':'all'} onAvatars={()=>show({kind:'all',category:'all',avatars:true})} client={client} rows={dl.rows} failed={dl.failed} reload={dl.reload} say={say} onMenu={(e,items)=>at(e,items)}/>
    :setups?<SetupsPlace data={data} useMedia={sha=>useStoreImage(client,sha)} onOpen={open} onMenu={ctx}/>
    :home?<Home data={data} onOpen={open} onAct={act} onMenu={ctx} onShelf={shelf=>{show({});setView(v=>({...v,shelf}));}} onKind={k=>show({kind:k,category:'all'})}/>
    :view.local&&!items.length?<p className="st-empty">{trn('store.noAddOnsOnThis', { localTitle: localTitle, localTitle2: localTitle })}</p>

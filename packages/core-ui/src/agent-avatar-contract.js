@@ -57,6 +57,8 @@ function parse(path) {
   const [base, search = ''] = String(path).split('?');
   const q = new URLSearchParams(search);
   if (base === '/api/avatar-library') return { id: '', part: 'library', q, keys: [...q.keys()] };
+  const rig = /^\/api\/avatar-library\/(rin|maple)\/rig$/.exec(base);
+  if (rig) return { id: rig[1], part: 'rig', q, keys: [...q.keys()] };
   const c = /^\/api\/avatar-library\/([a-z0-9-]{1,64})\/cover$/.exec(base);
   if (c) return libraryId(c[1]) ? { id: c[1], part: 'cover', q, keys: [...q.keys()] } : null;
   const m = /^\/api\/agents\/([^/?#]+)\/avatar(\/picture|\/expression|\/face|\/model)?$/.exec(base);
@@ -180,6 +182,17 @@ export function avatarResponse(path, status_, body) {
   if (p.part === 'model') {
     if (!versionId(body.version) || !['GLB', 'VRM'].includes(body.format) || !base64(body.data, b64len(AVATAR_MODEL_BYTES))) throw Error('protocol');
     return { version: body.version, format: body.format, data: body.data };
+  }
+  if (p.part === 'rig') {
+    if (!record(body.images)) throw Error('protocol');
+    const images = {};
+    let total = 0;
+    for (const part of AVATAR_RIG_PARTS) {
+      const data = body.images[part];
+      if (!base64(data, b64len(AVATAR_LAYER_BYTES)) || (total += data.length) > b64len(AVATAR_LAYER_SET_BYTES) + 96) throw Error('protocol');
+      images[part] = 'data:image/webp;base64,' + data;
+    }
+    return { images };
   }
   if (p.part === 'cover') {
     if (!['image/png', 'image/webp', 'image/jpeg'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES))) throw Error('protocol');

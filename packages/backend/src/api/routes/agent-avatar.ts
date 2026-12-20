@@ -29,7 +29,7 @@ import { actorOf } from '../../auth/auth-gate.js';
 import { actorOrReply, requireOwner } from '../../repositories/scope.js';
 import { validAgentFileId } from '../../services/agent-files.js';
 import { AvatarError, MAX_LAYER_SET_BYTES, MAX_MODEL_BYTES, addAvatar, avatarModel, avatarPicture, avatarStatus, bringBackAvatarVersion, expressionNow, forgetAvatarVersion, gestureNow, motionNow, showGesture, showMotion, removeAvatar, setAvatarView, setAvatarVoice, showExpression, useAvatarVersion } from '../../services/agent-avatar.js';
-import { agentFace, forgetLibraryAvatar, genvrMovedNotice, giveRandomAvatar, importToLibrary, libraryCover, listGallery, renameLibraryAvatar, restoreLibraryAvatar, useLibraryAvatar } from '../../services/avatar-library.js';
+import { agentFace, forgetLibraryAvatar, genvrMovedNotice, giveRandomAvatar, importToLibrary, libraryCover, previewRig, listGallery, renameLibraryAvatar, restoreLibraryAvatar, useLibraryAvatar } from '../../services/avatar-library.js';
 import { DesignError, startAvatarDesign } from '../../services/avatar-design.js';
 import { useRandomAvatar } from '../../services/avatar-random.js';
 
@@ -133,6 +133,10 @@ export async function agentAvatarRoutes(fastify: FastifyInstance) {
   fastify.get<{ Params: { id: string } }>('/api/agents/:id/avatar/model', owner, async (request, reply) => {
     if (!allowed(request, reply)) return reply;
     try { return await avatarModel(request.params.id); } catch (error) { return fail(reply, error); }
+  });
+  fastify.get<{ Params: { avatar: string } }>('/api/avatar-library/:avatar/rig', owner, async (request, reply) => {
+    if (!ownerOnly(request, reply)) return reply;
+    try { return await previewRig(request.params.avatar); } catch (error) { return fail(reply, error); }
   });
   fastify.get<{ Params: { avatar: string } }>('/api/avatar-library/:avatar/cover', owner, async (request, reply) => {
     if (!ownerOnly(request, reply)) return reply;

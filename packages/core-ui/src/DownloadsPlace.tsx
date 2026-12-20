@@ -36,7 +36,8 @@ export function downloadGroups(rows: DownloadRow[]) {
     { key: 'needs', title: tr('downloads.groupNeedsYou'), rows: rows.filter(row => asked.has(row.id)) },
     { key: 'moving', title: tr('downloads.groupDownloading'), rows: rows.filter(moving) },
     { key: 'here', title: tr('downloads.groupOnThisComputer'), rows: rows.filter(row => row.state === 'added') },
-    { key: 'can', title: tr('downloads.groupCanBeDownloaded'), rows: rows.filter(row => !asked.has(row.id) && !moving(row) && row.state !== 'added') },
+    { key: 'can', title: tr('downloads.groupCanBeDownloaded'), rows: rows.filter(row => !asked.has(row.id) && !moving(row) && row.state !== 'added' && row.state !== 'checking' && row.state !== 'not-here') },
+    { key: 'unavailable', title: tr('downloads.unavailable'), rows: rows.filter(row => !asked.has(row.id) && (row.state === 'checking' || row.state === 'not-here')) },
   ].filter(group => group.rows.length);
 }
 
@@ -79,11 +80,12 @@ const CODE_WORDS: Record<string, string> = {
   required: 'downloads.errorRequired', restore: 'downloads.errorRestore', 'not-added': 'downloads.errorNotAdded',
 };
 
-export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
+export function DownloadsPlace({ client, rows, failed, reload, say, onMenu, initialFilter = 'all', onAvatars }: {
+  initialFilter?: DownloadFilter; onAvatars?: () => void;
   client: SessionClient; rows: DownloadRow[] | null; failed: boolean; reload: () => void;
   say: (text: string, undo?: () => void) => void; onMenu: (e: ReactMouseEvent, items: MenuItem[]) => void;
 }) {
-  const [filter, setFilter] = useState<DownloadFilter>('all'), [picked, setPicked] = useState<string | null>(null);
+  const [filter, setFilter] = useState<DownloadFilter>(initialFilter), [picked, setPicked] = useState<string | null>(null);
   const [terms, setTerms] = useState<DownloadRow | null>(null), [agreed, setAgreed] = useState(false), [problem, setProblem] = useState('');
   const listRef = useRef<HTMLDivElement | null>(null);
   const act = useCallback(async (row: DownloadRow, action: 'add' | 'pause' | 'stop' | 'forget' | 'dismiss', body?: { accept: boolean }) => {
@@ -105,13 +107,14 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
   const groups = downloadGroups(shown);
   const sel = shown.find(row => row.id === picked) ?? groups[0]?.rows[0] ?? null;
   const main = (row: DownloadRow): [string, () => void] | null =>
-    row.state === 'available' ? [row.size ? tr('downloads.addSize', { size: sizeWords(row.size) }) : tr('downloads.add'), () => add(row)]
+    row.state === 'added' && row.id === 'girru-characters-2d' && onAvatars ? [tr('downloads.preview'), onAvatars]
+    : row.state === 'available' ? [row.size ? tr('downloads.downloadSize', { size: sizeWords(row.size) }) : tr('downloads.downloadNow'), () => add(row)]
     : row.state === 'paused' ? [tr('downloads.resume'), () => add(row)]
     : row.state === 'failed' ? [tr('downloads.tryAgain'), () => add(row)]
     : (row.state === 'downloading' || row.state === 'waiting') && ours(row) ? [tr('downloads.pause'), () => void act(row, 'pause')]
     : null;
   const menu = (row: DownloadRow): MenuItem[] => [
-    ...(main(row) ? [{ label: main(row)![0], icon: (busy(row) ? 'pause' : 'download') as UiIconName, run: main(row)![1] }] : []),
+    ...(main(row) ? [{ label: main(row)![0], icon: (row.state === 'added' ? 'person' : busy(row) ? 'pause' : 'download') as UiIconName, run: main(row)![1] }] : []),
     ...(moving(row) && ours(row) ? [{ label: tr('downloads.stop'), icon: 'stop' as UiIconName, run: () => void act(row, 'stop') }] : []),
     ...(row.suggested && row.state !== 'added' ? [{ label: tr('downloads.notNow'), icon: 'close' as UiIconName, run: () => void act(row, 'dismiss') }] : []),
     ...(row.state === 'added' && !row.required && ours(row) ? ['sep' as const, { label: tr('downloads.forget'), icon: 'trash' as UiIconName, run: () => void act(row, 'forget') }] : []),
@@ -123,7 +126,7 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.state === 'added' && !sel.required && ours(sel)) { e.preventDefault(); void act(sel, 'forget'); }
   };
   const list = <section className="st-list dl-list" aria-label={tr('downloads.title')} ref={listRef as never} tabIndex={-1} onKeyDown={onKey}>
-    <header className="st-list-head"><strong>{tr('downloads.title')}</strong>
+    <header className="st-list-head"><span className="dl-guide">{tr('downloads.guide')}</span>
       <span className="st-seg" role="radiogroup" aria-label={tr('downloads.show')}>{FILTERS.map(f => <button type="button" key={f} role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}>{filterLabel(f)}</button>)}</span></header>
     {!groups.length ? <p className="st-empty">{tr('downloads.emptyFilter')}</p> : groups.map(group => <div key={group.key} role="group" aria-label={group.title}>
       <p className="st-group">{group.title}</p>
@@ -135,6 +138,7 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
         </button>
         {group.key === 'needs' ? <button type="button" className="st-get" onClick={() => setPicked(row.id)}>{tr('downloads.review')}</button>
           : row.state === 'downloading' && ours(row) ? <button type="button" className="dk-icon" aria-label={tr('downloads.pause')} title={tr('downloads.pause')} onClick={() => void act(row, 'pause')}><UiIcon name="pause" size={14} /></button>
+          : main(row) && !busy(row) ? <button type="button" className="st-get dl-get" onClick={() => { setPicked(row.id); main(row)![1](); }}>{main(row)![0]}</button>
           : row.state === 'added' ? <span className="st-chip" data-tone="ok"><UiIcon name="check" size={11} />{tr('downloads.chipAdded')}</span>
           : row.state === 'checking' ? <span className="st-chip" title={tr('downloads.checkingTip')}>{tr('downloads.chipChecking')}</span>
           : row.state === 'not-here' ? <span className="st-chip">{tr('downloads.chipNotHere')}</span> : null}
@@ -151,7 +155,7 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu }: {
       <dt>{tr('downloads.licence')}</dt><dd>{sel.licence.words || tr('downloads.licenceUnknown')}{sel.licence.terms && <> <a href={sel.licence.terms} target="_blank" rel="noreferrer">{tr('downloads.readTerms')}</a></>}</dd>
       {sel.size !== null && <><dt>{tr('downloads.size')}</dt><dd>{sizeWords(sel.size)}</dd></>}
       {sel.usedBy.length > 0 && <><dt>{tr('downloads.usedBy')}</dt><dd>{sel.usedBy.join(', ')}</dd></>}
-      <dt>{tr('downloads.state')}</dt><dd>{rowLine(sel)}</dd>
+      <dt>{tr('downloads.state')}</dt><dd>{sel.state === 'added' && sel.id === 'girru-characters-2d' ? tr('downloads.ready') : rowLine(sel)}</dd>
       {sel.accepted?.at && <><dt>{tr('downloads.accepted')}</dt><dd>{new Date(sel.accepted.at).toLocaleDateString()}</dd></>}
     </dl>
     {sel.required && <p className="st-help">{tr('downloads.requiredNote')}</p>}

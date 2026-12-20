@@ -220,7 +220,18 @@ button.st-part:not(:disabled){cursor:pointer}button.st-part:not(:disabled):hover
 /* DOWNLOADS-01 (boards DL1–DL3): App Store › Downloads. */
 .dl-icon{flex:none;display:inline-grid;place-items:center;inline-size:36px;block-size:36px;border-radius:9px;background:var(--secondary);color:var(--text-2)}
 .dl-icon-big{inline-size:52px;block-size:52px;border-radius:12px}
-.dl-row .st-row-main>span{flex:1}
+.dl-row .st-row-main>span:last-child{flex:1}
+.dl-list .st-list-head{flex-direction:column;align-items:stretch;gap:10px;padding:14px}
+.dl-guide,.as-pack p{font-size:13px;line-height:1.5;color:var(--text-2);margin:0}
+.dl-list .st-seg{flex-wrap:wrap;gap:3px}
+.dl-list .st-seg button{flex:auto;min-block-size:30px;font-size:12px}
+.dl-row{flex-wrap:wrap;gap:8px}
+.dl-row .st-row-main{flex:1 1 165px}
+.dl-list .dl-get{min-block-size:32px;padding-inline:12px;border-radius:8px;background:var(--accent);color:white;white-space:normal}
+.as-pack{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface);margin-block-end:14px}
+.as-pack>div{flex:1 1 250px}
+.as-pack p{margin-block-start:5px}
+.as-pack button{min-block-size:34px;padding-inline:14px;border-radius:8px}
 .dl-row .dl-bar{margin:6px 0 0;max-inline-size:320px}
 .dl-row[data-state=failed] small{color:var(--danger)}
 .dl-asked{display:flex;gap:8px;align-items:flex-start;inline-size:100%;box-sizing:border-box;padding:9px 11px;border-radius:9px;background:var(--secondary);font-size:12.5px;color:var(--text)}

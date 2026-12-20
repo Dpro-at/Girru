@@ -104,3 +104,26 @@ test('ASCII ink is darkened only on light stages and keeps a transparent canvas'
   assert.ok(factor > 0 && factor <= 0.46);
   assert.doesNotMatch(rule, /background/);
 });
+
+test('Store preview uses installed collections independently of the optional 3D catalogue', () => {
+  const { previewCollections } = require('../src/AvatarSetsPlace.tsx');
+  const item = (id, engine) => ({ id, name: id, usable: true, motion: { engine, character: id }, collection: { id: engine, name: engine } });
+  const entries = [item('shape-circle', 'shapes'), item('rin', 'painted'), item('maple', 'painted'), { ...item('ascii-atom', 'ascii-souls'), store: true }];
+  assert.deepEqual(previewCollections(entries).map(g => [g.id, g.items.length]), [['shapes', 1], ['painted', 2]]);
+  assert.deepEqual(previewCollections([]), []);
+});
+
+test('preview rigs accept only fixed painted characters and complete image sets', () => {
+  const c = require('../src/agent-avatar-contract.js');
+  const path = '/api/avatar-library/rin/rig';
+  assert.ok(allowedRequest('GET', path));
+  assert.ok(allowedRequest('GET', '/api/avatar-library/maple/rig'));
+  assert.ok(!allowedRequest('POST', path));
+  assert.ok(!allowedRequest('GET', path + '?part=face'));
+  assert.ok(!allowedRequest('GET', '/api/avatar-library/unknown/rig'));
+  const images = Object.fromEntries(c.AVATAR_RIG_PARTS.map(k => [k, 'YQ==']));
+  const out = c.avatarResponse(path, 200, { images: { ...images, extra: 'ignored' } });
+  assert.equal(Object.keys(out.images).length, 24);
+  assert.equal(out.images.rig_face, 'data:image/webp;base64,YQ==');
+  assert.throws(() => c.avatarResponse(path, 200, { images: {} }));
+});

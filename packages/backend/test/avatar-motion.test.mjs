@@ -128,3 +128,9 @@ test('downloaded characters need a matching receipt, follow Forget and never sha
   await put(id, manifest(id, { name: 'Local copy' }), KIT);
   assert.deepEqual((await matches()).map(a => a.name), ['Local copy']);
 });
+
+test('painted previews require the installed pack and never use arbitrary library paths', async () => {
+  for (const id of ['rin', 'maple', 'shape-circle', '../rin', 'rin/../../other']) {
+    await assert.rejects(lib.previewRig(id), { code: 'no_picture' });
+  }
+});

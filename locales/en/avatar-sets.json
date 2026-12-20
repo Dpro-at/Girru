@@ -1,6 +1,6 @@
 {
   "avatars": "Avatars",
-  "avatarsTip": "3D avatar sets for your agents",
+  "avatarsTip": "Preview characters and explore avatar sets",
   "byMaker": "by {maker} · CC0",
   "byMakerLong": "by {maker} · CC0-1.0",
   "counts": "{characters} characters · {choices} choices",
@@ -58,5 +58,17 @@
   "previewNoMove": "This file can't move in GenVR yet, so its picture is shown.",
   "previewMoves": "GenVR's moves, as in worlds.",
   "moreMoves": "More moves",
-  "nMoves": "{count} moves"
+  "nMoves": "{count} moves",
+  "pack": "Girru 2D characters",
+  "getPack": "Open character downloads",
+  "packHint": "Download the pack once to preview 302 animated characters here. Your agent stays unchanged.",
+  "previewHint": "Open a collection to try its moves. To use a character, go to Settings → Avatar → Choose or Change.",
+  "loadingLibrary": "Loading characters…",
+  "libraryError": "Could not load your characters.",
+  "painted": "Rin & Maple",
+  "previewError": "Could not load this preview.",
+  "previewTalk": "Try talking",
+  "endTalk": "Stop talking",
+  "otherError": "3D sets are unavailable.",
+  "partial": "Download finished. Refresh to load the characters."
 }

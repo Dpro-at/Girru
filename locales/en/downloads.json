@@ -57,7 +57,7 @@
   "iAccept": "I accept {publisher}'s terms",
   "termsNote": "Only you can accept. Girru keeps a note of when you did.",
   "download": "Download",
-  "downloadSize": "Download {size}",
+  "downloadSize": "Download · {size}",
   "errorSpace": "Not enough space on this computer. Free up some space and try again.",
   "errorAccept": "Accept the publisher's terms first.",
   "errorNotReady": "This is not ready yet: we are still checking it.",
@@ -68,5 +68,10 @@
   "errorGeneric": "That did not work. Try again.",
   "footerBusy": "Downloads · {percent}%",
   "footerAsks": "Downloads · {count} waiting for you",
-  "lineNeedsRunner": "Waiting for the local model runner. Girru installs it in Settings › Memory."
+  "lineNeedsRunner": "Waiting for the local model runner. Girru installs it in Settings › Memory.",
+  "downloadNow": "Download",
+  "preview": "Preview characters",
+  "guide": "Choose a file to see its details, or select Download to get it on this computer.",
+  "ready": "Ready to preview in Avatars",
+  "unavailable": "Not available yet"
 }
