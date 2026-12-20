@@ -3232,7 +3232,7 @@ button.danger-solid { background:var(--danger); color:#fff; }
 .app-shell .details-arrange-menu .details-arrange-grip { margin-inline-start:auto; color:var(--text-4); cursor:grab; display:inline-flex; }
 .app-shell .details-arrange-menu button[data-drag] { opacity:.6; }
 .app-shell .details-arrange-menu button[aria-checked="false"] .dk-menu-label { color:var(--text-3); }
-/* CHAT-ENV-ROWS: Memory and Rules below the avatar, with counts for project chats. */
+/* CHAT-ENV-ROWS: Memory and Rules below Team, with counts for project chats. */
 .app-shell .chat-details .details-env { display:flex; flex-direction:column; gap:1px; padding:2px 0 8px; margin-block-end:8px; border-block-end:1px solid var(--border); }
 .app-shell .chat-details .details-env-row small { margin-inline-start:auto; color:var(--text-3); font-variant-numeric:tabular-nums; }
 .app-shell .chat-details .details-env-row svg { flex:none; color:var(--text-3); }

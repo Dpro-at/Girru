@@ -7,9 +7,10 @@ const { allowedConversation: allow, conversationResponse: res } = require('../sr
 const CID = '3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b';
 
 test('panel layout: known parts only, missing ones added; parts move one place at a time', () => {
-  assert.deepEqual(DEFAULT_PANEL.order, ['places', 'place', 'team', 'results', 'mcp', 'memory'], 'the Rules and Memory rows first, From memory last');
+  assert.deepEqual(readPanel({ order: ['places', 'place', 'team', 'results', 'mcp', 'memory'] }).order, DEFAULT_PANEL.order, 'an existing default layout follows the new position');
+  assert.deepEqual(DEFAULT_PANEL.order, ['place', 'team', 'places', 'results', 'mcp', 'memory'], 'the Memory and Rules rows after Team, From memory last');
   assert.deepEqual(readPanel({ order: ['places', 'mcp', 'nope', 'mcp'], folded: ['team', 'x'], hidden: ['results', 'y'] }), { order: ['places', 'mcp', 'place', 'team', 'results', 'memory'], folded: ['team'], hidden: ['results'] });
-  assert.deepEqual(readPanel({ order: ['place', 'rules', 'team', 'results', 'memory', 'mcp'], folded: ['rules'] }), { order: ['places', 'place', 'team', 'results', 'mcp', 'memory'], folded: [], hidden: [] }, 'a layout from before the rows: rows first, From memory last, the old Rules part drops out');
+  assert.deepEqual(readPanel({ order: ['place', 'rules', 'team', 'results', 'memory', 'mcp'], folded: ['rules'] }), { order: ['place', 'team', 'places', 'results', 'mcp', 'memory'], folded: [], hidden: [] }, 'a layout from before the rows: rows after Team, From memory last, the old Rules part drops out');
   assert.equal(allow('PUT', '/api/chat/panel', { order: ['rules', 'memory'], folded: ['rules'] }), true);
   assert.deepEqual(readPanel(null).folded, ['memory'], 'From memory starts folded until the person opens it');
   assert.deepEqual(readPanel({ folded: [] }).folded, []);
@@ -108,7 +109,7 @@ test('Team: every writer gets the app badge (name in its tooltip), the lead show
   assert.match(team.textContent, /2 agents · 2 models/);
 });
 
-test('CHAT-ENV-ROWS: owner shortcuts follow the avatar with or without a project', async t => {
+test('CHAT-ENV-ROWS: owner shortcuts follow Team with or without a project', async t => {
   const { JSDOM } = require('../../backend/node_modules/jsdom');
   const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
   const saved = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator') };
@@ -135,16 +136,16 @@ test('CHAT-ENV-ROWS: owner shortcuts follow the avatar with or without a project
   const env = container.querySelector('.details-env');
   assert.ok(env, 'the rows show for the owner in a project chat');
   assert.deepEqual([...env.querySelectorAll('button')].map(b => b.textContent), ['Memory42', 'Rules1'], 'counts follow the active project');
-  assert.equal(container.querySelector('.details-env, .details-part'), env, 'first in the panel');
+  assert.equal(container.querySelectorAll('.details-env').length, 1);
   assert.equal([...container.querySelectorAll('.details-part')].at(-1).getAttribute('data-part'), 'memory', 'From memory last');
   assert.equal(container.querySelector('[data-part="rules"]'), null, 'the old Rules part is gone');
-  assert.equal(env.previousElementSibling.id, 'avatar');
+  assert.equal(env.previousElementSibling.dataset.part, 'team');
   for (const b of env.querySelectorAll('button')) await React.act(async () => { b.click(); });
   assert.deepEqual(opened, ['memory', 'rules']);
   asked.length = 0;
   project = null; await draw('no-project');
   const general = container.querySelector('.details-env');
-  assert.equal(general.previousElementSibling.id, 'avatar');
+  assert.equal(general.previousElementSibling.dataset.part, 'team');
   assert.deepEqual([...general.querySelectorAll('button')].map(b => b.textContent), ['Memory', 'Rules']);
   for (const b of general.querySelectorAll('button')) await React.act(async () => { b.click(); });
   assert.deepEqual(opened.slice(2), ['memory', 'rules']);
@@ -240,17 +241,17 @@ test('Arrange the panel: show or hide, move, original order, hide from a header,
   await React.act(async () => { button.click(); });
   const menu = () => host.querySelector('.details-arrange-menu');
   const row = id => menu().querySelector(`[data-part="${id}"]`);
-  assert.deepEqual([...menu().querySelectorAll('[role="menuitemcheckbox"]')].map(b => b.textContent), ['Rules and Memory', 'Place', 'Team', 'Results', 'MCP connections', 'From memory']);
+  assert.deepEqual([...menu().querySelectorAll('[role="menuitemcheckbox"]')].map(b => b.textContent), ['Place', 'Team', 'Rules and Memory', 'Results', 'MCP connections', 'From memory']);
   assert.ok([...menu().querySelectorAll('[role="menuitemcheckbox"]')].every(b => b.getAttribute('aria-checked') === 'true'));
   await React.act(async () => { row('team').click(); });
   assert.deepEqual(puts.at(-1).hidden, ['team'], 'saved for every chat');
   assert.equal(container.querySelector('[data-part="team"]'), null, 'Team left the panel');
   assert.equal(row('team').getAttribute('aria-checked'), 'false', 'still in the menu, unchecked');
   await React.act(async () => { row('places').dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true })); });
-  assert.deepEqual(puts.at(-1).order.slice(0, 2), ['place', 'places'], 'Alt+↓ moves a part down one place');
+  assert.deepEqual(puts.at(-1).order.slice(2, 4), ['results', 'places'], 'Alt+↓ moves a part down one place');
   const original = [...menu().querySelectorAll('[role="menuitem"]')].find(b => b.textContent === 'Original order');
   await React.act(async () => { original.click(); });
-  assert.deepEqual(puts.at(-1), { order: ['places', 'place', 'team', 'results', 'mcp', 'memory'], folded: [], hidden: [] });
+  assert.deepEqual(puts.at(-1), { order: ['place', 'team', 'places', 'results', 'mcp', 'memory'], folded: [], hidden: [] });
   await React.act(async () => { document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   assert.equal(menu(), null, 'Escape closes the menu');
   // Right-click a header: Hide this part.

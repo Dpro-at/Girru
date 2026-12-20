@@ -24,10 +24,10 @@ import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { tr, trn } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
-// CHAT-PANEL-ARRANGE: 'places' = the Rules and Memory rows, first; From memory last. Arrange the panel hides parts.
+// CHAT-PANEL-ARRANGE: 'places' = the Memory and Rules rows after Team; From memory last. Arrange the panel hides parts.
 export type PanelPart = 'places' | 'place' | 'team' | 'results' | 'mcp' | 'memory';
 export const PANEL_PARTS: readonly { id: PanelPart; name: string; icon: UiIconName }[] = [
-  { id: 'places', get name() { return tr('chat-details.partPlaces'); }, icon: 'scale' }, { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
+  { id: 'place', get name() { return tr('chat-details.partPlace'); }, icon: 'folder' }, { id: 'team', get name() { return tr('chat-details.team'); }, icon: 'users' }, { id: 'places', get name() { return tr('chat-details.partPlaces'); }, icon: 'scale' }, { id: 'results', get name() { return tr('chat-details.results'); }, icon: 'diff' },
   { id: 'mcp', get name() { return tr('chat-details.mcpConnections'); }, icon: 'tool' }, { id: 'memory', get name() { return tr('chat-details.fromMemory'); }, icon: 'brain' },
 ];
 export type PanelPrefs = { order: PanelPart[]; folded: PanelPart[]; hidden: PanelPart[] };
@@ -37,9 +37,15 @@ const isPart = (x: unknown): x is PanelPart => typeof x === 'string' && PANEL_PA
 export function readPanel(raw: unknown): PanelPrefs {
   const v = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   let order = [...new Set((Array.isArray(v.order) ? v.order as unknown[] : []).filter(isPart))];
-  // A layout saved before the Rules and Memory rows: the rows go first and From memory last, once.
-  if (order.length && !order.includes('places')) order = ['places', ...order.filter(p => p !== 'memory'), 'memory'];
+  // Adopt the new default for older layouts, preserving deliberately reordered panels.
+  const legacy = order.length > 0 && !order.includes('places');
+  const previousDefault = order.join(',') === 'places,place,team,results,mcp,memory';
   for (const p of DEFAULT_PANEL.order) if (!order.includes(p)) order.push(p);
+  if (legacy || previousDefault) {
+    order = order.filter(p => p !== 'places' && p !== 'memory');
+    order.splice(order.indexOf('team') + 1, 0, 'places');
+    order.push('memory');
+  }
   const list = (y: unknown) => [...new Set((y as unknown[]).filter(isPart))];
   return { order, folded: Array.isArray(v.folded) ? list(v.folded) : [...DEFAULT_PANEL.folded], hidden: Array.isArray(v.hidden) ? list(v.hidden) : [] };
 }
@@ -321,7 +327,6 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
   return <aside className="chat-panel chat-details" aria-label={tr('chat-details.conversationDetails')} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
     {switcher}
     {face}
-    {shown[0] === 'places' && envRows}
     <div className="details-status" role="status">
       <button type="button" className="details-context" aria-expanded={byModel} title={tr('chat-details.tokensByModel')} onClick={() => setByModel(v => !v)}>
         <span className="details-context-line">{tr('chat-details.context')}<b>{ctx === null ? '—' : `${ctx}%`}</b></span>
@@ -347,7 +352,6 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
     {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <div key={u.model}><span>{answers(u.model)}</span><span>{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? tr('chat-details.free') : ''}</span></div>) : <p className="panel-quiet">{tr('chat-details.tokensShowHereAfterThe')}</p>}</div>}
     {shown.length === 1 && !s.turns.length && <p className="panel-quiet">{tr('chat-details.workFilesAndHelpersShow')}</p>}
     {shown.map(id => {
-      if (id === 'places' && shown[0] === id) return null;
       if (id === 'places') return <Fragment key={id}>{envRows}</Fragment>;
       const p = parts[id], meta = PANEL_PARTS.find(x => x.id === id)!, folded = prefs.folded.includes(id);
       return <Fragment key={id}><section className="details-part" data-part={id} aria-label={meta.name} data-drag={drag === id || undefined}
