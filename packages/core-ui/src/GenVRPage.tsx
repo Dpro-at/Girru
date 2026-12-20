@@ -223,8 +223,9 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
    {adding&&<div className="genvr-menu genvr-market-add" role="menu" aria-label={tr('genvr.addToAPlace')}>{spaces.length?spaces.map(sp=><button key={sp.id} type="button" role="menuitem" onClick={()=>{const item=adding;setAdding('');open(sp.id,undefined,false,item);}}>{sp.title}</button>):<p className="fine-print">{tr('genvr.makeASpaceFirstIn')}</p>}<button type="button" onClick={()=>setAdding('')}>{tr('genvr.cancel')}</button></div>}</div>
   :genvrPlace==='lab'?<p role="status">{tr('genvr.openingTheMotionLab')}</p>
   :inside?<SpaceInside key={inside.id} space={inside} section={section} onOpen={()=>open(inside.id)} onRename={title=>rename(inside.id,title)}>{store&&section!=='basic'?<PlaceSection key={section} section={section} store={store} published={published.some(p=>p.title===inside.title)} onChanged={patch=>setProjects(list=>list.map(p=>p.id===inside.id?{...p,...patch}:p))}/>:null}</SpaceInside>
-  :creating||spaces.length===0?<CreateSpace first={spaces.length===0} onCreate={spec=>{setCreating(false);open(undefined,spec);}}/>
-  :<SpaceCards spaces={spaces} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={()=>setCreating(true)}/>}
+  :<><div className="genvr-row-line"><button type="button" className="primary" onClick={()=>open()}>{tr('genvr.newGameOrFilm')}</button></div>
+  {creating||spaces.length===0?<CreateSpace first={spaces.length===0} onCreate={spec=>{setCreating(false);open(undefined,spec);}}/>
+  :<SpaceCards spaces={spaces} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={()=>setCreating(true)}/>}</>}
  </section>:<>{phase==='loading'&&<p role="status">{tr('genvr.openingGenvrStudio')}</p>}{phase==='slow'&&<p role="status">{tr('genvr.theStudioIsTakingLong')}</p>}{phase==='unavailable'&&<p role="alert">{tr('genvr.genvrIsUnavailableInThis')}</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label={tr('genvr.whoAnswersHere')}>{who}</div>:null}<iframe key={channel} ref={frame} title={tr('genvr.genvrStudio')} className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock"/>
  </div>
 </>}
