@@ -96,3 +96,35 @@ test('pick at random: collection choices only when their collection is the set',
   assert.deepEqual(ids({ side: '2d', group: null, set: 'shapes' }), ['shape-circle']);
   assert.deepEqual(ids({ side: 'any', group: null, set: 'ascii-souls' }), ['ascii-atom']);
 });
+
+test('downloaded characters need a matching receipt, follow Forget and never shadow a local avatar', async () => {
+  const { CHARACTER_PACK, CHARACTER_ZIP, characterDownloads } = await import('../src/services/downloads/characters.ts');
+  const { parseDownloadList } = await import('../src/services/downloads/download-list.ts');
+  const [row] = parseDownloadList(characterDownloads());
+  assert.equal(row.group, 'characters');
+  assert.equal(row.required, false);
+  assert.deepEqual(row.file.hosts, ['girru-downloads.developers-748.workers.dev']);
+  assert.equal(row.file.kind, 'zip');
+  const pack = join(root, 'downloads', CHARACTER_PACK);
+  const id = 'ascii-tidal-wave';
+  const dir = join(pack, 'files', id);
+  await fs.mkdir(join(dir, 'layers'), { recursive: true });
+  const motion = { engine: 'ascii-souls', character: id, speech: 'voice-only' };
+  await fs.writeFile(join(dir, 'avatar.json'), JSON.stringify(manifest(id, { motion })));
+  await fs.writeFile(join(dir, 'cover.png'), PNG);
+  await fs.writeFile(join(dir, 'layers/body.png'), PNG);
+  const matches = async () => (await lib.listLibrary()).filter(a => a.id === id);
+  assert.deepEqual(await matches(), []);
+  const receipt = join(pack, 'item.json');
+  await fs.writeFile(receipt, JSON.stringify({ id: CHARACTER_PACK, ...CHARACTER_ZIP, sha256: '0'.repeat(64) }));
+  assert.deepEqual(await matches(), []);
+  await fs.writeFile(receipt, JSON.stringify({ id: CHARACTER_PACK, ...CHARACTER_ZIP }));
+  assert.equal((await matches()).length, 1);
+  assert.equal((await lib.libraryCover(id)).data, PNG.toString('base64'));
+  assert.deepEqual((await lib.useLibraryAvatar('agent-pack', id)).version.info.motion, motion);
+  await fs.rename(pack, pack + '-away');
+  assert.deepEqual(await matches(), []);
+  await fs.rename(pack + '-away', pack);
+  await put(id, manifest(id, { name: 'Local copy' }), KIT);
+  assert.deepEqual((await matches()).map(a => a.name), ['Local copy']);
+});

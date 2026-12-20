@@ -12,6 +12,7 @@
  *   another piece of Girru downloads itself (`handler`, e.g. the memory helper model through Ollama): it
  *   shows here and starts from here, and its own code checks it.
  */
+import { characterDownloads } from './characters.js';
 import { z } from 'zod';
 import { APPLE_VOICE_DOWNLOADS, VOICE_DOWNLOADS, WHISPER_DOWNLOADS } from './voice-downloads.js';
 
@@ -160,6 +161,7 @@ export const SHIPPED_DOWNLOADS: DownloadItem[] = parseDownloadList([
     licence: { id: 'Apache-2.0', words: 'Apache 2.0 licence: free to use. Ollama keeps the model on this computer.' },
     handler: { id: 'memory-helper', bytes: 640 * 1024 * 1024 },
   },
+  ...characterDownloads(),
   ...APPLE_VOICE_DOWNLOADS,
   ...VOICE_DOWNLOADS,
   ...WHISPER_DOWNLOADS,

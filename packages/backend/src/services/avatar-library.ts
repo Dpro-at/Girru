@@ -15,6 +15,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { CHARACTER_PACK, CHARACTER_ZIP } from './downloads/characters.js';
 import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
 import { MAX_TALK_BYTES } from './avatar-talk.js';
@@ -152,27 +153,72 @@ async function readFile(dir: string, name: string, limit: number): Promise<Buffe
   catch { return null; }
 }
 
-/** Every avatar in the library (broken folders are left out), sorted by name. */
-export async function listLibrary(lang = 'en'): Promise<LibraryAvatar[]> {
-  const root = libraryRoot();
-  if (!await realDir(root)) return [];
-  const out: LibraryAvatar[] = [];
-  for (const id of (await fs.readdir(root)).sort().slice(0, 1000)) {
-    if (!ID.test(id)) continue;
-    const dir = path.join(root, id);
-    if (!await realDir(dir)) continue;
-    const raw = await readFile(dir, 'avatar.json', MANIFEST_BYTES);
-    if (!raw) continue;
-    try { const a = parseAvatarManifest(JSON.parse(raw.toString('utf8')), id, lang); if (a) out.push(a); } catch { /* not a manifest */ }
+// Downloads installs a verified ZIP by renaming the whole folder. Forget/Restore
+// moves the same folder, so the gallery never needs to copy the pack.
+let checkedReceipt: string | undefined;
+async function packRoot(): Promise<string | null> {
+  const parent = dataPath('downloads');
+  const dir = path.join(parent, CHARACTER_PACK);
+  if (!await realDir(parent) || !await realDir(dir)) return null;
+  // The receipt contains thousands of file records. Read it once per install,
+  // not once for every thumbnail. A replacement or removal invalidates the cache.
+  const stat = await fs.lstat(path.join(dir, 'item.json')).catch(() => null);
+  if (!stat?.isFile()) return null;
+  const stamp = [dir, stat.dev, stat.ino, stat.ctimeMs, stat.mtimeMs, stat.size].join(':');
+  if (checkedReceipt !== stamp) {
+    const receipt = await readFile(dir, 'item.json', 4 * 1024 * 1024);
+    if (!receipt) return null;
+    try {
+      const record = JSON.parse(receipt.toString('utf8'));
+      if (record.id !== CHARACTER_PACK || record.sha256 !== CHARACTER_ZIP.sha256 || record.bytes !== CHARACTER_ZIP.bytes) return null;
+      checkedReceipt = stamp;
+    } catch { return null; }
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  const files = path.join(dir, 'files');
+  return await realDir(files) ? files : null;
+}
+
+async function readEntry(root: string, id: string, lang: string, packed: boolean) {
+  if (!ID.test(id)) return null;
+  const dir = path.join(root, id);
+  if (!await realDir(dir)) return null;
+  const raw = await readFile(dir, 'avatar.json', MANIFEST_BYTES);
+  if (!raw) return null;
+  try {
+    const avatar = parseAvatarManifest(JSON.parse(raw.toString('utf8')), id, lang);
+    if (!avatar || (packed && (avatar.own || avatar.motion?.character !== id))) return null;
+    return { dir, avatar };
+  } catch { return null; }
+}
+
+/** Local installs win over downloaded characters with the same id. */
+export async function listLibrary(lang = 'en'): Promise<LibraryAvatar[]> {
+  const out = new Map<string, LibraryAvatar>();
+  const local = libraryRoot();
+  for (const root of [local, await packRoot()]) {
+    if (!root || !await realDir(root)) continue;
+    const ids = (await fs.readdir(root).catch(() => [] as string[])).sort().slice(0, 1000);
+    for (let i = 0; i < ids.length; i += 16) {
+      const entries = await Promise.all(ids.slice(i, i + 16).map(id => readEntry(root, id, lang, root !== local)));
+      for (const item of entries) if (item && !out.has(item.avatar.id)) out.set(item.avatar.id, item.avatar);
+    }
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function lookup(id: string, lang = 'en') {
+  const local = libraryRoot();
+  const found = await realDir(local) && await readEntry(local, id, lang, false);
+  if (found) return found;
+  const pack = await packRoot();
+  return pack ? readEntry(pack, id, lang, true) : null;
 }
 
 async function entry(id: unknown, lang = 'en'): Promise<{ dir: string; avatar: LibraryAvatar }> {
   if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
-  const avatar = (await listLibrary(lang)).find(a => a.id === id);
-  if (!avatar) throw new AvatarError(404, 'no_avatar');
-  return { dir: inLibrary(avatar.id), avatar };
+  const found = await lookup(id, lang);
+  if (!found) throw new AvatarError(404, 'no_avatar');
+  return found;
 }
 /** An avatar's folder: always one level inside the library (the name comes from the folder listing). */
 export function inLibrary(name: string): string {
@@ -195,8 +241,10 @@ export async function listGallery(lang = 'en'): Promise<LibraryAvatar[]> {
 
 /** The card picture of a library avatar (or of a Store avatar not on this computer yet). */
 export async function libraryCover(id: unknown): Promise<{ type: string; data: string }> {
-  if (typeof id === 'string' && ID.test(id) && !(await listLibrary()).some(a => a.id === id)) return (await store()).storeAvatarCover(id);
-  const { dir } = await entry(id);
+  if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
+  const found = await lookup(id);
+  if (!found) return (await store()).storeAvatarCover(id);
+  const { dir } = found;
   for (const name of ['cover.webp', 'cover.png', 'cover.jpg']) {
     const bytes = await readFile(dir, name, COVER_BYTES);
     const type = bytes && sniffAvatarImage(bytes);
@@ -254,9 +302,10 @@ export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en'
   if (!built && typeof id === 'string' && ID.test(id)) {
     // From the Store: get it first when it is not here, or when the Store has a newer version of it.
     const { readStoreAvatars, installedFromStore, installStoreAvatar } = await store();
-    const here = (await listLibrary(lang)).some(a => a.id === id);
-    const listed = here ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
-    if (!here || (listed && installedFromStore(id) && installedFromStore(id)!.version !== listed.version)) await installStoreAvatar(id);
+    const here = await lookup(id, lang);
+    const installed = here && installedFromStore(id);
+    const listed = installed ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
+    if (!here || (listed && installed && installed.version !== listed.version)) await installStoreAvatar(id);
   }
   const { dir, avatar } = built ? { dir: '', avatar: built } : await entry(id, lang);
   if (!avatar.usable) throw new AvatarError(409, 'not_usable_yet', 'This avatar can’t be used yet.');

@@ -70,9 +70,15 @@ const plenty = async () => 1e12;
 test('the shipped list is valid; a single-file item is pinned and carries its recorded hash', () => {
   assert.ok(SHIPPED_DOWNLOADS.length >= 2);
   const files = SHIPPED_DOWNLOADS.filter(row => row.file);
-  // Only the Whisper models so far: their SHA-256 is the publisher's at one pinned revision (in the address).
-  assert.deepEqual(files.map(row => row.id).sort(), ['whisper-large', 'whisper-large-fast']);
-  for (const row of files) {
+  const pack = files.find(row => row.id === 'girru-characters-2d');
+  assert.equal(pack.file.kind, 'zip');
+  assert.equal(pack.file.url, 'https://girru-downloads.developers-748.workers.dev/characters/girru-characters-2d-1.0.0.zip');
+  assert.deepEqual(pack.file.hosts, ['girru-downloads.developers-748.workers.dev']);
+  assert.equal(pack.file.bytes, 38807522);
+  assert.match(pack.file.sha256, /^[a-f0-9]{64}$/);
+  // Whisper files pin the upstream revision as well as the hash.
+  assert.deepEqual(files.map(row => row.id).sort(), ['girru-characters-2d', 'whisper-large', 'whisper-large-fast']);
+  for (const row of files.filter(row => row !== pack)) {
     assert.match(row.file.url, /\/resolve\/[a-f0-9]{40}\//, `${row.id} must name a pinned revision`);
     assert.match(row.file.sha256, /^[a-f0-9]{64}$/);
   }
