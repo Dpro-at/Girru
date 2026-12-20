@@ -17,3 +17,9 @@ Document compatible formats, engine/platform requirements, asset provenance, loc
 Preserve explicit model/engine selection. Do not auto-download engines or models, request microphone/camera capture, or send media to a provider merely by opening a settings page. Test mute/leave/disable cleanup, late-response cancellation, safe file bounds and packaged resources. Actual OS permission and hardware acceptance are separate from synthetic audio tests.
 
 Current capabilities depend on the source revision and release; do not infer availability from roadmap copy. See [testing](testing.md) and [core boundaries](core.md).
+
+### Checking voice downloads
+
+App Store → Downloads shows the system and processor used by the local engine, installed RAM and free space on the download volume. The owner-only `GET /api/downloads` reply includes `device` (platform, arch, cpu, ram and free) and per-item `platforms` and `needed`. Sizes are bytes. A null value means unavailable or inapplicable. Required space includes the remaining transfer, ZIP allowance where relevant and a 200 MiB margin. Each estimate is per download. Refresh after freeing space. Platform support does not guarantee that a model will fit in working memory.
+
+Use Resume for interrupted voice model sets. Completed files are retained. Keep publisher redirects restricted to the exact HTTPS hosts in the catalogue and verify each file against the pinned revision.

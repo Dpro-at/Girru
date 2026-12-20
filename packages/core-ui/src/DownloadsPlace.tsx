@@ -10,7 +10,7 @@ import { Sheet } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { tr } from './i18n';
 import { DOWNLOADS_PATH, DOWNLOADS_RESTORE_PATH, downloadActionPath } from './downloads-contract.js';
-import type { DownloadGroup, DownloadRow } from './downloads-contract.js';
+import type { DownloadDevice, DownloadGroup, DownloadRow } from './downloads-contract.js';
 
 /** A size in plain words: MB under 1 GB, else GB with one decimal. */
 export const sizeWords = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
@@ -58,6 +58,7 @@ export function rowLine(row: DownloadRow): string {
 
 /** Reads /api/downloads; fast while something moves and the place is open. */
 export function useDownloads(client: SessionClient, enabled: boolean, open: boolean) {
+  const [device, setDevice] = useState<DownloadDevice>();
   const [rows, setRows] = useState<DownloadRow[] | null>(null), [failed, setFailed] = useState(false), [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick(n => n + 1), []);
   const anyBusy = !!rows?.some(busy);
@@ -67,12 +68,12 @@ export function useDownloads(client: SessionClient, enabled: boolean, open: bool
     void client.request({ method: 'GET', path: DOWNLOADS_PATH } as never).then(r => {
       if (!alive) return;
       const items = (r.body as { items?: DownloadRow[] })?.items;
-      if (r.status === 200 && Array.isArray(items)) { setRows(items); setFailed(false); } else setFailed(true);
+      if (r.status === 200 && Array.isArray(items)) { setRows(items); setDevice((r.body as { device?: DownloadDevice }).device); setFailed(false); } else setFailed(true);
     }, () => { if (alive) setFailed(true); });
     const t = setTimeout(() => setTick(n => n + 1), anyBusy ? (open ? 1000 : 3000) : 20000);
     return () => { alive = false; clearTimeout(t); };
   }, [client, enabled, open, tick, anyBusy]);
-  return { rows, failed, reload };
+  return { rows, device, failed, reload };
 }
 
 const CODE_WORDS: Record<string, string> = {
@@ -80,8 +81,15 @@ const CODE_WORDS: Record<string, string> = {
   required: 'downloads.errorRequired', restore: 'downloads.errorRestore', 'not-added': 'downloads.errorNotAdded',
 };
 
-export function DownloadsPlace({ client, rows, failed, reload, say, onMenu, initialFilter = 'all', onAvatars }: {
-  initialFilter?: DownloadFilter; onAvatars?: () => void;
+const systemName = (id: string) => {
+  const [os, arch] = id.split('-');
+  const label = os === 'darwin' ? 'macOS' : os === 'win32' ? 'Windows' : 'Linux';
+  return arch ? label + ' ' + arch.toUpperCase() : label;
+};
+const capacity = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1).replace(/\.0$/, '') + ' GiB' : Math.floor(bytes / 1024 ** 2) + ' MiB';
+
+export function DownloadsPlace({ client, device, rows, failed, reload, say, onMenu, initialFilter = 'all', onAvatars }: {
+  device?: DownloadDevice; initialFilter?: DownloadFilter; onAvatars?: () => void;
   client: SessionClient; rows: DownloadRow[] | null; failed: boolean; reload: () => void;
   say: (text: string, undo?: () => void) => void; onMenu: (e: ReactMouseEvent, items: MenuItem[]) => void;
 }) {
@@ -106,8 +114,10 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu, init
   const shown = rows.filter(row => filter === 'all' || row.group === filter);
   const groups = downloadGroups(shown);
   const sel = shown.find(row => row.id === picked) ?? groups[0]?.rows[0] ?? null;
+  const tooLarge = (row: DownloadRow) => device?.free != null && row.needed != null && device.free < row.needed;
   const main = (row: DownloadRow): [string, () => void] | null =>
-    row.state === 'added' && row.id === 'girru-characters-2d' && onAvatars ? [tr('downloads.preview'), onAvatars]
+    tooLarge(row) ? null
+    : row.state === 'added' && row.id === 'girru-characters-2d' && onAvatars ? [tr('downloads.preview'), onAvatars]
     : row.state === 'available' ? [row.size ? tr('downloads.downloadSize', { size: sizeWords(row.size) }) : tr('downloads.downloadNow'), () => add(row)]
     : row.state === 'paused' ? [tr('downloads.resume'), () => add(row)]
     : row.state === 'failed' ? [tr('downloads.tryAgain'), () => add(row)]
@@ -136,7 +146,8 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu, init
           <span><strong>{row.name}</strong><small>{rowLine(row)}</small>
             {(row.state === 'downloading' || row.state === 'paused') && row.size ? <progress className="st-progress-bar dl-bar" max={row.size} value={row.received} aria-label={tr('downloads.progressOf', { name: row.name })} /> : null}</span>
         </button>
-        {group.key === 'needs' ? <button type="button" className="st-get" onClick={() => setPicked(row.id)}>{tr('downloads.review')}</button>
+        {tooLarge(row) ? <span className="st-chip" data-tone="warn">{tr('downloads.lowDisk')}</span>
+          : group.key === 'needs' ? <button type="button" className="st-get" onClick={() => setPicked(row.id)}>{tr('downloads.review')}</button>
           : row.state === 'downloading' && ours(row) ? <button type="button" className="dk-icon" aria-label={tr('downloads.pause')} title={tr('downloads.pause')} onClick={() => void act(row, 'pause')}><UiIcon name="pause" size={14} /></button>
           : main(row) && !busy(row) ? <button type="button" className="st-get dl-get" onClick={() => { setPicked(row.id); main(row)![1](); }}>{main(row)![0]}</button>
           : row.state === 'added' ? <span className="st-chip" data-tone="ok"><UiIcon name="check" size={11} />{tr('downloads.chipAdded')}</span>
@@ -155,9 +166,12 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu, init
       <dt>{tr('downloads.licence')}</dt><dd>{sel.licence.words || tr('downloads.licenceUnknown')}{sel.licence.terms && <> <a href={sel.licence.terms} target="_blank" rel="noreferrer">{tr('downloads.readTerms')}</a></>}</dd>
       {sel.size !== null && <><dt>{tr('downloads.size')}</dt><dd>{sizeWords(sel.size)}</dd></>}
       {sel.usedBy.length > 0 && <><dt>{tr('downloads.usedBy')}</dt><dd>{sel.usedBy.join(', ')}</dd></>}
+      {!!sel.platforms?.length && <><dt>{tr('downloads.systems')}</dt><dd>{sel.platforms.map(systemName).join(' · ')}</dd></>}
+      {sel.needed != null && <><dt>{tr('downloads.requiredDisk')}</dt><dd>{capacity(sel.needed)}</dd></>}
       <dt>{tr('downloads.state')}</dt><dd>{sel.state === 'added' && sel.id === 'girru-characters-2d' ? tr('downloads.ready') : rowLine(sel)}</dd>
       {sel.accepted?.at && <><dt>{tr('downloads.accepted')}</dt><dd>{new Date(sel.accepted.at).toLocaleDateString()}</dd></>}
     </dl>
+    {tooLarge(sel) && <p className="st-problem" role="status">{tr('downloads.freeMore', { size: Math.ceil((sel.needed! - device!.free!) / 1024 ** 2) + ' MiB' })}</p>}
     {sel.required && <p className="st-help">{tr('downloads.requiredNote')}</p>}
     {problem && <p className="st-problem" role="alert">{problem}</p>}
     <div className="st-inspector-actions">
@@ -168,6 +182,12 @@ export function DownloadsPlace({ client, rows, failed, reload, say, onMenu, init
     </div>
   </aside>;
   return <>
+    {device && <section className="dl-device" aria-label={tr('downloads.device')}>
+      <div><small>{tr('downloads.device')}</small><strong>{systemName(device.platform + '-' + device.arch)}{device.cpu ? ' · ' + device.cpu : ''}</strong></div>
+      <div><small>{tr('downloads.ram')}</small><strong>{capacity(device.ram)}</strong></div>
+      <div><small>{tr('downloads.freeDisk')}</small><strong>{device.free === null ? tr('downloads.unknownDisk') : capacity(device.free)}</strong></div>
+      <button type="button" className="st-get" onClick={reload}>{tr('downloads.refresh')}</button>
+    </section>}
     {sel ? <div className="st-split">{list}{inspector}</div> : list}
     {terms && <Sheet title={tr('downloads.termsTitle', { name: terms.name })} onClose={() => setTerms(null)} actions={<>
       <button type="button" onClick={() => setTerms(null)}>{tr('store.cancel')}</button>

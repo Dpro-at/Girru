@@ -5,7 +5,7 @@
  * Generated from that file; edit both together. Names are the Voice page names (one name per thing).
  */
 /** Hugging Face serves large files from its file hosts after a redirect; only these are followed. */
-export const HF_HOSTS = ['huggingface.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co'];
+export const HF_HOSTS = ['huggingface.co', 'cdn-lfs.hf.co', 'cdn-lfs-us-1.hf.co', 'cdn-lfs-eu-1.hf.co', 'cas-bridge.xethub.hf.co', 'us.aws.cdn.hf.co'];
 
 /** Raw rows; download-list.ts checks them with the rest of the list. */
 export const VOICE_DOWNLOADS: unknown[] = [

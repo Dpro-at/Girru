@@ -198,3 +198,11 @@ test('a set file with a source is fetched from that address and kept under its o
   assert.deepEqual(urls, [`${BASE}config.json`, `${other}model.bin`]);
   assert.equal(readFileSync(join(dir, 'voice-two', 'files', 'tok', 'model.bin'), 'utf8'), 'tokenizer');
 });
+
+test('voice downloads accept the exact publisher CDN and reject unrelated hosts', async () => {
+  const { HF_HOSTS } = await import('../src/services/downloads/voice-downloads.ts');
+  const { checkUrl } = await import('../src/services/net/safe-fetch.ts');
+  assert.equal(checkUrl('https://us.aws.cdn.hf.co/file', HF_HOSTS).hostname, 'us.aws.cdn.hf.co');
+  assert.throws(() => checkUrl('https://us.aws.cdn.hf.co.example.org/file', HF_HOSTS));
+  assert.throws(() => checkUrl('http://us.aws.cdn.hf.co/file', HF_HOSTS));
+});

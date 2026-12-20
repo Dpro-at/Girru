@@ -3,7 +3,7 @@
  * owner route in the auth gate). Agents reach the list and Suggest through MCP with the owner's session;
  * the MCP server never calls add, pause, stop, forget or restore.
  *
- *   GET  /api/downloads                     { items }  (no addresses, no file paths)
+ *   GET  /api/downloads                     { items, device }  (no addresses, no file paths)
  *   POST /api/downloads/:id/add             { accept? }  → { id, state }   400 accept · 409 not-ready/not-here · 507 space
  *   POST /api/downloads/:id/pause           → { id, paused }
  *   POST /api/downloads/:id/stop            → { id, stopped }
@@ -52,7 +52,7 @@ export function downloadsRoutes(get: () => DownloadCentre = downloadCentre) {
     };
     const id = (request: FastifyRequest) => String((request.params as { id: string }).id);
 
-    fastify.get('/api/downloads', { config }, asOwner(null, async () => ({ items: await get().list() })));
+    fastify.get('/api/downloads', { config }, asOwner(null, async () => get().overview()));
     fastify.post('/api/downloads/:id/add', { config }, asOwner('add', async (request) => get().add({ id: id(request), accept: body(request).accept === true })));
     fastify.post('/api/downloads/:id/pause', { config }, asOwner('pause', async (request) => get().pause({ id: id(request) })));
     fastify.post('/api/downloads/:id/stop', { config }, asOwner('stop', async (request) => get().stop({ id: id(request) })));

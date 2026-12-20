@@ -97,3 +97,19 @@ test('characters have a direct download action that becomes Preview when install
   assert.match(render('added'), /dl-get[^>]*>Preview characters/);
   assert.doesNotMatch(render('added'), /Download · 37 MB/);
 });
+
+test('device panel shows the download disk separately from RAM and guards low space', () => {
+  const view = downloadsResponse(DOWNLOADS_PATH, 200, {
+    device: { platform: 'darwin', arch: 'arm64', cpu: 'Apple M6', ram: 32 * 1024 ** 3, free: 0, serial: 'private' },
+    items: [row({ needed: 250 * 1024 ** 2, platforms: ['darwin-arm64', 'unknown'] })],
+  });
+  assert.equal(view.device.serial, undefined);
+  assert.deepEqual(view.items[0].platforms, ['darwin-arm64']);
+  const html = free => renderToStaticMarkup(React.createElement(DownloadsPlace, { rows: view.items, device: { ...view.device, free } }));
+  assert.match(html(0), /Apple M6/);
+  assert.match(html(0), /32 GiB/);
+  assert.match(html(0), /Free up at least 250 MiB/);
+  assert.doesNotMatch(html(0), /Download ·/);
+  assert.match(html(null), /Unknown/);
+  assert.match(html(250 * 1024 ** 2), /Download ·/);
+});

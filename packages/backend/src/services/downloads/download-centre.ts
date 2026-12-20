@@ -9,6 +9,7 @@
  * Owner only: add (accept + download), pause, stop, forget, restore, dismiss.
  * Agents (MCP): list and suggest; a suggestion waits in "Needs you" until the owner decides.
  */
+import { cpus, totalmem } from 'node:os';
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -420,13 +421,18 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     }
   }
 
+  // The page and the preflight use the same remaining bytes, ZIP allowance and safety margin.
+  function spaceNeeded(row: DownloadItem, received: number) {
+    return Math.max(0, (itemBytes(row) ?? 0) - received) + (row.file?.kind === 'zip' ? row.file.bytes : 0) + SPACE_MARGIN;
+  }
+
   async function begin(row: DownloadItem): Promise<DownloadRow['state']> {
     if (jobs.has(row.id)) return 'downloading';
     if (queue.includes(row.id)) return 'waiting';
     if (await kept(row.id)) return 'added';
     const zip = row.file?.kind === 'zip' ? row.file.bytes : 0;
     if (zip > ZIP_MAX_BYTES) throw new DownloadError('This ZIP is larger than we unpack.', 'not-ready');
-    const need = (itemBytes(row) ?? 0) - (await partSize(row)) + zip + SPACE_MARGIN;
+    const need = spaceNeeded(row, await partSize(row));
     const free = await freeBytes(folder);
     if (free < need) throw new DownloadError(`Not enough space: it needs ${sizeWords(need)} free, this computer has ${sizeWords(free)}.`, 'space');
     queue.push(row.id);
@@ -436,6 +442,21 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
   return {
     folder,
+
+    /** Owner's Downloads page only. No hostname, serial number or local path. */
+    async overview() {
+      const [rows, free] = await Promise.all([this.list(), freeBytes(folder).catch(() => NaN)]);
+      const device = {
+        platform, arch, cpu: cpus()[0]?.model.trim().slice(0, 100) ?? '', ram: totalmem(),
+        free: Number.isSafeInteger(free) && free >= 0 ? free : null,
+      };
+      const items = rows.map((row, i) => {
+        const source = list[i];
+        const needsSpace = !row.managed && ['available', 'failed', 'paused'].includes(row.state);
+        return { ...row, platforms: source.platforms, needed: needsSpace ? spaceNeeded(source, row.received ?? 0) : null };
+      });
+      return { device, items };
+    },
 
     /** Every listed item with its state here (the Downloads place and downloads_list). */
     async list(): Promise<DownloadRow[]> {

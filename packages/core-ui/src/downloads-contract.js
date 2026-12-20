@@ -1,7 +1,7 @@
 // Wire contract for App Store › Downloads (DOWNLOADS-01, boards DL1–DL4), shared by the browser
 // client (session.ts) and the local bridge (application-server.cjs).
 //
-//   GET  /api/downloads                 { items }
+//   GET  /api/downloads                 { items, device? }
 //   POST /api/downloads/:id/add         { accept? }   -> { id, state }
 //   POST /api/downloads/:id/pause|stop|forget|dismiss -> { id, … }
 //   POST /api/downloads/restore         { kept }      -> { id }
@@ -59,6 +59,8 @@ export function downloadRow(x) {
     size: Number.isFinite(v.size) && v.size > 0 ? Math.floor(v.size) : null,
     state: DOWNLOAD_STATES.includes(v.state) ? v.state : 'checking',
     received: count(v.received),
+    platforms: Array.isArray(v.platforms) ? v.platforms.filter(p => typeof p === 'string' && /^(darwin|win32|linux)(-(arm64|x64))?$/.test(p)).slice(0, 9) : [],
+    needed: Number.isSafeInteger(v.needed) && v.needed >= 0 ? v.needed : null,
     reason: v.reason === 'not-expected' || v.reason === 'needs-runner' ? v.reason : typeof v.reason === 'string' ? 'other' : null,
     managed: v.managed === true,
     addedAt: when(v.addedAt),
@@ -73,7 +75,13 @@ export function downloadsResponse(path, status, body) {
     return { code };
   }
   const v = record(body) ? body : {};
-  if (path === DOWNLOADS_PATH) return { items: (Array.isArray(v.items) ? v.items : []).slice(0, 500).map(downloadRow).filter(row => row.id) };
+  if (path === DOWNLOADS_PATH) {
+    const d = v.device;
+    const items = (Array.isArray(v.items) ? v.items : []).slice(0, 500).map(downloadRow).filter(row => row.id);
+    if (!record(d) || !['darwin', 'linux', 'win32'].includes(d.platform) || !/^[a-z0-9_]{2,16}$/.test(d.arch) || typeof d.arch !== 'string') return { items };
+    return { items, device: { platform: d.platform, arch: d.arch, cpu: text(d.cpu, 100), ram: count(d.ram),
+      free: Number.isSafeInteger(d.free) && d.free >= 0 ? d.free : null } };
+  }
   const out = { id: ID.test(v.id) ? v.id : '' };
   if (DOWNLOAD_STATES.includes(v.state)) out.state = v.state;
   if (typeof v.kept === 'string' && KEPT.test(v.kept)) out.kept = v.kept;

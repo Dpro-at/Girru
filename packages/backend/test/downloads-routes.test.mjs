@@ -38,6 +38,11 @@ test('the owner lists, adds, forgets and brings back; no addresses or paths are 
   const listed = await app.inject({ method: 'GET', url: '/api/downloads', headers: auth('owner1') });
   assert.equal(listed.statusCode, 200);
   assert.equal(listed.json().items.length, 2);
+  assert.equal(listed.json().device.free, 1e12);
+  assert.equal(listed.json().device.arch, process.arch);
+  assert.ok(listed.json().device.ram > 0);
+  assert.equal(listed.json().items[0].needed, body.length + 200 * 1024 ** 2);
+  assert.deepEqual(Object.keys(listed.json().device).sort(), ['arch', 'cpu', 'free', 'platform', 'ram']);
   assert.doesNotMatch(listed.body, /files\.example\.org|downloads\//);
   const add = await app.inject({ method: 'POST', url: '/api/downloads/team-pictures/add', headers: auth('owner1'), payload: {} });
   assert.equal(add.statusCode, 200);

@@ -73,5 +73,14 @@
   "preview": "Preview characters",
   "guide": "Choose a file to see its details, or select Download to get it on this computer.",
   "ready": "Ready to preview in Avatars",
-  "unavailable": "Not available yet"
+  "unavailable": "Not available yet",
+  "device": "This computer",
+  "ram": "Installed RAM",
+  "freeDisk": "Free on download disk",
+  "refresh": "Refresh",
+  "unknownDisk": "Unknown",
+  "systems": "Supported systems",
+  "requiredDisk": "Free space needed",
+  "lowDisk": "Low disk space",
+  "freeMore": "Free up at least {size} more, then refresh."
 }

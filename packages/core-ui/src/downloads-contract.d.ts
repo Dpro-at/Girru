@@ -3,13 +3,15 @@ export type DownloadState = 'added' | 'downloading' | 'waiting' | 'paused' | 'fa
 export type DownloadRow = {
   id: string; name: string; publisher: string; summary: string; group: DownloadGroup; required: boolean; usedBy: string[];
   licence: { words: string; terms: string | null; accept: boolean };
+  platforms?: string[]; needed?: number | null;
   size: number | null; state: DownloadState; received: number; reason: 'not-expected' | 'needs-runner' | 'other' | null;
   /** Another part of Girru downloads it: no Pause, Stop or Forget here. */
   managed: boolean; addedAt: string | null;
   accepted: { at: string | null } | null;
   suggested: { by: string; why: string; at: string | null } | null;
 };
-export type DownloadsReply = { items: DownloadRow[] };
+export type DownloadDevice = { platform: string; arch: string; cpu: string; ram: number; free: number | null };
+export type DownloadsReply = { items: DownloadRow[]; device?: DownloadDevice };
 export type DownloadActionReply = { id: string; state?: DownloadState; kept?: string };
 export const DOWNLOADS_PATH: '/api/downloads';
 export const DOWNLOADS_RESTORE_PATH: '/api/downloads/restore';
