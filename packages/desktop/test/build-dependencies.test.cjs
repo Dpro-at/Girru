@@ -37,3 +37,20 @@ test('patched packaging dependencies preserve filtering, archives and temporary 
   await new Promise((resolve, reject) => temp.cleanup(error => error ? reject(error) : resolve()));
   assert.equal(fs.existsSync(directory), false);
 });
+
+test('Mac packaging and signing load the same plist adapter and round-trip Info.plist', async t => {
+  const universal = await import(pathToFileURL(builderRequire.resolve('@electron/universal')).href);
+  assert.equal(typeof universal.makeUniversalApp, 'function');
+  const signingRequire = createRequire(builderRequire.resolve('@electron/osx-sign'));
+  const signing = builderRequire('@electron/osx-sign');
+  assert.equal(typeof signing.signAsync, 'function');
+  assert.equal(signingRequire.resolve('plist'), builderRequire.resolve('plist'));
+  const { savePlistFile, parsePlistFile } = builderRequire('./util/plist');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'girru-mac-plist-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const file = path.join(root, 'Info.plist');
+  const info = {CFBundleName:'Girru & Team', NSHighResolutionCapable:true, CFBundleURLTypes:[{CFBundleURLSchemes:['girru']}]};
+  await savePlistFile(file, info);
+  assert.deepEqual(await parsePlistFile(file), info);
+  assert.deepEqual(signingRequire('plist').parse(fs.readFileSync(file, 'utf8')), info);
+});
