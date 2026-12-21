@@ -1,0 +1,10 @@
+{
+  "validation": "輸入的資料無效",
+  "boardClosedAfterReview": "審查後已自動關閉（檢查工具已接受，且檢查清單的每個項目都已完成）。如果尚未完成，請把它移回去。",
+  "authentication": "需要驗證身分",
+  "authorization": "存取遭拒",
+  "notFound": "找不到資源",
+  "conflict": "資源衝突",
+  "rateLimit": "要求次數過多",
+  "internal": "伺服器內部錯誤"
+}
