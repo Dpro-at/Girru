@@ -10,6 +10,8 @@ const README = fileURLToPath(new URL('../README.md', import.meta.url));
 const START = '<!-- contributors:start -->';
 const END = '<!-- contributors:end -->';
 const SKIP = /(\[bot\]$|bot$|^dependabot|^github-actions|^copilot|^claude|^codex)/i;
+// Accounts that say they are operated as AI agents (the list is for people only).
+const AGENT_ACCOUNTS = new Set(['angting-ai']);
 const SIZE = 40;
 
 async function contributors() {
@@ -23,7 +25,7 @@ async function contributors() {
     all.push(...batch);
     if (batch.length < 100) break;
   }
-  return all.filter((c) => c.type === 'User' && !SKIP.test(c.login));
+  return all.filter((c) => c.type === 'User' && !SKIP.test(c.login) && !AGENT_ACCOUNTS.has(c.login.toLowerCase()));
 }
 
 const escape = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
