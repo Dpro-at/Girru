@@ -7,6 +7,16 @@ pull requests and on pushes to `main`. The supported application is the Electron
 `packages/desktop`, with the shared `packages/core-ui` UI and `packages/backend`.
 The retired root Next.js interface and Tauri stub installer are no longer built.
 
+## Website refresh
+
+`website-refresh.yml` runs when a release is published (or by hand) and starts
+the girru.dev build (`deploy.yml` in `Dpro-at/dpro-bot-website`), so the
+download page shows the new version within minutes. It needs the repository
+secret `SITE_DEPLOY_TOKEN`: a fine-grained token limited to the
+`dpro-bot-website` repository with only **Actions: Read and write**. Without
+the secret the job does nothing and the website picks up the release on its
+next scheduled check.
+
 ## Current Desktop Release
 
 `desktop-release.yml` runs only when dispatched manually. It does not publish on
