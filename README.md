@@ -108,18 +108,6 @@ A **Setup** gives you a team with assigned roles, skills, apps and recurring tas
 
 Change roles in **Agents** and schedules in **Board**. When you remove a Setup, Girru keeps agents and tasks you edited and apps another Setup still uses.
 
-<div align="center">
-
-### 💵 Girru became my cash machine
-
-I run all my clients and every project that comes into my company with Girru.<br>
-I also install it for companies that want to run their business with AI, tailored exactly to how they work.
-
-**It can be your cash machine too.** Pick a use case, install its Setup, tailor it to the company and start working.<br>
-No agents to design from scratch. No security, chat or phone system to build. Girru already has them. [See how →](#-build-a-business-with-girru)
-
-</div>
-
 ## 🎯 Real-World Use Cases
 
 A **use case** is the job you want done. A **Setup** is the team and tools you start with.
@@ -159,6 +147,8 @@ A patient calls to move an appointment. Once staff verify the caller’s identit
 </details>
 
 ## 💵 Build a Business with Girru
+
+I run my own company and every client project on Girru, and I set it up for other companies that want to work with AI. You can build the same business.
 
 Girru is open source. **Your expertise is what clients pay for.** You bring their agents, apps and day-to-day work together in one system.
 
