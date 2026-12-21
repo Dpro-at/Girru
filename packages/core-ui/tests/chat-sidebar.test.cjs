@@ -111,7 +111,7 @@ test('CHAT-MODES-01: a project chat shows the Projects place; any other chat sho
   assert.doesNotMatch(recents, /class="chat-project-row"/); assert.doesNotMatch(recents, />Weekly sync</);
 });
 
-test('CH18: an open project shows Memory and Rules rows with counts (owner only); they and the project menu open the project\'s pages', async t => {
+test('CH18: project counts stay scoped and the left project list contains only chats', async t => {
   const { projectCounts } = require('../src/project-links.ts');
   const projects = [{ id: P, slug: 'helios' }, { id: 'p-two', slug: 'two' }];
   const rules = [{ status: 'active', projectId: null }, { status: 'active', projectId: P }, { status: 'suggested', projectId: P }, { status: 'active', projectId: P, paused: true }, { status: 'active', projectId: 'p-two' }];
@@ -130,21 +130,16 @@ test('CH18: an open project shows Memory and Rules rows with counts (owner only)
   const controller = { subscribe: () => () => {}, getSnapshot: () => state, load() {}, open() {}, loadSidebar() {}, saveSidebar() {}, newChatIn() {} };
   const asked = [];
   const client = { getSnapshot: () => ({ user: { role: 'owner' } }), request: async r => { asked.push(r.path); return r.path === '/api/memory/scopes/tree' ? { status: 200, body: { projects: [{ slug: P, memories: 42 }] } } : r.path === '/api/agent-rules' ? { status: 200, body: { rules } } : { status: 404, body: {} }; } };
-  const opened = [];
   const box = document.createElement('div'); document.body.append(box); const root = createRoot(box);
   t.after(async () => { await React.act(async () => root.unmount()); box.remove(); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
-  await React.act(async () => { root.render(React.createElement(ConversationList, { controller, onOpen() {}, botClient: client, onOpenProjectMemory: p => opened.push(['memory', p]), onOpenProjectRules: id => opened.push(['rules', id]) })); });
-  const link = k => box.querySelector(`.chat-project-chats [data-link="${k}"]`);
-  assert.equal(link('memory').textContent, 'Memory42');
-  assert.equal(link('rules').textContent, 'Rules2');
-  await React.act(async () => { link('memory').click(); link('rules').click(); });
-  assert.deepEqual(opened, [['memory', { id: P, slug: 'helios' }], ['rules', P]]);
+  await React.act(async () => { root.render(React.createElement(ConversationList, { controller, onOpen() {}, botClient: client })); });
+  const rows = box.querySelectorAll('.chat-project-chats .chat-row');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].getAttribute('aria-current'), 'true');
+  assert.equal(box.querySelector('.chat-project-chats [data-link]'), null);
+  assert.ok(!asked.some(path => ['/api/memory/scopes/tree', '/api/agent-rules'].includes(path)));
   await React.act(async () => { box.querySelector('.chat-project-row').dispatchEvent(new dom.window.MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 })); });
   const items = [...document.querySelectorAll('[role=menuitem]')].map(x => x.textContent.trim());
-  assert.deepEqual(items.slice(0, 3), ['New chat here', 'Memory', 'Rules'], 'the project menu: New chat here, Memory, Rules');
-  // Without the owner's callbacks (a member) there are no rows and nothing is read.
-  asked.length = 0;
-  await React.act(async () => { root.render(React.createElement(ConversationList, { controller, onOpen() {} })); });
-  assert.equal(link('memory'), null);
-  assert.deepEqual(asked, []);
+  assert.equal(items[0], 'New chat here');
+  assert.ok(!items.includes('Memory') && !items.includes('Rules'));
 });

@@ -1,0 +1,19 @@
+{
+  "folderUnavailable": "無法使用這個資料夾",
+  "botOwnerOnly": "只有擁有者可以使用機器人對話。",
+  "appUnavailable": "這台電腦上沒有 {app}，所以 {agent} 沒有回覆。",
+  "stoppedByOwner": "已停止：你停止了這則回覆。",
+  "stoppedBy": "已由 {name} 停止。",
+  "stoppedTimeout": "已停止：程式設計工具執行超過時間上限。",
+  "stoppedExit": "已停止：程式設計工具結束，結束代碼為 {code}。",
+  "stoppedToolLimit": "已停止：這則回覆用完所有工具步驟，仍沒有最終答案。",
+  "stoppedToolInvalid": "已停止：程式設計工具要求使用 Girru 無法執行的工具格式。",
+  "stoppedTooLarge": "已停止：對話太長，程式設計工具無法處理。請開啟新的對話繼續。",
+  "stoppedMissing": "已停止：這台電腦沒有安裝程式設計工具。",
+  "stoppedNotSignedIn": "已停止：程式設計工具還沒在這台電腦上登入。",
+  "stoppedUsageLimit": "已停止：程式設計工具已達方案用量上限。",
+  "stoppedModel": "已停止：它使用的模型目前無法使用。",
+  "stoppedError": "因為發生錯誤而停止（{code}）。",
+  "toolFormatDropped": "程式設計工具嘗試用 Girru 不會執行的格式呼叫工具，所以沒有執行任何動作。",
+  "voiceUploadsBusy": "同時傳到這個對話的語音訊息太多。"
+}

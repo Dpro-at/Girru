@@ -6,6 +6,7 @@
 //
 // The SQLite file (a temp file, never the real .data) is watched: any
 // agent_permissions statement that reaches SQLite fails the last test.
+import { watchSqlitePrepare } from './fixtures/watch-sqlite-prepare.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
@@ -36,14 +37,9 @@ if (URL_) {
   console.log = () => {}; console.info = () => {};
   const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
   await getDatabase({ path: process.env.DATABASE_PATH }).initialize();
-  const mgr = getDatabase();
-  for (const target of [mgr, mgr.getDb()]) {
-    const original = target.prepare;
-    target.prepare = function (sql) {
-      if (/\bagent_permissions\b/i.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
-      return original.call(this, sql);
-    };
-  }
+  watchSqlitePrepare(getDatabase().getDb(), sql => {
+    if (/\bagent_permissions\b/i.test(String(sql))) sqliteHits.push(String(sql).replace(/\s+/g, ' ').slice(0, 120));
+  });
   const pool = await import('../src/db/pg/pool.ts');
   m = {
     q: (await import('../src/repositories/sql-steps.ts')).q,
