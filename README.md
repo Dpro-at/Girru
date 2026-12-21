@@ -333,6 +333,31 @@ Download Girru for **macOS, Windows or Linux** from [girru.dev](https://girru.de
 
 </details>
 
+## 🙌 Contributors
+
+Thank you to everyone who helps build Girru, from code to translations.
+
+<!-- contributors:start -->
+<p>
+<a href="https://github.com/9mtm" title="9mtm"><img src="https://avatars.githubusercontent.com/u/45152485?v=4&s=80" width="40" height="40" alt="9mtm"></a>
+<a href="https://github.com/angting-ai" title="angting-ai"><img src="https://avatars.githubusercontent.com/u/364003922?v=4&s=80" width="40" height="40" alt="angting-ai"></a>
+<a href="https://github.com/JOEASHE" title="JOEASHE"><img src="https://avatars.githubusercontent.com/u/104248671?v=4&s=80" width="40" height="40" alt="JOEASHE"></a>
+<a href="https://github.com/assemsabry" title="assemsabry"><img src="https://avatars.githubusercontent.com/u/102242727?v=4&s=80" width="40" height="40" alt="assemsabry"></a>
+<a href="https://github.com/shahemtiaj" title="shahemtiaj"><img src="https://avatars.githubusercontent.com/u/92231750?v=4&s=80" width="40" height="40" alt="shahemtiaj"></a>
+<a href="https://github.com/baejungsim591" title="baejungsim591"><img src="https://avatars.githubusercontent.com/u/319909504?v=4&s=80" width="40" height="40" alt="baejungsim591"></a>
+<a href="https://github.com/khoipn21" title="khoipn21"><img src="https://avatars.githubusercontent.com/u/129938185?v=4&s=80" width="40" height="40" alt="khoipn21"></a>
+<a href="https://github.com/samarthputhraya" title="samarthputhraya"><img src="https://avatars.githubusercontent.com/u/260435819?v=4&s=80" width="40" height="40" alt="samarthputhraya"></a>
+<a href="https://github.com/mahdi-taghi" title="mahdi-taghi"><img src="https://avatars.githubusercontent.com/u/106886609?v=4&s=80" width="40" height="40" alt="mahdi-taghi"></a>
+<a href="https://github.com/ardaemirokutan" title="ardaemirokutan"><img src="https://avatars.githubusercontent.com/u/81677791?v=4&s=80" width="40" height="40" alt="ardaemirokutan"></a>
+<a href="https://github.com/afzalsag" title="afzalsag"><img src="https://avatars.githubusercontent.com/u/361239032?v=4&s=80" width="40" height="40" alt="afzalsag"></a>
+<a href="https://github.com/Kiddo4993" title="Kiddo4993"><img src="https://avatars.githubusercontent.com/u/233211146?v=4&s=80" width="40" height="40" alt="Kiddo4993"></a>
+<a href="https://github.com/moamen-ui" title="moamen-ui"><img src="https://avatars.githubusercontent.com/u/23304602?v=4&s=80" width="40" height="40" alt="moamen-ui"></a>
+<a href="https://github.com/RealThanhNguyxn" title="RealThanhNguyxn"><img src="https://avatars.githubusercontent.com/u/274720769?v=4&s=80" width="40" height="40" alt="RealThanhNguyxn"></a>
+<a href="https://github.com/ThanhNguyxn07" title="ThanhNguyxn07"><img src="https://avatars.githubusercontent.com/u/272073999?v=4&s=80" width="40" height="40" alt="ThanhNguyxn07"></a>
+<a href="https://github.com/lj1166" title="lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4&s=80" width="40" height="40" alt="lj1166"></a>
+</p>
+<!-- contributors:end -->
+
 **Created by [9MTM](https://github.com/9mtm) at [Dpro](https://dpro.at/en/).** [LinkedIn](https://www.linkedin.com/in/9mtm/) · [X](https://x.com/9__mtm)
 
 [MIT License](LICENSE) · [Third-party licences](THIRD_PARTY_LICENSES.md)
