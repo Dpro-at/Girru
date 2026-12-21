@@ -25,7 +25,8 @@
   },
   "devDependencies": {
     "electron": "44.9.3",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "plist": "file:scripts/plist-compat"
   },
   "build": {
     "appId": "app.dpro.desktop",
@@ -125,6 +126,7 @@
       "tiny-async-pool": {
         "semver": "5.7.3"
       }
-    }
+    },
+    "plist": "$plist"
   }
 }
