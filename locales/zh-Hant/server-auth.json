@@ -1,0 +1,19 @@
+{
+  "missingCredentials": "缺少登入資訊",
+  "emailAndPasswordAreRequired": "請輸入電子郵件和密碼",
+  "tooManyAttempts": "嘗試次數過多",
+  "tooManyFailedSignIn": "登入失敗次數過多。請在 {minutes} 分鐘{value}後再試一次。",
+  "forbidden": "存取遭拒",
+  "thisAccountUsesADefault": "這個帳號使用預設密碼，已被停用。請從 CLI 重設密碼。",
+  "tooManyVerificationChallenges": "驗證次數過多",
+  "signInIsNotAvailable": "目前無法登入",
+  "unauthorized": "需要驗證身分",
+  "missingOrInvalidAuthorizationHeader": "缺少 Authorization 標頭，或標頭無效",
+  "sessionExpired": "工作階段已過期",
+  "invalidSession": "工作階段無效",
+  "invalidOrExpiredSession": "工作階段無效或已過期",
+  "missingFields": "有欄位未填寫",
+  "currentpasswordAndNewpasswordAreRequired": "請輸入目前的密碼和新密碼",
+  "weakPassword": "密碼強度不足",
+  "currentPasswordIsIncorrect": "目前的密碼不正確"
+}
