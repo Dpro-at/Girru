@@ -1,0 +1,20 @@
+{
+  "correctionSent": "Korrektur an „Gedächtnis › Prüfung“ gesendet. Sie wird nach Ihrer dortigen Bestätigung übernommen.",
+  "correctionNotSentOffline": "Korrektur nicht gesendet (keine Verbindung).",
+  "notTrashed": "Nicht in den Papierkorb verschoben.",
+  "trashed": "In den Papierkorb verschoben. Kein Agent liest diesen Eintrag mehr.",
+  "notTrashedOffline": "Nicht in den Papierkorb verschoben (keine Verbindung).",
+  "restoreComing": "Mit dem nächsten Backend-Update finden Sie die Wiederherstellung unter „Gedächtnis › Papierkorb“.",
+  "notRestored": "Wiederherstellung fehlgeschlagen.",
+  "restored": "Wieder am ursprünglichen Ort.",
+  "notRestoredOffline": "Wiederherstellung fehlgeschlagen (keine Verbindung).",
+  "forgotten": "Endgültig vergessen.",
+  "notForgottenOffline": "Eintrag nicht vergessen (keine Verbindung).",
+  "handoffTooLong": "Verwenden Sie je Eintrag eine kurze Zeile (höchstens 8 pro Liste).",
+  "noteNotSaved": "Notiz nicht gespeichert.",
+  "noteNotSavedOffline": "Notiz nicht gespeichert (keine Verbindung).",
+  "notInTrace": "Dieser Eintrag wurde in der Antwort nicht verwendet.",
+  "notFound": "Der Eintrag oder die Antwort existiert nicht mehr.",
+  "invalidContent": "Geben Sie zuerst den korrigierten Fakt ein.",
+  "failed": "Das hat nicht geklappt."
+}

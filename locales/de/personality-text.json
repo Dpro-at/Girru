@@ -1,0 +1,12 @@
+{
+  "readUnavailable": "Lesen nicht möglich. Keine Entscheidung gesendet. Starten Sie das Einlesen erneut von Hand.",
+  "earlierUnknown": "Ergebnis der früheren Entscheidung unbekannt. Angezeigt wird nur der aktuelle Stand. Eine weitere Entscheidung ist gesperrt.",
+  "deciding": "Entscheidung wird verarbeitet. Nicht erneut senden.",
+  "conflict": "Konflikt. Die aktualisierten Details erfordern eine vollständige neue Prüfung. Keine Entscheidung wird erneut gesendet.",
+  "conflictCode": "Konflikt ({code}). Die aktualisierten Details erfordern eine vollständige neue Prüfung. Keine Entscheidung wird erneut gesendet.",
+  "refused": "Entscheidung abgelehnt. Lesen Sie die Daten vor einer neuen Entscheidung erneut ein. Keine automatische Wiederholung.",
+  "approved": "Genehmigung bestätigt. Eine neue Version der Persönlichkeit wurde übernommen.",
+  "rejected": "Ablehnung bestätigt. Persönlichkeit unverändert.",
+  "outcomeUnknown": "Ergebnis der Entscheidung unbekannt. Nicht erneut senden. Lesen Sie den aktuellen Stand von Hand ein. Das Einlesen belegt nicht den Erfolg dieser Anfrage.",
+  "notSent": "Entscheidung nicht gesendet. Zugriff nicht verfügbar."
+}

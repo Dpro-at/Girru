@@ -1,0 +1,22 @@
+{
+  "memoryNotFound": "Erinnerung nicht gefunden",
+  "invalidMemoryCursor": "Ungültiger Gedächtniscursor",
+  "titleIsRequiredUpTo": "title ist erforderlich (maximal 500 Zeichen)",
+  "typeAndContentAreRequired": "type und content sind erforderlich",
+  "invalidMemoryType": "Ungültiger Erinnerungstyp",
+  "invalidContent": "Ungültiger Inhalt",
+  "importanceMustBe110": "importance muss zwischen 1 und 10 liegen",
+  "invalidMetadata": "Ungültige Metadaten",
+  "expectedversionMustBeAWhole": "expectedVersion muss eine ganze Zahl sein",
+  "queryIsRequired": "query ist erforderlich",
+  "invalidDrawerScope": "Ungültiger Suchbereich im Gedächtnis",
+  "agentNotFound": "Agent nicht gefunden",
+  "textIsRequired": "text ist erforderlich",
+  "memoryidAndTargetlayerAreRequired": "memoryId und targetLayer sind erforderlich",
+  "failedToPromoteMemoryTo": "Erinnerung konnte nicht auf Ebene {targetLayer} hochgestuft werden",
+  "memoryidAndImportancescoreAreRequired": "memoryId und importanceScore sind erforderlich",
+  "confirmReadingChatsAgain": "Erneutes Lesen der Chats bestätigen",
+  "noOwner": "Kein Inhaber",
+  "changeMindReachInApp": "Ändern Sie dies unter Girru › Einstellungen › Berechtigungen",
+  "sendMindReachLevel": "Für level einen dieser Werte senden: projects, read oder change"
+}

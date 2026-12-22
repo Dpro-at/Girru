@@ -14,7 +14,7 @@
   "ready": "Bereit",
   "moreFor": "Mehr für {value}",
   "noHelpersYetAHelper": "Noch keine Helfer. Ein Helfer arbeitet nur für",
-  "andNeverGetsMoreThan": " und darf nie mehr tun als dieser.",
+  "andNeverGetsMoreThan": ", erhält aber nie mehr Rechte als dieser.",
   "thisAgent2": "diesen Agenten",
   "cannotGiveWorkYet": "kann noch keine Arbeit vergeben.",
   "thisComputerDoesNotLet": " Dieser Computer erlaubt Agenten nicht, Arbeit für andere auszuführen.",

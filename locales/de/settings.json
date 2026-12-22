@@ -210,7 +210,7 @@
   "upToDate": "Auf dem neuesten Stand",
   "lastLooked": " · zuletzt geprüft {when}",
   "neverLookedOnline": " · noch nie online geprüft",
-  "localChangeNotInThe": " · lokale Änderungen außerhalb der Updates: {ahead}{value}",
+  "localChangeNotInThe": " · {ahead} Commit{value} nur lokal",
   "checkNow": "Jetzt prüfen",
   "install": "Installieren",
   "runThisInATerminal": "Führen Sie dies in einem Terminal auf diesem Computer aus.",

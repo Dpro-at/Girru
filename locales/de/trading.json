@@ -442,7 +442,7 @@
   "consentExpires": "Einwilligung gültig bis",
   "reviewExpiresLabel": "Prüfung gültig bis",
   "recordedAttempts": "Erfasste Versuche",
-  "attemptsIncludesFailedClaims": "{count} · einschließlich fehlgeschlagener Anforderungsvorgänge",
+  "attemptsIncludesFailedClaims": "{count} · einschließlich fehlgeschlagener Anfragen",
   "noticeCodeRefusedTryAgain": "Code abgelehnt. Versuchen Sie es erneut mit Ihrer Authenticator-App.",
   "noticeReviewExpiredDiscard": "Prüfung abgelaufen. Verwerfen Sie sie und bereiten Sie eine neue Prüfung vor.",
   "noticeConsentInfoUnavailable": "Einwilligungsdaten nicht verfügbar. Eine Einwilligung kann dennoch vorliegen.",

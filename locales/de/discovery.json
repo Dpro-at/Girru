@@ -24,7 +24,7 @@
   "byProjectFolder": "Nach Projektordner",
   "notWatched": "nicht überwacht",
   "foundOnThisComputer": "Auf diesem Computer gefunden",
-  "whatCodingAgentsLeftHere": "Hinterlassenschaften von Programmieragenten: Gedächtnisdateien, Projektnotizen, Befehle, Skills, MCP-Server und SSH-Hosts. Girru liest nur und ändert Ihre Dateien nie.",
+  "whatCodingAgentsLeftHere": "Von Programmieragenten auf diesem Computer erstellt: Gedächtnisdateien, Projektnotizen, Befehle, Skills, MCP-Server und SSH-Hosts. Girru liest nur und ändert Ihre Dateien nie.",
   "filesWereLeftOutCopies": " {leftOut} Dateien wurden ausgelassen: Kopien, Archive und fremder Code.",
   "tickFoldersOnTheLeft": " Markieren Sie links Ordner, um weitere Projekte zu finden.",
   "lastScan": "Letzte Suche {ago}",

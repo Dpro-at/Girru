@@ -1,0 +1,21 @@
+{
+  "encryptedMemoryIsUnavailable": "Verschlüsseltes Gedächtnis nicht verfügbar",
+  "notFound": "Nicht gefunden",
+  "encryptedMemoryOperationUnavailable": "Vorgang für verschlüsseltes Gedächtnis nicht verfügbar",
+  "objectRequestRequired": "Anfrage als Objekt erforderlich",
+  "invalidPagination": "Ungültige Seiteneinteilung",
+  "invalidTextImport": "Ungültiger Textimport",
+  "invalidPinnedFact": "Ungültiger angehefteter Fakt",
+  "invalidAuxiliaryUpdate": "Ungültige Aktualisierung der Zusatzdaten",
+  "invalidRequest": "Ungültige Anfrage",
+  "invalidMemory": "Ungültiger Gedächtniseintrag",
+  "reviewedGraphDecisionRequired": "Geprüfte Entscheidung zum Graphen erforderlich",
+  "hostAuthorizedDocumentRequired": "Vom Host autorisiertes Dokument erforderlich",
+  "invalidDocumentReview": "Ungültige Dokumentprüfung",
+  "explicitReviewedNewContentDecision": "Ausdrückliche, geprüfte Entscheidung zu neuen Inhalten erforderlich",
+  "invalidRecord": "Ungültiger Datensatz",
+  "invalidProposal": "Ungültiger Vorschlag",
+  "reviewedDecisionRequired": "Geprüfte Entscheidung erforderlich",
+  "explicitConfirmationRequired": "Ausdrückliche Bestätigung erforderlich",
+  "thisOperationRequiresAnEncrypted": "Dieser Vorgang erfordert einen verschlüsselten Adapter"
+}

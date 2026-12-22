@@ -41,7 +41,7 @@
   "what": "Was",
   "counting": "Wird gezählt…",
   "agentsReadIn": "{b} Agenten lesen {toLowerCase} in {nameOf}.",
-  "writes": "· schreibt",
+  "writes": " · schreibt",
   "exception2": " · Ausnahme",
   "andMore": "und weitere…",
   "previewBeforeSaving": "Vorschau vor dem Speichern",

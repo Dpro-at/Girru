@@ -275,7 +275,7 @@
   "onlyTheOwnerCanRun": "Nur der Eigentümer kann Befehle ausführen",
   "sendProjectidAndCommandAnd": "Senden Sie projectId und command sowie optional eine Zeitüberschreitung in Millisekunden.",
   "thatProjectHasNoFolder": "Dieses Projekt hat auf diesem Computer keinen Ordner.",
-  "unknownFooterSetting": "Unbekannte Fußzeileneinstellung",
+  "unknownFooterSetting": "Unbekannte Fußleisteneinstellung",
   "missingRequiredFieldsNameUrl": "Fehlende Pflichtfelder: name, url, events",
   "webhookNotFound": "Webhook nicht gefunden",
   "deliveryNotFound": "Zustellung nicht gefunden",

@@ -57,7 +57,7 @@
   "showAll": "Alle anzeigen",
   "loadingSchedules": "Zeitpläne werden geladen…",
   "loadingRuns": "Durchläufe werden geladen…",
-  "subTask": "{label} · Teilaufgaben: {kids}{value}",
+  "subTask": "{label} · {kids} Subtask{value}",
   "foldTheSubTasks": "Teilaufgaben einklappen",
   "showTheSubTasks": "Teilaufgaben anzeigen",
   "subTaskOfAnotherRun": "Teilaufgabe eines anderen Durchlaufs",

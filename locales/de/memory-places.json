@@ -37,7 +37,7 @@
   "lookingAtTheDesign": "Design wird geprüft…",
   "keepDesignMdInThe": "DESIGN.md im Projektordner verwalten",
   "notWritten": "Nicht geschrieben: {problem}",
-  "writtenOnlyBetweenGirruS": "Vor {ago} geschrieben, nur zwischen den Markierungen von Girru. Ihr Text bleibt erhalten.",
+  "writtenOnlyBetweenGirruS": "Geschrieben {ago}, nur zwischen den Markierungen von Girru. Ihr Text bleibt erhalten.",
   "writtenBetweenGirruSMarkers": "Zwischen den Markierungen von Girru geschrieben. Ihr Text bleibt erhalten.",
   "offKeptOnlyInsideGirru": "Aus: nur in Girru gespeichert.",
   "noDesignFoundInThis": "In diesem Projekt wurde noch kein Design gefunden. Girru sucht nach Design-Tokens, Tailwind- und CSS-Farben, Markenrichtlinien und Logodateien und fügt sie automatisch hier hinzu.",

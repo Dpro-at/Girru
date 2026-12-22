@@ -1,0 +1,19 @@
+{
+  "needsTextAndDrawer": "Eine Erinnerung braucht Text (1–{max} Zeichen) und einen Bereich.",
+  "savedSecretsLeftOut_one": "Gespeichert. {count} vertraulicher Wert wurde ausgelassen.",
+  "savedSecretsLeftOut_other": "Gespeichert. {count} vertrauliche Werte wurden ausgelassen.",
+  "alreadyInMemory": "Bereits im Gedächtnis vorhanden und mit diesem Chat verknüpft.",
+  "savedToMemory": "Im Gedächtnis gespeichert.",
+  "nothingLeft": "Nach dem Entfernen vertraulicher Daten bleibt nichts zum Speichern übrig.",
+  "readOnlyStage": "Dieser Testserver lässt keine Gedächtnisänderungen zu.",
+  "conversationGone": "Diese Unterhaltung existiert nicht mehr.",
+  "notSavedCheck": "Erinnerung nicht gespeichert. Prüfen Sie Text und Bereich.",
+  "maybeNotSaved": "Die Erinnerung wurde möglicherweise nicht gespeichert. Der Chat ruft seine Erinnerungen erneut ab.",
+  "proposalUnreadable": "Vorschlag konnte nicht gelesen werden. Versuchen Sie es erneut.",
+  "notSaved": "Nicht gespeichert.",
+  "proposalChanged": "Der Vorschlag hat sich geändert. Lesen Sie ihn vor Ihrer Entscheidung erneut.",
+  "alreadyDecided": "Bereits entschieden.",
+  "memoryChanged": "Die Erinnerung hat sich inzwischen geändert. Es wurde nichts gespeichert.",
+  "notDecided": "Keine Entscheidung gespeichert. Versuchen Sie es erneut.",
+  "decisionMaybeNotSaved": "Die Entscheidung wurde möglicherweise nicht gespeichert. Der Chat ruft seine Erinnerungen erneut ab."
+}

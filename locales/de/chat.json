@@ -322,7 +322,7 @@
   "activityComment": "{who}: „{detail}“",
   "activityArchived": "{who} hat die Karte archiviert",
   "activityRestored": "{who} hat die Karte wiederhergestellt",
-  "toolRunning": "Führt aus",
+  "toolRunning": "Wird ausgeführt",
   "toolRan": "Ausgeführt",
   "toolReading": "Liest",
   "toolRead": "Gelesen",
