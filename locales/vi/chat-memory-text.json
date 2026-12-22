@@ -1,0 +1,19 @@
+{
+  "needsTextAndDrawer": "Mỗi ghi nhớ cần có nội dung (1–{max} ký tự) và một ngăn lưu.",
+  "savedSecretsLeftOut_one": "Đã lưu. Đã bỏ {count} thông tin bí mật.",
+  "savedSecretsLeftOut_other": "Đã lưu. Đã bỏ {count} thông tin bí mật.",
+  "alreadyInMemory": "Đã có trong bộ nhớ; đã liên kết với cuộc trò chuyện này.",
+  "savedToMemory": "Đã lưu vào bộ nhớ.",
+  "nothingLeft": "Sau khi bỏ các thông tin bí mật thì không còn gì để ghi nhớ.",
+  "readOnlyStage": "Máy chủ thử nghiệm này không cho phép thay đổi bộ nhớ.",
+  "conversationGone": "Cuộc trò chuyện này không còn tồn tại.",
+  "notSavedCheck": "Chưa lưu được ghi nhớ. Hãy kiểm tra nội dung và ngăn lưu.",
+  "maybeNotSaved": "Có thể ghi nhớ chưa được lưu. Cuộc trò chuyện đang đọc lại các ghi nhớ.",
+  "proposalUnreadable": "Không đọc được đề xuất. Hãy thử lại.",
+  "notSaved": "Đã từ chối, không lưu.",
+  "proposalChanged": "Đề xuất đã thay đổi; hãy đọc lại trước khi quyết định.",
+  "alreadyDecided": "Đề xuất này đã được quyết định trước đó.",
+  "memoryChanged": "Ghi nhớ vừa được thay đổi ở nơi khác; chưa có gì được lưu.",
+  "notDecided": "Chưa ghi nhận quyết định. Hãy thử lại.",
+  "decisionMaybeNotSaved": "Có thể quyết định chưa được lưu. Cuộc trò chuyện đang đọc lại các ghi nhớ."
+}
