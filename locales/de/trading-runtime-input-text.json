@@ -1,0 +1,10 @@
+{
+  "wholeNumber": "Geben Sie für {label} eine ganze Zahl ein.",
+  "between": "{label} muss zwischen {min} und {max} liegen.",
+  "symbol": "Geben Sie ein gespeichertes Symbol exakt ein.",
+  "side": "Wählen Sie „Kaufen“ oder „Verkaufen“.",
+  "expiry": "Wählen Sie eine gültige Laufzeit.",
+  "amount": "Betrag",
+  "maxAttempts": "Maximale Anzahl an Versuchen",
+  "intervalSeconds": "Intervall in Sekunden"
+}

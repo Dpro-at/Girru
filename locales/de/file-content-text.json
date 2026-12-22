@@ -1,0 +1,4 @@
+{
+  "invalidQuotedCell": "Diese CSV-Datei enthält eine Zelle mit ungültigen Anführungszeichen. Öffnen Sie die Quellansicht, um den Inhalt zu lesen.",
+  "unfinishedQuotedCell": "In dieser CSV-Datei fehlt das schließende Anführungszeichen einer Zelle. Öffnen Sie die Quellansicht, um den Inhalt zu lesen."
+}

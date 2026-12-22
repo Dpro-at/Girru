@@ -1,0 +1,9 @@
+{
+  "notAvailable": "Noch nicht verfügbar.",
+  "notRead": "Die gespeicherten Erinnerungen zu dieser Person konnten nicht gelesen werden.",
+  "notReadOffline": "Die gespeicherten Erinnerungen zu dieser Person konnten nicht gelesen werden (keine Verbindung).",
+  "fileNotSaved": "Die Datei konnte nicht gespeichert werden.",
+  "nothingForgottenWhy": "Es wurde nichts vergessen: {error}.",
+  "nothingForgotten": "Es wurde nichts vergessen.",
+  "unknownOffline": "Das Ergebnis ist unbekannt (keine Verbindung). Öffnen Sie den Personeneintrag erneut, um es zu prüfen."
+}
