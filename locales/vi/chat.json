@@ -126,7 +126,7 @@
   "whenWorkTakes3Or": "Khi công việc cần từ 3 bước trở lên, agent sẽ lập kế hoạch và kế hoạch hiện ở đây.",
   "addToBoard": "Thêm vào bảng",
   "addToBoardB": "Thêm vào bảng (⌘B)",
-  "now": "Đang làm",
+  "now": "Hiện tại",
   "open": "Mở",
   "stop": "Dừng {name}",
   "doneInThisChat": "Đã xong trong cuộc trò chuyện này · {length}",
