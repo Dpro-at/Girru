@@ -294,7 +294,7 @@
   "prDraft": "Bản nháp",
   "checksPass": "Kiểm tra đạt",
   "checksRunning": "Đang kiểm tra",
-  "checksFail": "Kiểm tra lỗi",
+  "checksFail": "Kiểm tra không đạt",
   "thinking": "Đang suy nghĩ",
   "thought": "Đã suy nghĩ",
   "thoughtBriefly": "Đã suy nghĩ nhanh",
