@@ -1,0 +1,19 @@
+{
+  "folderUnavailable": "Dieser Ordner kann nicht verwendet werden",
+  "botOwnerOnly": "Bot-Chats stehen dem Inhaber zur Verfügung.",
+  "appUnavailable": "{app} ist auf diesem Computer nicht verfügbar. Deshalb hat {agent} nicht geantwortet.",
+  "stoppedByOwner": "Gestoppt: Sie haben diese Antwort abgebrochen.",
+  "stoppedBy": "Von {name} gestoppt.",
+  "stoppedTimeout": "Gestoppt: Die Programmier-App hat das Zeitlimit überschritten.",
+  "stoppedExit": "Gestoppt: Die Programmier-App wurde mit dem Exit-Code {code} beendet.",
+  "stoppedToolLimit": "Gestoppt: Alle Werkzeugaufrufe wurden aufgebraucht, ohne dass eine abschließende Antwort vorliegt.",
+  "stoppedToolInvalid": "Gestoppt: Die Programmier-App hat ein Werkzeug in einer Form angefordert, die Girru nicht ausführen kann.",
+  "stoppedTooLarge": "Gestoppt: Die Unterhaltung ist für die Programmier-App zu lang. Starten Sie einen neuen Chat, um fortzufahren.",
+  "stoppedMissing": "Gestoppt: Die Programmier-App ist auf diesem Computer nicht installiert.",
+  "stoppedNotSignedIn": "Gestoppt: Sie sind auf diesem Computer nicht bei der Programmier-App angemeldet.",
+  "stoppedUsageLimit": "Gestoppt: Das Nutzungslimit des Tarifs der Programmier-App wurde erreicht.",
+  "stoppedModel": "Gestoppt: Das verwendete Modell war nicht verfügbar.",
+  "stoppedError": "Wegen eines Fehlers gestoppt ({code}).",
+  "toolFormatDropped": "Die Programmier-App hat ein Werkzeug in einem von Girru nicht unterstützten Format aufgerufen. Es wurde nichts ausgeführt.",
+  "voiceUploadsBusy": "In diesem Chat werden zu viele Sprachnachrichten gleichzeitig gesendet."
+}

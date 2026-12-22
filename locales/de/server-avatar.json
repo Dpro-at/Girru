@@ -1,0 +1,22 @@
+{
+  "avatarNotFound": "Avatar nicht gefunden",
+  "useridIsRequired": "userId ist erforderlich",
+  "textIsRequired": "text ist erforderlich",
+  "audioFileNotFoundAfter": "Audiodatei nach der Sprachsynthese nicht gefunden",
+  "audioFileNotFound": "Audiodatei nicht gefunden",
+  "noFileProvided": "Keine Datei angegeben",
+  "onlyImageFilesAreAllowed": "Nur Bilddateien sind zulässig",
+  "invalidFilename": "Ungültiger Dateiname",
+  "notFound": "Nicht gefunden",
+  "failedToServeLogo": "Logo konnte nicht bereitgestellt werden",
+  "glburlIsRequired": "glbUrl ist erforderlich",
+  "onlyGlbGltfOrFbx": "Nur .glb-, .gltf- oder .fbx-Dateien sind zulässig",
+  "alreadyLocal": "Bereits lokal vorhanden",
+  "noRemoteUrlToDownload": "Keine externe URL zum Herunterladen vorhanden",
+  "avatarModelCouldNotBe": "Das Avatarmodell konnte von dieser URL nicht heruntergeladen werden",
+  "glburlMustBeAString": "glbUrl muss eine Zeichenfolge sein",
+  "unsupportedFileType": "Nicht unterstützter Dateityp: {ext}",
+  "onlyGlbOrFbxAnimation": "Nur Animationsdateien im Format .glb oder .fbx sind zulässig",
+  "animationNotFound": "Animation nicht gefunden",
+  "noAudioFileProvided": "Keine Audiodatei angegeben"
+}

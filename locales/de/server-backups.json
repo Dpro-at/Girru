@@ -1,0 +1,19 @@
+{
+  "kindMustBeManualOr": "kind muss manual oder before-update sein",
+  "yourWorkIsAlreadyKept": "Ihre Arbeit wird bereits online gespeichert",
+  "thatIsNotARecovery": "Das ist kein Wiederherstellungsschlüssel. Er besteht aus 13 Gruppen mit je 4 Buchstaben und Ziffern.",
+  "thisRecoveryKeyDoesNot": "Dieser Wiederherstellungsschlüssel entsperrt Ihre Arbeit auf diesem Server nicht.",
+  "noWorkIsKeptOnline": "In diesem Serverordner ist keine Arbeit online gespeichert.",
+  "startGirruAgainToFinish": "Starten Sie Girru neu, um Ihre Arbeit vollständig zu öffnen.",
+  "chooseYourServer": "Server auswählen",
+  "openThisOnTheComputer": "Öffnen Sie dies direkt auf dem Computer.",
+  "yourOtherComputerCouldNot": "Ihr anderer Computer ist nicht erreichbar. Versuchen Sie es erneut.",
+  "signInFirst": "Melden Sie sich zuerst an",
+  "notYourGirruPassword": "Das ist nicht Ihr Girru-Passwort.",
+  "tooManyTriesWait15": "Zu viele Versuche. Warten Sie 15 Minuten und versuchen Sie es erneut.",
+  "tooManyTriesToday": "Zu viele Versuche heute. Versuchen Sie es morgen erneut.",
+  "setGirruPasswordFirst": "Legen Sie zuerst Ihr Girru-Passwort fest.",
+  "signInGirruAccountFirst": "Melden Sie sich auf diesem Computer zuerst bei Ihrem Girru-Konto an.",
+  "typeGirruPasswordAgain": "Geben Sie Ihr Girru-Passwort erneut ein",
+  "giveServerPasswordOrKey": "Geben Sie das Serverpasswort oder den Serverschlüssel ein"
+}
