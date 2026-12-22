@@ -1,5 +1,5 @@
 {
-  "seenAtStep": "{b} · đã đọc ở bước {step}",
+  "seenAtStep": "{b} · agent đã thấy ở bước {step}",
   "aPageOrFileAsked": "Một trang hoặc tệp yêu cầu agent làm việc mà bạn không hề yêu cầu. Girru đã bỏ qua và tiếp tục tác vụ của bạn.",
   "hideTheText": "Ẩn nội dung",
   "showTheText": "Hiện nội dung",
@@ -78,7 +78,7 @@
   "cannotAnswer": "{name} không thể trả lời: {value}.",
   "youChangedTheTaskAllow": "Bạn đã đổi tác vụ. Cho phép một lần sẽ chạy nội dung này.",
   "stop": "Dừng",
-  "stopAlsoStopsWhatIt": "Dừng (dừng cả những việc agent này đã giao)",
+  "stopAlsoStopsWhatIt": "Dừng (dừng cả phần việc được giao cho agent này)",
   "sReport": "Báo cáo của {name}",
   "someOfTheseFilesChanged": "Một số tệp đã thay đổi sau đó nên chưa hoàn tác gì cả.",
   "itDidNotWorkTry": "Chưa thực hiện được. Hãy thử lại.",
