@@ -622,5 +622,7 @@
   "genvrShowsYourOwn3d": "GenVR shows your own 3D models after its next update.",
   "avatarSize": "Avatar size",
   "avatarSizeHint": "Drag to resize · double-click for full size",
-  "avatarFullSize": "Avatar full size"
+  "avatarFullSize": "Avatar full size",
+  "builtInOrigin": "built into Girru",
+  "extensionOrigin": "set by the extension"
 }

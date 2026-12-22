@@ -202,7 +202,6 @@
   "aDifferentCopyThanThe": "Weicht von der Kopie in Girru ab.",
   "updatingReplacesItsFiles": "Das Update ersetzt die Dateien",
   "theOldFilesAreKept": ". Die alten Dateien bleiben erhalten. Die Berechtigungen ändern sich nicht.",
-  "forTheThatItOn": " für {value} beim nächsten Durchlauf (Nutzung: {value2})",
   "adding": "Wird hinzugefügt…",
   "add2": "Hinzufügen",
   "updating": "Wird aktualisiert…",
@@ -259,5 +258,12 @@
   "lookedJustNow": "Gerade gesucht",
   "lookedAt": "Um {time} gesucht",
   "chipAdd": "Hinzufügen",
-  "chipInGirru": "In Girru"
+  "chipInGirru": "In Girru",
+  "forTheThatItOn_one": " beim nächsten Durchlauf des zugewiesenen Agenten",
+  "forTheThatItOn_other": " beim nächsten Durchlauf der {count} zugewiesenen Agenten",
+  "guideNotes_one": "Hauptanleitung und {count} Notiz",
+  "guideNotes_other": "Hauptanleitung und {count} Notizen",
+  "mainGuideLabel": "Hauptanleitung",
+  "mcpServersLabel": "MCP-Server",
+  "skillsLabel": "Skills"
 }

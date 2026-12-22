@@ -295,7 +295,7 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   const changed = fileReview ? fileReview.rows.filter(r => r.kind !== 'context') : [];
   const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre>
     : fileReview ? <div className="approval-file-first"><pre className="tool-cmd" dir="ltr"><code>{changed.slice(0, 6).map(r => `${r.kind === 'del' ? '-' : '+'} ${r.text}`).join('\n')}</code></pre>
-      <span className="moment-hint">{changed.length > 6 ? tr('chat-moments.more', { value: String(changed.length - 6), value2: String(changed.length - 6 === 1 ? 'line' : 'lines') }) : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>{tr('chat-moments.openInChanges')}</button>}</span></div> : undefined;
+      <span className="moment-hint">{changed.length > 6 ? tr('chat-moments.more', { value: String(changed.length - 6), value2: tr('chat-moments.lineNoun', { count: changed.length - 6 }) }) : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>{tr('chat-moments.openInChanges')}</button>}</span></div> : undefined;
   if (command !== null && !shortCmd) ask.recap += ` The command is longer: ${lines.length} line${lines.length === 1 ? '' : 's'}; open it before you run it.`;
   const details = command !== null ? (shortCmd ? null : <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>)
     : fileReview ? <FileEditReview review={fileReview}/>
@@ -441,7 +441,7 @@ function HandOffMoment({ why, name, agentId, request }: { why: HandOffFailure; n
   const act = timed ? (onDraft && request ? { label: tr('chat-moments.handItAgain'), run: () => onDraft(`Hand this to ${name} again: ${request}`) } : null)
     : onOpenAgent && agentId ? { label: tr('chat-moments.setAModel'), run: () => onOpenAgent(agentId) } : null;
   return <div className="moment-card team-moment" data-tone="needs" role="note">
-    <p><UiIcon name={timed ? 'clock' : 'cpu'} size={14}/>{timed ? tr('chat-moments.ranOutOfTime', { name: String(name) }) : tr('chat-moments.cannotAnswer', { name: String(name), value: String(why === 'no_model' ? 'no model is set' : 'its model is not available') })}</p>
+    <p><UiIcon name={timed ? 'clock' : 'cpu'} size={14}/>{timed ? tr('chat-moments.ranOutOfTime', { name: String(name) }) : tr('chat-moments.cannotAnswer', { name: String(name), value: why === 'no_model' ? tr('chat-moments.noModelSet') : tr('chat-moments.modelUnavailable') })}</p>
     {act && <div className="moment-actions"><button type="button" className="moment-main" onClick={act.run}>{act.label}</button></div>}
   </div>;
 }
@@ -527,7 +527,7 @@ export function ChangesLine({ turn, messageId }: { turn: Turn; messageId: string
   const n = turn.changes.files;
   // CH10: one card — what changed, then Review (main) and Undo.
   return <div className="moment-card changes" role="note">
-    <p><UiIcon name="undo" size={15}/><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: String(n === 1 ? 'file is' : 'files are') }) : tr('chat-moments.changed', { n: String(n), value: String(n === 1 ? 'file' : 'files') })}
+    <p><UiIcon name="undo" size={15}/><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: tr('chat-moments.restoredFiles', { count: n }) }) : tr('chat-moments.changed', { n: String(n), value: tr('chat-moments.fileNoun', { count: n }) })}
       {!undone && turn.changes?.added !== undefined && <> · <span className="diff-add">+{turn.changes.added}</span> <span className="diff-del">−{turn.changes.removed}</span></>}</span></p>
     {files&&<ul className="reply-change-files" aria-label={tr('chat-moments.filesChangedInThisReply')}>{files.changes.map(file=><li key={file.path}><button type="button" disabled={!onReviewFile} title={file.path} onClick={()=>onReviewFile?.(messageId,file.path,files)}><span className="reply-change-path" dir="ltr">{file.path}</span><span className="reply-change-count">{file.added===null||file.removed===null?<span>{tr('chat-moments.binary')}</span>:<><span className="diff-add">+{file.added}</span><span className="diff-del">−{file.removed}</span></>}</span></button></li>)}</ul>}
     {files?.truncated&&<p className="moment-hint">{tr('chat-moments.onlyTheFirst1000Files')}</p>}

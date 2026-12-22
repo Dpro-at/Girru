@@ -335,5 +335,7 @@
   "giphyKeyRemoved": "GIFs kommen wieder über Girru.",
   "giphyKeyRemove": "Meinen GIPHY-Schlüssel entfernen",
   "giphyKeyInvalid": "Das scheint kein GIPHY-Schlüssel zu sein.",
-  "giphyKeyNotSaved": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+  "giphyKeyNotSaved": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
+  "sshKeyNoun_one": "Schlüssel",
+  "sshKeyNoun_other": "Schlüssel"
 }

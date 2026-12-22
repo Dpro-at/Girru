@@ -202,7 +202,6 @@
   "aDifferentCopyThanThe": "A different copy than the one in Girru.",
   "updatingReplacesItsFiles": "Updating replaces its files",
   "theOldFilesAreKept": ". The old files are kept. Their permissions do not change.",
-  "forTheThatItOn": " for the {value} that {value2} it, on their next turn",
   "adding": "Adding…",
   "add2": "Add",
   "updating": "Updating…",
@@ -259,5 +258,12 @@
   "lookedJustNow": "Looked just now",
   "lookedAt": "Looked at {time}",
   "chipAdd": "Add",
-  "chipInGirru": "In Girru"
+  "chipInGirru": "In Girru",
+  "forTheThatItOn_one": " for the agent that has it, on its next turn",
+  "forTheThatItOn_other": " for the {count} agents that have it, on their next turn",
+  "guideNotes_one": "Main guide and {count} note",
+  "guideNotes_other": "Main guide and {count} notes",
+  "mainGuideLabel": "Main guide",
+  "mcpServersLabel": "MCP servers",
+  "skillsLabel": "Skills"
 }

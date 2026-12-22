@@ -8,7 +8,6 @@
   "foldersGirruMayRead": "Ordner, die Girru lesen darf",
   "tickFoldersThenAllowThem": "Markieren Sie Ordner und geben Sie sie gemeinsam frei. Alle Inhalte werden gelesen, auch neue Unterordner. Entfernen Sie das Häkchen, um den Zugriff zu beenden.",
   "listingFolders": "Ordner werden aufgelistet…",
-  "allowFolder": "Ordner freigeben ({length}{value})",
   "saveFolders": "Ordner speichern",
   "folderOrDrivePath": "Ordner- oder Laufwerkspfad",
   "allow": "Zulassen",
@@ -234,5 +233,9 @@
   "resultMerged": "Als ein Projekt angezeigt: {name}. Die Ordner bleiben an ihrem Speicherort.",
   "resultSeparated": "Wieder getrennt angezeigt.",
   "resultNotSuggested": "Wird nicht mehr vorgeschlagen.",
-  "newMessagesSince": " · neue Nachrichten seitdem"
+  "newMessagesSince": " · neue Nachrichten seitdem",
+  "allowFolder_one": "Ordner freigeben ({count})",
+  "allowFolder_other": "Ordner freigeben ({count})",
+  "pendingChanges_one": "{count} Änderung",
+  "pendingChanges_other": "{count} Änderungen"
 }

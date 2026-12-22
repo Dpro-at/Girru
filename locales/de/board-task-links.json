@@ -5,7 +5,6 @@
   "thisTask": "dieser Aufgabe",
   "copyTheLinksOf": "Links von {value} kopieren",
   "taskNotes": "Aufgabennotizen",
-  "agentsRemember": "{count} {value} im Gedächtnis der Agenten",
   "noneYet": "Noch keine",
   "openTheTaskNotesIn": "Aufgabennotizen im Gedächtnis öffnen{value}",
   "openInMemory": "Im Gedächtnis öffnen{value}",
@@ -60,5 +59,7 @@
   "memoryTasksNo": "Gedächtnis › Aufgaben › {no}",
   "memoryTasks": "Gedächtnis › Aufgaben",
   "noneYetLower": "noch keine",
-  "agentFallback": "Agent"
+  "agentFallback": "Agent",
+  "agentsRemember_one": "{count} Eintrag im Gedächtnis der Agenten",
+  "agentsRemember_other": "{count} Einträge im Gedächtnis der Agenten"
 }

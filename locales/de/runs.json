@@ -52,7 +52,7 @@
   "newScheduleN": "Neuer Zeitplan (⌘N)",
   "hideTheDetails": "Details ausblenden",
   "showTheDetails": "Details anzeigen",
-  "theDetailsI": "Details: {value} (⌥⌘I)",
+  "theDetailsI": "{value} (⌥⌘I)",
   "only2": "Nur",
   "showAll": "Alle anzeigen",
   "loadingSchedules": "Zeitpläne werden geladen…",

@@ -129,7 +129,6 @@
   "moveToAnotherDrawer": "In andere Schublade verschieben",
   "nowIn": "Derzeit in {drawerName}",
   "topic": " · Thema {topicKey}",
-  "usedIn": " · verwendet in {usedIn} {value}",
   "moveTo": "Verschieben nach",
   "searchDrawersAndProjects": "Schubladen und Projekte durchsuchen",
   "drawers": "Schubladen",
@@ -669,5 +668,9 @@
   "aFile": "eine Datei",
   "updateNow": "Jetzt aktualisieren",
   "linkedAutomatically": "Automatisch verknüpft ·",
-  "girruFoundThisFolderBy": "Girru hat diesen Ordner anhand des Projektnamens gefunden und verknüpft"
+  "girruFoundThisFolderBy": "Girru hat diesen Ordner anhand des Projektnamens gefunden und verknüpft",
+  "usedIn_one": " · in {count} Antwort verwendet",
+  "usedIn_other": " · in {count} Antworten verwendet",
+  "entryNoun_one": "Erinnerung",
+  "entryNoun_other": "Erinnerungen"
 }

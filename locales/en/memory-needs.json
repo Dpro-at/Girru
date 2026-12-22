@@ -46,7 +46,6 @@
   "show2": "Show",
   "groupBy": "Group by",
   "grouping": "Grouping…",
-  "acceptRoutineConflictsAndImportant": "Accept {count} routine {value}? Conflicts and important facts stay here.",
   "noRoutineFactWaits": "No routine fact waits.",
   "cancel": "Cancel",
   "accept": "Accept {count}",
@@ -109,5 +108,7 @@
   "dataBankAccount": "bank account",
   "dataCard": "card",
   "dataAddress": "address",
-  "dataIdNumber": "ID number"
+  "dataIdNumber": "ID number",
+  "acceptRoutineConflictsAndImportant_one": "Accept {count} routine fact? Conflicts and important facts stay here.",
+  "acceptRoutineConflictsAndImportant_other": "Accept {count} routine facts? Conflicts and important facts stay here."
 }

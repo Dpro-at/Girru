@@ -9,9 +9,7 @@
   "agent": "Agent",
   "all": "All",
   "grouping": "Grouping…",
-  "conflict": " · {conflicts} conflict{value}",
   "reviewer": " · reviewer {groupName}",
-  "acceptRoutine": "Accept {count} routine",
   "conflictsAndImportantFactsStay": "? Conflicts and important facts stay here.",
   "noRoutineFactWaits": "No routine fact waits",
   "accept": "Accept {count}",
@@ -61,5 +59,9 @@
   "foundIn": "Found in {length}",
   "anApprovedLinkHelpsReplies": ". An approved link helps replies connect people, projects and decisions.",
   "approveLink": "Approve link",
-  "inGroup": " in {group}"
+  "inGroup": " in {group}",
+  "conflict_one": " · {count} conflict",
+  "conflict_other": " · {count} conflicts",
+  "acceptRoutine_one": "Accept {count} routine fact",
+  "acceptRoutine_other": "Accept {count} routine facts"
 }

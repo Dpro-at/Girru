@@ -87,7 +87,7 @@ function Question({ c, onOpenChat }: { c: MemoryReviewController; onOpenChat?: (
   if (item.link) { const l = item.link; return <article className="dk-question">
     <h3><UiIcon name="link" size={15}/>{tr('memory-needs.aNewLinkOnThe')}</h3>
     <p className="dk-big">{l.from.name} — {l.type.replace(/_/g, ' ')} → {l.to.name}</p>
-    <p className="fine-print">{trn('memory-needs.foundIn', { length: l.memoryIds.length })} {l.memoryIds.length === 1 ? 'memory' : 'memories'} {trn('memory-needs.anApprovedLinkHelpsReplies', { ago: ago(l.createdAt) })}</p>
+    <p className="fine-print">{trn('memory-needs.foundIn', { length: l.memoryIds.length })} {tr('memory.entryNoun', { count: l.memoryIds.length })} {trn('memory-needs.anApprovedLinkHelpsReplies', { ago: ago(l.createdAt) })}</p>
     <div className="actions"><button type="button" onClick={() => void c.approve('reject')} disabled={s.busy}>{tr('memory-needs.reject')}</button><button type="button" className="primary" onClick={() => void c.approve('approve')} disabled={s.busy}>{tr('memory-needs.approve')}</button></div>
   </article>; }
   if (s.detailBusy) return <p className="dk-empty" role="status">{tr('memory-needs.reading')}</p>;
@@ -168,7 +168,7 @@ function NeedsList({ c, keys }: { c: MemoryReviewController; keys: (e: KeyboardE
           <h4>{tr('memory-needs.groupBy')}</h4>
           <div className="dk-segmented" role="group" aria-label={tr('memory-needs.groupBy')}>{([['kind', 'memory-needs.groupType'], ['scope', 'memory-needs.groupProject'], ['department', 'memory-needs.groupDepartment'], ['agent', 'memory-needs.groupAgent']] as const).map(([v, l]) => <button key={v} type="button" aria-pressed={s.groupBy === v} onClick={() => void c.setGroupBy(v)}>{tr(l)}</button>)}</div>
           {s.groupBy !== 'kind' && <div className="dk-chips">{s.groups === null ? <span className="fine-print">{tr('memory-needs.grouping')}</span> : s.groups.map(g => <button key={g.key} type="button" className="dk-chip-button" aria-pressed={s.group === g.key} onClick={() => c.setGroup(s.group === g.key ? null : g.key)}>{c.groupName(g.key)} <span className="dk-count">{g.count}</span></button>)}</div>}
-          {s.routine ? <div className="dk-ask"><p>{s.routine.count ? tr('memory-needs.acceptRoutineConflictsAndImportant', { count: String(s.routine.count), value: String(s.routine.count === 1 ? 'fact' : 'facts') }) : tr('memory-needs.noRoutineFactWaits')}</p>
+          {s.routine ? <div className="dk-ask"><p>{s.routine.count ? tr('memory-needs.acceptRoutineConflictsAndImportant', { count: s.routine.count }) : tr('memory-needs.noRoutineFactWaits')}</p>
             <div className="actions"><button type="button" onClick={() => c.cancelRoutine()}>{tr('memory-needs.cancel')}</button>{s.routine.count > 0 && <button type="button" className="primary" disabled={s.busy} onClick={() => void c.acceptRoutine()}>{trn('memory-needs.accept', { count: s.routine.count })}</button>}</div></div>
             : <button type="button" disabled={s.busy} onClick={() => void c.previewRoutine()}>{tr('memory-needs.acceptAllRoutine')}</button>}
           <p className="fine-print">{tr('memory-needs.keysJKNextA')}</p>

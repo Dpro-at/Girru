@@ -5,7 +5,6 @@
   "thisTask": "this task",
   "copyTheLinksOf": "Copy the links of {value}",
   "taskNotes": "Task notes",
-  "agentsRemember": "{count} {value} agents remember",
   "noneYet": "None yet",
   "openTheTaskNotesIn": "Open the task notes in Memory{value}",
   "openInMemory": "Open in Memory{value}",
@@ -60,5 +59,7 @@
   "memoryTasksNo": "Memory › Tasks › {no}",
   "memoryTasks": "Memory › Tasks",
   "noneYetLower": "none yet",
-  "agentFallback": "Agent"
+  "agentFallback": "Agent",
+  "agentsRemember_one": "{count} thing agents remember",
+  "agentsRemember_other": "{count} things agents remember"
 }

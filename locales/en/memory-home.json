@@ -45,7 +45,6 @@
   "thisWeek2": "This week",
   "learnedUpdatedForgot": "Learned {created}, updated {updated}, forgot {forgotten}",
   "waitForYou": "; {pending} wait for you",
-  "learnedInTheLast7": "Learned {weekCount}{value} {value2} in the last 7 days.",
   "readTheWeeklySummary": "Read the weekly summary",
   "health": "Health",
   "duplicates": "Duplicates",
@@ -113,5 +112,7 @@
   "lessons": "Lessons",
   "tasks": "Tasks",
   "readByAgents_one": "{count} agents",
-  "readByAgents_other": "{count} agents"
+  "readByAgents_other": "{count} agents",
+  "learnedInTheLast7_one": "Learned {count}{plus} memory in the last 7 days.",
+  "learnedInTheLast7_other": "Learned {count}{plus} memories in the last 7 days."
 }

@@ -50,7 +50,7 @@
   "thisChange": "Diese Änderung",
   "theseChanges": "Diese {length} Änderungen",
   "nobodySAccessToday": "{value} derzeit keine Zugriffsrechte",
-  "accessFor": "Zugriff für",
+  "accessFor": "den Zugriff für",
   "getMore": " ({widened} erhalten mehr Rechte)",
   "getLess": " ({narrowed} erhalten weniger Rechte)",
   "apply": "Anwenden",
@@ -79,5 +79,13 @@
   "thisProject": "diesem Projekt",
   "everywhereSuffix": " (überall)",
   "countOfTotal": "{count} von {total}",
-  "whyProjects": "Grund (Projekte): {why}"
+  "whyProjects": "Grund (Projekte): {why}",
+  "agentNoun_one": "Agenten",
+  "agentNoun_other": "Agenten",
+  "projectNoun_one": "Projekt",
+  "projectNoun_other": "Projekten",
+  "changeVerb_one": "ändert",
+  "changeVerb_other": "ändern",
+  "agentDative_one": "Agenten",
+  "agentDative_other": "Agenten"
 }

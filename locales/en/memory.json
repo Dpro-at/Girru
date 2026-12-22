@@ -129,7 +129,6 @@
   "moveToAnotherDrawer": "Move to another drawer",
   "nowIn": "Now in {drawerName}",
   "topic": " · topic {topicKey}",
-  "usedIn": " · used in {usedIn} {value}",
   "moveTo": "Move to",
   "searchDrawersAndProjects": "Search drawers and projects",
   "drawers": "Drawers",
@@ -669,5 +668,9 @@
   "aFile": "a file",
   "updateNow": "Update now",
   "linkedAutomatically": "Linked automatically ·",
-  "girruFoundThisFolderBy": "Girru found this folder by the project's name and linked it"
+  "girruFoundThisFolderBy": "Girru found this folder by the project's name and linked it",
+  "usedIn_one": " · used in {count} reply",
+  "usedIn_other": " · used in {count} replies",
+  "entryNoun_one": "memory",
+  "entryNoun_other": "memories"
 }

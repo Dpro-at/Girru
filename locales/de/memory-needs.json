@@ -46,7 +46,6 @@
   "show2": "Anzeigen",
   "groupBy": "Gruppieren nach",
   "grouping": "Gruppierung…",
-  "acceptRoutineConflictsAndImportant": "{count} alltägliche {value} annehmen? Konflikte und wichtige Fakten bleiben hier.",
   "noRoutineFactWaits": "Keine alltäglichen Fakten ausstehend.",
   "cancel": "Abbrechen",
   "accept": "{count} annehmen",
@@ -109,5 +108,7 @@
   "dataBankAccount": "Bankkonto",
   "dataCard": "Karte",
   "dataAddress": "Adresse",
-  "dataIdNumber": "Ausweisnummer"
+  "dataIdNumber": "Ausweisnummer",
+  "acceptRoutineConflictsAndImportant_one": "{count} Routineeintrag annehmen? Konflikte und wichtige Fakten bleiben hier.",
+  "acceptRoutineConflictsAndImportant_other": "{count} Routineeinträge annehmen? Konflikte und wichtige Fakten bleiben hier."
 }

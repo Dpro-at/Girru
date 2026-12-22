@@ -30,7 +30,7 @@ export function SshKeysSettings({client,active=true}:{client:SessionClient;activ
  };
  return <div className="ssh-keys">
   <div className="ssh-list-pane">
-   <div className="ssh-list-head"><span>{keys?tr('settings.inSsh', { length: String(keys.length), value: String(keys.length===1?'key':'keys') }):tr('settings.keysInSsh')}</span><IconButton icon="refresh" label={tr('settings.lookAgain')} onClick={()=>setTick(n=>n+1)}/></div>
+   <div className="ssh-list-head"><span>{keys?tr('settings.inSsh', { length: String(keys.length), value: tr('settings.sshKeyNoun', { count: keys.length }) }):tr('settings.keysInSsh')}</span><IconButton icon="refresh" label={tr('settings.lookAgain')} onClick={()=>setTick(n=>n+1)}/></div>
    {failed?<div className="dk-empty"><p>{tr('settings.theKeysCouldNotBe')}</p><button type="button" onClick={()=>setTick(n=>n+1)}>{tr('settings.tryAgain')}</button></div>
    :!keys?<p className="dk-empty" role="status">{tr('settings.looking')}</p>
    :!keys.length?<div className="dk-empty"><UiIcon name="key" size={24}/><p>{tr('settings.noSshKeysOnThis')}</p></div>

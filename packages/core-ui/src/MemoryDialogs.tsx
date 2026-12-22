@@ -17,7 +17,7 @@ export function MoveDialog({ c, from }: { c: MemoryMoveController; from?: string
     <div className="mem-modal-head"><span className="fine-print">{from ?? tr('memory.fromExplorerMoveDrawerOr')}</span><h3 id="mem-move-title">{tr('memory.moveToAnotherDrawer')}</h3></div>
     <div className="mem-modal-quote">
       <span dir="auto">{oneLine(m.text)}</span>
-      <span className="fine-print">{trn('memory.nowIn', { drawerName: drawerName(m.drawerId) })}{m.topicKey ? tr('memory.topic', { topicKey: String(m.topicKey) }) : ''}{s.usedIn !== null ? tr('memory.usedIn', { usedIn: String(s.usedIn), value: String(s.usedIn === 1 ? 'reply' : 'replies') }) : ''}</span>
+      <span className="fine-print">{trn('memory.nowIn', { drawerName: drawerName(m.drawerId) })}{m.topicKey ? tr('memory.topic', { topicKey: String(m.topicKey) }) : ''}{s.usedIn !== null ? tr('memory.usedIn', { count: s.usedIn }) : ''}</span>
     </div>
     <label className="mem-modal-field">{tr('memory.moveTo')}<input type="search" placeholder={tr('memory.searchDrawersAndProjects')} value={s.query} onChange={e => void c.search(e.target.value)}/></label>
     <div className="mem-modal-list" role="listbox" aria-label={tr('memory.drawers')}>

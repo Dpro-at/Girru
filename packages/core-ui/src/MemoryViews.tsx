@@ -205,7 +205,7 @@ export function ItemsView({ c, focused }: { c: MemoryItemsController; focused?: 
       <div className="memory-toolbar">
         <div className="memory-title">
           <h3>{s.open === 'all' ? tr('memory-views.allMemories') : drawerLabel(openDrawer ?? { kind: s.open as Drawer['kind'] })}</h3>
-          <p className="fine-print">{s.open === 'all' ? tr('memory-views.in', { total: String(total), value: String(total === 1 ? 'memory' : 'memories'), length: String(s.drawers.length), value2: String(s.drawers.length === 1 ? 'drawer' : 'drawers') }) : label(KIND_HINT, openKind ?? '', '')}
+          <p className="fine-print">{s.open === 'all' ? tr('memory-views.in', { total: String(total), value: tr('memory.entryNoun', { count: total }), length: String(s.drawers.length), value2: tr('memory-views.drawerNoun', { count: s.drawers.length }) }) : label(KIND_HINT, openKind ?? '', '')}
             {openKind && <> {tr('memory-views.readBy')} {readers.length ? readers.map(n => <span key={n} className="chip">{n}</span>) : tr('memory-views.noAgent')}.</>}</p>
         </div>
         <form className="memory-search" role="search" onSubmit={e => { e.preventDefault(); void c.searchServer(); }}>

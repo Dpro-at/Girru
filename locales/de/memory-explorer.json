@@ -111,5 +111,9 @@
   "sourceMemoryFile": "Gedächtnisdatei",
   "sourceRetention": "Aufbewahrung",
   "importanceN": "Wichtigkeit {n}",
-  "fromAgent": "von {agent}"
+  "fromAgent": "von {agent}",
+  "fileParts_one": " · {count} Dateiausschnitt",
+  "fileParts_other": " · {count} Dateiausschnitte",
+  "wordSearch": "Wortsuche",
+  "semanticSearch": "Bedeutung"
 }

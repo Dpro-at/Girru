@@ -81,5 +81,7 @@
   "typePreference": "Vorliebe",
   "typeSkill": "Fähigkeit",
   "typeRelationship": "Beziehung",
-  "typeTask": "Aufgabe"
+  "typeTask": "Aufgabe",
+  "drawerNoun_one": "Fach",
+  "drawerNoun_other": "Fächern"
 }

@@ -42,7 +42,6 @@
   "askAgain": "Erneut fragen",
   "ask": "Fragen",
   "closeAskAnAgent": "„Agenten fragen“ schließen",
-  "proposedChange": "{length} Änderung vorgeschlagen",
   "discard": "Verwerfen",
   "acceptAll": "Alle übernehmen",
   "accept": "Übernehmen",
@@ -111,5 +110,7 @@
   "theAgent": "der Agent",
   "theAgentCouldNotAnswer": "Der Agent konnte nicht antworten. Versuchen Sie es erneut.",
   "jsonArrayCount": "Array · {count}",
-  "jsonObjectCount": "Objekt · {count}"
+  "jsonObjectCount": "Objekt · {count}",
+  "proposedChange_one": "{count} vorgeschlagene Änderung",
+  "proposedChange_other": "{count} vorgeschlagene Änderungen"
 }

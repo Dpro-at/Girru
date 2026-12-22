@@ -79,5 +79,13 @@
   "thisProject": "this project",
   "everywhereSuffix": " (everywhere)",
   "countOfTotal": "{count} of {total}",
-  "whyProjects": "Why (projects): {why}"
+  "whyProjects": "Why (projects): {why}",
+  "agentNoun_one": "agent",
+  "agentNoun_other": "agents",
+  "projectNoun_one": "project",
+  "projectNoun_other": "projects",
+  "changeVerb_one": "changes",
+  "changeVerb_other": "change",
+  "agentDative_one": "agent",
+  "agentDative_other": "agents"
 }

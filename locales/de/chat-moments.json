@@ -205,5 +205,13 @@
   "storeCouldNotRemove": "Entfernen fehlgeschlagen. Entfernen Sie den Eintrag im Store.",
   "storeLostTrack": "Girru kann die Installation nicht mehr verfolgen. Prüfen Sie den Status im Store.",
   "storeIncluded": "In Girru enthalten",
-  "storeShowAll": "Alle im Store anzeigen"
+  "storeShowAll": "Alle im Store anzeigen",
+  "lineNoun_one": "Zeile",
+  "lineNoun_other": "Zeilen",
+  "fileNoun_one": "Datei",
+  "fileNoun_other": "Dateien",
+  "restoredFiles_one": "Datei",
+  "restoredFiles_other": "Dateien",
+  "noModelSet": "kein Modell eingerichtet",
+  "modelUnavailable": "das Modell ist nicht verfügbar"
 }

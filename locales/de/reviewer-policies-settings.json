@@ -67,5 +67,7 @@
   "turnOffName": "Deaktivieren · {name}",
   "currentRule": "aktuelle Regel",
   "turnOnName": "Aktivieren · {name}",
-  "thisDraft": "dieser Entwurf"
+  "thisDraft": "dieser Entwurf",
+  "ofReviewers": "von",
+  "may": "darf"
 }

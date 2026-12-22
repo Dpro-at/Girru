@@ -81,5 +81,7 @@
   "typePreference": "Preference",
   "typeSkill": "Skill",
   "typeRelationship": "Relationship",
-  "typeTask": "Task"
+  "typeTask": "Task",
+  "drawerNoun_one": "drawer",
+  "drawerNoun_other": "drawers"
 }

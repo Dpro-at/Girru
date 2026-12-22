@@ -804,7 +804,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
       {cardForm && cardsCtl && <ChatCardForm key={cardForm.key} controller={cardsCtl} seed={cardForm} agents={s.agents} onClose={() => setCardForm(null)}/>}
       {catchingUp && <p className="chat-notice" role="status">{tr('chat-view.catchingUp')}</p>}
       {s.elsewhere && s.queue.length > 0 && !s.queuePaused && <p className="chat-notice" role="status">{tr('chat-view.thisChatIsWorkingIn')}</p>}
-      {s.queuePaused && s.queue.length > 0 && <p className="chat-notice" role="status">{tr('chat-view.stoppedTheWaiting')} {s.queue.length === 1 ? tr('chat-view.messageStays') : tr('chat-view.messagesStay')} {tr('chat-view.hereUntilYouSend')} {s.queue.length === 1 ? 'it' : 'them'}.</p>}
+      {s.queuePaused && s.queue.length > 0 && <p className="chat-notice" role="status">{tr('chat-view.stoppedTheWaiting')} {s.queue.length === 1 ? tr('chat-view.messageStays') : tr('chat-view.messagesStay')} {tr('chat-view.hereUntilYouSend')} {tr('chat-view.queuedPronoun', { count: s.queue.length })}.</p>}
       {s.queue.length > 0 && <ul className="chat-queue" aria-label={tr('chat-view.waitingToSend')}>
         {s.queue.map((q, i) => <li key={q.key}>
           <span className="chat-queue-n">{i === 0 ? tr('chat-view.next') : `${i + 1}.`}</span>
@@ -1067,7 +1067,7 @@ function ExportMenu({ client, conversationId, disabled, openKey = 0, bare = fals
 function PaneSwitch({ items, pane, onPane }: { items: { name: PaneName; icon: UiIconName; label: string; badge?: number; dot?: boolean }[]; pane: PaneName | null; onPane: (p: PaneName) => void }) {
   return <div className="pane-switch" role="radiogroup" aria-label={tr('chat-view.sidePanelView')}>{items.map(b =>
     <button key={b.name} type="button" role="radio" aria-checked={pane === b.name} title={b.name === 'tasks' ? 'Tasks (⌥⌘T)' : b.label} onClick={() => onPane(b.name)}>{b.label}
-      {b.badge ? <span className="pane-badge" aria-label={tr('chat-view.forYou', { badge: String(b.badge), value: String(b.badge === 1 ? 'waits' : 'wait') })}>{b.badge}</span> : b.dot ? <span className="pane-dot" aria-label={tr('chat-view.workIsRunning')}/> : null}</button>)}</div>;
+      {b.badge ? <span className="pane-badge" aria-label={tr('chat-view.forYou', { badge: String(b.badge), value: tr('chat-view.waitVerb', { count: b.badge }) })}>{b.badge}</span> : b.dot ? <span className="pane-dot" aria-label={tr('chat-view.workIsRunning')}/> : null}</button>)}</div>;
 }
 
 

@@ -193,7 +193,7 @@ export function HomeView({ c, go }: { c: MemoryScopesController; go: (tab: 'revi
       <section className="mem-card">
         <h3>{tr('memory-home.thisWeek2')}</h3>
         {s.weekly ? <p>{trn('memory-home.learnedUpdatedForgot', { created: s.weekly.totals.created, updated: s.weekly.totals.updated, forgotten: s.weekly.totals.forgotten })}{s.weekly.totals.pending ? tr('memory-home.waitForYou', { pending: String(s.weekly.totals.pending) }) : ''}.</p>
-          : <p>{s.weekCount === null ? '…' : tr('memory-home.learnedInTheLast7', { weekCount: String(s.weekCount), value: String(s.weekMore ? '+' : ''), value2: String(s.weekCount === 1 ? 'memory' : 'memories') })}</p>}
+          : <p>{s.weekCount === null ? '…' : tr('memory-home.learnedInTheLast7', { count: s.weekCount, plus: s.weekMore ? '+' : '' })}</p>}
         {s.weekly?.text && <details className="mem-weekly"><summary>{tr('memory-home.readTheWeeklySummary')}</summary><p className="mem-weekly-text">{s.weekly.text}</p></details>}
       </section>
       <button type="button" className="mem-card mem-health-card" onClick={() => go('health')}>

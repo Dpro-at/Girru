@@ -305,7 +305,7 @@
   "willRunWithoutAskingMe": "ohne Rückfrage bei mir ausgeführt wird.",
   "willBeA": "{bdi} wird als {value} eingestellt",
   "andWillAskYouBefore": ", fragt Sie aber zuerst bei: {join}",
-  "andWillWorkOnIts": " und arbeitet selbstständig",
+  "andWillWorkOnIts": ", arbeitet aber selbstständig",
   "readPermissionsAgain": "Berechtigungen erneut lesen",
   "savePermissions": "Berechtigungen speichern",
   "joinedYourTeam": "{bdi} ist jetzt in Ihrem Team.",
@@ -622,5 +622,7 @@
   "genvrShowsYourOwn3d": "Nach dem nächsten Update zeigt GenVR Ihre eigenen 3D-Modelle an.",
   "avatarSize": "Avatargröße",
   "avatarSizeHint": "Zum Ändern der Größe ziehen · Doppelklick für volle Größe",
-  "avatarFullSize": "Avatar in voller Größe"
+  "avatarFullSize": "Avatar in voller Größe",
+  "builtInOrigin": "in Girru integriert",
+  "extensionOrigin": "von der Erweiterung festgelegt"
 }

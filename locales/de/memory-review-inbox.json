@@ -9,9 +9,7 @@
   "agent": "Agent",
   "all": "Alle",
   "grouping": "Wird gruppiert…",
-  "conflict": " · {conflicts} Konflikt{value}",
   "reviewer": " · Prüfung durch {groupName}",
-  "acceptRoutine": "{count} Routineeinträge annehmen",
   "conflictsAndImportantFactsStay": "? Konflikte und wichtige Fakten bleiben hier.",
   "noRoutineFactWaits": "Keine Routineeinträge offen",
   "accept": "{count} annehmen",
@@ -61,5 +59,9 @@
   "foundIn": "Gefunden in {length}",
   "anApprovedLinkHelpsReplies": ". Eine genehmigte Verknüpfung hilft dabei, in Antworten Zusammenhänge zwischen Personen, Projekten und Entscheidungen herzustellen.",
   "approveLink": "Verknüpfung genehmigen",
-  "inGroup": " in {group}"
+  "inGroup": " in {group}",
+  "conflict_one": " · {count} Konflikt",
+  "conflict_other": " · {count} Konflikte",
+  "acceptRoutine_one": "{count} Routineeintrag annehmen",
+  "acceptRoutine_other": "{count} Routineeinträge annehmen"
 }

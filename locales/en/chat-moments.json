@@ -205,5 +205,13 @@
   "storeCouldNotRemove": "It could not be removed. Remove it in the Store.",
   "storeLostTrack": "Girru lost track of the install. Check it in the Store.",
   "storeIncluded": "Comes with Girru",
-  "storeShowAll": "Show all in the Store"
+  "storeShowAll": "Show all in the Store",
+  "lineNoun_one": "line",
+  "lineNoun_other": "lines",
+  "fileNoun_one": "file",
+  "fileNoun_other": "files",
+  "restoredFiles_one": "file is",
+  "restoredFiles_other": "files are",
+  "noModelSet": "no model is set",
+  "modelUnavailable": "its model is not available"
 }

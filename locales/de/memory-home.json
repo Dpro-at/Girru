@@ -45,7 +45,6 @@
   "thisWeek2": "Diese Woche",
   "learnedUpdatedForgot": "{created} gelernt, {updated} aktualisiert, {forgotten} vergessen",
   "waitForYou": ", {pending} warten auf Sie",
-  "learnedInTheLast7": "In den letzten 7 Tagen {weekCount}{value} {value2} gelernt.",
   "readTheWeeklySummary": "Wochenzusammenfassung lesen",
   "health": "Zustand",
   "duplicates": "Duplikate",
@@ -113,5 +112,7 @@
   "lessons": "Erkenntnisse",
   "tasks": "Aufgaben",
   "readByAgents_one": "{count} Agent",
-  "readByAgents_other": "{count} Agenten"
+  "readByAgents_other": "{count} Agenten",
+  "learnedInTheLast7_one": "In den letzten 7 Tagen {count}{plus} Erinnerung gespeichert.",
+  "learnedInTheLast7_other": "In den letzten 7 Tagen {count}{plus} Erinnerungen gespeichert."
 }
