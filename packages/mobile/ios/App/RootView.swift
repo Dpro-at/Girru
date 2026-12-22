@@ -72,9 +72,17 @@ struct RootView: View {
         case .paired(let computer):
             MainTabs(computer: computer, model: model)
         case .notPaired:
-            PairingView(endReason: nil)
+            unpaired(endReason: nil)
         case .ended(let reason):
-            PairingView(endReason: reason)
+            unpaired(endReason: reason)
+        }
+    }
+
+    @ViewBuilder private func unpaired(endReason: PairingEndReason?) -> some View {
+        if model.showsDemo, let page = DemoPage.shared {
+            DemoView(page: page)
+        } else {
+            PairingView(endReason: endReason)
         }
     }
 }

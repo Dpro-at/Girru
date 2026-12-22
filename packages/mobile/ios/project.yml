@@ -40,6 +40,12 @@ targets:
       - Storage
       # NotPaired.html is copied as a bundle resource (XcodeGen default for .html).
       - Web
+      # The demo page, made by packages/mobile/demo/prepare.mjs and never committed;
+      # an app built without it simply has no "Try the demo" button.
+      - path: DemoPage
+        type: folder
+        optional: true
+        buildPhase: resources
       - Sources/GirruCore
     settings:
       base:

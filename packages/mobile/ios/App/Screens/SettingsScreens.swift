@@ -472,9 +472,9 @@ enum PhoneLook {
     static func languageName(_ code: String) -> String { languages.first { $0.code == code }?.own ?? "System" }
     /// What the page reads from window.girruShell: only a known language passes. The page's
     /// light or dark follows the web view, which follows this phone's choice (see GirruApp).
-    static func shellScript(language lang: String) -> String {
+    static func shellScript(language lang: String, demo: Bool = false) -> String {
         let language = languages.contains { $0.code == lang } ? lang : "system"
-        return "window.girruShell = Object.freeze({ platform: 'ios', bridge: 1, language: '\(language)' });"
+        return "window.girruShell = Object.freeze({ platform: 'ios', bridge: 1, language: '\(language)'\(demo ? ", demo: true" : "") });"
     }
     /// Light or dark for every window of the app (SwiftUI's preferredColorScheme does not go back to "system" reliably).
     @MainActor static func apply(_ value: String) {

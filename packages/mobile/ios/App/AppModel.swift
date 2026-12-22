@@ -51,6 +51,8 @@ enum LinkRefusal: Error {
 final class AppModel: ObservableObject {
     @Published private(set) var pairing: PairingState
     @Published var notice: String?
+    /// "Try the demo": the same pages on sample data, until the visitor leaves it. Never saved.
+    @Published var showsDemo = false
     /// The full parameters of a cut-short approval, shown before Approve signs.
     @Published var fullView: ApprovalDetail?
 

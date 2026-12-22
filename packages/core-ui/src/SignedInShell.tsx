@@ -433,8 +433,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
         <button type="button" className="tool" aria-label={phone ? (rail ? tr('shell.closeTheChatList') : tr('shell.chats')) : rail ? tr('shell.hideTheSidebar') : tr('shell.showTheSidebar')} title={phone ? undefined : rail ? tr('shell.hideTheSidebar2') : tr('shell.showTheSidebar2')} aria-pressed={rail} onClick={() => setRail(v => !v)}><UiIcon name="sidebar" size={14}/></button>
         {/* CHAT-MODES-01: Back and Forward through the opened chats are keyboard only (⌘[ and ⌘]). */}
       </div>
-      {/* CHAT-MODES-01: one switch for the ways of working: Chat, Bot (owner) and Code. */}
-      {chat && modeSwitch('titlebar-modes')}
+      {/* CHAT-MODES-01: one switch for the ways of working: Chat, Bot (owner) and Code. On the phone it sits in the chat drawer only. */}
+      {chat && !phone && modeSwitch('titlebar-modes')}
       <p className="titlebar-title">{page === 'chat' && activeProject && <span className="titlebar-tile" aria-hidden="true"><UiIcon name="folder" size={12}/></span>}{page === 'chat' && active && chat ? (renamingTitle
         ? <input className="titlebar-rename" autoFocus aria-label={tr('shell.chatName')} defaultValue={active.title ?? ''} maxLength={120}
             onKeyDown={e => { if (e.key === 'Enter') { void chat.rename(active.id, e.currentTarget.value); setRenamingTitle(false); } else if (e.key === 'Escape') setRenamingTitle(false); }}
