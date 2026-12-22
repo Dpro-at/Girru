@@ -458,6 +458,7 @@ enum PhoneLook {
         ("en", "English", "English"),
         ("ar", "العربية", "Arabic"),
         ("bn", "বাংলা", "Bengali"),
+        ("de", "Deutsch", "German"),
         ("fa", "فارسی", "Persian"),
         ("fil", "Filipino", "Filipino"),
         ("ja", "日本語", "Japanese"),
