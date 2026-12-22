@@ -8,7 +8,7 @@ import {StoreIcon} from './StoreView';
 import type {MenuItem} from './desktop-ui';
 import {storeSetupPath,storeSetupAddPath,storeSetupRemovePath,storeSetupJobPath} from './apps-contract.js';
 import type {StoreData,StoreItem,SetupPage as SetupState,SetupJob,SetupChange,SetupPartView} from './apps-contract.js';
-import { tr, trn, dateLocale } from './i18n';
+import { tr, trn, dateLocale, joinNames } from './i18n';
 
 /**
  * Setups (SETUPS-01, boards SU1–SU5): ready companies from the Store. The place is a grid of
@@ -135,7 +135,7 @@ export function SetupPage({client,data,useMedia,item,onChanged,onOpenAgent,onOpe
    <p>{tr('store.itAdds')}</p>
    <ul className="st-asks">
     <li><UiIcon name="users" size={13}/>{setup.team.length} agents: {setup.team.map(m=>m.name).join(', ')}{tr('store.youCanRenameThemLater')}</li>
-    {newApps.length>0&&<li><UiIcon name="puzzle" size={13}/><span>{tr('store.theApps')} {newApps.map(a=>a.item?.name??a.id).join(' and ')}.{newApps.flatMap(a=>a.item?.permissions??[]).length>0&&<ul className="st-asks st-asks-sub">{newApps.flatMap(a=>(a.item?.permissions??[]).map(p=><li key={a.id+p}><UiIcon name="shield" size={12}/>{a.item?.name}: {p}</li>))}</ul>}</span></li>}
+    {newApps.length>0&&<li><UiIcon name="puzzle" size={13}/><span>{tr('store.theApps')} {joinNames(newApps.map(a=>a.item?.name??a.id))}.{newApps.flatMap(a=>a.item?.permissions??[]).length>0&&<ul className="st-asks st-asks-sub">{newApps.flatMap(a=>(a.item?.permissions??[]).map(p=><li key={a.id+p}><UiIcon name="shield" size={12}/>{a.item?.name}: {p}</li>))}</ul>}</span></li>}
     <li><UiIcon name="star" size={13}/>{trn('store.skillsForThemFromThe', { length: skills.length })}</li>
     <li><UiIcon name="note" size={13}/>{tr('store.oneNoteAboutYourCompany')}</li>
     <li><UiIcon name="clock" size={13}/>{trn('store.regularTasksOnYourBoard', { length: setup.work.length })}</li>

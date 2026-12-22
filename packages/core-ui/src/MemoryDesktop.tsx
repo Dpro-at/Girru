@@ -72,7 +72,7 @@ import { staysLocalDefault } from './project-files';
 import { ProjectFilesController, bridgeProjectFor } from './project-files';
 import { CompareSheet, ProjectFilesInspector, ProjectFilesView, ProjectSwitches, projectFilesMenu } from './MemoryProjectFiles';
 import { FilesView, GroupView, TrashView } from './MemoryPlaces';
-import { tr as i18nTr, trn as i18nTrn, dateLocale } from './i18n';
+import { tr as i18nTr, trn as i18nTrn, dateLocale, joinNames } from './i18n';
 import { MemoryCameFrom } from './MemoryCameFrom';
 
 /** Where a memory came from, as a kind icon and a short word (board rule 13: show things, not codes). */
@@ -1169,7 +1169,7 @@ function GroupSheet({ k, projects, onClose }: { k: K; projects: string[]; onClos
   const make = async () => { if (await d.createGroup(name, chosen)) onClose(); };
   return <Sheet title={i18nTr('memory-desktop.newGroup')} onClose={onClose} actions={<><button type="button" onClick={onClose}>{i18nTr('memory-desktop.cancel')}</button><button type="button" className="primary" disabled={!name.trim() || ds.groups === 'missing'} onClick={() => void make()}>{i18nTr('memory-desktop.makeGroup')}</button></>}>
     <label className="dk-field">{i18nTr('memory-desktop.name')}<input autoFocus value={name} maxLength={80} placeholder={i18nTr('memory-desktop.eGAClientOr')} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && name.trim()) { e.preventDefault(); void make(); } }}/></label>
-    <p className="fine-print">{names.length ? `${names.join(' and ')}. ` : ''}{i18nTr('memory-desktop.callItAfterAClient')}</p>
+    <p className="fine-print">{names.length ? `${joinNames(names)}. ` : ''}{i18nTr('memory-desktop.callItAfterAClient')}</p>
     {projects.length === 1 && groups.length > 0 && <div className="dk-pick" role="listbox" aria-label={i18nTr('memory-desktop.orMoveToAGroup')}>{groups.map(g => <button key={g.id} type="button" role="option" aria-selected={false} onClick={() => { void d.moveToGroup(projects[0], g.id); onClose(); }}><Tile name={g.name}/><span>{i18nTrn('memory-desktop.moveTo', { name: g.name })}</span></button>)}</div>}
     <details><summary>{i18nTr('memory-desktop.moreProjects')}</summary><div className="dk-checks">{all.map(p => <label key={p.slug}><input type="checkbox" checked={chosen.includes(p.slug)} onChange={e => setChosen(c => e.target.checked ? [...c, p.slug] : c.filter(x => x !== p.slug))}/><Tile name={p.name}/>{p.name}</label>)}</div></details>
     {ds.groups === 'missing' && <p className="dk-inline-notice">{i18nTr('memory-desktop.groupsOfProjectsArriveWith2')}</p>}

@@ -46,6 +46,15 @@ test('withNodes puts links and code into translated text without HTML', () => {
   assert.equal(renderToStaticMarkup(React.createElement('p', null, i18n.withNodes('<b>x</b> {a}', { a: 'y' }))), '<p>&lt;b&gt;x&lt;/b&gt; y</p>', 'translated text is never HTML');
 });
 
+test('a German computer gets German by itself, in the window and the desktop menus', () => {
+  const metas = Object.fromEntries(fs.readdirSync(path.resolve(__dirname, '../../../locales')).filter(d => fs.existsSync(path.resolve(__dirname, '../../../locales', d, 'meta.json')))
+    .map(d => [`../../../locales/${d}/meta.json`, JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../locales', d, 'meta.json'), 'utf8'))]));
+  const list = i18n.availableLanguages(metas);
+  for (const tag of ['de', 'de-DE', 'de-AT', 'de-CH']) assert.equal(i18n.pickLanguage('system', [tag, 'en-US'], list).code, 'de', tag);
+  assert.equal(i18n.pickLanguage('en', ['de-AT'], list).code, 'en', 'a chosen language stays');
+  for (const tag of ['ar-SA', 'fr-FR', 'zh-TW']) assert.equal(i18n.pickLanguage('system', [tag], list).code, 'en', `${tag} is not finished yet`);
+});
+
 test('language choice: a chosen language wins; "system" follows the computer only to reviewed translations', () => {
   const list = [lang('en'), lang('ar', 'rtl', 'draft'), lang('de'), lang('pt-BR'), lang('zh-Hant')];
   assert.equal(i18n.pickLanguage('system', ['ar-SA', 'en-US'], list).code, 'en', 'a draft is not chosen automatically');

@@ -19,6 +19,11 @@
 "Done" = "Fertig";
 "Later" = "Später";
 "Try again" = "Erneut versuchen";
+"This is the demo" = "Das ist die Demo";
+"Leave demo" = "Demo verlassen";
+"Stay in the demo" = "In der Demo bleiben";
+"Settings appear here once this phone is paired with your computer." = "Die Einstellungen erscheinen hier, sobald dieses Smartphone mit Ihrem Computer gekoppelt ist.";
+"Demo – sample data" = "Demo – Beispieldaten";
 "Look" = "Ansehen";
 "This phone" = "Dieses Smartphone";
 "Anywhere" = "Überall";
@@ -87,6 +92,7 @@
 "Pair with your computer" = "Mit Ihrem Computer koppeln";
 "On your computer, open Girru, then Settings › Phone. A code appears there." = "Öffnen Sie auf Ihrem Computer Girru und dann Einstellungen › Smartphone. Dort erscheint ein Code.";
 "Scan the code" = "Code scannen";
+"Try the demo" = "Demo ausprobieren";
 "Type the code instead" = "Code von Hand eingeben";
 "Your chats stay on your computer. You approve this phone there." = "Ihre Chats bleiben auf Ihrem Computer. Dort genehmigen Sie dieses Smartphone.";
 "Pair with %@" = "Mit %@ koppeln";
@@ -108,9 +114,3 @@
 "Scan a new code" = "Neuen Code scannen";
 "Pair this phone again?" = "Dieses Smartphone erneut koppeln?";
 "This phone forgets %@ and opens the camera. On the computer, open Settings › Phone › Connect a phone. Your chats stay on the computer." = "Dieses Smartphone vergisst %@ und öffnet die Kamera. Öffnen Sie auf dem Computer Einstellungen › Smartphone › Smartphone verbinden. Ihre Chats bleiben auf dem Computer.";
-"Try the demo" = "Demo ausprobieren";
-"Demo – sample data" = "Demo – Beispieldaten";
-"Leave demo" = "Demo verlassen";
-"This is the demo" = "Das ist die Demo";
-"Settings appear here once this phone is paired with your computer." = "Die Einstellungen erscheinen hier, sobald dieses Smartphone mit Ihrem Computer gekoppelt ist.";
-"Stay in the demo" = "In der Demo bleiben";

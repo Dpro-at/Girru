@@ -53,8 +53,6 @@
   "itLeavesTheTeamFor": "سيغادر الفريق نهائيًا. لا يمكن التراجع عن ذلك.",
   "upTo": "إلى {up}.",
   "agentsMove": "ينتقل {length} من الوكلاء",
-  "itsSubAgent": "وكيله الفرعي",
-  "removedWithIt": "يُزال معه.",
   "findAnAgent": "البحث عن وكيل",
   "reportsTo2": "يتبع لـ",
   "isUnder": "{value} تابع لـ {value2}",

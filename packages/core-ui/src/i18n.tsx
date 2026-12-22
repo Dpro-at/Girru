@@ -174,6 +174,10 @@ export const tr: Translate = (key, vars) => current.t(key, vars);
 /** Like `tr`, with React nodes (a link, `<b>`, a component) for `{name}` placeholders. */
 export const trn: TranslateNodes = (key, nodes, vars) => current.tn(key, nodes, vars);
 
+/** Names in one sentence, joined the way the language on screen does it: "Leo and Sam", "Leo und Sam". */
+export function joinNames(names: readonly string[]): string {
+  try { return new Intl.ListFormat(current.lang, { type: 'conjunction' }).format(names); } catch { return names.join(', '); }
+}
 /**
  * The locale for dates and times on screen: the app's language, so an Arabic window shows
  * Arabic month names and AM/PM words. With English on screen it stays the computer's own
