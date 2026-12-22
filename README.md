@@ -277,10 +277,18 @@ For sensitive work, review the deployment, provider agreements and applicable re
 - 🎭 **Avatars and voices.** Give agents distinct characters and select voices through supported speech engines.
 
 <p align="center">
-  <img src="docs/images/readme/avatar-team.jpg" alt="Girru characters in different styles: a blocky robot with a laptop, two illustrated people, an anime adventurer, a stick figure and eight small shape buddies" width="760">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/avatar-team-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/avatar-team-light.svg">
+    <img src="docs/images/readme/avatar-team-light.svg" alt="Girru characters in different styles: a blocky robot with a laptop, two illustrated people, an anime adventurer, a stick figure and eight small shape buddies" width="760">
+  </picture>
 </p>
 <p align="center">
-  <img src="docs/images/readme/avatar-styles.jpg" alt="Ten illustrated characters showing different Girru avatar styles" width="760"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/avatar-faces-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/avatar-faces-light.svg">
+    <img src="docs/images/readme/avatar-faces-light.svg" alt="Ten Girru avatars blinking, talking and laughing" width="760">
+  </picture><br>
   <sub>Avatar styles · Design concepts</sub>
 </p>
 
