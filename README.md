@@ -108,6 +108,24 @@ A **Setup** gives you a team with assigned roles, skills, apps and recurring tas
 
 Change roles in **Agents** and schedules in **Board**. When you remove a Setup, Girru keeps agents and tasks you edited and apps another Setup still uses.
 
+<p align="center"><b>Give every agent its own face.</b></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/avatar-team-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/avatar-team-light.svg">
+    <img src="docs/images/readme/avatar-team-light.svg" alt="Girru characters in different styles: a blocky robot with a laptop, two illustrated people, an anime adventurer, a stick figure and eight small shape buddies" width="640">
+  </picture>
+</p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/avatar-faces-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/avatar-faces-light.svg">
+    <img src="docs/images/readme/avatar-faces-light.svg" alt="Ten Girru avatars blinking, talking and laughing" width="640">
+  </picture><br>
+  <sub>Avatar styles · Design concepts</sub>
+</p>
+
 ## 🎯 Real-World Use Cases
 
 A **use case** is the job you want done. A **Setup** is the team and tools you start with.
@@ -275,22 +293,6 @@ For sensitive work, review the deployment, provider agreements and applicable re
 - 🕹️ **Games.** Design levels, set rules and test how characters respond to players.
 - 🎬 **Films (planned).** Stage a scene, direct characters and shoot it from different camera angles.
 - 🎭 **Avatars and voices.** Give agents distinct characters and select voices through supported speech engines.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/avatar-team-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/avatar-team-light.svg">
-    <img src="docs/images/readme/avatar-team-light.svg" alt="Girru characters in different styles: a blocky robot with a laptop, two illustrated people, an anime adventurer, a stick figure and eight small shape buddies" width="760">
-  </picture>
-</p>
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/avatar-faces-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="docs/images/readme/avatar-faces-light.svg">
-    <img src="docs/images/readme/avatar-faces-light.svg" alt="Ten Girru avatars blinking, talking and laughing" width="760">
-  </picture><br>
-  <sub>Avatar styles · Design concepts</sub>
-</p>
 
 ## 🗺️ Roadmap and Future Vision
 
