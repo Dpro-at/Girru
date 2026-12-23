@@ -21,8 +21,6 @@
   <a href="https://apps.apple.com/app/id6847621573"><img src="docs/images/readme/os-apple.svg" alt="" width="18" height="22"> iPhone · App Store</a>
 </p>
 
-<sub>The iPhone app is not yet available in EU countries; Apple's review of our EU trader details is in progress.</sub>
-
 ### 🌐 People, AI agents, and computers working together.
 
 Girru is an open-source workspace that brings your AI agents, projects, tools, and connected computers into one place. Organise your work, collaborate with others, and give your agents the context and responsibilities they need to help.
