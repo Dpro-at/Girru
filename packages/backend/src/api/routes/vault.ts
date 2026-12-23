@@ -34,6 +34,7 @@
  *   GET    /api/vault/kept-keys             Settings keys that are also in the Vault
  *   POST   /api/vault/mcp                   { operation, ... } coding apps on MCP, as the agent "mcp"
  */
+import { keyCheckRequest } from '../../llm/provider-registry.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { getUserIdFromRequest } from '../../auth/jwt.js';
 import { isLoopbackPeer } from '../../auth/setup-token.js';
@@ -103,9 +104,7 @@ export async function vaultRoutes(fastify: FastifyInstance) {
     const d = S.getDetails(r.params.id); if (d.kind !== 'aikey') throw new S.VaultError('bad_input', 'Only AI keys can be checked');
     const host = S.worksWithHost(d); if (!host) throw new S.VaultError('bad_input', 'Pick the provider first');
     const key = S.readSecret(r.params.id).key ?? '';
-    const p = (d.fields.provider ?? '').toLowerCase();
-    const headers: Record<string, string> = p === 'anthropic' || p === 'claude' ? { 'x-api-key': key, 'anthropic-version': '2023-06-01' } : p === 'gemini' || p === 'google' ? { 'x-goog-api-key': key } : { Authorization: `Bearer ${key}` };
-    const path = p === 'gemini' || p === 'google' ? '/v1beta/models' : '/v1/models';
+    const { path, headers } = keyCheckRequest(d.fields.provider, key);
     try { const res = await fetch(`https://${host}${path}`, { headers, redirect: 'manual', signal: AbortSignal.timeout(15_000) }); return { works: res.ok, status: res.status }; }
     catch { return { works: false, status: 0 }; }
   });

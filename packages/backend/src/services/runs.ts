@@ -12,6 +12,7 @@
  * system jobs or agent check-ins (no person behind them). Every text that may hold a secret
  * passes redactImportText before it leaves this module.
  */
+import { codingAppOf } from '../llm/provider-registry.js';
 import { q } from '../repositories/sql-steps.js';
 import { redactImportText } from '../memory/import/redact.js';
 import { chatRuns } from './chat-runs.js';
@@ -52,9 +53,8 @@ const human = (name: string) => name.replace(/[_.:-]+/g, ' ').trim();
 export function appOf(model: string | null | undefined): string | null {
   const m = String(model ?? '');
   if (!m) return null;
-  if (/claude/i.test(m) && /^subscription:/.test(m)) return 'Claude Code';
-  if (/^subscription:codex/.test(m)) return 'Codex';
-  if (/^subscription:(gemini|antigravity|agy)/.test(m)) return 'Gemini';
+  const codingApp = codingAppOf(m);
+  if (codingApp) return codingApp.app.taskName;
   if (/^(local|ollama|lmstudio)[:/]/i.test(m)) return 'Local model';
   return null;
 }

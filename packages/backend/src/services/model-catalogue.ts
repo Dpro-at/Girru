@@ -1,3 +1,4 @@
+import { CODING_APPS, PICKABLE_PROVIDERS, providerNamed } from '../llm/provider-registry.js';
 import {subscriptionEnabled,subscriptionBinary,subscriptionVariants,subscriptionModel} from './subscription-chat.js';
 import { getSettingsManager } from '../settings/index.js';
 import { listLocalModels } from '../llm/local-models.js';
@@ -17,7 +18,7 @@ export async function loadModelCatalogue() {
   const settings = await settingsManager.getSettings();
 
   const allModels: any[] = [];
-  if(subscriptionEnabled())for(const kind of ['claude','codex','gemini'] as const)if(await subscriptionBinary(kind))allModels.push({id:'subscription:'+kind,provider:'subscription',...(kind==='gemini'?{}:{sessionPrefix:'subscription:'+kind+':'}),label:kind==='claude'?'Claude Code · existing account':kind==='codex'?'Codex · existing ChatGPT account':'Google Gemini · Antigravity account',size:'',variants:await subscriptionVariants(kind),think:true});
+  if(subscriptionEnabled())for(const {modelPrefix,app:{kind,label,sessions}} of CODING_APPS)if(await subscriptionBinary(kind))allModels.push({id:modelPrefix,provider:'subscription',...(sessions?{sessionPrefix:modelPrefix+':'}:{}),label,size:'',variants:await subscriptionVariants(kind),think:true});
 
   // 1. Add Ollama chat models (if available). Embedding models are left
   // out: they cannot answer a chat (CORE-MODEL-01).
@@ -136,8 +137,8 @@ export function canonicalModelSelection(id: unknown, models: readonly { id: stri
   const matches = models.filter(m => m.id === id && m.available !== false);
   if (matches.length !== 1) throw new ModelSelectionError('invalid_model');
   const selected = matches[0];
-  const provider = selected.provider === 'local' ? 'ollama' : selected.provider;
-  if (!['ollama', 'claude', 'lmstudio', 'subscription'].includes(provider)) throw new ModelSelectionError('invalid_model');
+  const provider = selected.provider === 'subscription' ? 'subscription' : providerNamed(selected.provider)?.saved ?? '';
+  if (!PICKABLE_PROVIDERS.has(provider)) throw new ModelSelectionError('invalid_model');
   if (subscriptionModel(id) !== (provider === 'subscription') || (provider === 'lmstudio' && !lmStudioModelName(id)) || isLmStudioModelId(id) !== (provider === 'lmstudio')) throw new ModelSelectionError('invalid_model');
   return { model: selected.id, provider };
 }

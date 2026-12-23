@@ -13,6 +13,7 @@
  * fails, the new agent is removed again, so nothing half-made stays.
  */
 
+import { AGENT_PROVIDERS } from '../llm/provider-registry.js';
 import type { Actor } from '../repositories/actor.js';
 import { repositories } from '../repositories/index.js';
 import { isOwner } from '../repositories/scope.js';
@@ -24,7 +25,6 @@ import { GrantValidationError, loadAgentGrants } from '../tools/grants.js';
 import { copyPersonalityStep, writePersonalityView } from './personality-record.js';
 
 const KEYS = new Set(['name', 'startsAs', 'specialtyId', 'description', 'tools', 'model', 'provider']);
-const PROVIDERS = new Set(['claude', 'openai', 'gemini', 'ollama', 'lmstudio', 'local']);
 
 export async function createSubAgent(actor: Actor | null | undefined, parentId: string, input: unknown): Promise<{ id: string }> {
   if (!isOwner(actor)) throw new OrgError(403, 'owner_only', 'Only the owner adds sub-agents');
@@ -34,7 +34,7 @@ export async function createSubAgent(actor: Actor | null | undefined, parentId: 
   if (startsAs !== 'copy' && startsAs !== 'specialty' && startsAs !== 'empty') throw new OrgError(400, 'invalid_input', 'startsAs must be copy, specialty or empty');
   if (!Array.isArray(body.tools) || body.tools.length > 200 || body.tools.some(t => typeof t !== 'string')) throw new OrgError(400, 'invalid_input', 'tools must be a list of tool names');
   if (body.model !== undefined && (typeof body.model !== 'string' || !body.model || body.model.length > 150)) throw new OrgError(400, 'invalid_input', 'model must be text');
-  if (body.provider !== undefined && (typeof body.provider !== 'string' || !PROVIDERS.has(body.provider))) throw new OrgError(400, 'invalid_input', 'unknown provider');
+  if (body.provider !== undefined && (typeof body.provider !== 'string' || !AGENT_PROVIDERS.has(body.provider))) throw new OrgError(400, 'invalid_input', 'unknown provider');
   if (body.description !== undefined && (typeof body.description !== 'string' || body.description.length > 1000)) throw new OrgError(400, 'invalid_input', 'description is at most 1000 characters');
 
   const rows = await orgRows();

@@ -1,3 +1,4 @@
+import { CODING_APPS } from '../../llm/provider-registry.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
 import { runTeamAssignment } from '../../services/team-delegation.js';
@@ -87,6 +88,7 @@ async function runsOn(a: Agent, signed: Set<string>): Promise<{ runsOn?: string;
   return {};
 }
 
+const REPLY_SOURCES: string[] = CODING_APPS.map(p => p.modelPrefix);
 const active = new Set<string>();
 /** CHAT-BUILD-01: one model call of a delegated agent (was 30 s, too short for real work). */
 export const CHILD_CALL_MS = 120_000;
@@ -135,12 +137,12 @@ export const teamDelegateTool: Tool = {
   input_schema: { type: 'object', properties: {
     agent_id: { type: 'string', description: 'Exact existing agent ID from team_list.' },
     request: { type: 'string', description: 'Self-contained task, expected deliverable and acceptance criteria (maximum 12000 characters).' },
-    reply_source: { type: 'string', enum: ['subscription:claude', 'subscription:codex', 'subscription:gemini'], description: 'Optional explicit subscription source for this approved task only. Omit to use the agent\'s saved model. Does not change agent settings.' },
+    reply_source: { type: 'string', enum: REPLY_SOURCES, description: 'Optional explicit subscription source for this approved task only. Omit to use the agent\'s saved model. Does not change agent settings.' },
   }, required: ['agent_id', 'request'] },
   async execute(params, context) {
     const rows = await coordinator(context);
     if (!rows || typeof params.agent_id !== 'string' || !mayDelegate(context!.agentId!, params.agent_id, rows) || typeof params.request !== 'string' || !params.request.trim() || params.request.length > 12000 || params.agent_id === context!.agentId) return fail();
-    if (params.reply_source !== undefined && !['subscription:claude', 'subscription:codex', 'subscription:gemini'].includes(params.reply_source)) return fail();
+    if (params.reply_source !== undefined && !REPLY_SOURCES.includes(params.reply_source)) return fail();
     // STORE-MAP-01 P8 (D26): an optional structured handoff and task number for the specialist.
     const p8 = storeP8Enabled();
     const handover = p8 ? await (await import('../../services/team-handover.js')).handoverOf(params, context!.userId!, context!.sessionId!) : null;

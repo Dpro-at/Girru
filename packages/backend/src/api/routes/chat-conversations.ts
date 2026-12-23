@@ -1,3 +1,4 @@
+import { codingAppOf, providerOfModel } from '../../llm/provider-registry.js';
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
 import fs from 'node:fs';
 import { chatTasks } from '../../services/chat-tasks.js';
@@ -89,7 +90,6 @@ import { botPrefChange, changeBotPrefs, chatAgents } from '../../services/chat-a
 import { exportConversation } from '../../services/chat-export.js';
 import { cleanupChatSecrets, deleteChatSecret, listChatSecrets, vaultSecretsInText } from '../../services/chat-secrets.js';
 import { redactImportText, SECRET_REF_RE } from '../../memory/import/redact.js';
-import { isLmStudioModelId } from '../../llm/lmstudio.js';
 import { HANDOFF_NOTE } from '../../memory/handoff/store.js';
 import { packHandoffText } from '../../memory/handoff/scope.js';
 import { refreshSummaries, type HistoryTurn } from '../../memory/context/summaries.js';
@@ -103,7 +103,7 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$/;
 /** A model id the chat may pick (local model names like qwen3.5:9b, or claude-…). */
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/;
 /** Which provider a picked model belongs to (`lmstudio:` ids run on LM Studio, CHAT-PRO-02 G). */
-const modelProvider = (model: string) => (/^claude-/.test(model) ? 'claude' as const : isLmStudioModelId(model) ? 'lmstudio' as const : 'ollama' as const);
+const modelProvider = (model: string) => { const { saved } = providerOfModel(model); return saved === 'claude' || saved === 'lmstudio' ? saved : 'ollama'; };
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 export const MESSAGE_CHARS = 100_000;
 /** Characters of earlier turns given to the model (the newest are kept). */
@@ -242,8 +242,7 @@ export function turnModel(picked: string | undefined, own: string | undefined, m
 export async function memberAppMissing(model: string | undefined): Promise<boolean> {
   if (!subscriptionModel(model)) return false;
   if (!subscriptionEnabled()) return true;
-  const kind = model.startsWith('subscription:claude') ? 'claude' : model.startsWith('subscription:gemini') ? 'gemini' : 'codex';
-  return !await subscriptionBinary(kind).catch(() => null);
+  return !await subscriptionBinary(codingAppOf(model)!.app.kind).catch(() => null);
 }
 
 /** A reply that is only a plain line (no model runs): written to the run's stream and closed. */

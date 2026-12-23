@@ -18,6 +18,7 @@
  * five minutes unused), on request and when the computer sleeps (the desktop app asks).
  * Nothing here logs a key, a passphrase, a code or a secret.
  */
+import { providerApiHost } from '../llm/provider-registry.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
@@ -402,8 +403,7 @@ export function hostOf(site: string | undefined): string {
   if (!site) return '';
   try { return new URL(/^[a-z]+:\/\//i.test(site) ? site : `https://${site}`).hostname.toLowerCase(); } catch { return ''; }
 }
-const PROVIDER_HOSTS: Record<string, string> = { openai: 'api.openai.com', anthropic: 'api.anthropic.com', claude: 'api.anthropic.com', gemini: 'generativelanguage.googleapis.com', google: 'generativelanguage.googleapis.com', openrouter: 'openrouter.ai', groq: 'api.groq.com', mistral: 'api.mistral.ai', deepseek: 'api.deepseek.com', xai: 'api.x.ai' };
-export const providerHost = (p: string | undefined) => PROVIDER_HOSTS[(p ?? '').toLowerCase()] ?? '';
+export const providerHost = providerApiHost;
 /** The one host this item may be sent to (exact match only). */
 export function worksWithHost(d: ItemDetails): string {
   return hostOf(d.fields.site) || (d.kind === 'aikey' ? providerHost(d.fields.provider) : '') || (d.kind === 'ssh' || d.kind === 'database' ? (d.fields.host ?? '').toLowerCase() : '');

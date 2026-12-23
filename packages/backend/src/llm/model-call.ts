@@ -28,6 +28,7 @@
  * checks that with a grep allow-list.
  */
 
+import { PAID_API_HOSTS } from './provider-registry.js';
 import { ClaudeClient } from './claude-client.js';
 import { DEFAULT_OLLAMA_MODEL, OLLAMA_URL, ollamaThinkOption } from './ollama.js';
 import { resolveLocalModel } from './local-models.js';
@@ -105,13 +106,11 @@ export function backgroundRoute(purpose: string, paid?: PaidProviderConfig | nul
   return paid && backgroundPaidPurposes().has(String(purpose).toLowerCase()) ? 'paid' : 'local';
 }
 
-const PAID_HOSTS = ['api.anthropic.com', 'api.openai.com', 'generativelanguage.googleapis.com', 'api.mistral.ai', 'api.groq.com', 'openrouter.ai', 'api.deepseek.com', 'api.x.ai'];
-
 /** True for the API host of a known paid model provider. */
 export function isPaidProviderUrl(url: string): boolean {
   try {
     const host = new URL(url).hostname.toLowerCase();
-    return PAID_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+    return PAID_API_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
   } catch {
     return false;
   }

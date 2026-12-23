@@ -12,6 +12,7 @@
  * phone) need `confirmed: true`, which the app sends only right after a fresh Face ID
  * check; they are audited as warnings with the phone that made them.
  */
+import { CODING_APPS, providerNamed } from '../llm/provider-registry.js';
 import { CommandError, type CommandContext } from './commands.js';
 import { ownerInject } from './ui-bridge.js';
 import { logAudit } from '../services/audit-logger.js';
@@ -57,9 +58,10 @@ function audit(ctx: CommandContext, action: string, success: boolean, sensitive:
 
 // ---------- read ----------
 
+const isPickedLocal = (provider: unknown): boolean => { const p = typeof provider === 'string' ? providerNamed(provider) : undefined; return !!p?.pickable && p.kind === 'local'; };
 /** The computer's Primary reply engine choices (primary-reply.ts): local models and the three coding apps. */
 function isReplyChoice(m: Record<string, unknown>): boolean {
-  return m.provider === 'local' || m.provider === 'ollama' || m.provider === 'lmstudio' || (m.provider === 'subscription' && typeof m.id === 'string' && /^subscription:(claude|codex|gemini)$/.test(m.id));
+  return m.provider === 'subscription' ? CODING_APPS.some(p => p.modelPrefix === m.id) : isPickedLocal(m.provider);
 }
 
 /** A model as the owner reads it, also when it is not one of the phone's choices (an API model, an app's variant). */
@@ -128,7 +130,7 @@ export async function settingsRead(ctx: CommandContext, body: Body) {
       section: s,
       main: main ? { id: str(main.id, 128), name: str(main.name, 120), model, modelLabel: replyModelLabel(model, all), version: typeof main.version === 'number' ? main.version : null } : null,
       // The same choices as the computer's Primary reply engine: models on this computer and the signed-in coding apps.
-      models: all.filter(isReplyChoice).slice(0, 60).map(m => ({ id: str(m.id, 160), label: replyModelLabel(str(m.id, 160), all), local: m.provider !== 'subscription' })),
+      models: all.filter(isReplyChoice).slice(0, 60).map(m => ({ id: str(m.id, 160), label: replyModelLabel(str(m.id, 160), all), local: isPickedLocal(m.provider) })),
     };
   }
   if (s === 'permissions') {

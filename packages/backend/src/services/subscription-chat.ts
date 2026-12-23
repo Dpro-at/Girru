@@ -1,3 +1,4 @@
+import {CODING_APPS,CODING_APP_MODEL,codingAppOf,type CodingAppKind} from '../llm/provider-registry.js';
 import {launchTrackedSubscription} from './subscription-launcher.js';
 import {launchWindowsSubscription,stopWindowsSubscriptions} from './subscription-launcher-win.js';
 import {findSession,readSession} from '../memory/import/local-agents.js';
@@ -13,8 +14,8 @@ import {storeP6Enabled} from './store-p6.js';
 import {storeP7Enabled} from './store-p7.js';
 import {windowsAppCliDirs} from './windows-app-clis.js';
 import {MAX_IMAGE_BYTES,sniffImage} from './chat-images.js';
-export type SubscriptionKind='claude'|'codex'|'gemini';
-export const subscriptionModel=(value:unknown):value is string=>typeof value==='string'&&/^subscription:(?:(?:claude|codex)(?::[a-f0-9]{32})?|gemini)(?:\/[a-z0-9][a-z0-9.-]{0,40})?$/.test(value);
+export type SubscriptionKind=CodingAppKind;
+export const subscriptionModel=(value:unknown):value is string=>typeof value==='string'&&CODING_APP_MODEL.test(value);
 /** The coding app's own model after the slash (subscription:claude/opus, subscription:codex/gpt-6.1-sol), or undefined for its default (CORE-PICKER-02). */
 export const subscriptionVariant=(model:string):string|undefined=>model.match(/\/([a-z0-9][a-z0-9.-]{0,40})$/)?.[1];
 const CLAUDE_VARIANTS=[{id:'fable',label:'Fable'},{id:'opus',label:'Opus'},{id:'sonnet',label:'Sonnet'},{id:'haiku',label:'Haiku'}];
@@ -81,7 +82,7 @@ export async function removeChatWorkspace(conversationId:string):Promise<void>{
 }
 export async function subscriptionBinary(kind:SubscriptionKind){
  // SUB2 (P7): on Windows only the program itself (.exe) is started, never a .cmd shim (WIN-CLI-01: with or without P7).
- const win=process.platform==='win32',name=(kind==='gemini'?'agy':kind)+(win?'.exe':'');
+ const win=process.platform==='win32',name=CODING_APPS.find(p=>p.app.kind===kind)!.app.command+(win?'.exe':'');
  for(const dir of await subscriptionSearchDirs()){const file=path.join(dir,name);try{if((await fs.stat(file)).isFile()){if(!win)await fs.access(file,fs.constants.X_OK);return file;}}catch{}}
  return null;
 }
@@ -155,7 +156,7 @@ export const SUBSCRIPTION_TIMEOUT_MS=240000,SUBSCRIPTION_EDIT_TIMEOUT_MS=900000;
 export async function runSubscription(model:string,folder:string,prompt:string,signal:AbortSignal,options:{appToolsOnly?:boolean;readOnly?:boolean;editsOnly?:boolean;addDirs?:readonly string[];images?:readonly string[];thinking?:unknown;agentId?:string|null}={}):Promise<string>{
  if(!subscriptionEnabled()||!subscriptionModel(model))throw Error('cli_disabled');
  const cwd=await fs.realpath(safeChildCwd(folder));if(!(await fs.stat(cwd)).isDirectory()||cwd===os.homedir()||cwd===await fs.realpath(os.homedir()).catch(()=>os.homedir())||cwd===path.parse(cwd).root)throw Error('project_required');
- const kind=model.startsWith('subscription:claude')?'claude':model.startsWith('subscription:gemini')?'gemini':'codex',bin=await subscriptionBinary(kind);
+ const kind=codingAppOf(model)!.app.kind,bin=await subscriptionBinary(kind);
  let nativeId:string|undefined;const opaque=model.split('/')[0].split(':')[2];
  if(opaque){const ref=await findSession(opaque);if(!ref||ref.source!==(kind==='claude'?'claude-code':'codex'))throw Error('session_missing');const session=await readSession(ref);if(!session.cwd||await fs.realpath(session.cwd)!==cwd)throw Error('session_folder_mismatch');nativeId=path.basename(ref.file).match(/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.jsonl$/)?.[1];if(!nativeId)throw Error('session_missing');}if(!bin)throw Error('cli_missing');if(signal.aborted)throw Error('cancelled');
  if(typeof prompt!=='string'||Buffer.byteLength(prompt,'utf8')>200000)throw Error('cli_input_invalid');

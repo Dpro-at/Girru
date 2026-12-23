@@ -4,9 +4,10 @@
 
 import * as prompts from '@clack/prompts';
 import chalk from 'chalk';
+import { SETUP_CHOICES, type SetupProvider } from '../../llm/provider-registry.js';
 
 export async function aiProviderStep(): Promise<{
-  provider: 'anthropic' | 'openai' | 'google' | 'ollama';
+  provider: SetupProvider;
   apiKey?: string;
   configured: boolean;
 }> {
@@ -14,29 +15,8 @@ export async function aiProviderStep(): Promise<{
 
   const provider = await prompts.select({
     message: 'Which AI service would you like to use?',
-    options: [
-      {
-        value: 'anthropic',
-        label: 'Claude (Anthropic)',
-        hint: 'Recommended ⭐'
-      },
-      {
-        value: 'openai',
-        label: 'ChatGPT (OpenAI)',
-        hint: 'Popular'
-      },
-      {
-        value: 'google',
-        label: 'Gemini (Google)',
-        hint: 'Fast'
-      },
-      {
-        value: 'ollama',
-        label: 'Local LLM (Ollama)',
-        hint: 'Free, offline'
-      }
-    ],
-    initialValue: 'anthropic'
+    options: SETUP_CHOICES.map(({ name, label, hint }) => ({ value: name, label, hint })),
+    initialValue: 'anthropic' as SetupProvider
   });
 
   if (prompts.isCancel(provider)) {
@@ -53,8 +33,9 @@ export async function aiProviderStep(): Promise<{
   }
 
   // Ask for API key
+  const choice = SETUP_CHOICES.find((c) => c.name === provider)!;
   const hasApiKey = await prompts.confirm({
-    message: `Do you have a ${getProviderName(provider)} API key?`,
+    message: `Do you have a ${choice.asks} API key?`,
     initialValue: false
   });
 
@@ -63,7 +44,7 @@ export async function aiProviderStep(): Promise<{
   }
 
   if (!hasApiKey) {
-    prompts.log.info(`\n📝 Get your API key:\n   → ${getApiKeyUrl(provider)}\n`);
+    prompts.log.info(`\n📝 Get your API key:\n   → ${choice.keyUrl ?? '#'}\n`);
 
     const shouldWait = await prompts.confirm({
       message: 'Ready to enter your API key now?',
@@ -73,7 +54,7 @@ export async function aiProviderStep(): Promise<{
     if (!shouldWait) {
       prompts.log.warn('You can add your API key later in settings');
       return {
-        provider: provider as any,
+        provider,
         configured: false
       };
     }
@@ -101,27 +82,8 @@ export async function aiProviderStep(): Promise<{
   spinner.stop('✅ API key verified!');
 
   return {
-    provider: provider as any,
+    provider,
     apiKey: apiKey as string,
     configured: true
   };
-}
-
-function getProviderName(provider: string): string {
-  const names: Record<string, string> = {
-    anthropic: 'Claude',
-    openai: 'OpenAI',
-    google: 'Google',
-    ollama: 'Ollama'
-  };
-  return names[provider] || provider;
-}
-
-function getApiKeyUrl(provider: string): string {
-  const urls: Record<string, string> = {
-    anthropic: 'https://console.anthropic.com',
-    openai: 'https://platform.openai.com/api-keys',
-    google: 'https://makersuite.google.com/app/apikey'
-  };
-  return urls[provider] || '#';
 }

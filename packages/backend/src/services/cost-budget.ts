@@ -26,6 +26,7 @@
  * recorded separately (`interactive_usage`) and shown by budgetView().
  */
 
+import { providerNamed } from '../llm/provider-registry.js';
 import { all, dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { nowText, returningId } from '../db/pg/dialect.js';
 
@@ -54,8 +55,6 @@ const BUILTIN_PRICES: PriceTable = {
   },
   openai: { default: { input: 1.0, output: 3.0 } },
 };
-
-const PROVIDER_ALIASES: Record<string, string> = { anthropic: 'claude' };
 
 function validPrice(p: any): p is Price {
   return p && typeof p === 'object' && Number.isFinite(p.input) && Number.isFinite(p.output) && p.input >= 0 && p.output >= 0 && p.input <= 1e4 && p.output <= 1e4;
@@ -99,7 +98,9 @@ function warnOnce(msg: string) {
 
 function normalizeProvider(p: string): string {
   const n = String(p || '').trim().toLowerCase();
-  return PROVIDER_ALIASES[n] ?? n;
+  // An API name only: "local" keeps its own (free) price row.
+  const known = providerNamed(n);
+  return known?.kind === 'key' && known.runner ? known.saved : n;
 }
 
 function highestPrice(table: PriceTable): Price {

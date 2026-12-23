@@ -7,6 +7,7 @@
  *   (core-ui GenVRPage), and the agent builds with the GenVR MCP tools on the open place.
  * - The agent last chosen for a world answers in it (else the primary agent).
  */
+import { codingAppOf } from '../llm/provider-registry.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,9 +51,8 @@ export interface Answerer { id: string; name: string; detail: string; color: str
 /** A short line for the model the agent answers with. */
 export function modelLabel(model: string | null | undefined): string {
   if (!model) return 'Local model';
-  if (model.startsWith('subscription:claude')) return 'Claude Code';
-  if (model.startsWith('subscription:codex')) return 'Codex';
-  if (model.startsWith('subscription:gemini')) return 'Antigravity';
+  const app = codingAppOf(model);
+  if (app) return app.name;
   if (/^claude-/.test(model)) return model.replace(/^claude-/, 'Claude ').replace(/-\d{8}$/, '');
   return model.replace(/^(lmstudio|openai-local):/, '').slice(0, 60);
 }

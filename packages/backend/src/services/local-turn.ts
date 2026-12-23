@@ -5,6 +5,7 @@
  * its one-piece paths) so every local provider gets the same turn.
  */
 
+import { LOCAL_PROVIDERS } from '../llm/provider-registry.js';
 import { OLLAMA_URL } from '../llm/ollama.js';
 import { lmStudioApiUrl, lmStudioModelName } from '../llm/lmstudio.js';
 import { openAiLocalModelName, openAiLocalUrl } from '../llm/openai-local.js';
@@ -16,8 +17,8 @@ import type { ToolDef } from '../tools/tool-doors.js';
 import type { ToolResult } from '../tools/types.js';
 import { storeP2bEnabled } from './store-p2b.js';
 
-export const LOCAL_TURN_PROVIDERS = ['ollama', 'lmstudio', 'openai-local'] as const;
-export const isLocalTurnProvider = (provider: string | null | undefined): boolean => (LOCAL_TURN_PROVIDERS as readonly string[]).includes(String(provider));
+export const LOCAL_TURN_PROVIDERS = LOCAL_PROVIDERS;
+export const isLocalTurnProvider = (provider: string | null | undefined): boolean => LOCAL_TURN_PROVIDERS.includes(String(provider));
 
 /** P2b applies to this turn: the switch is on and the model runs on this computer. */
 export const p2bLocalTurn = (provider: string | null | undefined): boolean => storeP2bEnabled() && isLocalTurnProvider(provider);

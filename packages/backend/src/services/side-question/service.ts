@@ -16,6 +16,7 @@
  * the run with an `onDelta` callback that reports the cumulative answer.
  */
 
+import { notAnOllamaModel } from '../../llm/provider-registry.js';
 import { modelCall } from '../../llm/model-call.js';
 import { OLLAMA_URL, DEFAULT_OLLAMA_MODEL, ollamaThinkOption } from '../../llm/ollama.js';
 import { providerIsLocal } from '../../memory/stays-local.js';
@@ -68,7 +69,7 @@ export const defaultSideProvider: SideProvider = {
       return { text: r.text, provider: r.provider, model: r.model };
     }
     // Local Ollama streaming (no paid provider, no budget gate).
-    const model = input.provider === 'ollama' && input.model && !/^(claude-|lmstudio:|openai-local:)/.test(input.model)
+    const model = input.provider === 'ollama' && input.model && !notAnOllamaModel(input.model)
       ? input.model : DEFAULT_OLLAMA_MODEL;
     const res = await fetch(`${OLLAMA_URL}/api/chat`, {
       method: 'POST',
