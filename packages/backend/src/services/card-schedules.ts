@@ -19,7 +19,7 @@ export interface CardRunOptions { notify: Notify; newChat: boolean; thinking: Th
 export interface CardSchedule extends CardRunOptions { every: Every; at: string; weekday: number | null; agentId: string | null; model: string; paused: boolean; nextRun: string; lastRun: string | null; lastResult: 'started' | 'busy' | 'failed' | null }
 interface Row { card_id: string; user_id: string; every: Every; at_time: string; weekday: number | null; agent_id: string | null; model: string; paused: number; next_run: string; last_run: string | null; last_result: string | null; notify?: string | null; new_chat?: number | null; thinking?: string | null; project_id?: string | null }
 const AT = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,99}$/;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$/;
 const bad = (m: string) => new BoardError(400, 'invalid_board', m);
 const toSchedule = (r: Row): CardSchedule => ({ every: r.every, at: r.at_time, weekday: r.weekday ?? null, agentId: r.agent_id, model: r.model ?? '', paused: !!r.paused, nextRun: r.next_run, lastRun: r.last_run,
   lastResult: r.last_result === 'started' || r.last_result === 'busy' || r.last_result === 'failed' ? r.last_result : null, ...runOptions(r) });

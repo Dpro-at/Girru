@@ -1,10 +1,11 @@
-import { CODING_APPS, PICKABLE_PROVIDERS, providerNamed } from '../llm/provider-registry.js';
+import { CODING_APPS, PICKABLE_PROVIDERS, providerNamed, storeModelParts } from '../llm/provider-registry.js';
 import {subscriptionEnabled,subscriptionBinary,subscriptionVariants,subscriptionModel} from './subscription-chat.js';
 import { getSettingsManager } from '../settings/index.js';
 import { listLocalModels } from '../llm/local-models.js';
 import { LMSTUDIO_PREFIX, listLmStudioModels, isLmStudioModelId, lmStudioModelName } from '../llm/lmstudio.js';
 import { hasGlobalProviderApiKey } from '../credentials/authority.js';
 import { CLAUDE_MODELS } from '../llm/claude-models.js';
+import { storeModels } from './store-providers.js';
 
 /** "claude-sonnet-5-5" -> "Claude Sonnet 5.5", so the shown name follows the ID. */
 function claudeModelName(id: string): string {
@@ -115,6 +116,9 @@ export async function loadModelCatalogue() {
     allModels.push(...openaiModels);
   }
 
+  // 4. Models of the companies the owner added from the Store
+  try { allModels.push(...await storeModels()); } catch { console.log('[Models] Store providers not available'); }
+
   // Return all models with active provider info
   return {
     models: allModels,
@@ -133,12 +137,12 @@ function formatSize(bytes: number): string {
 export class ModelSelectionError extends Error {}
 /** Exact trusted catalogue membership, never inference from a client model name. */
 export function canonicalModelSelection(id: unknown, models: readonly { id: string; provider: string; available?: boolean }[]): { model: string; provider: string } {
-  if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(id)) throw new ModelSelectionError('invalid_model');
+  if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(id)) throw new ModelSelectionError('invalid_model');
   const matches = models.filter(m => m.id === id && m.available !== false);
   if (matches.length !== 1) throw new ModelSelectionError('invalid_model');
   const selected = matches[0];
   const provider = selected.provider === 'subscription' ? 'subscription' : providerNamed(selected.provider)?.saved ?? '';
   if (!PICKABLE_PROVIDERS.has(provider)) throw new ModelSelectionError('invalid_model');
-  if (subscriptionModel(id) !== (provider === 'subscription') || (provider === 'lmstudio' && !lmStudioModelName(id)) || isLmStudioModelId(id) !== (provider === 'lmstudio')) throw new ModelSelectionError('invalid_model');
+  if (subscriptionModel(id) !== (provider === 'subscription') || (provider === 'lmstudio' && !lmStudioModelName(id)) || isLmStudioModelId(id) !== (provider === 'lmstudio') || !!storeModelParts(id) !== (provider === 'provider')) throw new ModelSelectionError('invalid_model');
   return { model: selected.id, provider };
 }

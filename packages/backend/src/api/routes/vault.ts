@@ -8,7 +8,7 @@
  *   POST   /api/vault/setup                 { passphrase, touchId } → { code, quickKey }   (this computer)
  *   POST   /api/vault/unlock                { passphrase } | { quickKey }
  *   POST   /api/vault/recover               { code, passphrase }
- *   POST   /api/vault/lock
+ *   POST   /api/vault/lock                  { reason: 'sleep' } when the computer goes to sleep
  *   POST   /api/vault/delete                { confirmation: "DELETE" }
  *   GET    /api/vault/items                 list (names, kinds, hints; never secrets)
  *   POST   /api/vault/items                 { name, kind, fields, secret, note }
@@ -45,6 +45,7 @@ import * as G from '../../vault/gate.js';
 import * as H from '../../vault/share.js';
 import { bringKeys, findKeys, keptInVault } from '../../vault/import.js';
 import { useHttp } from '../../vault/use.js';
+import { forgetHeldKeys, vaultNames } from '../../services/store-providers.js';
 import { backgroundEnabled } from '../../config/background.js';
 
 const STATUS: Record<string, number> = { no_vault: 404, exists: 409, locked: 423, wrong_passphrase: 403, wait: 429, weak_passphrase: 400, bad_code: 403, not_found: 404, bad_input: 400, damaged: 422, quick_expired: 403, refused: 422, not_allowed: 403 };
@@ -75,7 +76,8 @@ export async function vaultRoutes(fastify: FastifyInstance) {
     G.clearLockedNotice(); return { unlocked: true };
   });
   route('POST', '/api/vault/recover', async (r) => { await S.recoverVault(b(r).code, b(r).passphrase); return { unlocked: true }; });
-  route('POST', '/api/vault/lock', () => { S.lock(); return { unlocked: false }; });
+  // By hand: everything locks, the keys kept ready for model providers too. Going to sleep locks the Vault only.
+  route('POST', '/api/vault/lock', (r) => { S.lock(); if (b(r).reason !== 'sleep') forgetHeldKeys(); return { unlocked: false }; });
   route('POST', '/api/vault/delete', (r) => { S.deleteVault(b(r).confirmation); return { deleted: true }; }, true);
 
   route('GET', '/api/vault/items', () => ({ items: S.listItems().map(view) }));
@@ -135,7 +137,7 @@ export async function vaultRoutes(fastify: FastifyInstance) {
   route('GET', '/api/vault/agents', async () => {
     let rows: Array<{ id: string; name: string }> = [];
     try { rows = await sql().read(all<{ id: string; name: string }>('SELECT id, name FROM agents_config ORDER BY name')); } catch { rows = []; }
-    return { agents: [...rows.map((a) => ({ id: a.id, name: a.name || a.id })), { id: S.MCP_AGENT, name: 'Coding apps (MCP)' }] };
+    return { agents: [...rows.map((a) => ({ id: a.id, name: a.name || a.id })), { id: S.MCP_AGENT, name: 'Coding apps (MCP)' }, ...await vaultNames()] };
   });
   route('GET', '/api/vault/kept-keys', () => ({ providers: keptInVault() }));
 

@@ -79,6 +79,8 @@ export type RunStatus = 'running' | TurnStatus;
 /** Notices a turn may show (CHAT-BUILD-01). */
 export const NOTICE_SUMMARY_CHARS = 2400;
 export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped', 'claim_unchecked']);
+/** Why a model provider from the Store did not answer; the chat shows one plain card for each. */
+export const PROVIDER_CODES = ['provider_key_refused', 'provider_no_credit', 'provider_busy', 'provider_unavailable', 'provider_unreachable', 'provider_timeout', 'provider_rejected', 'provider_bad_answer', 'provider_cut', 'provider_gone', 'provider_off', 'provider_changed', 'provider_vault_locked', 'provider_needs_key', 'provider_no_images'] as const;
 /** Notices kept with the stored reply (CH10): the owner sees them again when the chat opens. */
 const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped', 'claim_unchecked']);
 /** Runs one user may have running at the same time. */
@@ -176,7 +178,7 @@ export class ChatRun {
       if (type === 'text' && frame.content) this.addText('text', String(frame.content));
       return; // the run's own 'end' event closes the stream
     }
-    if (type === 'error') { this.error = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'usage_limit', 'subscription_org_blocked'].includes(String(frame.code)) ? String(frame.code) : 'failed'; return; }
+    if (type === 'error') { this.error = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'usage_limit', 'subscription_org_blocked', ...PROVIDER_CODES].includes(String(frame.code)) ? String(frame.code) : 'failed'; return; }
     if (type === 'text' || type === 'reasoning') {
       const content = typeof frame.content === 'string' ? frame.content : '';
       if (!content) return;

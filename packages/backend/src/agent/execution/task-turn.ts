@@ -459,6 +459,8 @@ async function executeClaimedTaskRun(runId:string,owner:string):Promise<AttemptR
     } else {
       // SECURITY (S1.1): key from the credential authority (agent's own key,
       // then the historical cron fallback row); never another agent's key.
+      // A model provider from the Store answers in chat only for now: say so, never use another model quietly.
+      if (agent.provider === 'provider') return await fail('This agent answers with a model provider from the Store, which works in chat only. Pick another model for this agent to run background tasks.', agent.id, true);
       const apiKey = !stored&&agent.provider === 'claude'
         ? await resolveProviderApiKey('claude', { agentId: agent.id, noGlobal: true, legacySettingsRow: 'claude_api_key' })
         : '';

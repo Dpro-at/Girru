@@ -239,7 +239,7 @@ export function allowedConversation(method, path, body) {
     && typeof body.seconds === 'number' && Number.isFinite(body.seconds) && body.seconds > 0 && body.seconds <= 180 && (body.messageId === undefined || uuid(body.messageId)) && (body.runId === undefined || (validRunId(body.runId) && body.messageId === undefined)) && (body.language === undefined || STT_LANGUAGES.includes(body.language));
   if (method === 'GET' && p.kind === 'voice') return body === undefined;
   if (method === 'POST' && p.kind === 'runs') return record(body) && onlyKeys(body, ['runId', 'message', 'model', 'agentId', 'images', 'voice', 'queuedKey']) && (body.voice === undefined || (typeof body.voice === 'string' && VOICE_ID.test(body.voice))) && (body.queuedKey === undefined || (validRunId(body.queuedKey) && body.queuedKey === body.runId)) && (body.images === undefined || (Array.isArray(body.images) && body.images.length <= MAX_IMAGES && body.images.every(x => typeof x === 'string' && IMAGE_ID.test(x)))) && (body.agentId === undefined || agentId(body.agentId)) && validRunId(body.runId) && text(body.message, MAX_MESSAGE) && body.message.trim().length > 0
-    && (body.model === undefined || (typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(body.model)));
+    && (body.model === undefined || (typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(body.model)));
   if (method === 'POST' && p.kind === 'stop') return body === undefined;
   if (method === 'POST' && p.kind === 'steer') return record(body) && onlyKeys(body, ['message']) && Object.keys(body).length === 1 && text(body.message, 4000) && body.message.trim().length > 0;
   if (method === 'PUT' && p.kind === 'one') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['title', 'pinned', 'projectId', 'model', 'archived', 'mode', 'thinking', 'queued']) && (body.projectId === undefined || body.projectId === null || uuid(body.projectId)) && (body.title === undefined || body.title === null || title(body.title)) && (body.pinned === undefined || typeof body.pinned === 'boolean') && (body.archived === undefined || typeof body.archived === 'boolean') && savedModel(body.model)
@@ -247,7 +247,7 @@ export function allowedConversation(method, path, body) {
   return false;
 }
 
-const savedModel=x=>x===undefined||x===''||(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(x));
+const savedModel=x=>x===undefined||x===''||(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(x));
 export function browserOrigin(o) {
   if (!record(o) || o.kind !== 'browser' || typeof o.title !== 'string' || typeof o.url !== 'string' || o.title.length > 200 || o.url.length > 2048) return null;
   try { const u = new URL(o.url); if (u.protocol !== 'https:' && u.protocol !== 'http:') return null; } catch { return null; }

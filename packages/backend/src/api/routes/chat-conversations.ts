@@ -100,10 +100,10 @@ import { TurnClock } from '../../memory/context/timings.js';
 import { setTraceTimings } from '../../memory/context/trace.js';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$/;
-/** A model id the chat may pick (local model names like qwen3.5:9b, or claude-…). */
-const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/;
+/** A model id the chat may pick (local model names like qwen3.5:9b, or claude-…; `provider:<company>/<model>` is the longest). */
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/;
 /** Which provider a picked model belongs to (`lmstudio:` ids run on LM Studio, CHAT-PRO-02 G). */
-const modelProvider = (model: string) => { const { saved } = providerOfModel(model); return saved === 'claude' || saved === 'lmstudio' ? saved : 'ollama'; };
+const modelProvider = (model: string) => { const { saved } = providerOfModel(model); return saved === 'claude' || saved === 'lmstudio' || saved === 'provider' ? saved : 'ollama'; };
 const AGENT_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 export const MESSAGE_CHARS = 100_000;
 /** Characters of earlier turns given to the model (the newest are kept). */

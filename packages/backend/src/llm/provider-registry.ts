@@ -13,8 +13,8 @@
  * test/provider-registry.test.mjs keeps both lists equal.
  */
 
-/** subscription = the owner's coding app; local = a server on this computer; key = an online API with a key. */
-export type ProviderKind = 'subscription' | 'local' | 'key';
+/** subscription = the owner's coding app; local = a server on this computer; key = an online API with a key; store = every model provider the owner added from the Girru Store. */
+export type ProviderKind = 'subscription' | 'local' | 'key' | 'store';
 export type ProviderRunner = 'coding-app' | 'ollama' | 'openai-format' | 'anthropic';
 export type CodingAppKind = 'claude' | 'codex' | 'gemini';
 
@@ -65,6 +65,8 @@ export const PROVIDERS: readonly ProviderEntry[] = [
     setup: { name: 'openai', label: 'ChatGPT (OpenAI)', hint: 'Popular', asks: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys' } },
   { id: 'gemini', name: 'Gemini', kind: 'key', runner: null, saved: 'gemini', aliases: ['google'], replyKey: true, host: 'generativelanguage.googleapis.com', keyHeader: 'x-goog-api-key', modelsPath: '/v1beta/models',
     setup: { name: 'google', label: 'Gemini (Google)', hint: 'Fast', asks: 'Google', keyUrl: 'https://makersuite.google.com/app/apikey' } },
+  // One entry for all of them: which company answers is in the model id (`provider:<company>/<model>`), see services/store-providers.ts.
+  { id: 'provider', name: 'Model provider', kind: 'store', runner: 'openai-format', saved: 'provider', modelPrefix: 'provider:', pickable: true, where: 'an online model provider the owner added from the Girru Store' },
   { id: 'mistral', name: 'Mistral', kind: 'key', runner: null, saved: 'mistral', host: 'api.mistral.ai' },
   { id: 'groq', name: 'Groq', kind: 'key', runner: null, saved: 'groq', host: 'api.groq.com' },
   { id: 'openrouter', name: 'OpenRouter', kind: 'key', runner: null, saved: 'openrouter', host: 'openrouter.ai' },
@@ -122,3 +124,9 @@ export function keyCheckRequest(name: string | undefined, key: string): { path: 
 
 /** A coding app's model id: the app, one earlier session of it when it keeps sessions, and one of its own models. */
 export const CODING_APP_MODEL = new RegExp(`^(?:${CODING_APPS.map((p) => p.modelPrefix + (p.app.sessions ? '(?::[a-f0-9]{32})?' : '')).join('|')})(?:/[a-z0-9][a-z0-9.-]{0,40})?$`);
+
+/** `provider:<company>/<model>` → its two parts; null for any other model id. */
+export function storeModelParts(model: string | null | undefined): { company: string; model: string } | null {
+  const m = /^provider:([a-z][a-z0-9-]{1,31})\/([A-Za-z0-9][A-Za-z0-9_.:@/-]{0,79})$/.exec(String(model ?? ''));
+  return m ? { company: m[1], model: m[2] } : null;
+}

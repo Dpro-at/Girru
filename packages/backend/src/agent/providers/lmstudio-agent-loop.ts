@@ -13,6 +13,11 @@ import type { AgentLoopEvent as LoopFrame, AgentToolDefinition as ApiTool, Agent
  *
  * Tool security stays in the tools registry; this loop only calls `execute`.
  * A refused or unreachable server throws ModelUnavailable (no upstream text).
+ *
+ * A model provider from the Store runs the same loop with `online` set: the
+ * request then goes out through its own bound client, and the stream is read
+ * strictly (a broken line, a tool that was not offered or a stream that just
+ * stops is a ProviderError, never a short answer).
  */
 
 import { stallGuard, type StallGuard } from '../../services/model-stall.js';
@@ -23,6 +28,7 @@ import {
 } from './ollama-agent-loop.js';
 import type { ToolResult } from '../../tools/types.js';
 import { planCalls } from '../../tools/on-demand.js';
+import { ProviderError, problemOfStatus, type OnlineModel } from '../../llm/store-providers/client.js';
 
 export interface CompatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -57,7 +63,14 @@ export interface LmStudioLoopOptions {
   beforeStep?: (messages: { role: string; content: unknown }[]) => void | Promise<void>;
   /** Trusted boundary before any calls in a potentially parallel batch execute. */
   beforeTools?: (names: readonly string[]) => void | Promise<void>;
+  /** A model provider from the Store: sends the request itself, and turns the strict reading on. `url` is then unused. */
+  online?: OnlineModel;
 }
+
+/** Limits for an online answer: one line, the whole answer, tool calls in one step. */
+const LINE_CHARS = 1024 * 1024, ANSWER_CHARS = 4 * 1024 * 1024, MAX_CALLS = 64;
+/** "Too many questions at once": wait as asked, at most this long, this many times. */
+const WAIT_MAX_SEC = 60, WAIT_TRIES = 3;
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n… ${s.length - n} more characters` : s);
 
@@ -84,6 +97,8 @@ export async function runLmStudioAgentLoop(o: LmStudioLoopOptions): Promise<Agen
   let step = 0;
   let answer = '';
   let callSeq = 0;
+  /** Pieces of text or thinking shown so far. */
+  let produced = 0;
   try {
     while (true) {
       if (o.signal.aborted) throw new Aborted();
@@ -117,9 +132,32 @@ export async function runLmStudioAgentLoop(o: LmStudioLoopOptions): Promise<Agen
 
   /** One streamed model call; returns its text and the finished tool calls. */
   async function streamOne() {
+    for (let tries = 0; ; tries++) {
+      const before = produced;
+      try { return await guarded(); }
+      catch (err) {
+        const wait = err instanceof ProviderError && err.code === 'provider_busy' ? err.retryAfter ?? 5 : 0;
+        // Only when nothing of this step was shown yet: a repeated half answer would be worse than a message.
+        if (!wait || wait > WAIT_MAX_SEC || tries >= WAIT_TRIES || produced !== before || o.signal.aborted) throw err;
+        o.write({ type: 'notice', code: 'rate_limited', waitSec: wait });
+        await pause(wait * 1000);
+      }
+    }
+  }
+
+  function pause(ms: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const stop = () => { clearTimeout(timer); reject(new Aborted()); };
+      const timer = setTimeout(() => { o.signal.removeEventListener('abort', stop); resolve(); }, ms);
+      if (o.signal.aborted) stop(); else o.signal.addEventListener('abort', stop, { once: true });
+    });
+  }
+
+  async function guarded() {
     const guard = stallGuard(o.signal, o.stallMs);
     try { return await readOne(guard); }
     catch (err) {
+      if (o.online && !o.signal.aborted) throw err instanceof ProviderError ? err : new ProviderError(guard.stalled ? 'provider_timeout' : 'provider_unreachable');
       if (guard.stalled && !o.signal.aborted) { o.write({ type: 'notice', code: 'local_model_slow' }); throw new ModelUnavailable(504); }
       throw err;
     } finally { guard.done(); }
@@ -127,14 +165,19 @@ export async function runLmStudioAgentLoop(o: LmStudioLoopOptions): Promise<Agen
 
   async function readOne(guard: StallGuard) {
     let res: Response;
-    try {
+    const offered = o.toolSet ? stepTools(o.toolSet) : tools;
+    if (o.online) {
+      // No temperature: several online models refuse a request that sets one.
+      res = await o.online.send(JSON.stringify({ model: o.model, messages, stream: true, ...(offered ? { tools: offered } : {}), ...(o.maxTokens ? { max_tokens: o.maxTokens } : {}) }), guard.signal);
+      if (!/^text\/event-stream\b/i.test(res.headers.get('content-type') ?? '')) { try { await res.body?.cancel(); } catch { /* ignore */ } throw new ProviderError('provider_bad_answer'); }
+    } else try {
       res = await fetchImpl(`${o.url}/chat/completions`, {
         method: 'POST',
         signal: guard.signal,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: o.model, messages, stream: true,
-          ...(o.toolSet ? ((t) => (t ? { tools: t } : {}))(stepTools(o.toolSet)) : tools ? { tools } : {}),
+          ...(offered ? { tools: offered } : {}),
           ...(o.temperature === undefined ? {} : { temperature: o.temperature }),
           ...(o.maxTokens ? { max_tokens: o.maxTokens } : {}),
         }),
@@ -147,22 +190,28 @@ export async function runLmStudioAgentLoop(o: LmStudioLoopOptions): Promise<Agen
       try { await res.body?.cancel(); } catch { /* ignore */ }
       throw new ModelUnavailable(res.status);
     }
-    const reader = res.body.getReader();
+    const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
     let content = '';
     // Tool calls arrive in pieces, keyed by their index in the message.
     const pending = new Map<number, { name: string; args: string }>();
+    let ended = false, finished = false, received = 0;
     const line = (raw: string) => {
       const t = raw.trim();
       if (!t.startsWith('data:')) return;
       const payload = t.slice(5).trim();
+      if (payload === '[DONE]') ended = true;
       if (!payload || payload === '[DONE]') return;
+      received += payload.length;
+      if (o.online && received > ANSWER_CHARS) throw new ProviderError('provider_bad_answer');
       let json: any;
-      try { json = JSON.parse(payload); } catch { return; }
-      if (json.error) throw new ModelUnavailable(500);
-      const d = json.choices?.[0]?.delta ?? {};
+      try { json = JSON.parse(payload); } catch { if (o.online) throw new ProviderError('provider_bad_answer'); return; }
+      if (json?.error) throw o.online ? new ProviderError(Number.isInteger(json.error.code) ? problemOfStatus(json.error.code) : 'provider_unavailable') : new ModelUnavailable(500);
+      if (typeof json?.choices?.[0]?.finish_reason === 'string') finished = true;
+      const d = json?.choices?.[0]?.delta ?? {};
       const thinking = typeof d.reasoning_content === 'string' ? d.reasoning_content : typeof d.reasoning === 'string' ? d.reasoning : '';
+      if (thinking || d.content) produced++;
       if (thinking) o.write({ type: 'reasoning', content: thinking });
       if (typeof d.content === 'string' && d.content) { content += d.content; o.write({ type: 'text', content: d.content }); }
       if (Array.isArray(d.tool_calls)) {
@@ -172,19 +221,28 @@ export async function runLmStudioAgentLoop(o: LmStudioLoopOptions): Promise<Agen
           if (typeof tc?.function?.name === 'string') cur.name += tc.function.name;
           if (typeof tc?.function?.arguments === 'string') cur.args += tc.function.arguments;
           pending.set(index, cur);
+          if (o.online && pending.size > MAX_CALLS) throw new ProviderError('provider_bad_answer');
         }
       }
     };
-    while (true) {
+    try { while (!(o.online && ended)) {
       const { done, value } = await reader.read();
       if (done) break;
       guard.tick();
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
+      if (o.online && buffer.length > LINE_CHARS) throw new ProviderError('provider_bad_answer');
       lines.forEach(line);
+    } } finally { if (o.online) void reader.cancel().catch(() => {}); }
+    if (!(o.online && ended)) line(buffer + decoder.decode());
+    // A paid stream that just stops is a failure, not a short answer.
+    if (o.online && !ended && !finished) throw new ProviderError('provider_cut');
+    if (o.online) for (const c of pending.values()) {
+      let args: unknown = {};
+      try { if (c.args.trim()) args = JSON.parse(c.args); } catch { args = null; }
+      if (!args || typeof args !== 'object' || Array.isArray(args) || !offered?.some((x) => x.function.name === c.name)) throw new ProviderError('provider_bad_answer');
     }
-    line(buffer + decoder.decode());
     const calls = [...pending.entries()].sort((a, b) => a[0] - b[0])
       .filter(([, c]) => c.name)
       .map(([, c]) => ({ id: `call-${++callSeq}`, name: c.name, args: parseArgs(c.args) }));

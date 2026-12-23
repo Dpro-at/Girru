@@ -91,7 +91,7 @@ function readVault(): VaultFile | null {
   if (!v || v.v !== 1 || typeof v.id !== 'string' || typeof v.passWrap !== 'string' || !v.items || typeof v.items !== 'object') throw new VaultError('damaged', 'The Vault file is damaged');
   return v;
 }
-function writeVault(v: VaultFile): void { writeAtomic(vaultFile(), JSON.stringify(v)); }
+function writeVault(v: VaultFile): void { writeAtomic(vaultFile(), JSON.stringify(v)); onWriteHooks.forEach((f) => { try { f(); } catch { /* ignore */ } }); }
 
 // ------------------------------------------------------------------------- passphrases
 let kdfOverride: Partial<Omit<PasswordKeyParams, 'salt'>> = {};
@@ -241,7 +241,14 @@ function enter(v: VaultFile, vk: Buffer): void {
   state = { vk: new SealingKey('vk', vk), vaultId: v.id, details: new Map(), lastUse: clock() };
   vk.fill(0);
   loadAll(state, v);
+  onUnlockHooks.forEach((f) => { try { f(); } catch { /* ignore */ } });
 }
+const onUnlockHooks: Array<() => void> = [];
+/** Called each time the Vault was opened. */
+export function onUnlock(fn: () => void): void { onUnlockHooks.push(fn); }
+const onWriteHooks: Array<() => void> = [];
+/** Called after an item, a grant or a setting was saved. */
+export function onVaultWrite(fn: () => void): void { onWriteHooks.push(fn); }
 
 export async function unlockVault(passphrase: unknown): Promise<void> {
   const v = readVault(); if (!v) throw new VaultError('no_vault', 'There is no Vault yet');

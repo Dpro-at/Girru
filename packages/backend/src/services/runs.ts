@@ -12,7 +12,7 @@
  * system jobs or agent check-ins (no person behind them). Every text that may hold a secret
  * passes redactImportText before it leaves this module.
  */
-import { codingAppOf } from '../llm/provider-registry.js';
+import { codingAppOf, storeModelParts } from '../llm/provider-registry.js';
 import { q } from '../repositories/sql-steps.js';
 import { redactImportText } from '../memory/import/redact.js';
 import { chatRuns } from './chat-runs.js';
@@ -56,6 +56,7 @@ export function appOf(model: string | null | undefined): string | null {
   const codingApp = codingAppOf(m);
   if (codingApp) return codingApp.app.taskName;
   if (/^(local|ollama|lmstudio)[:/]/i.test(m)) return 'Local model';
+  if (storeModelParts(m)) return 'Model provider';
   return null;
 }
 
@@ -86,6 +87,10 @@ export function stopReason(kind: RunKind | 'schedule', state: RunState, code: st
   if (['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'cli_missing', 'subscription_org_blocked', 'not_signed_in'].includes(c) || /ECONN|ENOTFOUND|fetch failed|offline|not running/i.test(c)) {
     const why = c === 'local_model_missing' ? 'The local model is not installed.' : c === 'lmstudio_not_running' ? 'The local model app was not running.' : c === 'cli_missing' ? 'The coding app is not installed on this computer.' : c === 'subscription_org_blocked' ? 'The coding app refused this account for automated use.' : c === 'model_unavailable' ? 'The model it uses was not available.' : 'A service it needs did not answer.';
     return R('offline', 'The app was offline', `${why} Not a bug in Girru.`, false, extra.error ?? undefined);
+  }
+  if (c.startsWith('provider_')) {
+    const why = c === 'provider_key_refused' || c === 'provider_needs_key' ? 'The company did not accept the key.' : c === 'provider_no_credit' ? 'There is no credit left at the company.' : c === 'provider_vault_locked' ? 'The Vault was locked, so the key was not available.' : ['provider_gone', 'provider_off', 'provider_changed'].includes(c) ? 'The company is not in use at the moment. See Settings › Models and replies.' : c === 'provider_cut' ? 'The answer stopped early.' : 'The company did not answer.';
+    return R('offline', 'The model provider could not answer', `${why} Not a bug in Girru.`);
   }
   if (c === 'timed_out' || /time ?limit|timed? ?out|duration|TimeoutError/i.test(c)) return R('timed_out', 'Ran out of time', `It ran longer than its time limit${at}. Not a bug in Girru.`);
   if (/budget|cost|cap|spend/i.test(c)) return R('over_budget', 'Reached its spending cap', `It reached its spending cap${at}. Not a bug in Girru.`);

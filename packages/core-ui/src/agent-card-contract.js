@@ -9,7 +9,7 @@ import { codingApps, isCodingAppModel, modelProvider, modelProviders } from './p
 export const roles = ['main', 'manager', 'specialist', 'evaluator'];
 export const providers = modelProviders.filter(p => p.agentDefault).map(p => p.id);
 export const MODELS_PATH = '/api/models';
-const modelId = x => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(x);
+const modelId = x => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(x);
 export const memoryTypes = ['fact', 'event', 'context', 'insight', 'preference', 'skill', 'relationship', 'task'];
 export const drawerKinds = ['owner', 'experience', 'project', 'task', 'people'];
 export const traitNames = ['doubt', 'caution', 'creativity', 'thoroughness', 'independence', 'verbosity', 'warmth', 'curiosity', 'persistence'];
