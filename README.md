@@ -18,8 +18,10 @@
 
 <p>
   <img src="docs/images/readme/os-android.svg" alt="" width="38" height="22"> Android · Coming soon &nbsp;&nbsp;
-  <img src="docs/images/readme/os-apple.svg" alt="" width="18" height="22"> iPhone · Coming soon
+  <a href="https://apps.apple.com/app/id6847621573"><img src="docs/images/readme/os-apple.svg" alt="" width="18" height="22"> iPhone · App Store</a>
 </p>
+
+<sub>The iPhone app is not yet available in EU countries; Apple's review of our EU trader details is in progress.</sub>
 
 ### 🌐 People, AI agents, and computers working together.
 
@@ -54,11 +56,11 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
   <img src="docs/images/readme/slack.png" alt="Slack" title="Slack" width="26" height="26"> &nbsp;&nbsp;
   <img src="docs/images/readme/email.svg" alt="Email" title="Email" width="26" height="26"> &nbsp;&nbsp;
   <img src="docs/images/readme/web-chat.svg" alt="Web chat" title="Web chat" width="26" height="26"> &nbsp;&nbsp;
-  <img src="docs/images/readme/mobile.svg" alt="Mobile companion — roadmap" title="Mobile companion — roadmap" width="26" height="26"> &nbsp;&nbsp;
+  <a href="https://apps.apple.com/app/id6847621573"><img src="docs/images/readme/mobile.svg" alt="iPhone companion — App Store" title="iPhone companion — App Store" width="26" height="26"></a> &nbsp;&nbsp;
   <img src="docs/images/readme/smartwatch.svg" alt="Smartwatch companion — roadmap" title="Smartwatch companion — roadmap" width="26" height="26">
 </p>
 
-*Mobile and smartwatch companions are on the roadmap.*
+*The iPhone app is on the [App Store](https://apps.apple.com/app/id6847621573). Android and smartwatch companions are on the roadmap.*
 
 **Formerly known as Agent Player.**
 
