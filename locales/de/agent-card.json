@@ -58,6 +58,7 @@
   "noKey": " · kein Schlüssel",
   "codingAppsYourSubscription": "Coding-Apps (Ihr Abonnement)",
   "onThisComputer": "Auf diesem Computer",
+  "paidProvider": "{name} (kostenpflichtig)",
   "setToClaudeButNo": "Auf Claude gestellt, aber es ist kein Claude-Schlüssel gespeichert, daher antwortet er mit dem lokalen Modell. Wählen Sie ein lokales Modell, damit das klar ist.",
   "whatRemembersSavedMemoriesFrom": "woran sich {bdi} erinnert · gespeicherte Erinnerungen dieses Agenten",
   "change": "Ändern…",

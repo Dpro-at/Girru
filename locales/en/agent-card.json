@@ -58,6 +58,7 @@
   "noKey": " · no key",
   "codingAppsYourSubscription": "Coding apps (your subscription)",
   "onThisComputer": "On this computer",
+  "paidProvider": "{name} (paid)",
   "setToClaudeButNo": "Set to Claude, but no Claude key is saved, so it answers with the local model. Pick a local model to make that clear.",
   "whatRemembersSavedMemoriesFrom": "what {bdi} remembers · saved memories from this agent",
   "change": "Change…",

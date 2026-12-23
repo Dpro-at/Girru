@@ -1,3 +1,4 @@
+import {keyServices} from './provider-list.js';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {createPortal} from 'react-dom';
@@ -48,7 +49,7 @@ const DETAILS:Record<VaultKind,string[]>={login:['site','user'],aikey:['provider
 const SECRETS:Record<VaultKind,string[]>={login:['password'],aikey:['key'],card:['number','code'],ssh:['privateKey'],database:['password'],note:['text'],token:['value']};
 const fieldLabel=(f:string)=>({site:tr('vault.fSite'),user:tr('vault.fUser'),provider:tr('vault.fProvider'),holder:tr('vault.fHolder'),expires:tr('vault.fExpires'),host:tr('vault.fHost'),publicKey:tr('vault.fPublicKey'),engine:tr('vault.fEngine'),port:tr('vault.fPort'),database:tr('vault.fDatabase'),password:tr('vault.fPassword'),key:tr('vault.fKey'),number:tr('vault.fNumber'),code:tr('vault.fCode'),privateKey:tr('vault.fPrivateKey'),text:tr('vault.fText'),value:tr('vault.fValue')} as Record<string,string>)[f]??f;
 const MULTILINE=new Set(['privateKey','text','publicKey']);
-const PROVIDERS:Record<string,string>={openai:'OpenAI',anthropic:'Anthropic',gemini:'Gemini',openrouter:'OpenRouter',mistral:'Mistral',groq:'Groq',deepseek:'DeepSeek'};
+const PROVIDERS:Record<string,string>=Object.fromEntries(keyServices.map(s=>[s.id,s.name]));
 const shownValue=(f:string,v:string)=>f==='provider'?(PROVIDERS[v]??(v==='other'?tr('vault.other'):v)):v;
 const ago=(at:string)=>new Date(at).toLocaleString(dateLocale(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 

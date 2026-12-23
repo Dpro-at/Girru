@@ -6,6 +6,8 @@ Read [architecture](../architecture/overview.md) and the [backend agent boundary
 
 Agent orchestration lives under `packages/backend/src/agent/`: `public.ts` is the supported execution boundary, `context/` assembles authorized context, and `execution/` owns turn strategies. Reuse the existing `memory/`, `tools/` and repository services. Clients submit intent and render results; client-side previews cannot decide grants or route execution independently.
 
+Model providers are listed once. `packages/backend/src/llm/provider-registry.ts` holds each provider's name, model-id shape, key host and whether it runs on this computer; the screens use `packages/core-ui/src/provider-list.js` (names and ids) and `providers.tsx` (marks and words). Add or change a provider there, never in a page or a route: `packages/backend/test/provider-registry.test.mjs` fails when the lists differ or a file keeps its own. A provider the list does not know is treated as online and paid, never as local or free. Runners, sign-in and key storage stay in their own files.
+
 Keep migrations forward-compatible, preserve owner scoping and bound filesystem/network/native operations. Use separate fixture data and a separate desktop profile. Never silently activate a feature on the owner's real data.
 
 For desktop changes verify trusted IPC origins/frames, packaging resources and platform-specific behaviour. For UI changes cover empty/loading/error/reconnect states and keyboard/RTL layouts. Describe what was actually tested, and what still needs provider, device or platform acceptance.

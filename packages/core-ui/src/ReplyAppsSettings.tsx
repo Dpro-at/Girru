@@ -1,8 +1,8 @@
+import {CODING_APPS} from './providers';
 import {PreferenceGroup,PreferenceRow} from './Preferences';
 import {UiIcon} from './ui-icons';
 import {useEffect,useState} from 'react';
 import type {SessionClient} from './session';
-import {ClaudeCodeIcon,CodexIcon,GeminiIcon} from './brand-icons';
 import {PluginsSheet,pluginsLine,useCodingAppPlugins} from './AppsAddons';
 import type {CodingApp} from './AppsAddons';
 import {useSetupTerminal} from './FirstRunSetup';
@@ -12,7 +12,7 @@ import { tr } from './i18n';
 type HealthState='ok'|'not_installed'|'not_signed_in'|'plan_blocked'|'no_answer';
 /** What a real test answered (AI-HEALTH-01). */
 const HEALTH_LABEL:Record<HealthState|'testing',string>={testing:'reply.healthTesting',ok:'reply.healthConnected',not_installed:'reply.notOnThisComputer',not_signed_in:'reply.notSignedIn',plan_blocked:'reply.healthPlanDoesNotAllowIt',no_answer:'reply.healthNoAnswer'};
-const APPS=[{id:'subscription:claude',name:'Claude Code',plugins:'claude-code' as CodingApp,Icon:ClaudeCodeIcon,get signIn(){return tr('reply.runClaudeInYourTerminal');}},{id:'subscription:codex',name:'Codex',plugins:'codex' as CodingApp,Icon:CodexIcon,get signIn(){return tr('reply.runCodexLoginInYourTerminal');}},{id:'subscription:gemini',name:'Antigravity',plugins:null,Icon:GeminiIcon,get signIn(){return tr('reply.antigravityRunAgyInYourTerminal');}}] as const;
+const APPS=CODING_APPS.map(({id,name,Icon,words})=>({id,name,plugins:words.plugins,Icon,get signIn(){return words.signIn;}}));
 /**
  * Each coding app: installed here? signed in? (the same check as first-run setup, /api/first-run/tools).
  * Install and Sign in type a fixed command into Girru's terminal on this page; the row turns ready by itself.

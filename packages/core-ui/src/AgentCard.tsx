@@ -1,3 +1,4 @@
+import { modelProvider, modelProviders } from './provider-list.js';
 import {AgentMemoryList} from './AgentMemoryList';
 import {AgentNotesRow,ExportAgentSheet,useAgentPackages} from './AgentNotes';
 import { modelDisplayName } from './model-names';
@@ -179,12 +180,11 @@ function AnswersWith({ card, busy, onPick }: { card: AgentCardController; busy: 
   const current = s.profile.model;
   const known = models.some(m => m.id === current);
   const claudeWithoutKey = s.agent?.provider === 'claude' && !models.some(m => m.provider === 'claude');
-  return <label className="ag-field">{tr('agent-card.answersWith')}<span className="ag-picker"><UiIcon name={s.agent?.provider==='claude'||s.agent?.provider==='subscription'?'sparkle':'screen'} size={14}/>
+  return <label className="ag-field">{tr('agent-card.answersWith')}<span className="ag-picker"><UiIcon name={s.agent?.provider==='subscription'||modelProvider(s.agent?.provider??'')?.local===false?'sparkle':'screen'} size={14}/>
     <select aria-label={tr('agent-card.answersWith')} value={current} disabled={busy || !models.length} onChange={e => { const m = models.find(x => x.id === e.target.value); onPick(e.target.value, m?.label ?? e.target.value); }}>
       {!known && <option value={current}>{modelDisplayName(current) || tr('agent-card.notSet')}{claudeWithoutKey ? tr('agent-card.noKey') : ''}</option>}
       {models.some(m => m.provider === 'subscription') && <optgroup label={tr('agent-card.codingAppsYourSubscription')}>{models.filter(m => m.provider === 'subscription').map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>}
-      {models.some(m => m.provider === 'ollama') && <optgroup label={tr('agent-card.onThisComputer')}>{models.filter(m => m.provider === 'ollama').map(m => <option key={m.id} value={m.id}>{m.label}{m.size ? ` · ${m.size}` : ''}</option>)}</optgroup>}
-      {models.some(m => m.provider === 'claude') && <optgroup label="Claude (paid)">{models.filter(m => m.provider === 'claude').map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>}
+      {modelProviders.filter(p => p.agentDefault && models.some(m => m.provider === p.id)).map(p => <optgroup key={p.id} label={p.local ? tr('agent-card.onThisComputer') : tr('agent-card.paidProvider', { name: p.name })}>{models.filter(m => m.provider === p.id).map(m => <option key={m.id} value={m.id}>{m.label}{p.local && m.size ? ` · ${m.size}` : ''}</option>)}</optgroup>)}
     </select></span>
     {claudeWithoutKey && <small className="ag-muted">{tr('agent-card.setToClaudeButNo')}</small>}
   </label>;

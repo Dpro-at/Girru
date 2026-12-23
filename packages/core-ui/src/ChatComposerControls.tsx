@@ -1,3 +1,5 @@
+import { CODING_APPS, ProviderMark } from './providers';
+import { isLocalProvider, modelProvider } from './provider-list.js';
 import { DepartmentBadge } from './DepartmentBadge';
 // CHAT-BUILD-01 stage 3 (CH3, CH5): the composer's controls and the project picker/sheet.
 // Left of the box: + (files, long editor) and Mode — how the team works. Right: who answers,
@@ -15,7 +17,6 @@ import { ProjectFolderPicker } from './ProjectFolderPicker';
 import { Sheet } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
-import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { modelDisplayName } from './model-names';
 import { tr, trn } from './i18n';
 
@@ -30,7 +31,6 @@ export const THINKING: readonly { id: ChatThinking; name: string }[] = [{ id: 'q
 const keyRow = (key: string, shortcut: string): [string, string] => Object.defineProperty(['', shortcut] as [string, string], 0, { get: () => tr(key), enumerable: true });
 export const COMPOSER_KEYS: readonly [string, string][] = [keyRow('chat-composer-controls.keySend', 'Enter'), keyRow('chat-composer-controls.keyNewLine', '⇧ Enter'), keyRow('chat-composer-controls.keyStop', 'Esc'), keyRow('chat-composer-controls.keyEditLast', '↑'), keyRow('chat-composer-controls.keyNewChat', '⌘N'), keyRow('chat-composer-controls.keyNewChatInProject', '⌥⌘N'), keyRow('chat-composer-controls.keySearchChats', '⌘F'), keyRow('chat-composer-controls.keyCommands', '⌘K'), keyRow('chat-composer-controls.keyWhoAnswers', '⌘J'), keyRow('chat-composer-controls.keyAnswersWith', '⇧⌘M'), keyRow('chat-composer-controls.keyMode', '⇧⌘P'), keyRow('chat-composer-controls.keyAddFiles', '⌘U'), keyRow('chat-composer-controls.keyLongEditor', '⇧⌘E'), keyRow('chat-composer-controls.keyRedoFileChange', '⇧⌘Z'), keyRow('chat-composer-controls.keyDictate', '⌥Space'), keyRow('chat-composer-controls.keyKeys', '⌘/')];
 export const SLASH: readonly { c: string; d: string }[] = [{ c: '/board', get d() { return tr('chat-composer-controls.slashBoard'); } }, { c: '/remember', get d() { return tr('chat-composer-controls.slashRemember'); } }, { c: '/export', get d() { return tr('chat-composer-controls.slashExport'); } }, { c: '/note', get d() { return tr('chat-composer-controls.slashNote'); } }, { c: '/agent', get d() { return tr('chat-composer-controls.keyWhoAnswers'); } }, { c: '/model', get d() { return tr('chat-composer-controls.keyAnswersWith'); } }];
-const APPS = [{ id: 'subscription:claude', name: 'Claude Code', Icon: ClaudeCodeIcon }, { id: 'subscription:codex', name: 'Codex', Icon: CodexIcon }, { id: 'subscription:gemini', name: 'Antigravity', Icon: GeminiIcon }] as const;
 
 /** A phone or tablet: the main pointer is a finger. */
 export const touchScreen = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -139,7 +139,7 @@ export function answersLabel(model: string, models: readonly ModelOption[], thin
   if (model === 'auto') return tr('chat-composer-controls.modelAuto');
   if (!model) return tr('chat-composer-controls.modelEachAgentsOwn');
   const [base, variant = ''] = model.split('/');
-  const app = APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
+  const app = CODING_APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
   if (app) {
     const v = variant ? models.find(m => m.id === app.id)?.variants?.find(x => x.id === variant)?.label ?? variant : '';
     return `${app.name}${base !== app.id ? tr('chat-composer-controls.modelPreviousSessionSuffix') : ''}${v ? ` · ${v}` : ''}${t}`;
@@ -151,7 +151,7 @@ export function answersLabel(model: string, models: readonly ModelOption[], thin
 export function shortAnswersLabel(model: string, models: readonly ModelOption[]): string {
   if (model === 'auto' || !model) return answersLabel(model, models, 'normal');
   const [base, variant = ''] = model.split('/');
-  const app = APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
+  const app = CODING_APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
   if (app) return (variant ? models.find(m => m.id === app.id)?.variants?.find(x => x.id === variant)?.label ?? variant : '') || app.name;
   return answersLabel(model, models, 'normal').replace(/^Claude\s+/, '');
 }
@@ -160,14 +160,14 @@ export function shortAnswersLabel(model: string, models: readonly ModelOption[])
 export function ModelButton({ controller, open, setOpen }: { controller: ConversationsController; open: boolean; setOpen: (v: boolean) => void }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   useEffect(() => { if (open) void controller.loadModels(true); }, [controller, open]);
-  const local = s.models.filter(m => m.provider === 'ollama' || m.provider === 'lmstudio');
+  const local = s.models.filter(m => isLocalProvider(m.provider));
   const claude = s.models.filter(m => m.provider === 'claude');
-  const apps = APPS.map(a => ({ ...a, model: s.models.find(m => m.id === a.id && m.provider === 'subscription') })).filter(a => a.model);
+  const apps = CODING_APPS.map(a => ({ ...a, model: s.models.find(m => m.id === a.id && m.provider === 'subscription') })).filter(a => a.model);
   const pick = (id: string) => { controller.selectModel(id); setOpen(false); };
   const on = (id: string) => s.model === id || (!!id && s.model.split('/')[0] === id && !s.model.includes('/'));
   const label = answersLabel(s.model, s.models, s.thinking), base = answersLabel(s.model, s.models, 'normal');
   const thinks = canThink(s.model, s.models), think = s.thinking === 'normal' || !thinks ? '' : THINKING.find(x => x.id === s.thinking)!.name;
-  const app = APPS.find(a => s.model.startsWith(a.id));
+  const app = CODING_APPS.find(a => s.model.startsWith(a.id));
   return <span className="composer-anchor" data-pop-anchor>
     <button type="button" className="composer-pill" aria-label={tr('chat-composer-controls.answersWith', { label: String(label) })} title={s.model.startsWith('subscription:') ? tr('chat-composer-controls.answersWithMUsesYour') : tr('chat-composer-controls.answersWithM')} aria-expanded={open} onClick={() => setOpen(!open)}>
       {app ? <app.Icon size={14}/> : <UiIcon name={s.model === 'auto' ? 'sparkle' : 'cpu'} size={13}/>}<span className="pill-long">{base}</span><span className="pill-short">{shortAnswersLabel(s.model, s.models)}</span>{think && <span className="pill-muted">{think}</span>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
@@ -175,11 +175,11 @@ export function ModelButton({ controller, open, setOpen }: { controller: Convers
       <button type="button" role="radio" aria-checked={s.model === 'auto'} className="pop-row tall" onClick={() => pick('auto')}><UiIcon name="sparkle" size={15}/><span className="pop-text"><b>{tr('chat-composer-controls.auto')}</b><small>{tr('chat-composer-controls.theLeadAgentPicksThe')}</small></span></button>
       <button type="button" role="radio" aria-checked={!s.model} className="pop-row tall" onClick={() => pick('')}><UiIcon name="users" size={15}/><span className="pop-text"><b>{tr('chat-composer-controls.eachAgentSOwn')}</b><small>{tr('chat-composer-controls.whatIsSetOnEach')}</small></span></button>
       {local.length > 0 && <><p className="pop-title"><UiIcon name="cpu" size={12}/>{trn('chat-composer-controls.thisComputer', { span: <span>{tr('chat-composer-controls.freePrivate')}</span> })}</p>
-        {local.map(m => <button key={m.id} type="button" role="radio" aria-checked={on(m.id)} className="pop-row" onClick={() => pick(m.id)}><span className="pop-text"><b>{m.label}</b><small>{m.provider === 'lmstudio' ? 'LM Studio' : 'Ollama'}{m.size ? ` · ${m.size}` : ''}</small></span></button>)}</>}
+        {local.map(m => <button key={m.id} type="button" role="radio" aria-checked={on(m.id)} className="pop-row" onClick={() => pick(m.id)}><span className="pop-text"><b>{m.label}</b><small>{modelProvider(m.provider)?.name}{m.size ? ` · ${m.size}` : ''}</small></span></button>)}</>}
       {apps.map(a => <div key={a.id}><p className="pop-title"><a.Icon size={12}/>{a.name}<span>{tr('chat-composer-controls.yourPlan')}</span></p>
         <button type="button" role="radio" aria-checked={on(a.id)} className="pop-row" onClick={() => pick(a.id)}><span className="pop-text"><b>{tr('chat-composer-controls.default')}</b></span></button>
         {(a.model?.variants ?? []).map(v => <button key={v.id} type="button" role="radio" aria-checked={s.model === `${a.id}/${v.id}`} className="pop-row" onClick={() => pick(`${a.id}/${v.id}`)}><span className="pop-text"><b>{v.label}</b>{v.note && <small>{v.note}</small>}</span></button>)}</div>)}
-      {claude.length > 0 && <><p className="pop-title"><ClaudeCodeIcon size={12}/>Claude (API key)<span>paid</span></p>
+      {claude.length > 0 && <><p className="pop-title"><ProviderMark id="claude" size={12}/>Claude (API key)<span>paid</span></p>
         {claude.map(m => <button key={m.id} type="button" role="radio" aria-checked={on(m.id)} className="pop-row" onClick={() => pick(m.id)}><span className="pop-text"><b>{m.label}</b></span></button>)}</>}
       {thinks && <div className="pop-think"><span>{tr('chat-composer-controls.howDeeplyItThinks')}</span>
         <span className="segmented" role="radiogroup" aria-label={tr('chat-composer-controls.howDeeplyItThinks')}>{THINKING.map(t => <button key={t.id} type="button" role="radio" aria-checked={s.thinking === t.id} onClick={() => void controller.setThinking(t.id)}>{t.name}</button>)}</span></div>}

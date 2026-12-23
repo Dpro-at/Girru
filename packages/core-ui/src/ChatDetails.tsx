@@ -3,6 +3,8 @@
 // Place (folders, schedule) · Team (who works, with their model; Stop) · Results (changes, files made)
 // · Rules and Memory rows (CHAT-ENV-ROWS: open Library › Rules and the project's Memory) · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
+import { ProviderMark } from './providers';
+import { codingAppOf, providerOfModel, type CodingAppId } from './provider-list.js';
 import { useProjectCounts } from './project-links';
 import { AgentFace } from './AgentFace';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -20,7 +22,6 @@ import type { MenuItem } from './desktop-ui';
 import { turnOutputs } from './turns';
 import { canRevealFolder, revealFolder } from './chat-actions';
 import { answersLabel } from './ChatComposerControls';
-import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { tr, trn } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
@@ -80,17 +81,21 @@ export function undoTarget(turns: readonly { key: string; role: string; changes?
   return null;
 }
 const copy = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => undefined); };
-const localModel = (m: string) => !/^(claude-|subscription:)/.test(m);
+const localModel = (m: string) => providerOfModel(m)?.local === true;
 
 /** CH12: the app that answers for a model id (its mark is drawn from brand-icons; a model on this computer gets the chip). */
-export type ModelApp = { id: 'subscription:claude' | 'subscription:codex' | 'subscription:gemini' | 'claude' | 'local'; name: string };
+export type ModelApp = { id: CodingAppId | 'claude' | 'local'; name: string };
 export function modelApp(model: string): ModelApp | null {
   if (!model || model === 'auto') return null;
-  for (const [id, name] of [['subscription:claude', 'Claude Code'], ['subscription:codex', 'Codex'], ['subscription:gemini', 'Antigravity']] as const) if (model === id || model.startsWith(`${id}/`) || model.startsWith(`${id}:`)) return { id, name };
-  return /^claude-/.test(model) ? { id: 'claude', name: 'Claude' } : { id: 'local', get name() { return tr('chat-details.localModelApp'); } };
+  const app = codingAppOf(model);
+  if (app) return { id: app.id, name: app.name };
+  const provider = providerOfModel(model);
+  // An id Girru does not know has no mark: it is never shown as a model on this computer.
+  if (!provider) return null;
+  return provider.id === 'claude' ? { id: 'claude', name: provider.name } : { id: 'local', get name() { return tr('chat-details.localModelApp'); } };
 }
 export function AppMark({ app, size = 12 }: { app: ModelApp; size?: number }) {
-  return app.id === 'subscription:codex' ? <CodexIcon size={size}/> : app.id === 'subscription:gemini' ? <GeminiIcon size={size}/> : app.id === 'local' ? <UiIcon name="cpu" size={size}/> : <ClaudeCodeIcon size={size}/>;
+  return <ProviderMark id={app.id} size={size}/>;
 }
 export type ModelUse = { app: ModelApp; agents: { name: string; label: string }[]; tokens: number };
 /** CH12: which apps and models worked in this chat: each app once, with the agents that used it and its tokens. */

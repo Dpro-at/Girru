@@ -1,5 +1,6 @@
+import {CODING_APPS,ProviderMark} from './providers';
+import {isLocalProvider,modelProvider,modelProviders} from './provider-list.js';
 import {useEffect,useState} from 'react';
-import {ClaudeCodeIcon,CodexIcon,GeminiIcon,LmStudioIcon,OllamaIcon} from './brand-icons';
 import {PluginsSheet,pluginsLine,useCodingAppPlugins} from './AppsAddons';
 import type {CodingApp} from './AppsAddons';
 import type {AiTool} from './FirstRunSetup';
@@ -9,23 +10,21 @@ import {primaryReplyModels,savePrimaryReply,type PrimaryAgent,type ReplyModel} f
 import type {SessionClient} from './session';
 import { tr } from './i18n';
 
-const APPS=[
- {id:'subscription:claude',tool:'claude',name:'Claude Code',get description() { return tr('reply.useYourExistingClaudeAccount'); },plugins:'claude-code' as CodingApp,Icon:ClaudeCodeIcon},
- {id:'subscription:codex',tool:'codex',name:'Codex',get description() { return tr('reply.useYourExistingChatgptAccount'); },plugins:'codex' as CodingApp,Icon:CodexIcon},
- {id:'subscription:gemini',tool:'gemini',name:'Google Gemini',get description() { return tr('reply.installTheOfficialGeminiCommand'); },plugins:null,Icon:GeminiIcon},
-] as const;
+const APPS=CODING_APPS.map(({id,tool,Icon,words})=>({id,tool,name:words.settingsName,get description(){return words.description;},plugins:words.plugins,Icon}));
 
+type LocalProviderId='ollama'|'lmstudio';
 /** Settings-only reply engine page. First-run keeps its own shorter onboarding flow. */
 export function ReplySettingsPage({client,onOpenStore,onOpenTerminal}:{client:SessionClient;onOpenStore?:(app:CodingApp)=>void;onOpenTerminal?:()=>void}){
- const [agent,setAgent]=useState<PrimaryAgent|null>(null),[models,setModels]=useState<ReplyModel[]>([]),[tools,setTools]=useState<AiTool[]|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[toolBusy,setToolBusy]=useState(false),[notice,setNotice]=useState(''),[refresh,setRefresh]=useState(0),[sheet,setSheet]=useState<CodingApp|null>(null),[localProvider,setLocalProvider]=useState<'ollama'|'lmstudio'>('ollama'),plugins=useCodingAppPlugins(client);
+ const [agent,setAgent]=useState<PrimaryAgent|null>(null),[models,setModels]=useState<ReplyModel[]>([]),[tools,setTools]=useState<AiTool[]|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[toolBusy,setToolBusy]=useState(false),[notice,setNotice]=useState(''),[refresh,setRefresh]=useState(0),[sheet,setSheet]=useState<CodingApp|null>(null),[localProvider,setLocalProvider]=useState<LocalProviderId>('ollama'),plugins=useCodingAppPlugins(client);
  useEffect(()=>{let stopped=false;setNotice('');void Promise.all([
   client.request({method:'GET',path:'/api/agents'} as never),client.request({method:'GET',path:'/api/models'} as never),client.request({method:'GET',path:'/api/first-run/tools'} as never),
  ]).then(([a,m,t])=>{if(stopped)return;const ab=a.body as {agents?:PrimaryAgent[]},mb=m.body as {models?:ReplyModel[]},tb=t.body as {tools?:AiTool[]};if(a.status!==200||m.status!==200)throw Error();setAgent(ab.agents?.find(x=>x.isPrimary)??null);setModels(primaryReplyModels(mb.models??[]));setTools(t.status===200&&Array.isArray(tb.tools)?tb.tools:[]);setLoaded(true);}).catch(()=>{if(!stopped){setLoaded(true);setNotice(tr('reply.couldNotReadEveryReply'));}});return()=>{stopped=true;};},[client,refresh]);
  const choose=async(chosen:string)=>{if(!agent||busy||chosen===agent.model||!models.some(m=>m.id===chosen))return;setBusy(true);setNotice('');try{setAgent(await savePrimaryReply(client,agent,models,chosen));setNotice(tr('reply.primaryReplyEngineSavedExisting'));}catch{setNotice(tr('reply.couldNotSaveRefreshThe'));}finally{setBusy(false);}};
  const current=agent?.model??'',currentName=models.find(m=>m.id===current)?.label??(modelDisplayName(current)||tr('reply.notSelected'));
- const local=models.filter(m=>m.provider==='local'||m.provider==='ollama'||m.provider==='lmstudio');
- const localForProvider=local.filter(m=>localProvider==='lmstudio'?m.provider==='lmstudio':m.provider==='local'||m.provider==='ollama');
+ const local=models.filter(m=>isLocalProvider(m.provider));
+ const localForProvider=local.filter(m=>modelProvider(m.provider)?.id===localProvider);
  const stateFor=(id:string)=>{const tool=tools?.find(t=>'subscription:'+t.id===id);return {tool,ready:!!tool?.signedIn,installed:!!tool?.installed};};
+ const localName=modelProvider(localProvider)!.name;
  const readyApps=APPS.filter(a=>stateFor(a.id).ready),missingApps=APPS.filter(a=>!stateFor(a.id).ready);
  const changeTool=async(action:'install'|'uninstall')=>{const verb=action==='install'?tr('reply.installGoogleGeminiConfirm'):tr('reply.removeGoogleGeminiConfirm');if(!window.confirm(verb))return;setToolBusy(true);setNotice('');try{const r=await client.request({method:action==='install'?'POST':'DELETE',path:'/api/first-run/tools/gemini',body:{confirm:true}} as never);if(r.status!==200)throw Error();setNotice(action==='install'?tr('reply.googleGeminiInstalledSignIn'):tr('reply.googleGeminiRemoved'));setRefresh(n=>n+1);}catch{setNotice(action==='install'?tr('reply.googleGeminiCouldNotBe'):tr('reply.googleGeminiCouldNotBe2'));}finally{setToolBusy(false);}};
  const openLocalProvider=()=>{const bridge=window.dproApp?.openLocalModelProvider;if(bridge)void bridge(localProvider);else onOpenTerminal?.();};
@@ -42,10 +41,10 @@ export function ReplySettingsPage({client,onOpenStore,onOpenTerminal}:{client:Se
   </section>
 
   <section className="reply-section" aria-label={tr('reply.localModels')}><div className="reply-section-head"><div><h3>{tr('reply.localModels')}</h3><p>{tr('reply.privateModelsThatRunOn')}</p></div></div>
-   <div className="reply-provider-row"><div className="reply-provider-picker" role="group" aria-label={tr('reply.localModelProvider')}><button type="button" aria-pressed={localProvider==='ollama'} onClick={()=>setLocalProvider('ollama')}><OllamaIcon size={17}/>Ollama</button><button type="button" aria-pressed={localProvider==='lmstudio'} onClick={()=>setLocalProvider('lmstudio')}><LmStudioIcon size={17}/>LM Studio</button></div></div>
-   <div className="reply-engine-list">{localForProvider.map(m=>{const ProviderIcon=localProvider==='lmstudio'?LmStudioIcon:OllamaIcon;return <div className="reply-engine" key={m.id}><span className="reply-engine-icon"><ProviderIcon size={20}/></span><div className="reply-engine-copy"><strong>{m.label??m.name??m.id}</strong><small>{localProvider==='lmstudio'?'LM Studio':'Ollama'} {tr('reply.installedOnThisComputer')}</small></div><span className="st-state" data-state="ready"><i aria-hidden="true"/>{tr('reply.ready')}</span></div>;})}
-   {loaded&&!localForProvider.length&&<div className="reply-empty">{localProvider==='lmstudio'?<LmStudioIcon size={20}/>:<OllamaIcon size={20}/>}<span>{tr('reply.no')} {localProvider==='lmstudio'?'LM Studio':'Ollama'} {tr('reply.chatModelsFound')}</span></div>}
-   <div className="reply-engine"><span className="reply-engine-icon">{localProvider==='lmstudio'?<LmStudioIcon size={20}/>:<OllamaIcon size={20}/>}</span><div className="reply-engine-copy"><strong>{tr('reply.manage')} {localProvider==='lmstudio'?'LM Studio':'Ollama'} models</strong><small>{tr('reply.installOrRemoveModelsIn')}</small></div><button type="button" onClick={openLocalProvider}><UiIcon name="open" size={13}/>{tr('reply.open')} {localProvider==='lmstudio'?'LM Studio':'Ollama'}</button></div></div>
+   <div className="reply-provider-row"><div className="reply-provider-picker" role="group" aria-label={tr('reply.localModelProvider')}>{modelProviders.filter(p=>p.local).map(p=><button key={p.id} type="button" aria-pressed={localProvider===p.id} onClick={()=>setLocalProvider(p.id as LocalProviderId)}><ProviderMark id={p.id} size={17}/>{p.name}</button>)}</div></div>
+   <div className="reply-engine-list">{localForProvider.map(m=>{return <div className="reply-engine" key={m.id}><span className="reply-engine-icon"><ProviderMark id={localProvider} size={20}/></span><div className="reply-engine-copy"><strong>{m.label??m.name??m.id}</strong><small>{localName} {tr('reply.installedOnThisComputer')}</small></div><span className="st-state" data-state="ready"><i aria-hidden="true"/>{tr('reply.ready')}</span></div>;})}
+   {loaded&&!localForProvider.length&&<div className="reply-empty"><ProviderMark id={localProvider} size={20}/><span>{tr('reply.no')} {localName} {tr('reply.chatModelsFound')}</span></div>}
+   <div className="reply-engine"><span className="reply-engine-icon"><ProviderMark id={localProvider} size={20}/></span><div className="reply-engine-copy"><strong>{tr('reply.manage')} {localName} models</strong><small>{tr('reply.installOrRemoveModelsIn')}</small></div><button type="button" onClick={openLocalProvider}><UiIcon name="open" size={13}/>{tr('reply.open')} {localName}</button></div></div>
   </section>
 
   {sheet&&plugins&&<PluginsSheet app={sheet} items={plugins} onClose={()=>setSheet(null)}/>}

@@ -58,6 +58,7 @@
   "noKey": " · بلا مفتاح",
   "codingAppsYourSubscription": "تطبيقات البرمجة (اشتراكك)",
   "onThisComputer": "على هذا الحاسوب",
+  "paidProvider": "{name} (مدفوع)",
   "setToClaudeButNo": "مضبوط على Claude، لكن لا يوجد مفتاح Claude محفوظ، لذا يجيب باستخدام النموذج المحلي. اختر نموذجًا محليًا لتوضيح ذلك.",
   "whatRemembersSavedMemoriesFrom": "ما يتذكّره {bdi} · الذكريات المحفوظة من هذا الوكيل",
   "change": "تغيير…",

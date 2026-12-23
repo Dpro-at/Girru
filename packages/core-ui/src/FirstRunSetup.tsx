@@ -1,3 +1,4 @@
+import { ProviderMark } from './providers';
 import {JoinStart, NameThisComputer, SetupRoad, quietDiscovery, readSetupEntry, writeSetupEntry, setupRoad, type QuietDiscoveryProgress} from './ComputerStart';
 import {useAccountStatus} from './ComputerJoin';
 import {UnlockSheet} from './SettingsDatabase';
@@ -6,7 +7,6 @@ import { SetupOrb } from './SetupOrb';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
-import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { TerminalPane } from './TerminalPane';
 import { TerminalPrefsController, TerminalTabs } from './terminal';
 import { CompanyController } from './company';
@@ -324,7 +324,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
     <h2>{t('setup.toolsTitle')}</h2>
     <p>{none ? t('setup.toolsNone') : t('setup.toolsChoose')}</p>
     {!tools ? (failed ? <p role="alert">{t('setup.toolsCheckFailed')}</p> : <p role="status">{t('setup.lookingAtComputer')}</p>) : <ul className="setup-rows">{tools.map(tool => <li key={tool.id} className="setup-row" data-active={(terminal.open && terminal.label === tool.name) || undefined}>
-      <span className="setup-mark" data-tool={tool.id} aria-hidden="true">{tool.id === 'claude' ? <ClaudeCodeIcon size={18}/> : tool.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
+      <span className="setup-mark" data-tool={tool.id} aria-hidden="true"><ProviderMark id={`subscription:${tool.id}`} size={18}/></span>
       <span className="setup-row-text"><b>{tool.name}</b><small data-state={tool.signedIn ? 'ok' : tool.installed ? 'warn' : undefined}>
         {tool.signedIn ? t('setup.toolSignedIn') : tool.installed ? t('setup.toolNotSignedIn') : tool.needs === 'node' ? t('setup.toolNeedsNode') : tool.needs === 'native' ? t('setup.toolNeedsNative') : tool.needs === 'app' ? t('setup.toolNeedsApp', { name: tool.name }) : t('setup.toolNotInstalled')}</small></span>
       {tool.signedIn ? <UiIcon name="check" size={16}/>

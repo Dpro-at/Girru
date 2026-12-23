@@ -2,6 +2,7 @@
 // rename, pin, delete), sending a message as a run, following the run's
 // events (and re-attaching after a dropped connection or a reload), Stop,
 // and a queue of messages typed while the agent is still working.
+import { codingAppChoice, type ModelProviderEntry } from './provider-list.js';
 import { SessionFailure } from './session-failure';
 import type { SessionClient } from './session';
 import { MAX_IMAGES, MAX_IMAGE_CHARS, MAX_MESSAGE, MAX_VOICE_CHARS, VOICE_PART_CHARS, MAX_MESSAGE_BYTES, SIDEBAR_PATH, validRunId } from './conversation-contract.js';
@@ -24,7 +25,7 @@ export type ProjectOptions = WireProjectOptions;
 export type ProjectProfile = { description?: string; departments?: string[]; readers?: string[] };
 /** about: the first words of the agent's description ("Frontend developer"), shown after its name; subAgentOf: whose sub-agent it is. */
 export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null; /** The model the agent is set to answer with (Team badges). */ model?: string }>;
-export type ModelOption = Readonly<{ id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
+export type ModelOption = Readonly<{ id: string; provider: ModelProviderEntry['id'] | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
 /** Capability display comes from the backend catalogue; Auto/agent-default remains server-resolved. */
 export const canThink = (model: string, models: readonly ModelOption[]): boolean => {
   if (model === 'auto' || !model) return true;
@@ -431,10 +432,10 @@ export class ConversationsController {
   #modelSaveFailures = new Set<string>();
   /** CORE-PICKER-02: a listed coding app (or this chat's previous session of it) with one of the app's own models. */
   #appModel(model:string):boolean{
-    const m=/^(subscription:(claude|codex|gemini))(:[a-f0-9]{32})?(?:\/([a-z0-9][a-z0-9.-]{0,40}))?$/.exec(model);if(!m||(m[2]==='gemini'&&m[3]))return false;
-    const app=this.#state.models.find(x=>x.id===m[1]&&x.provider==='subscription');if(!app)return false;
-    if(m[3]&&!this.#state.model.startsWith(m[1]+m[3]))return false;
-    return !m[4]||!!app.variants?.some(v=>v.id===m[4]);
+    const pick=codingAppChoice(model);if(!pick)return false;
+    const app=this.#state.models.find(x=>x.id===pick.app.id&&x.provider==='subscription');if(!app)return false;
+    if(pick.base!==pick.app.id&&!this.#state.model.startsWith(pick.base))return false;
+    return pick.variant===undefined||!!app.variants?.some(v=>v.id===pick.variant);
   }
   /** CHAT-LIVE-01 (LW6): the model the owner picked last (or the open chat's); a new chat starts with it instead of Auto. Kept while the app is open (no browser storage). */
   #lastModel: string | null = null;

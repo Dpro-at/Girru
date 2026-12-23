@@ -1,6 +1,7 @@
 // TASKLOG-01 (board TaskFile): a card's task in its project's task file (.girru/tasks.md).
 // On the card: the task number and the logos of the apps that worked on it; the task page
 // (BoardTaskPage.tsx) shows the rest and the file itself (TaskFileSheet).
+import { codingApps } from './provider-list.js';
 import { useEffect, useRef, useState } from 'react';
 import { UiIcon } from './ui-icons';
 import { AppMark } from './ChatDetails';
@@ -11,10 +12,8 @@ import { tr, trn, dateLocale } from './i18n';
 /** The mark of an app as the file names it (Claude Code, Codex, Gemini or Antigravity; Girru's own agents sign as Girru). */
 export function appOf(name: string): ModelApp | null {
   const n = name.trim().toLowerCase();
-  if (n === 'claude code' || n === 'claude') return { id: 'subscription:claude', name: 'Claude Code' };
-  if (n === 'codex') return { id: 'subscription:codex', name: 'Codex' };
-  if (n === 'gemini' || n === 'antigravity') return { id: 'subscription:gemini', name: 'Antigravity' };
-  return null;
+  const app = codingApps.find(a => a.fileNames.includes(n));
+  return app ? { id: app.id, name: app.name } : null;
 }
 export function AppLogo({ name, size = 12 }: { name: string; size?: number }) {
   const app = appOf(name);

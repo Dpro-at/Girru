@@ -1,3 +1,4 @@
+import { CODING_APPS, ProviderMark } from './providers';
 import { ReadOnlyLine, useCompanyHere } from './TeamCompany';
 import {ComputerTaskRequest} from './ComputerTaskRequest';
 import { AgentFace } from './AgentFace';
@@ -57,7 +58,6 @@ import { Markdown, MarkdownActionsContext, terminalLine } from './markdown';
 import { fileMenu, openFile as openInCodeFile } from './CodeOpen';
 import { joinPath } from './code-open';
 import { UiIcon } from './ui-icons';
-import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import type { UiIconName } from './ui-icons';
 import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnStoreQuery, turnVoiceSetup, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
@@ -895,13 +895,8 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
 }
 
 const PHONE_OFF = /^(Open in a new window|Open in Code|Continue in another folder)/;
-const TERMINAL_APPS = [{ id: 'subscription:claude', get label() { return tr('chat-view.claudeCode'); } }, { id: 'subscription:codex', label: 'Codex' }, { id: 'subscription:gemini', get label() { return tr('chat-view.googleGemini'); } }] as const;
+const TERMINAL_APPS = CODING_APPS.map(a => ({ id: a.id, get label() { return a.words.chatName; } }));
 type TerminalApp = (typeof TERMINAL_APPS)[number];
-
-function AppIcon({ id, size }: { id: string; size: number }) {
-  if(id === 'subscription:gemini')return <GeminiIcon size={size}/>;
-  return id === 'subscription:claude' ? <ClaudeCodeIcon size={size}/> : <CodexIcon size={size}/>;
-}
 
 /** Which coding app answers (if any), with its chosen model: `subscription:<app>[:<session>][/<model>]`. */
 export function whoAnswers(model: string, models: readonly ModelOption[]): { app: TerminalApp | null; base: string; variant: string; text: string } {

@@ -4,9 +4,10 @@
 // projection of every response to the reviewed fields (never error text,
 // never embeddings or internal owner ids).
 import { validAgentId } from './agent-id.js';
+import { codingApps, isCodingAppModel, modelProvider, modelProviders } from './provider-list.js';
 
 export const roles = ['main', 'manager', 'specialist', 'evaluator'];
-export const providers = ['ollama', 'claude'];
+export const providers = modelProviders.filter(p => p.agentDefault).map(p => p.id);
 export const MODELS_PATH = '/api/models';
 const modelId = x => typeof x === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(x);
 export const memoryTypes = ['fact', 'event', 'context', 'insight', 'preference', 'skill', 'relationship', 'task'];
@@ -171,12 +172,12 @@ export function agentCardResponse(path, status, body) {
       if (!Array.isArray(body.models)) fail();
       // Runs twice on the live path (bridge, then browser): already-projected rows ("ollama", "label") pass unchanged.
       // CHAT-PRO-02 G: LM Studio models keep their own provider and must carry the `lmstudio:` id prefix.
-      const list = body.models.filter(m => record(m) && modelId(m.id) && ['local', 'ollama', 'claude', 'lmstudio','subscription'].includes(m.provider) && (m.provider==='subscription') === /^subscription:(?:(?:claude|codex)(?::[a-f0-9]{32})?|gemini)$/.test(m.id) && (m.provider === 'lmstudio') === m.id.startsWith('lmstudio:')).slice(0, 200)
-        .map(m => ({ id: m.id, provider: m.provider === 'claude' || m.provider === 'lmstudio' || m.provider==='subscription' ? m.provider : 'ollama', label: str(String(m.label ?? m.name ?? m.id).replace(/^[^A-Za-z0-9]+/u, ''), 80), size: str(m.size, 20),
+      const list = body.models.filter(m => record(m) && modelId(m.id) && (m.provider === 'subscription' || modelProvider(m.provider)) && (m.provider==='subscription') === isCodingAppModel(m.id) && (m.provider === 'lmstudio') === m.id.startsWith('lmstudio:')).slice(0, 200)
+        .map(m => ({ id: m.id, provider: m.provider === 'subscription' ? m.provider : modelProvider(m.provider).id, label: str(String(m.label ?? m.name ?? m.id).replace(/^[^A-Za-z0-9]+/u, ''), 80), size: str(m.size, 20),
           // CORE-PICKER-02: a coding app's own models (Claude Code aliases, the Codex account's list).
           // CH3: think = the model can think longer (the Thinking choice shows); a variant may carry a short note.
           ...(m.think === true ? { think: true } : {}),
-          ...(m.provider === 'subscription' && ['subscription:claude','subscription:codex'].includes(m.id) && m.sessionPrefix === m.id + ':' ? { sessionPrefix: m.sessionPrefix } : {}),
+          ...(m.provider === 'subscription' && codingApps.some(a => a.sessions && a.id === m.id) && m.sessionPrefix === m.id + ':' ? { sessionPrefix: m.sessionPrefix } : {}),
           ...(m.provider === 'subscription' && Array.isArray(m.variants) ? { variants: m.variants.filter(v => record(v) && typeof v.id === 'string' && /^[a-z0-9][a-z0-9.-]{0,40}$/.test(v.id)).slice(0, 20).map(v => ({ id: v.id, label: str(v.label ?? v.id, 40), ...(typeof v.note === 'string' && v.note.trim() ? { note: str(v.note, 60) } : {}) })) } : {}) }));
       return { models: list };
     }

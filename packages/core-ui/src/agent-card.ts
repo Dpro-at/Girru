@@ -2,6 +2,7 @@
 // versioned persona (preset or traits, dialect, lock, history, roll back),
 // permissions (tools, memory drawers it reads/writes, off/ask/allow) and the
 // memories it can read. Owner only; every save carries the version it read.
+import { modelProvider } from './provider-list.js';
 import type { SessionClient } from './session';
 import type { PublicAgent } from './agents';
 import type { MemoryItem, PersonaCurrent, Persona, Traits, TraitName } from './agent-card-contract.js';
@@ -100,7 +101,7 @@ export class AgentCardController {
     try {
       const r = await this.get('/api/models');
       // An agent's default model is a signed-in coding app (Claude Code, Codex, Gemini), Ollama or Claude; LM Studio models are picked per reply in the chat.
-      if (r.status === 200 && record(r.body) && Array.isArray(r.body.models)) this.publish({ models: (r.body.models as ModelOption[]).filter(m => (m.provider === 'ollama'||m.provider==='claude'||m.provider==='subscription') && m.available !== false) });
+      if (r.status === 200 && record(r.body) && Array.isArray(r.body.models)) this.publish({ models: (r.body.models as ModelOption[]).filter(m => (m.provider === 'subscription' || modelProvider(m.provider)?.agentDefault === true) && m.available !== false) });
     } catch { /* the model stays as it is */ }
   }
 
