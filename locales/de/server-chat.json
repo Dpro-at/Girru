@@ -15,6 +15,7 @@
   "stoppedModel": "Gestoppt: Das verwendete Modell war nicht verfügbar.",
   "stoppedNoCredit": "Gestoppt: Beim Modellanbieter ist kein Guthaben mehr vorhanden.",
   "stoppedKey": "Gestoppt: Der Modellanbieter hat den Schlüssel nicht akzeptiert.",
+  "stoppedSignIn": "Gestoppt: Die Anmeldung bei der Firma des Modells ist beendet.",
   "stoppedVault": "Gestoppt: Der Tresor ist gesperrt, daher konnte der Schlüssel nicht verwendet werden.",
   "stoppedBusy": "Gestoppt: Der Modellanbieter verlangt eine zu lange Wartezeit.",
   "stoppedCut": "Gestoppt: Der Modellanbieter hat die Antwort abgebrochen.",

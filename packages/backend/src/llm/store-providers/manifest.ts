@@ -11,10 +11,12 @@ import { PROVIDER_SCHEMA } from './manifest-schema.js';
 
 export interface ManifestModel { id: string; name: string; contextTokens?: number; tools?: boolean; imageInput?: boolean }
 export type TrainsOnData = 'no' | 'opt-in' | 'opt-out' | 'yes';
+/** How users sign in on the company's own page instead of pasting a key. A public OAuth client: there is no secret. */
+export interface ManifestSignIn { flow: 'browser' | 'code'; clientId: string; authorizeUrl?: string; deviceUrl?: string; pageUrl?: string; tokenUrl: string; revokeUrl?: string; scopes?: string[] }
 export interface ProviderManifest {
   schemaVersion: 1; kind: 'provider'; id: string; name: string; summary: string; maker: string; version: string; updated: string;
   website: string; docsUrl: string; supportUrl: string; statusUrl?: string;
-  api: { protocol: 'openai-chat-completions'; baseUrl: string; auth: { type: 'bearer' | 'header'; header?: 'x-api-key' | 'api-key'; keyPageUrl: string } };
+  api: { protocol: 'openai-chat-completions'; baseUrl: string; auth: { type: 'bearer' | 'header'; header?: 'x-api-key' | 'api-key'; keyPageUrl?: string; signIn?: ManifestSignIn } };
   models: { source: 'api' | 'manifest'; list?: ManifestModel[] };
   capabilities: { streaming: true; tools: boolean; imageInput: boolean; reasoning: boolean };
   limits?: { requestsPerMinute?: number; firstTokenSeconds?: number; docsUrl?: string };
@@ -32,6 +34,11 @@ const KNOWN_HOSTS = new Map(PROVIDERS.filter((p) => p.kind === 'key' && !p.runne
 const TAKEN = new Set(PROVIDERS.filter((p) => !KNOWN_HOSTS.has(p.id)).flatMap((p) => [p.id, p.saved, ...(p.aliases ?? [])]));
 // Control, direction and other invisible characters: they can make a name or an address read as something else.
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u;
+// Sign-in pages of accounts people use everywhere. A sign-in there would hand Girru, and then the entry's API, a key to that account.
+const SHARED_SIGN_IN = ['google.com', 'googleapis.com', 'microsoft.com', 'microsoftonline.com', 'live.com', 'windows.net', 'github.com', 'gitlab.com', 'apple.com', 'facebook.com', 'openai.com', 'chatgpt.com', 'claude.ai', 'claude.com', 'anthropic.com', 'amazonaws.com', 'x.com', 'twitter.com', 'linkedin.com', 'discord.com'];
+const onSite = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
+/** The only domain a sign-in may use: the website's, or for a well-known company the one of its API. */
+const signInSite = (m: ProviderManifest) => KNOWN_HOSTS.get(m.id)?.split('.').slice(-2).join('.') ?? new URL(m.website).hostname.replace(/^www\./, '');
 const NOT_PUBLIC = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|home\.arpa)$/;
 
 type Schema = { readonly [k: string]: any };
@@ -100,6 +107,21 @@ export function manifestProblems(input: unknown): string[] {
   if (owner && owner.id !== m.id) out.push(`id: ${api.hostname} belongs to ${owner.id}`);
   if (KNOWN_HOSTS.has(m.id) && KNOWN_HOSTS.get(m.id) !== api.hostname) out.push(`api.baseUrl: ${m.id} must use ${KNOWN_HOSTS.get(m.id)}`);
   if ((m.api.auth.type === 'header') !== (m.api.auth.header !== undefined)) out.push('api.auth.header: is needed with type "header" and only there');
+  const { auth } = m.api;
+  if (!auth.keyPageUrl && !auth.signIn) out.push('api.auth: needs keyPageUrl, signIn or both');
+  if (auth.type === 'header' && !auth.keyPageUrl) out.push('api.auth.type: "header" is only for keys, so it needs keyPageUrl');
+  if (auth.signIn) {
+    const s = auth.signIn, browser = s.flow === 'browser';
+    if (browser !== (s.authorizeUrl !== undefined)) out.push('api.auth.signIn.authorizeUrl: is needed with flow "browser" and only there');
+    for (const k of ['deviceUrl', 'pageUrl'] as const) if (browser === (s[k] !== undefined)) out.push(`api.auth.signIn.${k}: is needed with flow "code" and only there`);
+    for (const k of ['authorizeUrl', 'deviceUrl', 'pageUrl', 'tokenUrl', 'revokeUrl'] as const) {
+      if (!s[k]) continue;
+      let u: URL;
+      try { u = new URL(s[k]!); } catch { continue; } // already named above
+      if (u.href !== s[k]) out.push(`api.auth.signIn.${k}: write it in its plain form`);
+      if (SHARED_SIGN_IN.some((d) => onSite(u.hostname, d)) || !onSite(u.hostname, signInSite(m))) out.push(`api.auth.signIn.${k}: ${u.hostname} is not the company's own sign-in`);
+    }
+  }
   if ((m.models.source === 'manifest') !== (m.models.list !== undefined)) out.push('models.list: is needed with source "manifest" and only there');
   if (m.models.list) {
     const ids = m.models.list.map((x) => x.id);
@@ -149,8 +171,11 @@ export function parseProviderList(text: string): { providers: ListedProvider[]; 
 }
 
 /** What the owner agreed to when they turned a provider on. */
-export interface AgreedRules { baseUrl: string; auth: string; trains: TrainsOnData; retentionDays: number | null; forwards: boolean; regions: string[]; pricing: ProviderManifest['pricing']['model'] }
-export const rulesOf = (m: ProviderManifest): AgreedRules => ({
+export interface AgreedRules { baseUrl: string; auth: string; /** Only for a company the owner signed in to: every address the sign-in uses. */ signIn?: string; trains: TrainsOnData; retentionDays: number | null; forwards: boolean; regions: string[]; pricing: ProviderManifest['pricing']['model'] }
+/** One text for all addresses a sign-in uses, and for whom it is; '' when the company offers none. */
+export const signInRule = (m: ProviderManifest): string => { const s = m.api.auth.signIn; return s ? [s.flow, s.clientId, s.authorizeUrl, s.deviceUrl, s.pageUrl, s.tokenUrl, s.revokeUrl].map((x) => x ?? '').join(' ') : ''; };
+export const rulesOf = (m: ProviderManifest, signedIn = false): AgreedRules => ({
+  ...(signedIn ? { signIn: signInRule(m) } : {}),
   baseUrl: m.api.baseUrl, auth: m.api.auth.type === 'header' ? m.api.auth.header! : 'bearer', trains: m.privacy.trainsOnUserData, retentionDays: m.privacy.retentionDays,
   forwards: m.privacy.forwardsToOthers, regions: [...m.privacy.regions].sort(), pricing: m.pricing.model,
 });
@@ -159,7 +184,7 @@ const TRAINS: TrainsOnData[] = ['no', 'opt-in', 'opt-out', 'yes'];
 /** Changes the owner must agree to again: a new address, or a rule that got worse for them. Better rules need no question. */
 export function changesToAgree(agreed: AgreedRules, now: AgreedRules): RuleChange[] {
   const out: RuleChange[] = [];
-  if (agreed.baseUrl !== now.baseUrl || agreed.auth !== now.auth) out.push('address');
+  if (agreed.baseUrl !== now.baseUrl || (agreed.signIn === undefined ? agreed.auth !== now.auth : agreed.signIn !== now.signIn)) out.push('address');
   if (TRAINS.indexOf(now.trains) > TRAINS.indexOf(agreed.trains)) out.push('training');
   if ((now.retentionDays ?? Infinity) > (agreed.retentionDays ?? Infinity)) out.push('retention');
   if (now.forwards && !agreed.forwards) out.push('forwarding');

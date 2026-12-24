@@ -101,15 +101,15 @@ export const PROVIDER_SCHEMA = {
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "type",
-            "keyPageUrl"
+            "type"
           ],
           "properties": {
             "type": {
               "enum": [
                 "bearer",
                 "header"
-              ]
+              ],
+              "description": "How a key is sent. A sign-in is always sent as \"Authorization: Bearer\"."
             },
             "header": {
               "enum": [
@@ -120,7 +120,64 @@ export const PROVIDER_SCHEMA = {
             },
             "keyPageUrl": {
               "$ref": "#/$defs/link",
-              "description": "The page where a user creates a key."
+              "description": "The page where a user creates a key. Leave it out only when users cannot use a key and signIn is there."
+            },
+            "signIn": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "flow",
+                "clientId",
+                "tokenUrl"
+              ],
+              "description": "Optional: users sign in on your page instead of pasting a key. Public OAuth client, never a secret.",
+              "properties": {
+                "flow": {
+                  "enum": [
+                    "browser",
+                    "code"
+                  ],
+                  "description": "\"browser\": authorization code with PKCE (S256). \"code\": the device flow, where the user types a short code on your page."
+                },
+                "clientId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
+                  "minLength": 2,
+                  "maxLength": 200,
+                  "description": "The public id you gave Girru as an app. It is not a secret."
+                },
+                "authorizeUrl": {
+                  "$ref": "#/$defs/endpoint",
+                  "description": "Your sign-in page. Only with flow \"browser\"."
+                },
+                "deviceUrl": {
+                  "$ref": "#/$defs/endpoint",
+                  "description": "Where Girru asks for a code. Only with flow \"code\"."
+                },
+                "pageUrl": {
+                  "$ref": "#/$defs/endpoint",
+                  "description": "The page where the user types the code. Only with flow \"code\"."
+                },
+                "tokenUrl": {
+                  "$ref": "#/$defs/endpoint"
+                },
+                "revokeUrl": {
+                  "$ref": "#/$defs/endpoint",
+                  "description": "Optional: ends a sign-in when the user removes you."
+                },
+                "scopes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$",
+                    "maxLength": 80
+                  },
+                  "description": "Only what chat and the model list need."
+                }
+              }
             }
           }
         }
@@ -327,6 +384,11 @@ export const PROVIDER_SCHEMA = {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@/-]*$",
       "maxLength": 80
+    },
+    "endpoint": {
+      "type": "string",
+      "pattern": "^https://[a-z0-9.-]+(/[A-Za-z0-9._~-]+)+$",
+      "maxLength": 200
     }
   }
 } as const;

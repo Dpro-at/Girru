@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CompanyMark, rememberCompanies, rememberLogo } from './company-marks';
-import { Sheet } from './desktop-ui';
+import { IconButton, Sheet } from './desktop-ui';
 import { dateLocale, tr } from './i18n';
-import type { Company, CompanyPricing, CompanyRules, RuleChange } from './providers-contract.js';
+import type { Company, CompanyPricing, CompanyRules, RuleChange, SignInState } from './providers-contract.js';
 import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
 import { SetupSheet, req, useTouchId, vaultBridge, type VaultStatus } from './VaultSection';
@@ -101,9 +101,11 @@ export function useVaultGate(client: SessionClient | null | undefined, name: str
 }
 
 // ---------------------------------------------------------------- actions
+const signInFailed = (key: boolean) => key ? tr('model-providers.signInFailedKey') : tr('model-providers.signInFailed');
 const why = (code: unknown, name: string): string => {
   switch (code) {
     case 'provider_key_refused': return tr('model-providers.keyRefusedSheet', { name });
+    case 'provider_signin_ended': return signInFailed(true);
     case 'version_changed': case 'provider_changed': return tr('model-providers.entryChanged', { name });
     case 'provider_gone': return tr('model-providers.gone', { name });
     case 'provider_busy': return tr('model-providers.busyTryLater', { name });
@@ -130,10 +132,8 @@ export function KeySheet({ client, company, change, onClose, onDone }: { client:
   };
   if (gate.sheet) return <>{gate.sheet}</>;
   if (!info) return null;
-  const p = info.privacy;
-  return <Sheet title={change ? tr('model-providers.changeKeyTitle', { name: company.name }) : tr('model-providers.use', { name: company.name })} mark={<CompanyMark id={company.id} size={36}/>} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('model-providers.cancel')}</button><button type="button" className="primary" disabled={!key.trim() || busy} onClick={() => void go()}>{busy ? tr('model-providers.checking') : change ? tr('model-providers.save') : tr('model-providers.turnOn')}</button></>}>
-    <p>{change ? tr('model-providers.changeKeyText') : p.forwards ? tr('model-providers.goesToAndOn', { maker: info.maker }) : tr('model-providers.goesTo', { maker: info.maker })}</p>
-    {!change && <><h4 className="mp-says">{tr('model-providers.companySays')}</h4><Facts rows={[[tr('model-providers.keptFor'), keptWords(p.retentionDays)], [tr('model-providers.training'), trainWords(p.trains)], [tr('model-providers.youPay'), payWords(info.pricing.model, info.maker)]]}/></>}
+  return <Sheet title={change && company.way !== 'signin' ? tr('model-providers.changeKeyTitle', { name: company.name }) : tr('model-providers.use', { name: company.name })} mark={<CompanyMark id={company.id} size={36}/>} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('model-providers.cancel')}</button><button type="button" className="primary" disabled={!key.trim() || busy} onClick={() => void go()}>{busy ? tr('model-providers.checking') : change ? tr('model-providers.save') : tr('model-providers.turnOn')}</button></>}>
+    {change ? <p>{company.way === 'signin' ? tr('model-providers.keyInsteadText') : tr('model-providers.changeKeyText')}</p> : <BeforeYouConnect info={info}/>}
     <form onSubmit={e => { e.preventDefault(); void go(); }}>
       <div className="mp-key-line"><label htmlFor={`mp-key-${company.id}`}>{tr('model-providers.yourKey')}</label><WebLink href={info.keyPageUrl}>{tr('model-providers.getAKey')}</WebLink></div>
       <input id={`mp-key-${company.id}`} ref={field} className="mp-key" type="password" autoFocus autoComplete="off" spellCheck={false} maxLength={4000} value={key} aria-invalid={!!error} onChange={e => { setKey(e.target.value); setError(''); }}/>
@@ -141,6 +141,82 @@ export function KeySheet({ client, company, change, onClose, onDone }: { client:
     </form>
     <p className="mp-kept"><UiIcon name="lock" size={14}/><span>{tr('model-providers.keptInVault')}{!change && ` ${tr('model-providers.testMessage')}`}</span></p>
   </Sheet>;
+}
+
+/** What the owner reads before connecting: where messages go and what the company says. */
+function BeforeYouConnect({ info }: { info: NonNullable<Company['info']> }) {
+  const p = info.privacy;
+  return <><p>{p.forwards ? tr('model-providers.goesToAndOn', { maker: info.maker }) : tr('model-providers.goesTo', { maker: info.maker })}</p><h4 className="mp-says">{tr('model-providers.companySays')}</h4>
+    <Facts rows={[[tr('model-providers.keptFor'), keptWords(p.retentionDays)], [tr('model-providers.training'), trainWords(p.trains)], [tr('model-providers.youPay'), payWords(info.pricing.model, info.maker)]]}/></>;
+}
+const POLL_MS = 1500;
+/** MP7: sign in on the company's own page. `again` goes straight there: the rules were read before. */
+export function SignInSheet({ client, company, again, onKey, onClose, onDone }: { client: SessionClient; company: Company; again?: boolean; /** Only when the company also takes keys. */ onKey?: () => void; onClose: () => void; onDone: () => void }) {
+  const [step, setStep] = useState<'ask' | 'waiting' | 'saving'>('ask'), [code, setCode] = useState<string | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const gate = useVaultGate(client, company.name), info = company.info, live = useRef(false), alive = useRef(true), began = useRef(false);
+  const url = `/api/providers/${company.id}/sign-in`, name = company.name;
+  const stop = () => { if (!live.current) return; live.current = false; void req(client, 'DELETE', url); };
+  // Closing the sheet in any way stops the sign-in: nothing is kept.
+  useEffect(() => { alive.current = true; return () => { alive.current = false; stop(); }; }, []);
+  const failed = (text: string) => { live.current = false; setCode(null); setStep('ask'); setError(text); };
+  const begin = async () => {
+    if (!info || busy) return;
+    setBusy(true); setError('');
+    const r = await gate.run(() => putCompany(client, company.id, { action: 'sign_in', version: info.version }));
+    if (r?.status === 200) live.current = true;
+    if (!alive.current) { stop(); return; }
+    setBusy(false);
+    if (!r) { if (again) onClose(); return; }
+    if (r.status !== 200) { failed(why(r.body.code, name)); if (r.body.code === 'version_changed') companiesChanged(); return; }
+    const s = r.body.signIn as SignInState;
+    if (s.state === 'failed') { failed(why('provider_unreachable', name)); return; }
+    setCode(s.code); setStep('waiting');
+  };
+  const save = async () => {
+    setStep('saving');
+    const r = await gate.run(() => putCompany(client, company.id, { action: 'sign_in_finish' }));
+    if (r?.status === 200) { live.current = false; companiesChanged(); if (alive.current) onDone(); return; }
+    if (!alive.current) return;
+    if (!r) { onClose(); return; } // the Vault stayed locked
+    failed(r.body.code === 'provider_signin_ended' ? signInFailed(!!onKey) : why(r.body.code, name));
+  };
+  useEffect(() => { if (again && !began.current) { began.current = true; void begin(); } }, []);
+  useEffect(() => {
+    if (step !== 'waiting') return;
+    let on = true, timer = 0;
+    const look = async () => {
+      const r = await req(client, 'GET', url); if (!on) return;
+      const s = r.status === 200 ? r.body.signIn as SignInState : null;
+      if (s?.state === 'ready') void save(); else if (s?.state === 'failed') failed(signInFailed(!!onKey)); else timer = window.setTimeout(() => void look(), POLL_MS);
+    };
+    timer = window.setTimeout(() => void look(), POLL_MS);
+    return () => { on = false; window.clearTimeout(timer); };
+  }, [step]);
+  if (gate.sheet) return <>{gate.sheet}</>;
+  if (!info) return null;
+  const mark = <CompanyMark id={company.id} size={36}/>, cancel = <button type="button" onClick={onClose}>{tr('model-providers.cancel')}</button>;
+  const open = () => void putCompany(client, company.id, { action: 'sign_in_page' });
+  const wait = <p className="mp-wait" role="status"><span className="spinner" aria-hidden="true"/>{step === 'saving' ? tr('model-providers.checking') : tr('model-providers.waitingFor', { name })}</p>;
+  if (step !== 'ask' && code) return <Sheet key="code" title={tr('model-providers.enterCode')} mark={mark} onClose={onClose} actions={<>{cancel}<button type="button" className="primary" disabled={step === 'saving'} onClick={open}>{tr('model-providers.openPage')}</button></>}>
+    <p>{tr('model-providers.typeCode', { name })}</p>
+    <div className="mp-code" dir="ltr"><code>{code}</code><IconButton icon="copy" label={tr('model-providers.copyCode')} onClick={() => { void navigator.clipboard?.writeText(code).catch(() => undefined); }}/></div>
+    {wait}
+  </Sheet>;
+  if (step !== 'ask') return <Sheet key="browser" title={tr('model-providers.finishInBrowser')} mark={mark} onClose={onClose} actions={<><button type="button" className="mp-start" disabled={step === 'saving'} onClick={open}>{tr('model-providers.openPageAgain')}</button>{cancel}</>}>
+    <p>{tr('model-providers.allowThere', { name })}</p>{wait}
+  </Sheet>;
+  return <Sheet key="ask" title={again ? tr('model-providers.signInTo', { name }) : tr('model-providers.use', { name })} mark={mark} onClose={onClose} actions={<>{onKey && <button type="button" className="mp-start" disabled={busy} onClick={onKey}>{tr('model-providers.keyInstead')}</button>}{cancel}<button type="button" className="primary" disabled={busy} onClick={() => void begin()}>{tr('model-providers.signIn')}</button></>}>
+    {!again && <BeforeYouConnect info={info}/>}
+    <p className="mp-kept"><UiIcon name="lock" size={14}/><span>{tr('model-providers.signInKept')} {tr('model-providers.testMessage')}</span></p>
+    {error && <p className="mp-error" role="alert">{error}</p>}
+  </Sheet>;
+}
+/** Get, Change key and Sign in again: the easiest way the company offers comes first, the key stays one click away. */
+export function ConnectSheet({ client, company, change, way, onClose, onDone }: { client: SessionClient; company: Company; /** Already added. */ change?: boolean; way?: 'key' | 'signin'; onClose: () => void; onDone: () => void }) {
+  const info = company.info, [mode, setMode] = useState(way ?? (change && company.way ? company.way : info?.signIn ? 'signin' : 'key'));
+  const signIn = !!info?.signIn && (mode === 'signin' || !info.keyPageUrl);
+  return signIn ? <SignInSheet client={client} company={company} again={change} onKey={info?.keyPageUrl ? () => setMode('key') : undefined} onClose={onClose} onDone={onDone}/>
+    : <KeySheet client={client} company={company} change={change} onClose={onClose} onDone={onDone}/>;
 }
 
 /** MP3: what changed, old and new side by side; nothing is sent until the owner agrees. */

@@ -177,11 +177,11 @@ Use these MCP tools through the owner's authenticated local session.
 
 ### Model providers (Store › Model providers)
 
-- A model provider is a company whose models the owner uses with their own key and pays directly. The Store lists the companies Girru has checked; each shows what you pay, how long texts are kept, whether they are used for training, whether they are passed on and where they are stored.
+- A model provider is a company whose models the owner uses with their own account and pays directly: they sign in on the company's page or paste a key, whichever the company offers. The Store lists the companies Girru has checked; each shows what you pay, how long texts are kept, whether they are used for training, whether they are passed on and where they are stored.
 - The main agent can read them: `team_admin_read` with `control_options` lists every model with `available`, and for a company also `company`, `companyName` and `companyState` (`ready`, `locked`, `needs_key`, `changed`, `off`, `gone`). Model ids look like `provider:<company>/<model>`.
 - On the owner's instruction, set an agent to one of these models with `team_agent_update`, like any other model (the owner approves it). Use only ids from the list, and say that this model is paid by use. Auto never picks one by itself.
-- Adding or removing a company, its key, turning it on or off, agreeing to changed rules and opening the Vault are the owner's own clicks. Never ask for a key in a chat: send the owner to Store › Model providers.
-- `locked` means the owner has to open the Vault once after Girru starts; then the key stays ready until Girru closes or the owner locks everything. `changed` means the company changed its rules and waits until the owner has read them.
+- Adding or removing a company, signing in, its key, turning it on or off, agreeing to changed rules and opening the Vault are the owner's own clicks. Never ask for a key, a password or a sign-in code in a chat: send the owner to Store › Model providers.
+- `locked` means the owner has to open the Vault once after Girru starts; then the key or sign-in stays ready until Girru closes or the owner locks everything. `needs_key` means the key or sign-in is missing or was not accepted: the owner adds it again there. `changed` means the company changed its rules and waits until the owner has read them.
 
 ## Downloads (tools `downloads_list`, `download_suggest`; Store › Downloads)
 

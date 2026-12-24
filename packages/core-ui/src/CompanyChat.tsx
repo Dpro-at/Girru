@@ -1,7 +1,7 @@
 /** Companies from the Store in the model menu (MP2) and their cards in the chat (MP3, V9, MP5). */
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { companiesChanged, KeySheet, openWeb, RulesSheet, UnlockSheet, useCompanies } from './companies';
+import { companiesChanged, ConnectSheet, openWeb, RulesSheet, UnlockSheet, useCompanies } from './companies';
 import { CompanyMark } from './company-marks';
 import type { ModelOption } from './conversations';
 import { tr } from './i18n';
@@ -92,6 +92,7 @@ export function CompanyProblemCard({ client, code, company, name, phone, onOther
       case 'provider_vault_locked': return phone ? <Card alert icon="lock" title={tr('model-providers.unlockOnComputer')} text={tr('model-providers.messageWaits')}>{other}</Card>
         : <Card alert icon="lock" title={tr('model-providers.unlockForReply')} text={tr('model-providers.keyKeptThere', { name })}>{other}<button type="button" onClick={() => setSheet('unlock')}>{tr('model-providers.unlock')}</button></Card>;
       case 'provider_key_refused': case 'provider_needs_key': return <Card alert icon="key" title={code === 'provider_needs_key' ? tr('model-providers.needsKey', { name }) : tr('model-providers.keyRefused', { name })} text={phone ? tr('model-providers.changeOnComputer') : kept}>{other}{!phone && <button type="button" disabled={!c?.info} onClick={() => setSheet('key')}>{tr('model-providers.changeKey')}</button>}</Card>;
+      case 'provider_signin_ended': return <Card alert icon="person" title={phone ? tr('model-providers.signInOnComputer') : tr('model-providers.signInToAgain', { name })} text={phone ? tr('model-providers.messageWaits') : kept}>{other}{!phone && <button type="button" disabled={!c?.info} onClick={() => setSheet('key')}>{tr('model-providers.signInMenu')}</button>}</Card>;
       case 'provider_no_credit': return <Card alert icon="coin" title={tr('model-providers.noCredit', { name })} text={tr('model-providers.addCredit')}>{c?.info?.website && <button type="button" onClick={() => openWeb(c.info!.website)}><UiIcon name="open" size={12}/>{tr('model-providers.openWebsite')}</button>}{again}</Card>;
       case 'provider_changed': return <Card alert icon="shield" title={tr('model-providers.paused', { name })} text={phone ? tr('model-providers.readOnComputer') : tr('model-providers.rulesChanged')}>{other}{!phone && <button type="button" disabled={!c?.before} onClick={() => setSheet('rules')}>{tr('model-providers.read')}</button>}</Card>;
       case 'provider_gone': return <Card alert icon="alert" title={tr('model-providers.gone', { name })} text={tr('model-providers.goneText')}><button type="button" onClick={onOther}>{tr('model-providers.pickAModel')}</button></Card>;
@@ -106,7 +107,7 @@ export function CompanyProblemCard({ client, code, company, name, phone, onOther
   };
   return <>{body()}
     {sheet === 'unlock' && <UnlockSheet client={client} name={name} onClose={() => setSheet(null)} onDone={() => { companiesChanged(); after(); }}/>}
-    {sheet === 'key' && c && <KeySheet client={client} company={c} change onClose={() => setSheet(null)} onDone={after}/>}
+    {sheet === 'key' && c && <ConnectSheet client={client} company={c} change onClose={() => setSheet(null)} onDone={after}/>}
     {sheet === 'rules' && c && <RulesSheet client={client} company={c} onClose={() => setSheet(null)} onDone={agreed => { if (agreed) after(); else setSheet(null); }}/>}
   </>;
 }

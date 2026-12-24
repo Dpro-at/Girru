@@ -84,6 +84,7 @@ export function runStopText(code: string | undefined, stopped: boolean, by?: str
   if (code === 'usage_limit') return t('server-chat.stoppedUsageLimit');
   if (code === 'provider_no_credit') return t('server-chat.stoppedNoCredit');
   if (code === 'provider_key_refused' || code === 'provider_needs_key') return t('server-chat.stoppedKey');
+  if (code === 'provider_signin_ended') return t('server-chat.stoppedSignIn');
   if (code === 'provider_vault_locked') return t('server-chat.stoppedVault');
   if (code === 'provider_busy') return t('server-chat.stoppedBusy');
   if (code === 'provider_cut') return t('server-chat.stoppedCut');

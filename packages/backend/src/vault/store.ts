@@ -418,7 +418,8 @@ export function worksWithHost(d: ItemDetails): string {
 function hintOf(d: ItemDetails, secret: Record<string, string>): string {
   const s = secret[SECRET_FIELDS[d.kind][0]] ?? '';
   if (d.kind === 'card') return s ? `·· ${s.replace(/\D/g, '').slice(-4)}` : '';
-  if (d.kind === 'note' || d.kind === 'ssh' || !s) return '';
+  // A company's sign-in is kept as JSON: its last characters tell the owner nothing.
+  if (d.kind === 'note' || d.kind === 'ssh' || !s || (d.kind === 'token' && s.startsWith('{'))) return '';
   return `…${s.slice(-3)}`;
 }
 
@@ -535,6 +536,32 @@ export function getDetails(id: unknown): ItemDetails { return current(id).d; }
 export function readSecret(id: unknown): Record<string, string> {
   const c = current(id); touch();
   return openSecret(c.o, c.id, c.s, c.d.kind);
+}
+
+/** Writes a new secret into one item, also while the Vault is locked. */
+export interface SecretKeeper { save(secret: Record<string, string>): boolean; drop(): void }
+/**
+ * For a sign-in that the other side renews: the new one replaces the old one, which stops working, and
+ * that can happen after the idle lock. The keeper holds this one item's key and nothing else, so it can
+ * neither read nor change another item. It stops when the item is in the Trash, deleted or has a new key.
+ */
+export function secretKeeper(id: unknown): SecretKeeper {
+  const c = current(id), ik = itemKey(c.o, c.id, c.s), vaultId = c.o.vaultId, wrapped = c.s.key, kind = c.d.kind;
+  return {
+    save(input) {
+      const secret = cleanFields(kind, input, SECRET_FIELDS[kind], 20_000);
+      try {
+        const v = readVault(), s = v?.items[c.id];
+        if (!v || !s || v.id !== vaultId || s.key !== wrapped) return false;
+        const d = JSON.parse(open(() => ik, s.details, { ...detailScope(vaultId, c.id), allow: ALLOW }).toString('utf8')) as ItemDetails;
+        if (d.trashedAt) return false;
+        v.items[c.id] = { ...s, secret: seal(ik, JSON.stringify(secret), secretScope(vaultId, c.id, kind)) };
+        writeVault(v);
+        return true;
+      } catch { return false; }
+    },
+    drop() { ik.destroy(); },
+  };
 }
 
 // ------------------------------------------------------------------------- sealed extras (identity, people)

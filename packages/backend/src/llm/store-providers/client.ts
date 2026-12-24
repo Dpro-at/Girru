@@ -10,7 +10,7 @@ import { pinnedFetch, type PinnedFetch } from '../../services/net/pinned-request
 
 export type ProviderProblem =
   | 'provider_key_refused' | 'provider_no_credit' | 'provider_busy' | 'provider_unavailable' | 'provider_unreachable'
-  | 'provider_timeout' | 'provider_rejected' | 'provider_bad_answer' | 'provider_cut';
+  | 'provider_timeout' | 'provider_rejected' | 'provider_bad_answer' | 'provider_cut' | 'provider_signin_ended' | 'provider_vault_locked';
 
 export class ProviderError extends Error {
   constructor(readonly code: ProviderProblem, readonly status?: number, readonly retryAfter?: number) { super(code); this.name = 'ProviderError'; }
@@ -34,6 +34,7 @@ let transport: (host: string) => PinnedFetch = (host) => pinnedFetch(host);
 /** Tests only: a stand-in for the network. */
 export function setProviderTransportForTests(fn: ((host: string) => PinnedFetch) | null): void { transport = fn ?? ((host) => pinnedFetch(host)); }
 
+export const providerTransport = (host: string): PinnedFetch => transport(host);
 const drop = async (res: Response) => { try { await res.body?.cancel(); } catch { /* already closed */ } };
 
 /** One request; a 2xx answer comes back open, everything else is a ProviderError. An abort is passed on as it is. */

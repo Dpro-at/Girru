@@ -34,7 +34,8 @@ export const REDIRECT_URI = `http://localhost:${LOOPBACK_PORT}/`;
 export type OpenBrowser = (url: string) => void;
 export const systemOpenBrowser: OpenBrowser = (url) => {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    // Not through cmd.exe: it reads the & between two parameters as the start of another command.
+    : process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', url]]
     : ['xdg-open', [url]];
   execFile(cmd, args, { windowsHide: true }, () => { /* best effort; the owner can also paste the URL */ });
 };
@@ -44,6 +45,8 @@ export interface LoopbackAuthInput {
   authorizeBase: string;
   clientId: string;
   scope: string;
+  /** A way back of its own, http://127.0.0.1:<port>/<path>; only that path is answered. Default: REDIRECT_URI. */
+  path?: string;
   /** Extra authorize params, e.g. { token_access_type: 'offline' } for a refresh token. */
   extraParams?: Record<string, string>;
   openBrowser?: OpenBrowser;
@@ -98,9 +101,14 @@ export function runLoopbackAuth(input: LoopbackAuthInput): Promise<LoopbackAuthR
 
     server.on('request', (req, res) => {
       let query: URLSearchParams;
-      try { query = new URL(req.url ?? '/', redirectUri).searchParams; } catch { res.writeHead(400); res.end(); return; }
+      try {
+        const at = new URL(req.url ?? '/', redirectUri); query = at.searchParams;
+        if (input.path !== undefined && at.pathname !== `/${input.path}`) { res.writeHead(404); res.end(); return; }
+      } catch { res.writeHead(400); res.end(); return; }
       // Only the redirect we expect, carrying our state, is honoured. Anything else gets a bare 404.
       if (!query.has('code') && !query.has('error')) { res.writeHead(404); res.end(); return; }
+      // On a way back of its own, a request without our state is not the company's: it cannot stop the sign-in.
+      if (input.path !== undefined && (req.method !== 'GET' || query.get('state') !== state)) { res.writeHead(400); res.end(); return; }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(DONE_PAGE);
       if (query.get('state') !== state) { finish(new Error('The sign-in could not be verified — try again')); return; }
@@ -117,6 +125,7 @@ export function runLoopbackAuth(input: LoopbackAuthInput): Promise<LoopbackAuthR
       const addr = server.address() as AddressInfo | null;
       if (!addr || (port !== 0 && addr.port !== port)) { finish(new Error('The sign-in port is busy — close other apps and try again')); return; }
       if (port !== LOOPBACK_PORT) redirectUri = `http://localhost:${addr.port}/`;
+      if (input.path !== undefined) redirectUri = `http://${LOOPBACK_HOST}:${addr.port}/${input.path}`;
       const u = new URL(input.authorizeBase);
       u.searchParams.set('client_id', input.clientId);
       u.searchParams.set('response_type', 'code');

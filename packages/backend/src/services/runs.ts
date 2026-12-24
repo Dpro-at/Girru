@@ -89,7 +89,7 @@ export function stopReason(kind: RunKind | 'schedule', state: RunState, code: st
     return R('offline', 'The app was offline', `${why} Not a bug in Girru.`, false, extra.error ?? undefined);
   }
   if (c.startsWith('provider_')) {
-    const why = c === 'provider_key_refused' || c === 'provider_needs_key' ? 'The company did not accept the key.' : c === 'provider_no_credit' ? 'There is no credit left at the company.' : c === 'provider_vault_locked' ? 'The Vault was locked, so the key was not available.' : ['provider_gone', 'provider_off', 'provider_changed'].includes(c) ? 'The company is not in use at the moment. See Settings › Models and replies.' : c === 'provider_cut' ? 'The answer stopped early.' : 'The company did not answer.';
+    const why = c === 'provider_key_refused' || c === 'provider_needs_key' ? 'The company did not accept the key.' : c === 'provider_signin_ended' ? 'The sign-in at the company ended.' : c === 'provider_no_credit' ? 'There is no credit left at the company.' : c === 'provider_vault_locked' ? 'The Vault was locked, so the key was not available.' : ['provider_gone', 'provider_off', 'provider_changed'].includes(c) ? 'The company is not in use at the moment. See Settings › Models and replies.' : c === 'provider_cut' ? 'The answer stopped early.' : 'The company did not answer.';
     return R('offline', 'The model provider could not answer', `${why} Not a bug in Girru.`);
   }
   if (c === 'timed_out' || /time ?limit|timed? ?out|duration|TimeoutError/i.test(c)) return R('timed_out', 'Ran out of time', `It ran longer than its time limit${at}. Not a bug in Girru.`);

@@ -39,6 +39,28 @@ test('only the exact owner actions pass; an error carries its code and nothing e
   assert.ok(PROVIDER_CODES.includes('provider_vault_locked'));
 });
 
+test('signing in: only the exact steps pass, and only a short code comes back', () => {
+  const path = '/api/providers/sample-router/sign-in', put = body => allowedProviders('PUT', '/api/providers/sample-router', body);
+  assert.equal(put({ action: 'sign_in', version: '1.0.0' }), true); assert.equal(put({ action: 'sign_in_page' }), true); assert.equal(put({ action: 'sign_in_finish' }), true);
+  assert.equal(put({ action: 'sign_in' }), false); assert.equal(put({ action: 'sign_in_finish', token: 'x' }), false);
+  assert.equal(allowedProviders('GET', path), true); assert.equal(allowedProviders('DELETE', path), true); assert.equal(allowedProviders('PUT', path, {}), false);
+  const once = providersResponse(path, 200, { signIn: { state: 'waiting', code: 'WDJB-MJHT', tokens: 'must never pass', page: 'https://x.net' } });
+  assert.deepEqual(once, { signIn: { state: 'waiting', code: 'WDJB-MJHT' } }); assert.deepEqual(providersResponse(path, 200, once), once);
+  assert.equal(providersResponse(path, 200, { signIn: { state: 'waiting', code: '<b>x</b>' } }).signIn.code, null);
+  const c = over => providersResponse('/api/providers', 200, { providers: [company(over)] }).providers[0];
+  assert.deepEqual([c({}).way, c({}).info.signIn], [null, null]);
+  const s = c({ way: 'signin', problem: 'provider_signin_ended', info: { ...company().info, keyPageUrl: null, signIn: 'browser' } });
+  assert.deepEqual([s.way, s.problem, s.info.signIn, s.info.keyPageUrl], ['signin', 'provider_signin_ended', 'browser', '']);
+});
+
+test('Settings says how the owner is connected and when a sign-in ended', () => {
+  const { companyNeeds } = require('../src/CompanyPlaces.tsx');
+  const needs = over => { const c = providersResponse('/api/providers', 200, { providers: [company(over)] }).providers[0], n = companyNeeds(c); return [n.tone, n.line, n.fix]; };
+  assert.deepEqual(needs({ way: 'key' }), ['ready', 'Your key', undefined]);
+  assert.deepEqual(needs({ way: 'signin' }), ['ready', 'Signed in', undefined]);
+  for (const over of [{ problem: 'provider_signin_ended' }, { state: 'needs_key' }]) assert.deepEqual(needs({ way: 'signin', ...over }), ['warn', 'The sign-in ended', 'key']);
+});
+
 test('the model menu groups by company, favourites first, and keeps the picked one in sight', () => {
   const m = (company, id, over = {}) => ({ id: `provider:${company}/example/${id}`, provider: 'provider', label: id, size: '', company, companyName: company.toUpperCase(), companyState: 'ready', ...over });
   const raw = [m('north', 'a'), m('north', 'b'), m('north', 'c'), m('north', 'd', { favourite: true }), m('fjord', 'z', { companyState: 'needs_key' })];

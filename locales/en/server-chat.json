@@ -15,6 +15,7 @@
   "stoppedModel": "Stopped: the model it uses was not available.",
   "stoppedNoCredit": "Stopped: no credit left at the model's company.",
   "stoppedKey": "Stopped: the model's company did not accept the key.",
+  "stoppedSignIn": "Stopped: the sign-in at the model's company ended.",
   "stoppedVault": "Stopped: the Vault is locked, so the company's key could not be used.",
   "stoppedBusy": "Stopped: the model's company asked to wait too long.",
   "stoppedCut": "Stopped: the model's company broke off the answer.",

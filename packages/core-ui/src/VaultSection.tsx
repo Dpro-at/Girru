@@ -280,7 +280,7 @@ function Inspector({client,item,stamp,agents,agentName,touch,onCopy,onTrash,onRe
  useEffect(()=>{if(!secret)return;const t=window.setTimeout(()=>setSecret(null),30_000);return()=>window.clearTimeout(t);},[secret]);
  // V9: the key of a model company from the Store: say that it is ready for replies, though the Vault itself locks as usual.
  const [ready,setReady]=useState(false);
- useEffect(()=>{setReady(false);if(item.kind!=='aikey')return;let on=true;void req(client,'GET','/api/providers').then(r=>{if(on&&r.status===200)setReady((r.body.providers as Company[]).some(c=>c.vaultItem===item.id&&c.state==='ready'));});return()=>{on=false;};},[client,item.id,item.kind,item.updatedAt,stamp]);
+ useEffect(()=>{setReady(false);if(item.kind!=='aikey'&&item.kind!=='token')return;let on=true;void req(client,'GET','/api/providers').then(r=>{if(on&&r.status===200)setReady((r.body.providers as Company[]).some(c=>c.vaultItem===item.id&&c.state==='ready'));});return()=>{on=false;};},[client,item.id,item.kind,item.updatedAt,stamp]);
  const canSee=!item.received||item.received.canSee;
  const grant=async(agentId:string,mode:'use'|'ask'|null)=>{const r=await req(client,'PUT',`/api/vault/items/${item.id}/agents`,{agentId,mode});if(r.status!==200)onToast(errOf(r));onChanged();};
  const check=async()=>{setChecking(true);const r=await req(client,'POST',`/api/vault/items/${item.id}/check`);setChecking(false);onToast(r.status===200&&r.body.works===true?tr('vault.keyWorks'):tr('vault.keyFails'));};

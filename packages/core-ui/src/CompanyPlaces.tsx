@@ -1,7 +1,7 @@
 /** Model providers in the Store (MP1) and in Settings › Models and replies (MP4). */
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import { companiesChanged, Facts, forwardWords, KeySheet, keptWords, openWeb, payWords, putCompany, regionWords, RulesSheet, trainWords, UnlockSheet, useCompanies, useVaultGate, WebLink, type Company } from './companies';
+import { companiesChanged, ConnectSheet, Facts, forwardWords, keptWords, openWeb, payWords, putCompany, regionWords, RulesSheet, trainWords, UnlockSheet, useCompanies, useVaultGate, WebLink, type Company } from './companies';
 import { CompanyMark } from './company-marks';
 import { ContextMenu, IconButton, Notice, useMenu, type MenuItem } from './desktop-ui';
 import { tr } from './i18n';
@@ -14,22 +14,22 @@ const goToStore = (id?: string) => window.dispatchEvent(new CustomEvent('girru:o
 type Tone = 'ready' | 'warn' | 'off';
 /** What a company needs now: its state word, one line, and the one button that solves it. */
 export function companyNeeds(c: Company): { tone: Tone; word: string; line: string; fix?: 'key' | 'rules' | 'unlock' | 'credit' } {
-  const needs = tr('model-providers.needsYou');
-  if (c.state === 'off') return { tone: 'off', word: tr('model-providers.off'), line: tr('model-providers.offLine') };
+  const needs = tr('model-providers.needsYou'), signIn = c.way === 'signin';
+  if (c.state === 'off') return { tone: 'off', word: tr('model-providers.off'), line: signIn ? tr('model-providers.offLineSignIn') : tr('model-providers.offLine') };
   if (c.state === 'gone') return { tone: 'warn', word: needs, line: tr('model-providers.goneShort') };
   if (c.state === 'changed') return { tone: 'warn', word: needs, line: tr('model-providers.rulesChangedShort'), fix: 'rules' };
+  if (signIn && (c.state === 'needs_key' || c.problem === 'provider_signin_ended')) return { tone: 'warn', word: needs, line: tr('model-providers.signInEnded'), fix: 'key' };
   if (c.state === 'needs_key') return { tone: 'warn', word: needs, line: tr('model-providers.keyMissing'), fix: 'key' };
   if (c.problem === 'provider_key_refused') return { tone: 'warn', word: needs, line: tr('model-providers.keyNotAccepted'), fix: 'key' };
   if (c.state === 'locked') return { tone: 'warn', word: needs, line: tr('model-providers.vaultLockedShort'), fix: 'unlock' };
   if (c.problem === 'provider_no_credit') return { tone: 'warn', word: needs, line: tr('model-providers.noCreditShort'), fix: 'credit' };
-  const names = c.models.slice(0, 2).map(m => m.name).join(', ');
-  return { tone: 'ready', word: tr('model-providers.ready'), line: !names ? c.info?.summary ?? '' : c.modelCount > 2 ? tr('model-providers.andMore', { names }) : names };
+  return { tone: 'ready', word: tr('model-providers.ready'), line: signIn ? tr('model-providers.signedIn') : tr('model-providers.yourKey') };
 }
 const State = ({ c }: { c: Company }) => { const n = companyNeeds(c); return <span className="st-state" data-state={n.tone}><i aria-hidden="true"/>{n.word}</span>; };
 
 /** The sheets, the row menu, Remove with Undo: the same in the Store and in Settings. */
 function useCompanyActions(client: SessionClient) {
-  const [open, setOpen] = useState<{ kind: 'get' | 'key' | 'rules' | 'unlock'; company: Company } | null>(null);
+  const [open, setOpen] = useState<{ kind: 'get' | 'key' | 'rules' | 'unlock'; company: Company; way?: 'key' | 'signin' } | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; undo: boolean } | null>(null), [name, setName] = useState('');
   const undo = useRef<(() => void) | null>(null), gate = useVaultGate(client, name), menu = useMenu();
   const say = (text: string, back?: () => void) => { undo.current = back ?? null; setToast({ id: Date.now(), text, undo: !!back }); };
@@ -44,8 +44,15 @@ function useCompanyActions(client: SessionClient) {
   };
   const turn = (c: Company, on: boolean) => void act(c, () => putCompany(client, c.id, { action: on ? 'on' : 'off' }));
   const fix = (c: Company) => { const f = companyNeeds(c).fix; if (f === 'credit') openWeb(c.info?.website ?? ''); else if (f) setOpen({ kind: f, company: c }); };
+  // The way in use first, then the other one when the company offers it.
+  const connect = (c: Company): MenuItem[] => {
+    const item = (way: 'key' | 'signin', label: string): MenuItem => ({ label, icon: way === 'key' ? 'key' : 'person', disabled: c.state === 'changed', run: () => setOpen({ kind: 'key', company: c, way }) });
+    const signIn = !!c.info?.signIn, key = !!c.info?.keyPageUrl;
+    return c.way === 'signin' ? [...(signIn ? [item('signin', tr('model-providers.signInAgain'))] : []), ...(key ? [item('key', tr('model-providers.keyInsteadMenu'))] : [])]
+      : [...(key ? [item('key', tr('model-providers.changeKey'))] : []), ...(signIn ? [item('signin', tr('model-providers.signInMenu'))] : [])];
+  };
   const items = (c: Company, inStore: boolean): MenuItem[] => [
-    ...(c.info ? [{ label: tr('model-providers.changeKey'), icon: 'key' as const, disabled: c.state === 'changed', run: () => setOpen({ kind: 'key', company: c }) },
+    ...(c.info ? [...connect(c),
       { label: tr('model-providers.prices'), icon: 'open' as const, run: () => openWeb(c.info!.pricing.url) }, { label: tr('model-providers.privacy'), icon: 'shield' as const, run: () => openWeb(c.info!.privacy.policyUrl) },
       ...(inStore ? [] : [{ label: tr('model-providers.showInStore'), icon: 'store' as const, run: () => goToStore(c.id) }]), 'sep' as const,
       { label: c.state === 'off' ? tr('model-providers.turnOn') : tr('model-providers.turnOff'), icon: 'power' as const, run: () => turn(c, c.state === 'off') }] : []),
@@ -53,14 +60,14 @@ function useCompanyActions(client: SessionClient) {
   const layer = <>
     {gate.sheet}
     {open?.kind === 'unlock' && <UnlockSheet client={client} name={open.company.name} onClose={() => setOpen(null)} onDone={() => { setOpen(null); companiesChanged(); }}/>}
-    {(open?.kind === 'get' || open?.kind === 'key') && <KeySheet client={client} company={open.company} change={open.kind === 'key'} onClose={() => setOpen(null)} onDone={() => { setOpen(null); say(tr('model-providers.isReady', { name: open.company.name })); }}/>}
+    {(open?.kind === 'get' || open?.kind === 'key') && <ConnectSheet client={client} company={open.company} change={open.kind === 'key'} way={open.way} onClose={() => setOpen(null)} onDone={() => { setOpen(null); say(tr('model-providers.isReady', { name: open.company.name })); }}/>}
     {open?.kind === 'rules' && <RulesSheet client={client} company={open.company} onClose={() => setOpen(null)} onDone={() => setOpen(null)}/>}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     <Notice toast={toast} onUndo={() => { setToast(null); undo.current?.(); }} onDone={id => setToast(t => t?.id === id ? null : t)}/>
   </>;
   return { layer, fix, menu: (e: MouseEvent, c: Company, inStore: boolean) => { e.preventDefault(); menu.at(e, items(c, inStore)); }, get: (company: Company) => setOpen({ kind: 'get', company }) };
 }
-const fixWord = (c: Company) => { const f = companyNeeds(c).fix; return f === 'key' ? tr('model-providers.changeKey') : f === 'rules' ? tr('model-providers.read') : f === 'unlock' ? tr('model-providers.unlock') : f === 'credit' ? tr('model-providers.openWebsite') : ''; };
+const fixWord = (c: Company) => { const f = companyNeeds(c).fix; return f === 'key' ? (c.way === 'signin' && c.info?.signIn ? tr('model-providers.signInMenu') : tr('model-providers.changeKey')) : f === 'rules' ? tr('model-providers.read') : f === 'unlock' ? tr('model-providers.unlock') : f === 'credit' ? tr('model-providers.openWebsite') : ''; };
 
 /** One row of the Store's list (also used for the Store's search). */
 export function CompanyRow({ company: c, selected, onOpen, onMenu }: { company: Company; selected?: boolean; onOpen: () => void; onMenu?: (e: MouseEvent) => void }) {
