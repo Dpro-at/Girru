@@ -1,0 +1,19 @@
+{
+  "missingCredentials": "بيانات الدخول ناقصة",
+  "emailAndPasswordAreRequired": "البريد الإلكتروني وكلمة المرور مطلوبان",
+  "tooManyAttempts": "محاولات كثيرة جدًا",
+  "tooManyFailedSignIn": "محاولات دخول فاشلة كثيرة جدًا. حاول مرة أخرى بعد {minutes} دقيقة{value}.",
+  "forbidden": "غير مسموح",
+  "thisAccountUsesADefault": "هذا الحساب يستخدم كلمة مرور افتراضية ومعطّل. أعد تعيين كلمة المرور من الطرفية.",
+  "tooManyVerificationChallenges": "طلبات تحقق كثيرة جدًا",
+  "signInIsNotAvailable": "تسجيل الدخول غير متاح الآن",
+  "unauthorized": "غير مصرح",
+  "missingOrInvalidAuthorizationHeader": "ترويسة Authorization مفقودة أو غير صالحة",
+  "sessionExpired": "انتهت الجلسة",
+  "invalidSession": "جلسة غير صالحة",
+  "invalidOrExpiredSession": "جلسة غير صالحة أو منتهية",
+  "missingFields": "حقول ناقصة",
+  "currentpasswordAndNewpasswordAreRequired": "currentPassword وnewPassword مطلوبان",
+  "weakPassword": "كلمة مرور ضعيفة",
+  "currentPasswordIsIncorrect": "كلمة المرور الحالية غير صحيحة"
+}

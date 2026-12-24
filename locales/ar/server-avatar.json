@@ -1,0 +1,22 @@
+{
+  "avatarNotFound": "لم يتم العثور على الصورة الرمزية",
+  "useridIsRequired": "userId مطلوب",
+  "textIsRequired": "text مطلوب",
+  "audioFileNotFoundAfter": "لم يتم العثور على ملف الصوت بعد TTS",
+  "audioFileNotFound": "لم يتم العثور على ملف الصوت",
+  "noFileProvided": "لم يُرفق أي ملف",
+  "onlyImageFilesAreAllowed": "ملفات الصور فقط مسموحة",
+  "invalidFilename": "اسم ملف غير صالح",
+  "notFound": "غير موجود",
+  "failedToServeLogo": "تعذر عرض الشعار",
+  "glburlIsRequired": "glbUrl مطلوب",
+  "onlyGlbGltfOrFbx": "ملفات .glb أو .gltf أو .fbx فقط مسموحة",
+  "alreadyLocal": "موجود محليًا بالفعل",
+  "noRemoteUrlToDownload": "لا يوجد رابط بعيد للتنزيل",
+  "avatarModelCouldNotBe": "تعذر تنزيل نموذج الصورة الرمزية من هذا الرابط",
+  "glburlMustBeAString": "يجب أن يكون glbUrl نصًا",
+  "unsupportedFileType": "نوع ملف غير مدعوم: {ext}",
+  "onlyGlbOrFbxAnimation": "ملفات حركة .glb أو .fbx فقط مسموحة",
+  "animationNotFound": "لم يتم العثور على الحركة",
+  "noAudioFileProvided": "لم يُرفق ملف صوت"
+}

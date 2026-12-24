@@ -1,0 +1,19 @@
+{
+  "kindMustBeManualOr": "يجب أن يكون kind هو manual أو before-update",
+  "yourWorkIsAlreadyKept": "عملك محفوظ على الإنترنت بالفعل",
+  "thatIsNotARecovery": "هذا ليس مفتاح استرداد. يتكون من 13 مجموعة، كل مجموعة 4 أحرف وأرقام.",
+  "thisRecoveryKeyDoesNot": "مفتاح الاسترداد هذا لا يفتح العمل على ذلك الخادم.",
+  "noWorkIsKeptOnline": "لا يوجد عمل محفوظ على الإنترنت في مجلد ذلك الخادم.",
+  "startGirruAgainToFinish": "شغّل Girru مرة أخرى لإكمال فتح عملك.",
+  "chooseYourServer": "اختر خادمك",
+  "openThisOnTheComputer": "افتح هذا على الحاسوب نفسه.",
+  "yourOtherComputerCouldNot": "تعذر الوصول إلى حاسوبك الآخر. حاول مرة أخرى.",
+  "signInFirst": "سجّل الدخول أولًا",
+  "notYourGirruPassword": "هذه ليست كلمة مرور Girru الخاصة بك.",
+  "tooManyTriesWait15": "محاولات كثيرة جدًا. انتظر 15 دقيقة ثم حاول مرة أخرى.",
+  "tooManyTriesToday": "محاولات كثيرة جدًا اليوم. حاول مرة أخرى غدًا.",
+  "setGirruPasswordFirst": "عيّن كلمة مرور Girru أولًا.",
+  "signInGirruAccountFirst": "سجّل الدخول إلى حساب Girru على هذا الحاسوب أولًا.",
+  "typeGirruPasswordAgain": "اكتب كلمة مرور Girru مرة أخرى",
+  "giveServerPasswordOrKey": "أدخل كلمة مرور الخادم أو مفتاحه"
+}
