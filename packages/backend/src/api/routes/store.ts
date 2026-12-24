@@ -13,6 +13,10 @@ import {genvrRuntimeStatus} from '../../services/genvr-runtime.js';
 import {addPrivateApp} from '../../services/private-apps.js';
 import {requestRestart} from '../restart-request.js';
 
+import {
+  AvatarSetError, avatarSetJob, listAvatarSets, previewAvatarSet, readAvatarSet, readAvatarSetPicture, startAvatarSetInstall,
+} from '../../services/store-avatar-sets.js';
+
 /** APPS-06: an added or removed app needs Girru to start again; the desktop app does it by itself. */
 const restart=()=>!!process.env.AGENT_PLAYER_LAUNCH_TOKEN&&requestRestart();
 const JOB=/^[0-9a-f-]{36}$/;
@@ -32,6 +36,34 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   if(!isLoopbackPeer(request)){reply.code(403).send({code:'not_loopback'});return false;}
   return true;
  };
+ const sets = '/api/store/avatar-sets';
+ const setAccess = {config:{access:'owner' as const}};
+ const setRoute = <Params extends Record<string,string>>(handler: (params: Params, ownerId: string, input: unknown) => unknown | Promise<unknown>) =>
+  async (request: import('fastify').FastifyRequest<{Params: Params}>, reply: import('fastify').FastifyReply) => {
+   if(!guard(request,reply)) return;
+   reply.header('Cache-Control','no-store');
+   if(Object.keys(request.query as object).length) return reply.code(400).send({code:'not_found'});
+   try { return await handler(request.params as Params,request.authUser!.id,request.body); }
+   catch(error) {
+    return reply.code(error instanceof AvatarSetError ? error.status : 503)
+      .send({code:error instanceof AvatarSetError ? error.code : 'store_unavailable'});
+   }
+  };
+ app.get(sets,setAccess,setRoute(() => listAvatarSets()));
+ app.get(`${sets}/:set`,setAccess,setRoute(({set}:{set:string}) => readAvatarSet(set)));
+ app.get(`${sets}/:set/pictures/:picture`,setAccess,setRoute(({set,picture}:{set:string;picture:string}) => readAvatarSetPicture(set,picture)));
+ app.get(`${sets}/:set/options/:option/preview`,setAccess,setRoute(({set,option}:{set:string;option:string}) => previewAvatarSet(set,option)));
+ app.post(`${sets}/:set/options/:option/install`,{...setAccess,bodyLimit:1024},setRoute(
+  ({set,option}:{set:string;option:string},ownerId,input) => {
+   if(!body(input,['agentId'])) throw new AvatarSetError(400,'not_allowed');
+   return startAvatarSetInstall(ownerId,set,option,(input as {agentId?:unknown}).agentId);
+  }));
+ app.get(`${sets}/jobs/:job`,setAccess,setRoute(({job}:{job:string},ownerId) => avatarSetJob(ownerId,job)));
+ app.post(`${sets}/jobs/:job`,{...setAccess,bodyLimit:1024},setRoute(
+  ({job}:{job:string},ownerId,input) => {
+   if(!body(input,['action']) || (input as {action?:unknown}).action !== 'cancel') throw new AvatarSetError(400,'not_allowed');
+   return avatarSetJob(ownerId,job,true);
+  }));
  app.get('/api/store/apps/:id/status',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;
   const {id}=request.params as {id:string};if(!storeHostApp(id)||Object.keys(request.query as object).length)return reply.code(400).send({code:'invalid_app_status'});

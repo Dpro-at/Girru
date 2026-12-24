@@ -41,6 +41,16 @@ export const GENVR_LIBRARY: LibraryAvatar[] = ([
 }));
 const COVER_BYTES = 1024 * 1024;
 
+interface FromSet { id: string; name: string; option: string; character: string; style: string | null }
+
+function avatarSetOrigin(raw: unknown): FromSet | undefined {
+  const x = raw as FromSet | null;
+  if (!x || typeof x !== 'object' || !ID.test(x.id ?? '') || !ID.test(x.option ?? '') ||
+      !ID.test(x.character ?? '') || (x.style !== null && !ID.test(x.style ?? '')) ||
+      typeof x.name !== 'string' || !x.name.trim() || x.name.length > 80) return;
+  return {id:x.id,name:x.name,option:x.option,character:x.character,style:x.style};
+}
+
 export interface LibraryAvatar {
   id: string; name: string; summary: string; version: string; updated: string | null; maker: string;
   type: string; gender: string; framing: string; style: string; madeWithAI: boolean;
@@ -70,6 +80,7 @@ export interface LibraryAvatar {
   motion?: MotionSpec;
   /** AVATAR-2D-MOTION-01: one choice of a collection (Shapes, Stick Figures, ASCII Souls): the gallery shows one card for it. */
   collection?: { id: string; name: string };
+  fromSet?: FromSet;
 }
 
 export const libraryRoot = () => dataPath('avatar-library', 'avatars');
@@ -127,7 +138,9 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !std.has(e.id)) return [];
     return [{ id: e.id, label: words(e.label, lang, 40) || e.id, talk: e.talk === true }];
   }).filter((e, i, all) => all.findIndex(x => x.id === e.id) === i);
+  const fromSet = type === '3d' && own && storeOwner(m.owner)?.id === 'girru' ? avatarSetOrigin(m.fromSet) : undefined;
   return {
+    ...(fromSet ? { fromSet } : {}),
     id: folderId, name, summary: words(m.summary, lang, 200), version: text(m.version, 40) || '1.0.0',
     updated: typeof m.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.updated) ? m.updated : null,
     maker: text(m.maker, 80), type, gender: pick(m.gender, GENDERS, 'none'), framing: pick(m.framing, FRAMINGS, 'head'),
@@ -331,7 +344,7 @@ export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en'
     const { readStoreAvatars, installedFromStore, installStoreAvatar } = await store();
     const here = await lookup(id, lang);
     const installed = here && installedFromStore(id);
-    const listed = installed ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
+    const listed = installed && !here.avatar.fromSet ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
     if (!here || (listed && installed && installed.version !== listed.version)) await installStoreAvatar(id);
   }
   const { dir, avatar } = built ? { dir: '', avatar: built } : await entry(id, lang);
@@ -381,6 +394,34 @@ export function gltfHasSkin(data: Buffer): boolean {
     const gltf = JSON.parse(data.subarray(20, 20 + len).toString('utf8'));
     return Array.isArray(gltf.skins) && gltf.skins.some((s: any) => Array.isArray(s?.joints) && s.joints.length > 0);
   } catch { return false; }
+}
+
+/** Install a checked Store option through the same library layout that the GLB player uses. */
+export async function importStoreSetModel(id: string, bytes: Buffer, metadata: {
+  name: string; maker: string; version: string; updated: string; fromSet: FromSet;
+  source: {designer: string; url: string; license: 'CC0-1.0' | 'private-preview'};
+  portrait?: boolean;
+}) {
+  if (!OWN_ID.test(id) || !avatarSetOrigin(metadata.fromSet) ||
+      bytes.length > MAX_MODEL_BYTES || !isBinaryGltf(bytes)) throw new AvatarError(400,'invalid_avatar');
+  const root = libraryRoot();
+  await fs.mkdir(root,{recursive:true});
+  if (!await realDir(root)) throw new AvatarError(503,'avatar_unavailable');
+  const temporary = await fs.mkdtemp(path.join(root,'.incoming-set-'));
+  const manifest = {schema:1,kind:'avatar',id,type:'3d',name:metadata.name,maker:metadata.maker,own:true,
+    version:metadata.version,updated:metadata.updated,fromSet:metadata.fromSet,source:metadata.source,
+    owner:{id:'girru',name:'Girru'},figure:'person',portrays:'fictional',license:metadata.source.license,
+    madeWithAI:false,style:'painted-3d',framing:metadata.portrait ? 'head' : 'full-body',format:'GLB',moves:!metadata.portrait,expressions:[]};
+  const credit = `# Attribution and license\n\nOriginal designer: ${metadata.source.designer}\n\nSource: ${metadata.source.url}\n\nLicense: ${metadata.source.license === 'private-preview' ? 'Private local preview. Redistribution is pending rights verification.' : 'https://creativecommons.org/publicdomain/zero/1.0/'}\n\nPublisher: Girru.\n`;
+  try {
+    await fs.writeFile(path.join(temporary,'model.glb'),bytes,{flag:'wx',mode:0o600});
+    await fs.writeFile(path.join(temporary,'avatar.json'),JSON.stringify(manifest,null,2),{flag:'wx',mode:0o600});
+    await fs.writeFile(path.join(temporary,'LICENSE.md'),credit,{flag:'wx',mode:0o600});
+    await fs.rename(temporary,path.join(root,id));
+  } catch (error) {
+    await fs.rm(temporary,{recursive:true,force:true}).catch(() => {});
+    throw error;
+  }
 }
 
 export async function importToLibrary(input: AddInput): Promise<LibraryAvatar> {

@@ -25,7 +25,12 @@ function devMode({ packaged, env = process.env }) {
   if (packaged || env.GIRRU_DESKTOP_DEV !== '1') return null;
   const uiPort = env.GIRRU_DEV_UI_PORT === undefined ? DEFAULT_UI_PORT : Number(env.GIRRU_DEV_UI_PORT);
   if (!Number.isInteger(uiPort) || uiPort < 1024 || uiPort > 65534) throw new Error("GIRRU_DEV_UI_PORT must be a port number from 1024 to 65534");
-  return { uiPort };
+  if (env.GIRRU_DEV_BRIDGE_PORT === undefined) return { uiPort };
+  const bridgePort = Number(env.GIRRU_DEV_BRIDGE_PORT);
+  if (!Number.isInteger(bridgePort) || bridgePort < 1024 || bridgePort > 65535 || bridgePort === uiPort) {
+    throw new Error('GIRRU_DEV_BRIDGE_PORT must be a distinct port from 1024 to 65535');
+  }
+  return { uiPort, bridgePort };
 }
 
 function answers(port) {

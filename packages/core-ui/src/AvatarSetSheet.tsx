@@ -215,8 +215,9 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
   const mainLabel = step ? (step.state === 'checking' ? tr('avatar-sets.checking') : step.state === 'installing' ? tr('avatar-sets.installing') : tr('avatar-sets.downloading'))
     : usedHere ? tr('avatar-sets.inUse') : agent ? tr('avatar-sets.useFor', { name: agent.name }) : installed ? tr('avatar-sets.inYourAvatars') : tr('avatar-sets.get');
   const mainOff = !!step || usedHere || (!agent && !!installed);
-  const moves = [option.moves.idle, option.moves.walk, option.moves.run, ...option.clips.filter(c => ![option.moves.idle, option.moves.walk, option.moves.run].includes(c))];
-  const ability = set.abilities.bodyMoves ? tr('avatar-sets.abilityBody') : tr('avatar-sets.abilityNone');
+  const defaults = option.moves ? [option.moves.idle, option.moves.walk, option.moves.run] : [];
+  const moves = [...defaults, ...option.clips.filter(clip => !defaults.includes(clip))];
+  const ability = set.abilities.expressions ? (set.abilities.bodyMoves ? 'Body moves · Expressions and speech' : 'Head only · Expressions and speech') : set.abilities.bodyMoves ? tr('avatar-sets.abilityBody') : tr('avatar-sets.abilityNone');
   const more = (e: Parameters<typeof at>[0]) => at(e, [
     { label: tr('avatar-sets.openSource'), icon: 'open', run: () => { window.open(set.source.url, '_blank', 'noopener'); } },
     { label: tr('avatar-sets.licence'), icon: 'info', run: () => setLicence(true) },

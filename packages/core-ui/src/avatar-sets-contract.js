@@ -5,7 +5,7 @@
 //   GET  /api/store/avatar-sets                                   → { items: AvatarSet[] }
 //   GET  /api/store/avatar-sets/:set                              → AvatarSet
 //   GET  /api/store/avatar-sets/:set/pictures/:picture            → { type, data(base64) }   (card cover, thumbnails)
-//   GET  /api/store/avatar-sets/:set/options/:option/preview      → { format:'GLB', size, data(base64) }  (checked, not installed)
+//   GET  /api/store/avatar-sets/:set/options/:option/preview      → { type:'model/gltf-binary', format:'GLB', size, data(base64) }  (checked, not installed)
 //   POST /api/store/avatar-sets/:set/options/:option/install      { agentId? } → { job }
 //   GET  /api/store/avatar-sets/jobs/:job                         → AvatarSetJob
 //   POST /api/store/avatar-sets/jobs/:job                         { action:'cancel' } → AvatarSetJob
@@ -76,21 +76,21 @@ function character(c) {
   if (styles.some(x => !x)) return null;
   return { id: c.id, name: c.name, ...(c.gender ? { gender: c.gender } : {}), thumb: c.thumb, styles };
 }
-function option(o) {
+function option(o, headOnly) {
   if (!record(o) || !id(o.id) || !id(o.character) || !(o.style === null || id(o.style)) || !count(o.size) || o.size > AVATAR_SET_OPTION_BYTES) return null;
   if (!list(o.clips, LIMITS.clips) || !o.clips.every(c => text(c, 64))) return null;
-  if (!record(o.moves) || !['idle', 'walk', 'run'].every(k => o.clips.includes(o.moves[k]))) return null;
-  return { id: o.id, character: o.character, style: o.style, size: o.size, clips: [...o.clips], moves: { idle: o.moves.idle, walk: o.moves.walk, run: o.moves.run } };
+  if (headOnly ? o.moves !== null || o.clips.length !== 0 : !record(o.moves) || !['idle', 'walk', 'run'].every(k => o.clips.includes(o.moves[k]))) return null;
+  return { id: o.id, character: o.character, style: o.style, size: o.size, clips: [...o.clips], moves: o.moves ? { idle: o.moves.idle, walk: o.moves.walk, run: o.moves.run } : null };
 }
 /** One set as the page draws it; anything that does not fit drops the set (never a half-drawn card). */
 export function avatarSet(x) {
   if (!record(x) || !id(x.id) || x.kind !== 'avatar' || x.type !== '3d-set') return null;
-  if (!text(x.name, 80) || !text(x.summary, 200) || !text(x.version, 20) || !text(x.updated, 10) || !text(x.maker, 80) || x.license !== 'CC0-1.0' || !id(x.cover)) return null;
+  if (!text(x.name, 80) || !text(x.summary, 200) || !text(x.version, 20) || !text(x.updated, 10) || !text(x.maker, 80) || !['CC0-1.0','private-preview'].includes(x.license) || !id(x.cover)) return null;
   if (!record(x.owner) || !id(x.owner.id) || !text(x.owner.name, 80)) return null;
   if (!record(x.source) || !text(x.source.designer, 80) || !HTTPS.test(x.source.url ?? '') || !text(x.source.license, 40)) return null;
   if (!record(x.abilities) || !['bodyMoves', 'expressions', 'mouth'].every(k => typeof x.abilities[k] === 'boolean')) return null;
   if (!list(x.characters, LIMITS.characters) || !x.characters.length || !list(x.options, LIMITS.options) || !x.options.length) return null;
-  const characters = x.characters.map(character), options = x.options.map(option);
+  const characters = x.characters.map(character), options = x.options.map(o => option(o, x.license === 'private-preview' && !x.abilities.bodyMoves));
   if (characters.some(c => !c) || options.some(o => !o)) return null;
   // Every option names a character of the set and, when it has one, a style of that character.
   for (const o of options) { const c = characters.find(k => k.id === o.character); if (!c || (o.style === null ? c.styles.length > 0 : !c.styles.some(s => s.id === o.style))) return null; }
@@ -101,7 +101,7 @@ export function avatarSet(x) {
   }
   return {
     id: x.id, kind: 'avatar', type: '3d-set', name: x.name, summary: x.summary, version: x.version, updated: x.updated,
-    owner: { id: x.owner.id, name: x.owner.name }, maker: x.maker, license: 'CC0-1.0',
+    owner: { id: x.owner.id, name: x.owner.name }, maker: x.maker, license: x.license,
     source: { designer: x.source.designer, url: x.source.url, license: x.source.license }, cover: x.cover,
     abilities: { bodyMoves: x.abilities.bodyMoves, expressions: x.abilities.expressions, mouth: x.abilities.mouth },
     characters, options, ...(installed ? { installed } : {}),
@@ -133,8 +133,8 @@ export function avatarSetsResponse(path, status, body) {
     return { type: body.type, data: body.data };
   }
   if (p.part === 'preview') {
-    if (body.format !== 'GLB' || !count(body.size) || body.size > AVATAR_SET_OPTION_BYTES || typeof body.data !== 'string' || body.data.length !== b64len(body.size) || !B64.test(body.data)) throw Error('protocol');
-    return { format: 'GLB', size: body.size, data: body.data };
+    if ((body.type !== undefined && body.type !== 'model/gltf-binary') || body.format !== 'GLB' || !count(body.size) || body.size > AVATAR_SET_OPTION_BYTES || typeof body.data !== 'string' || body.data.length !== b64len(body.size) || !B64.test(body.data)) throw Error('protocol');
+    return { ...(body.type ? { type: body.type } : {}), format: 'GLB', size: body.size, data: body.data };
   }
   if (p.part === 'install') { if (typeof body.job !== 'string' || !JOB.test(body.job)) throw Error('protocol'); return { job: body.job }; }
   return job(body);

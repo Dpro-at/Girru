@@ -240,11 +240,14 @@ async function startLocal() {
       memoryControlBootstrap:async()=>{if(nativeControl.kind!=='new-app-owned-control')return {control:null,selection:{selected:false,profileId:null,mode:'none'}};if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');const selection=await memoryOwnerFactory.selectionState(),control=await nativeControlAuthority.bootstrap({launchId:controlLaunchId});if(!nativeControl.isCurrent())throw new Error('memory_control_bootstrap_unavailable');return {control,selection};},
       node: payload.node,
       // No short start limit: backend-process waits while the engine keeps making progress (slow first starts on Windows).
-      ...(dev ? { bridgePort: dev.uiPort + 1 } : {}),
+      ...(dev ? { bridgePort: dev.bridgePort ?? dev.uiPort + 1 } : {}),
       args: backendArgs(payload.backendDir),
       cwd: path.basename(dataDir()) === '.data' ? path.dirname(dataDir()) : dataDir(),
       dataDir: dataDir(),
-      extraEnv: { ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), ...computerIdEnv(), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
+      extraEnv: { ...(dev && process.env.GIRRU_AVATAR_SETS_DIR ? {
+        GIRRU_AVATAR_SETS_DIR: path.resolve(process.env.GIRRU_AVATAR_SETS_DIR),
+        ...(process.env.GIRRU_STORE_REPO === 'off' ? { GIRRU_STORE_REPO: 'off' } : {}),
+      } : {}), ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), ...computerIdEnv(), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
       createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ devUiPort: dev ? dev.uiPort : null, packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
       onLog: line => log.write(line),
       onBackendExit: ({ code, signal }) => {
