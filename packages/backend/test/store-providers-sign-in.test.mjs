@@ -138,6 +138,8 @@ test('a manifest: which sign-ins are accepted', () => {
   for (const tokenUrl of ['https://api.openai.com/token', 'https://openrouter.ai/token', 'https://accounts.google.com/token', 'https://www.microsoft.com/devicelogin', 'https://elsewhere.net/token', 'https://notsample-router.net/token', 'https://auth.mistral.ai/token']) bad({ tokenUrl }, /own sign-in/);
   assert.match(M.manifestProblems({ ...manifest, api: { ...manifest.api, baseUrl: 'https://api.elsewhere.net/v1' } }).join(), /same domain as the sign-in/);
   assert.match(M.manifestProblems({ ...withAuth({ ...base, signIn: { ...signIn, tokenUrl: 'https://auth.mistral.ai/token' } }), website: 'https://mistral.ai' }).join(), /own sign-in/);
+  for (const website of ['https://www.co.uk', 'https://github.io', 'https://acme.github.io']) assert.match(M.manifestProblems({ ...manifest, website }).join(), /domain of its own/);
+  assert.match(M.manifestProblems({ ...manifest, website: 'https://www.com' }).join(), /own sign-in/);
   // A well-known company's name cannot carry another sign-in, whatever website the entry names.
   const known = (tokenUrl) => M.manifestProblems({ ...manifest, id: 'openrouter', api: { ...manifest.api, baseUrl: 'https://openrouter.ai/api/v1', auth: { ...base, signIn: { flow: 'browser', clientId: 'girru-app', authorizeUrl: 'https://openrouter.ai/auth', tokenUrl } } } }).join();
   assert.match(known(auth('token')), /own sign-in/); assert.doesNotMatch(known('https://openrouter.ai/token'), /own sign-in/);

@@ -38,8 +38,14 @@ const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u;
 const SHARED_SIGN_IN = ['google.com', 'googleapis.com', 'microsoft.com', 'microsoftonline.com', 'live.com', 'windows.net', 'github.com', 'gitlab.com', 'apple.com', 'facebook.com', 'openai.com', 'chatgpt.com', 'claude.ai', 'claude.com', 'anthropic.com', 'amazonaws.com', 'x.com', 'twitter.com', 'linkedin.com', 'discord.com'];
 const onSite = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 /** The only domain a sign-in may use: the website's, or for a well-known company the one of its API. */
+// Endings under which anyone can get a name: they are nobody's own domain.
+const OPEN_ENDING = /^(?:[a-z0-9-]+|(?:co|com|net|org|gov|gv|edu|ac|or|ne|go|gob|gouv|info|biz|ltd|plc|me|nom|web|firm|gen|ind)\.[a-z]{2})$/;
+const SHARED_HOSTING = ['github.io', 'gitlab.io', 'pages.dev', 'workers.dev', 'vercel.app', 'netlify.app', 'web.app', 'firebaseapp.com', 'appspot.com', 'run.app', 'herokuapp.com', 'onrender.com', 'fly.dev', 'railway.app',
+  'azurewebsites.net', 'cloudfront.net', 'amazonaws.com', 'blogspot.com', 'wordpress.com', 'wixsite.com', 'webflow.io', 'framer.app', 'notion.site', 'replit.app', 'hf.space', 'ngrok.io', 'ngrok.app', 'ngrok-free.app', 'trycloudflare.com', 'eu.org', 'us.com', 'uk.com', 'de.com', 'eu.com'];
+const ownDomain = (site: string) => !OPEN_ENDING.test(site) && !SHARED_HOSTING.some((d) => onSite(site, d));
+const withoutWww = (host: string) => (host.split('.').length > 2 ? host.replace(/^www\./, '') : host);
 const siteOfHost = (host: string) => host.split('.').slice(-2).join('.');
-const signInSite = (m: ProviderManifest) => (KNOWN_HOSTS.has(m.id) ? siteOfHost(KNOWN_HOSTS.get(m.id)!) : undefined) ?? new URL(m.website).hostname.replace(/^www\./, '');
+const signInSite = (m: ProviderManifest) => (KNOWN_HOSTS.has(m.id) ? siteOfHost(KNOWN_HOSTS.get(m.id)!) : undefined) ?? withoutWww(new URL(m.website).hostname);
 const NOT_PUBLIC = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|home\.arpa)$/;
 
 type Schema = { readonly [k: string]: any };
@@ -114,6 +120,7 @@ export function manifestProblems(input: unknown): string[] {
   if (auth.signIn) {
     const s = auth.signIn, browser = s.flow === 'browser';
     // What the sign-in gives goes to the API: both must belong to the same company.
+    if (!ownDomain(signInSite(m))) out.push('website: with signIn it must be on a domain of its own');
     if (!onSite(api.hostname, signInSite(m))) out.push('api.baseUrl: with signIn it must be on the same domain as the sign-in');
     if (browser !== (s.authorizeUrl !== undefined)) out.push('api.auth.signIn.authorizeUrl: is needed with flow "browser" and only there');
     for (const k of ['deviceUrl', 'pageUrl'] as const) if (browser === (s[k] !== undefined)) out.push(`api.auth.signIn.${k}: is needed with flow "code" and only there`);
