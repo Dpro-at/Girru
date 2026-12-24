@@ -30,6 +30,8 @@ const RESERVED = new Set(['auto', 'subscription', 'provider', 'other', 'girru', 
 /** Services Girru only knows as an address for a Vault key: a Store entry may carry the same id, but only with that same address. */
 const KNOWN_HOSTS = new Map(PROVIDERS.filter((p) => p.kind === 'key' && !p.runner && !p.replyKey && p.host).map((p) => [p.id, p.host!]));
 const TAKEN = new Set(PROVIDERS.filter((p) => !KNOWN_HOSTS.has(p.id)).flatMap((p) => [p.id, p.saved, ...(p.aliases ?? [])]));
+// Control, direction and other invisible characters: they can make a name or an address read as something else.
+const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u;
 const NOT_PUBLIC = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|home\.arpa)$/;
 
 type Schema = { readonly [k: string]: any };
@@ -79,10 +81,12 @@ export function manifestProblems(input: unknown): string[] {
   const m = input as ProviderManifest;
   if (RESERVED.has(m.id) || TAKEN.has(m.id)) out.push('id: already used by Girru');
   const walk = (v: unknown, at: string): void => {
+    if (typeof v === 'string' && HIDDEN.test(v)) { out.push(`${at}: has invisible characters`); return; }
     if (typeof v === 'string' && /^https:/.test(v)) {
       let u: URL;
       try { u = new URL(v); } catch { out.push(`${at}: is not a valid address`); return; }
       const host = u.hostname.toLowerCase().replace(/\.$/, '');
+      if (u.hostname.endsWith('.')) out.push(`${at}: must not end the host name with a dot`);
       if (u.port || u.username || u.password) out.push(`${at}: must have no port, user or password`);
       if (isIP(host.replace(/^\[|\]$/g, '')) || !host.includes('.') || NOT_PUBLIC.test(host)) out.push(`${at}: must be a public host name`);
     } else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, at ? `${at}.${k}` : k);

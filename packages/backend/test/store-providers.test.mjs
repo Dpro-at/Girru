@@ -86,6 +86,8 @@ test.beforeEach(() => { mock.mode = 'ok'; mock.requests.length = 0; });
 test('a manifest: a good one passes; a private address, a known name or address and unknown fields do not', () => {
   assert.deepEqual(M.manifestProblems(manifest), []);
   const bad = (over, re) => assert.match(M.manifestProblems({ ...manifest, ...over }).join('\n'), re);
+  for (const host of ['api.openai.com.', 'openrouter.ai.']) bad({ api: { ...manifest.api, baseUrl: `https://${host}/v1` } }, /end the host name with a dot/);
+  for (const c of ['\u001b[2J', '\n', '\u200b', '\u200f', '\u202e', '\u2066']) bad({ name: `Acme${c}Router` }, /name: has invisible characters/);
   const api = (baseUrl) => ({ api: { ...manifest.api, baseUrl } });
   for (const u of ['https://127.0.0.1/v1', 'https://router.internal/v1', 'https://localhost/v1', 'https://api.router.example/v1']) bad(api(u), /public host/);
   for (const u of ['http://api.router-sample.net/v1', 'https://api.router-sample.net:8443/v1', 'https://user@api.router-sample.net/v1']) bad(api(u), /format/);
