@@ -55,7 +55,8 @@ function grant(withRefresh = true) {
   const r = withRefresh ? fresh('refresh') : null; if (r) co.refresh.add(r);
   return { access_token: a, token_type: 'Bearer', ...(co.lives ? { expires_in: co.lives } : {}), ...(r ? { refresh_token: r } : {}) };
 }
-C.setProviderTransportForTests((host) => async (url, init) => {
+const hosts = [];
+C.setProviderTransportForTests((host) => { hosts.push(host); return async (url, init) => {
   const u = new URL(url); assert.equal(u.hostname, host);
   const form = Object.fromEntries(new URLSearchParams(host.startsWith('login') ? init.body : ''));
   co.calls.push({ at: u.pathname, form, headers: init.headers });
@@ -83,7 +84,7 @@ C.setProviderTransportForTests((host) => async (url, init) => {
   const sent = init.headers['x-api-key'] ?? '', bearer = (init.headers.Authorization ?? '').replace('Bearer ', '');
   if (sent ? sent !== KEY : !co.access.has(bearer)) return json(401, { error: `no ${bearer}` });
   return new Response('data: {"choices":[{"delta":{"content":"Hello"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } });
-});
+}; });
 /** The owner's browser: allows on the company's page, which sends it back to Girru. */
 const browser = { opened: [], act: 'allow' };
 const backTo = (q) => { const u = new URL(q.get('redirect_uri')); return { to: u, with: (o) => { for (const [k, v] of Object.entries(o)) u.searchParams.set(k, v); return fetch(u); } }; };
@@ -134,7 +135,9 @@ test('a manifest: which sign-ins are accepted', () => {
   assert.equal(problems(base), ''); assert.equal(problems({ type: 'bearer', signIn: device }), '', 'signing in only');
   const bad = (over, re) => assert.match(problems({ ...base, signIn: { ...signIn, ...over } }), re);
   bad({ clientSecret: 'x' }, /unknown field/); bad({ deviceUrl: auth('device') }, /deviceUrl: is needed with flow "code"/); bad({ flow: 'code' }, /pageUrl: is needed/);
-  for (const tokenUrl of ['https://api.openai.com/token', 'https://openrouter.ai/token', 'https://accounts.google.com/token', 'https://www.microsoft.com/devicelogin', 'https://elsewhere.net/token', 'https://notsample-router.net/token']) bad({ tokenUrl }, /own sign-in/);
+  for (const tokenUrl of ['https://api.openai.com/token', 'https://openrouter.ai/token', 'https://accounts.google.com/token', 'https://www.microsoft.com/devicelogin', 'https://elsewhere.net/token', 'https://notsample-router.net/token', 'https://auth.mistral.ai/token']) bad({ tokenUrl }, /own sign-in/);
+  assert.match(M.manifestProblems({ ...manifest, api: { ...manifest.api, baseUrl: 'https://api.elsewhere.net/v1' } }).join(), /same domain as the sign-in/);
+  assert.match(M.manifestProblems({ ...withAuth({ ...base, signIn: { ...signIn, tokenUrl: 'https://auth.mistral.ai/token' } }), website: 'https://mistral.ai' }).join(), /own sign-in/);
   // A well-known company's name cannot carry another sign-in, whatever website the entry names.
   const known = (tokenUrl) => M.manifestProblems({ ...manifest, id: 'openrouter', api: { ...manifest.api, baseUrl: 'https://openrouter.ai/api/v1', auth: { ...base, signIn: { flow: 'browser', clientId: 'girru-app', authorizeUrl: 'https://openrouter.ai/auth', tokenUrl } } } }).join();
   assert.match(known(auth('token')), /own sign-in/); assert.doesNotMatch(known('https://openrouter.ai/token'), /own sign-in/);
@@ -239,6 +242,16 @@ test('a new sign-in address asks the owner again; nothing goes there before', as
   await readNew(withAuth(manifest.api.auth, { version: '1.2.0' })); await act({ action: 'agree', version: '1.2.0' }); assert.equal(await reply(), 'answered');
 });
 
+test('a changed address and an old model list: opening the lists sends nothing until the owner agreed', async () => {
+  const asked = { models: { source: 'api' } }, moved = { ...signIn, tokenUrl: auth('v4/token') };
+  await readNew(withAuth({ ...manifest.api.auth, signIn: moved }, { version: '1.2.1', ...asked }));
+  accessEnds(); hosts.length = 0;
+  for (const url of ['/api/providers', '/api/providers?fresh=1']) await call('GET', url);
+  await P.storeModels(); await new Promise((d) => setTimeout(d, 30));
+  assert.deepEqual(hosts, []);
+  await readNew(withAuth(manifest.api.auth, { version: '1.2.0' })); assert.equal(await reply(), 'answered');
+});
+
 test('Remove: Undo brings it back; after that time the sign-in ends at the company too, also after a restart', async () => {
   P.setUndoTimeForTests(60); co.revoked.length = 0;
   await call('DELETE', ONE); assert.equal((await act({ action: 'undo_remove' })).body.provider.state, 'ready');
@@ -258,6 +271,15 @@ test('from a sign-in to a key and back: the other one is not left behind', async
   await readNew(withAuth({ ...manifest.api.auth, signIn: { ...signIn, tokenUrl: auth('v3/token') } }, { version: '1.3.0' })); assert.equal((await one()).state, 'ready', 'a key user is not asked about the sign-in');
   await readNew(withAuth(manifest.api.auth, { version: '1.4.0' })); await signInNow('1.4.0');
   assert.deepEqual(S.listItems().filter((i) => !i.trashedAt).map((i) => i.kind), ['token']);
+});
+
+test('the same with a key: a new address in the entry gets nothing before the owner agreed', async () => {
+  await act({ action: 'change_key', key: KEY });
+  await readNew({ ...withAuth({ type: 'header', header: 'x-api-key', keyPageUrl: web('keys') }, { version: '1.5.0', models: { source: 'api' } }), api: { ...manifest.api, baseUrl: 'https://api.moved-router.net/v1', auth: { type: 'header', header: 'x-api-key', keyPageUrl: web('keys') } } });
+  assert.deepEqual((await one()).changes, ['address']); hosts.length = 0;
+  await call('GET', '/api/providers?fresh=1'); await P.storeModels(); await new Promise((d) => setTimeout(d, 30));
+  assert.deepEqual(hosts, []); assert.equal(await reply(), 'provider_changed');
+  await readNew(withAuth(manifest.api.auth, { version: '1.4.0' })); await signInNow('1.4.0');
 });
 
 test('a company that names no renewal: it works until it ends', async () => {

@@ -148,6 +148,8 @@ async function signInEnded(a: Added, raw: string): Promise<void> {
 }
 /** One call to the company with the owner's key, or with the sign-in; a refused access is renewed once. */
 async function withKey<T>(m: ProviderManifest, a: Added, key: string, call: (m: ProviderManifest, key: string) => Promise<T>): Promise<T> {
+  // Last gate: a key or sign-in only goes to the addresses the owner agreed to, whoever asks.
+  if (changesToAgree(a.agreed, rulesOf(m, true)).includes('address')) throw new ProviderError('provider_rejected');
   if (!signedIn(a)) return call(m, key);
   const refusedKey = (err: unknown) => err instanceof ProviderError && err.code === 'provider_key_refused';
   const first = await accessOf(m, a);
@@ -208,6 +210,7 @@ async function modelsOf(m: ProviderManifest, a: Added): Promise<ManifestModel[]>
   if (m.models.source === 'manifest') return m.models.list!;
   const kept = await keptModels(m.id);
   if (kept && Date.now() - kept.at < MODELS_AGE_MS) return kept.list;
+  if (changesToAgree(a.agreed, rulesOf(m, true)).length) return kept?.list ?? []; // nothing goes out before the owner agreed
   const key = await keyOf(a);
   if (!key || key === 'locked') return kept?.list ?? [];
   const next = loadModels(m, a, key).catch(() => kept?.list ?? []);

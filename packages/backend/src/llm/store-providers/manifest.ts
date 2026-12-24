@@ -38,7 +38,8 @@ const HIDDEN = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\u2028\u2029]/u;
 const SHARED_SIGN_IN = ['google.com', 'googleapis.com', 'microsoft.com', 'microsoftonline.com', 'live.com', 'windows.net', 'github.com', 'gitlab.com', 'apple.com', 'facebook.com', 'openai.com', 'chatgpt.com', 'claude.ai', 'claude.com', 'anthropic.com', 'amazonaws.com', 'x.com', 'twitter.com', 'linkedin.com', 'discord.com'];
 const onSite = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 /** The only domain a sign-in may use: the website's, or for a well-known company the one of its API. */
-const signInSite = (m: ProviderManifest) => KNOWN_HOSTS.get(m.id)?.split('.').slice(-2).join('.') ?? new URL(m.website).hostname.replace(/^www\./, '');
+const siteOfHost = (host: string) => host.split('.').slice(-2).join('.');
+const signInSite = (m: ProviderManifest) => (KNOWN_HOSTS.has(m.id) ? siteOfHost(KNOWN_HOSTS.get(m.id)!) : undefined) ?? new URL(m.website).hostname.replace(/^www\./, '');
 const NOT_PUBLIC = /(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|example|onion|home\.arpa)$/;
 
 type Schema = { readonly [k: string]: any };
@@ -112,6 +113,8 @@ export function manifestProblems(input: unknown): string[] {
   if (auth.type === 'header' && !auth.keyPageUrl) out.push('api.auth.type: "header" is only for keys, so it needs keyPageUrl');
   if (auth.signIn) {
     const s = auth.signIn, browser = s.flow === 'browser';
+    // What the sign-in gives goes to the API: both must belong to the same company.
+    if (!onSite(api.hostname, signInSite(m))) out.push('api.baseUrl: with signIn it must be on the same domain as the sign-in');
     if (browser !== (s.authorizeUrl !== undefined)) out.push('api.auth.signIn.authorizeUrl: is needed with flow "browser" and only there');
     for (const k of ['deviceUrl', 'pageUrl'] as const) if (browser === (s[k] !== undefined)) out.push(`api.auth.signIn.${k}: is needed with flow "code" and only there`);
     for (const k of ['authorizeUrl', 'deviceUrl', 'pageUrl', 'tokenUrl', 'revokeUrl'] as const) {
@@ -119,7 +122,7 @@ export function manifestProblems(input: unknown): string[] {
       let u: URL;
       try { u = new URL(s[k]!); } catch { continue; } // already named above
       if (u.href !== s[k]) out.push(`api.auth.signIn.${k}: write it in its plain form`);
-      if (SHARED_SIGN_IN.some((d) => onSite(u.hostname, d)) || !onSite(u.hostname, signInSite(m))) out.push(`api.auth.signIn.${k}: ${u.hostname} is not the company's own sign-in`);
+      if (SHARED_SIGN_IN.some((d) => onSite(u.hostname, d)) || PROVIDERS.some((p) => p.host && p.id !== m.id && onSite(u.hostname, siteOfHost(p.host))) || !onSite(u.hostname, signInSite(m))) out.push(`api.auth.signIn.${k}: ${u.hostname} is not the company's own sign-in`);
     }
   }
   if ((m.models.source === 'manifest') !== (m.models.list !== undefined)) out.push('models.list: is needed with source "manifest" and only there');
