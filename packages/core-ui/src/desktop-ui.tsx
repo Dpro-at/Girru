@@ -79,7 +79,7 @@ export function Popover({ open, onClose, label, children, wide }: { open: boolea
 }
 
 /** A sheet: a short task that blocks only this window (Esc = Cancel, Enter in a field = the main button). */
-export function Sheet({ title, onClose, children, actions, wide }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
+export function Sheet({ title, mark, onClose, children, actions, wide }: { title: string; /** A logo before the title. */ mark?: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
@@ -93,7 +93,7 @@ export function Sheet({ title, onClose, children, actions, wide }: { title: stri
   const host = typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.app-shell');
   const sheet = <div className="dk-sheet-scrim" data-window={host ? true : undefined} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div ref={ref} className="dk-sheet" data-wide={wide || undefined} role="dialog" aria-modal="true" aria-label={title}>
-      <h3 className="dk-sheet-title">{title}</h3>
+      <h3 className="dk-sheet-title" data-mark={mark ? true : undefined}>{mark}{title}</h3>
       <div className="dk-sheet-body">{children}</div>
       {actions && <div className="dk-sheet-actions">{actions}</div>}
     </div>

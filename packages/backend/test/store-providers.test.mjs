@@ -126,11 +126,11 @@ test('routes: the owner only; the logo comes from the signed list', async () => 
   assert.equal((await call('GET', '/api/providers', undefined, null)).status, 401);
   assert.equal((await call('GET', '/api/providers', undefined, 'sp-user')).status, 403);
   assert.equal((await one()).state, 'available');
-  const logo = await call('GET', '/api/providers/sample-router/logo/logo-small.png');
-  assert.equal(logo.status, 200); assert.ok(Buffer.from(logo.body).equals(logos['logo-small.png']));
-  github.down = true; assert.equal((await call('GET', '/api/providers/sample-router/logo/logo-small.png')).status, 200, 'kept on this computer'); github.down = false;
-  for (const f of ['logo-dark.png', '..%2F..%2Fagent-player.db', 'x.png']) assert.equal((await call('GET', `/api/providers/sample-router/logo/${f}`)).status, 404, f);
-  assert.equal((await call('GET', '/api/providers/Bad_Id/logo/logo.png')).status, 404);
+  const logo = await call('GET', '/api/providers/sample-router/logo/small');
+  assert.equal(logo.status, 200); assert.ok(Buffer.from(logo.body.data, 'base64').equals(logos['logo-small.png'])); assert.equal(logo.body.dark, undefined);
+  github.down = true; assert.equal((await call('GET', '/api/providers/sample-router/logo/small')).status, 200, 'kept on this computer'); github.down = false;
+  for (const f of ['logo-small.png', '..%2F..%2Fagent-player.db', 'x.png']) assert.equal((await call('GET', `/api/providers/sample-router/logo/${f}`)).status, 404, f);
+  assert.equal((await call('GET', '/api/providers/Bad_Id/logo/large')).status, 404);
 });
 
 test('turning on: needs the Vault and a key the company accepts; before that nothing is saved', async () => {

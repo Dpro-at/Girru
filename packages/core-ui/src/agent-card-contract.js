@@ -3,6 +3,7 @@
 // boundary and the local bridge: a strict allow-list of requests and a
 // projection of every response to the reviewed fields (never error text,
 // never embeddings or internal owner ids).
+import { PROVIDER_STATES } from './providers-contract.js';
 import { validAgentId } from './agent-id.js';
 import { codingApps, isCodingAppModel, modelProvider, modelProviders } from './provider-list.js';
 
@@ -179,7 +180,10 @@ export function agentCardResponse(path, status, body) {
           ...(m.think === true ? { think: true } : {}),
           ...(m.provider === 'subscription' && codingApps.some(a => a.sessions && a.id === m.id) && m.sessionPrefix === m.id + ':' ? { sessionPrefix: m.sessionPrefix } : {}),
           ...(m.provider === 'subscription' && Array.isArray(m.variants) ? { variants: m.variants.filter(v => record(v) && typeof v.id === 'string' && /^[a-z0-9][a-z0-9.-]{0,40}$/.test(v.id)).slice(0, 20).map(v => ({ id: v.id, label: str(v.label ?? v.id, 40), ...(typeof v.note === 'string' && v.note.trim() ? { note: str(v.note, 60) } : {}) })) } : {}) }));
-      return { models: list };
+      // Models of companies from the Store come after the others, with the company they belong to (names only, never a key).
+      const company = body.models.filter(m => record(m) && m.provider === 'provider' && modelId(m.id) && /^provider:[a-z][a-z0-9-]{1,31}\/./.test(m.id) && m.company === m.id.slice(9, m.id.indexOf('/'))).slice(0, 2000)
+        .map(m => ({ id: m.id, provider: 'provider', label: str(m.name, 80) || str(m.label, 80) || m.id.slice(m.id.indexOf('/') + 1), size: '', company: m.company, companyName: str(m.companyName, 80) || m.company, companyState: PROVIDER_STATES.includes(m.companyState) ? m.companyState : 'needs_key', ...(m.favourite === true ? { favourite: true } : {}), ...(m.think === true ? { think: true } : {}) }));
+      return { models: [...list, ...company] };
     }
     case 'persona-current': {
       const v = persona(body);

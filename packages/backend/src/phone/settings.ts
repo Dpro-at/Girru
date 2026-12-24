@@ -12,7 +12,7 @@
  * phone) need `confirmed: true`, which the app sends only right after a fresh Face ID
  * check; they are audited as warnings with the phone that made them.
  */
-import { CODING_APPS, providerNamed } from '../llm/provider-registry.js';
+import { CODING_APPS, providerNamed, storeModelParts } from '../llm/provider-registry.js';
 import { CommandError, type CommandContext } from './commands.js';
 import { ownerInject } from './ui-bridge.js';
 import { logAudit } from '../services/audit-logger.js';
@@ -61,6 +61,8 @@ function audit(ctx: CommandContext, action: string, success: boolean, sensitive:
 const isPickedLocal = (provider: unknown): boolean => { const p = typeof provider === 'string' ? providerNamed(provider) : undefined; return !!p?.pickable && p.kind === 'local'; };
 /** The computer's Primary reply engine choices (primary-reply.ts): local models and the three coding apps. */
 function isReplyChoice(m: Record<string, unknown>): boolean {
+  // Companies from the Store: the favourites and the ones that can answer; adding a company and its key stay on the computer.
+  if (m.provider === 'provider') return m.companyState === 'ready' || m.companyState === 'locked';
   return m.provider === 'subscription' ? CODING_APPS.some(p => p.modelPrefix === m.id) : isPickedLocal(m.provider);
 }
 
@@ -68,6 +70,8 @@ function isReplyChoice(m: Record<string, unknown>): boolean {
 export function replyModelLabel(id: string | null, models: Record<string, unknown>[]): string | null {
   if (!id) return null;
   const clean = (x: unknown) => (typeof x === 'string' ? x.replace(/^[^\p{L}\p{N}]+/u, '').trim().slice(0, 120) : '');
+  const store = storeModelParts(id);
+  if (store) { const m = models.find(x => x.id === id), any = m ?? models.find(x => x.company === store.company); return `${clean(any?.companyName) || store.company} · ${clean(m?.label) || store.model.split('/').pop()}`.slice(0, 120); }
   const [base, variant] = id.split('/');
   const found = models.find(m => m.id === base);
   const name = clean(found?.label) || clean(found?.name);
@@ -130,7 +134,7 @@ export async function settingsRead(ctx: CommandContext, body: Body) {
       section: s,
       main: main ? { id: str(main.id, 128), name: str(main.name, 120), model, modelLabel: replyModelLabel(model, all), version: typeof main.version === 'number' ? main.version : null } : null,
       // The same choices as the computer's Primary reply engine: models on this computer and the signed-in coding apps.
-      models: all.filter(isReplyChoice).slice(0, 60).map(m => ({ id: str(m.id, 160), label: replyModelLabel(str(m.id, 160), all), local: isPickedLocal(m.provider) })),
+      models: all.filter(isReplyChoice).sort((a, b) => Number(a.provider === 'provider' && !a.favourite) - Number(b.provider === 'provider' && !b.favourite)).slice(0, 60).map(m => ({ id: str(m.id, 160), label: replyModelLabel(str(m.id, 160), all), local: isPickedLocal(m.provider) })),
     };
   }
   if (s === 'permissions') {

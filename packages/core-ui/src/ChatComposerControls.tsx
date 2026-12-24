@@ -1,3 +1,7 @@
+import { AllCompanyModels, CompanyModelGroups } from './CompanyChat';
+import { CompanyMark, companyModel } from './company-marks';
+import { useCompaniesChanged } from './companies';
+import type { SessionClient } from './session';
 import { CODING_APPS, ProviderMark } from './providers';
 import { isLocalProvider, modelProvider } from './provider-list.js';
 import { DepartmentBadge } from './DepartmentBadge';
@@ -37,7 +41,7 @@ export const touchScreen = () => typeof window !== 'undefined' && typeof window.
 
 /** A small menu above a composer button; Esc or a click outside closes it. Arrows move, Enter picks.
  * Drawn in the window shell (a portal), so the composer box never clips it; kept inside the window. */
-function Pop({ open, onClose, label, children, wide }: { open: boolean; onClose: () => void; label: string; children: ReactNode; wide?: boolean }) {
+export function Pop({ open, onClose, label, children, wide }: { open: boolean; onClose: () => void; label: string; children: ReactNode; wide?: boolean }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
@@ -138,6 +142,8 @@ export function answersLabel(model: string, models: readonly ModelOption[], thin
   const t = thinking === 'normal' || !canThink(model, models) ? '' : ` · ${THINKING.find(x => x.id === thinking)!.name}`;
   if (model === 'auto') return tr('chat-composer-controls.modelAuto');
   if (!model) return tr('chat-composer-controls.modelEachAgentsOwn');
+  const store = companyModel(model, models);
+  if (store) return `${store.name} · ${store.label}${t}`;
   const [base, variant = ''] = model.split('/');
   const app = CODING_APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
   if (app) {
@@ -150,6 +156,7 @@ export function answersLabel(model: string, models: readonly ModelOption[], thin
 /** The phone's model button is narrow: "Sonnet 4.5", "Opus" (a coding app's chosen variant), "Claude Code", "qwen3:8b". The full name stays in the menu. */
 export function shortAnswersLabel(model: string, models: readonly ModelOption[]): string {
   if (model === 'auto' || !model) return answersLabel(model, models, 'normal');
+  const store = companyModel(model, models); if (store) return store.label;
   const [base, variant = ''] = model.split('/');
   const app = CODING_APPS.find(a => base === a.id || base.startsWith(`${a.id}:`));
   if (app) return (variant ? models.find(m => m.id === app.id)?.variants?.find(x => x.id === variant)?.label ?? variant : '') || app.name;
@@ -157,21 +164,24 @@ export function shortAnswersLabel(model: string, models: readonly ModelOption[])
 }
 
 /** Answers with (⇧⌘M): Auto, each agent's own, then each provider with its models; how deeply it thinks. */
-export function ModelButton({ controller, open, setOpen }: { controller: ConversationsController; open: boolean; setOpen: (v: boolean) => void }) {
+export function ModelButton({ controller, client, open, setOpen, onPicked }: { controller: ConversationsController; /** Given where favourites can be saved (not on the phone). */ client?: SessionClient | null; open: boolean; setOpen: (v: boolean) => void; onPicked?: () => void }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   useEffect(() => { if (open) void controller.loadModels(true); }, [controller, open]);
   const local = s.models.filter(m => isLocalProvider(m.provider));
   const claude = s.models.filter(m => m.provider === 'claude');
   const apps = CODING_APPS.map(a => ({ ...a, model: s.models.find(m => m.id === a.id && m.provider === 'subscription') })).filter(a => a.model);
-  const pick = (id: string) => { controller.selectModel(id); setOpen(false); };
+  const [all, setAll] = useState<string | null>(null), store = companyModel(s.model, s.models), close = () => { setOpen(false); setAll(null); };
+  const pick = (id: string) => { controller.selectModel(id); onPicked?.(); close(); };
+  useCompaniesChanged(() => void controller.loadModels(true, true));
   const on = (id: string) => s.model === id || (!!id && s.model.split('/')[0] === id && !s.model.includes('/'));
   const label = answersLabel(s.model, s.models, s.thinking), base = answersLabel(s.model, s.models, 'normal');
   const thinks = canThink(s.model, s.models), think = s.thinking === 'normal' || !thinks ? '' : THINKING.find(x => x.id === s.thinking)!.name;
   const app = CODING_APPS.find(a => s.model.startsWith(a.id));
   return <span className="composer-anchor" data-pop-anchor>
     <button type="button" className="composer-pill" aria-label={tr('chat-composer-controls.answersWith', { label: String(label) })} title={s.model.startsWith('subscription:') ? tr('chat-composer-controls.answersWithMUsesYour') : tr('chat-composer-controls.answersWithM')} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {app ? <app.Icon size={14}/> : <UiIcon name={s.model === 'auto' ? 'sparkle' : 'cpu'} size={13}/>}<span className="pill-long">{base}</span><span className="pill-short">{shortAnswersLabel(s.model, s.models)}</span>{think && <span className="pill-muted">{think}</span>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
-    <Pop open={open} onClose={() => setOpen(false)} label={tr('chat-composer-controls.answersWith2')} wide>
+      {store ? <CompanyMark id={store.company} size={14}/> : app ? <app.Icon size={14}/> : <UiIcon name={s.model === 'auto' ? 'sparkle' : 'cpu'} size={13}/>}<span className="pill-long">{base}</span><span className="pill-short">{shortAnswersLabel(s.model, s.models)}</span>{think && <span className="pill-muted">{think}</span>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
+    <Pop open={open} onClose={close} label={tr('chat-composer-controls.answersWith2')} wide>
+      {all ? <AllCompanyModels client={client} company={all} models={s.models} value={s.model} onPick={pick} onBack={() => setAll(null)}/> : <>
       <button type="button" role="radio" aria-checked={s.model === 'auto'} className="pop-row tall" onClick={() => pick('auto')}><UiIcon name="sparkle" size={15}/><span className="pop-text"><b>{tr('chat-composer-controls.auto')}</b><small>{tr('chat-composer-controls.theLeadAgentPicksThe')}</small></span></button>
       <button type="button" role="radio" aria-checked={!s.model} className="pop-row tall" onClick={() => pick('')}><UiIcon name="users" size={15}/><span className="pop-text"><b>{tr('chat-composer-controls.eachAgentSOwn')}</b><small>{tr('chat-composer-controls.whatIsSetOnEach')}</small></span></button>
       {local.length > 0 && <><p className="pop-title"><UiIcon name="cpu" size={12}/>{trn('chat-composer-controls.thisComputer', { span: <span>{tr('chat-composer-controls.freePrivate')}</span> })}</p>
@@ -181,9 +191,11 @@ export function ModelButton({ controller, open, setOpen }: { controller: Convers
         {(a.model?.variants ?? []).map(v => <button key={v.id} type="button" role="radio" aria-checked={s.model === `${a.id}/${v.id}`} className="pop-row" onClick={() => pick(`${a.id}/${v.id}`)}><span className="pop-text"><b>{v.label}</b>{v.note && <small>{v.note}</small>}</span></button>)}</div>)}
       {claude.length > 0 && <><p className="pop-title"><ProviderMark id="claude" size={12}/>Claude (API key)<span>paid</span></p>
         {claude.map(m => <button key={m.id} type="button" role="radio" aria-checked={on(m.id)} className="pop-row" onClick={() => pick(m.id)}><span className="pop-text"><b>{m.label}</b></span></button>)}</>}
+      <CompanyModelGroups models={s.models} value={s.model} onPick={pick} onAll={setAll}/>
       {thinks && <div className="pop-think"><span>{tr('chat-composer-controls.howDeeplyItThinks')}</span>
         <span className="segmented" role="radiogroup" aria-label={tr('chat-composer-controls.howDeeplyItThinks')}>{THINKING.map(t => <button key={t.id} type="button" role="radio" aria-checked={s.thinking === t.id} onClick={() => void controller.setThinking(t.id)}>{t.name}</button>)}</span></div>}
       <p className="pop-note">{thinks ? tr('chat-composer-controls.deepIsSlowerAndUses') : tr('chat-composer-controls.thisModelAnswersWithoutThinking')}{tr('chat-composer-controls.codingAppsUseYourOwn')}</p>
+      </>}
     </Pop>
   </span>;
 }

@@ -130,3 +130,6 @@ export function storeModelParts(model: string | null | undefined): { company: st
   const m = /^provider:([a-z][a-z0-9-]{1,31})\/([A-Za-z0-9][A-Za-z0-9_.:@/-]{0,79})$/.exec(String(model ?? ''));
   return m ? { company: m[1], model: m[2] } : null;
 }
+
+/** Why a model provider from the Store did not answer; the chat shows one plain card for each. */
+export const PROVIDER_CODES = ['provider_key_refused', 'provider_no_credit', 'provider_busy', 'provider_unavailable', 'provider_unreachable', 'provider_timeout', 'provider_rejected', 'provider_bad_answer', 'provider_cut', 'provider_gone', 'provider_off', 'provider_changed', 'provider_vault_locked', 'provider_needs_key', 'provider_no_images'] as const;

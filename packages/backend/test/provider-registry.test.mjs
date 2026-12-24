@@ -117,7 +117,7 @@ test('the list is data only: it imports nothing and calls nothing', () => {
 test('the screens and the MCP tools know the same providers', async () => {
   const ui = await import('../../core-ui/src/provider-list.js');
   assert.deepEqual(ui.codingApps.map((a) => [a.id, a.tool, a.name, a.sessions]), R.CODING_APPS.map((p) => [p.modelPrefix, p.app.kind, p.name, p.app.sessions]));
-  const pickable = R.PROVIDERS.filter((p) => p.pickable && !p.app);
+  const pickable = R.PROVIDERS.filter((p) => p.pickable && !p.app && p.kind !== 'store'); // the Store's companies have their own list (services/store-providers.ts)
   assert.deepEqual(ui.modelProviders.map((p) => [p.id, p.name, p.local, p.prefix]), pickable.map((p) => [p.saved, p.name, p.kind === 'local', p.modelPrefix ?? '']));
   for (const s of ui.keyServices) assert.ok(R.providerApiHost(s.id), `${s.id} has no address for its key`);
   const reply = /export function replyApp[\s\S]*?\n}/.exec(read('packages/mcp-server/src/tools.ts'))[0];

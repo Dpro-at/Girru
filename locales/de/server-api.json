@@ -302,5 +302,10 @@
   "worldGenerationFailedTheModel": "Welt konnte nicht erstellt werden: Der Modellanbieter hat nicht geantwortet",
   "worldGenerationIsNotAvailable": "Welterstellung nicht verfügbar: Das lokale Modell hat nicht geantwortet. Ein kostenpflichtiges Modell wird nur verwendet, wenn world_generator in BACKGROUND_PAID_PURPOSES enthalten ist und das Tageslimit dies zulässt.",
   "failedToParseAiResponse": "KI-Antwort konnte nicht verarbeitet werden",
-  "nameAndGlbFileId": "name und glb_file_id sind erforderlich"
+  "nameAndGlbFileId": "name und glb_file_id sind erforderlich",
+  "noSuchCompany": "Diese Firma gibt es nicht",
+  "noCompanyLogo": "Kein Logo",
+  "unknownCompanyAction": "Unbekannte Aktion",
+  "companyCannotAnswer": "Der Modellanbieter kann gerade nicht antworten",
+  "companyNoPictures": "Dieses Modell kann keine Bilder sehen"
 }

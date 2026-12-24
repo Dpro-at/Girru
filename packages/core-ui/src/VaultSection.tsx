@@ -7,6 +7,7 @@ import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {tr, dateLocale } from './i18n';
 import type {SessionClient} from './session';
+import type {Company} from './providers-contract.js';
 
 /**
  * Girru Vault (VAULT-01, boards V1–V6): the owner's passwords, AI keys, SSH keys, database logins,
@@ -92,7 +93,7 @@ export function VaultSection({client,active,sidebarSlot,onOpenSettings,onAttenti
  useEffect(()=>{void load();const t=window.setInterval(()=>{if(document.visibilityState==='visible')void load();},active?5000:15000);return()=>window.clearInterval(t);},[load,active]);
  useEffect(()=>{if(active&&(status?.unlocked||status?.lockedNotice)&&!agents.length)void req(client,'GET','/api/vault/agents').then(r=>{if(r.status===200)setAgents(r.body.agents as Agent[]);});},[active,status?.unlocked,status?.lockedNotice,agents.length,client]);
  // V7: lock when the computer sleeps or its screen locks (desktop app).
- useEffect(()=>vaultBridge()?.onSleep(()=>{if(status?.lockOnSleep!==false)void req(client,'POST','/api/vault/lock').then(load);}),[client,status?.lockOnSleep,load]);
+ useEffect(()=>vaultBridge()?.onSleep(()=>{if(status?.lockOnSleep!==false)void req(client,'POST','/api/vault/lock',{reason:'sleep'}).then(load);}),[client,status?.lockOnSleep,load]);
  useEffect(()=>{if(!toast)return;const t=window.setTimeout(()=>setToast(null),6000);return()=>window.clearTimeout(t);},[toast]);
 
  const shown=useMemo(()=>items.filter(i=>place==='trash'?!!i.trashedAt:!i.trashedAt&&(place==='all'||(place==='shared'?!!i.received:i.kind===place))).filter(i=>!q||`${i.name} ${i.host} ${Object.values(i.fields).join(' ')}`.toLowerCase().includes(q.toLowerCase())),[items,place,q]);
@@ -221,7 +222,7 @@ export function CodeStep({code,onDone}:{code:string;onDone:()=>void}){
 }
 
 /** V2: set up. Passphrase twice, Touch ID tick, then the recovery code, then offer to bring in Girru's keys. */
-function SetupSheet({client,touchAvailable,onClose,onDone}:{client:SessionClient;touchAvailable:boolean;onClose:()=>void;onDone:()=>void}){
+export function SetupSheet({client,touchAvailable,onClose,onDone}:{client:SessionClient;touchAvailable:boolean;onClose:()=>void;onDone:()=>void}){
  const [a,setA]=useState(''),[b,setB]=useState(''),[useTouch,setUseTouch]=useState(touchAvailable),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [code,setCode]=useState(''),[step,setStep]=useState<'pass'|'code'|'keys'>('pass');
  const make=async()=>{
@@ -277,6 +278,9 @@ function Inspector({client,item,stamp,agents,agentName,touch,onCopy,onTrash,onRe
  useEffect(()=>setSecret(null),[item.id,item.updatedAt]);
  useEffect(()=>{void req(client,'GET',`/api/vault/items/${item.id}/uses`).then(r=>{if(r.status===200)setUses(r.body.uses as Use[]);});},[client,item.id,item.updatedAt,stamp]);
  useEffect(()=>{if(!secret)return;const t=window.setTimeout(()=>setSecret(null),30_000);return()=>window.clearTimeout(t);},[secret]);
+ // V9: the key of a model company from the Store: say that it is ready for replies, though the Vault itself locks as usual.
+ const [ready,setReady]=useState(false);
+ useEffect(()=>{setReady(false);if(item.kind!=='aikey')return;let on=true;void req(client,'GET','/api/providers').then(r=>{if(on&&r.status===200)setReady((r.body.providers as Company[]).some(c=>c.vaultItem===item.id&&c.state==='ready'));});return()=>{on=false;};},[client,item.id,item.kind,item.updatedAt,stamp]);
  const canSee=!item.received||item.received.canSee;
  const grant=async(agentId:string,mode:'use'|'ask'|null)=>{const r=await req(client,'PUT',`/api/vault/items/${item.id}/agents`,{agentId,mode});if(r.status!==200)onToast(errOf(r));onChanged();};
  const check=async()=>{setChecking(true);const r=await req(client,'POST',`/api/vault/items/${item.id}/check`);setChecking(false);onToast(r.status===200&&r.body.works===true?tr('vault.keyWorks'):tr('vault.keyFails'));};
@@ -295,6 +299,7 @@ function Inspector({client,item,stamp,agents,agentName,touch,onCopy,onTrash,onRe
    </span>
   </div>
   {item.received?.state==='waiting'&&<div className="dk-ask"><p>{tr('vault.sharedAsk',{name:item.received.fromName})} {item.received.canSee?'':tr('vault.useOnly')}</p><div className="actions"><button type="button" onClick={()=>void decide(false)}>{tr('vault.decline')}</button><button type="button" className="primary" onClick={()=>void decide(true)}>{tr('vault.keep')}</button></div></div>}
+  {ready&&<p className="st-state" data-state="ready" title={tr('model-providers.readyLong')}><i aria-hidden="true"/>{tr('model-providers.readyUntil')}</p>}
   <dl className="dk-facts">
    {DETAILS[item.kind].filter(f=>item.fields[f]).map(f=><div key={f}><dt>{fieldLabel(f)}</dt><dd dir="auto">{shownValue(f,item.fields[f])}</dd></div>)}
    {SECRETS[item.kind].map(f=><div key={f} className="vault-secret"><dt>{fieldLabel(f)}</dt><dd>{secret?<code className="vault-shown">{secret[f]??''}</code>:<span className="vault-dots">{f===SECRETS[item.kind][0]&&item.hint?item.hint:'••••••••'}</span>}

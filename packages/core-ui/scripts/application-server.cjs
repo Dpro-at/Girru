@@ -64,6 +64,7 @@ const { allowedDocIndex, docIndexResponse, docIndexRoute, READ_PDF_BASE64 } = re
 const { allowedProjectTrust, projectTrustResponse, projectTrustRoute } = require('../src/project-trust-contract.js');
 const { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } = require('../src/store-switches-contract.js');
 const { allowedBackups, backupsRoute, backupsResponse } = require('../src/backups-contract.js');
+const { allowedProviders, providersResponse, providersRoute } = require('../src/providers-contract.js');
 const { allowedVault, vaultRoute, vaultResponse } = require('../src/vault-contract.js');
 const { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } = require('../src/security-status-contract.js');
 const { allowedBotChat, botChatRoute, botChatResponse } = require('../src/bot-chat-contract.js');
@@ -192,6 +193,7 @@ function allowed(method, target, body) {
   if (projectTrustRoute(target)) return allowedProjectTrust(method, target, body);
   if (storeSwitchesRoute(target)) return allowedStoreSwitches(method, target, body);
   if (backupsRoute(target)) return allowedBackups(method, target, body);
+  if (providersRoute(target)) return allowedProviders(method, target, body);
   if (vaultRoute(target)) return allowedVault(method, target, body);
   if (securityStatusRoute(target)) return allowedSecurityStatus(method, target, body);
   if (botChatRoute(target)) return allowedBotChat(method, target, body);
@@ -311,6 +313,7 @@ function project(target, status, body) {
   if (projectTrustRoute(target)) return projectTrustResponse(target, status, body);
   if (storeSwitchesRoute(target)) return storeSwitchesResponse(status, body);
   if (backupsRoute(target)) return backupsResponse(target, status, body);
+  if (providersRoute(target)) return providersResponse(target, status, body);
   if (vaultRoute(target)) return vaultResponse(target, status, body);
   if (securityStatusRoute(target)) return securityStatusResponse(target, status, body);
   if (botChatRoute(target)) return botChatResponse(target, status, body);

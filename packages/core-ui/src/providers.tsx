@@ -1,4 +1,5 @@
 /** One place for a provider's mark and words; every screen asks here (ids and names: provider-list.js). */
+import { CompanyMark } from './company-marks';
 import type { ReactElement } from 'react';
 import type { CodingApp } from './AppsAddons';
 import { ClaudeCodeIcon, CodexIcon, GeminiIcon, LmStudioIcon, OllamaIcon } from './brand-icons';
@@ -20,6 +21,7 @@ export const CODING_APPS: readonly CodingAppView[] = codingApps.map(a => ({ ...a
 const MARKS: Record<string, Mark> = { ollama: OllamaIcon, lmstudio: LmStudioIcon, claude: ClaudeCodeIcon };
 /** A provider's mark at any size: a coding app, a model provider, or the plain chip for "a model on this computer". */
 export function ProviderMark({ id, size = 14 }: { id: string; size?: number }) {
+  if (id.startsWith('provider:')) return <CompanyMark id={id.slice(9)} size={size}/>;
   const Icon = CODING_APPS.find(a => a.id === id || a.tool === id)?.Icon ?? MARKS[id];
   return Icon ? <Icon size={size}/> : <UiIcon name="cpu" size={size}/>;
 }

@@ -1,3 +1,4 @@
+import type { ProviderCode } from './providers-contract.js';
 export const CONVERSATIONS_PATH: '/api/chat/conversations';
 export const PROJECTS_PATH: '/api/chat/projects';
 export type WireProject = { id: string; name: string; slug: string; folder: string | null; repoUrl: string | null; folders?: { path: string; write: boolean; addedBy?: string }[]; description?: string; departments?: string[]; readers?: string[] };
@@ -57,16 +58,16 @@ export type WirePart = { kind: 'text'; text: string } | { kind: 'reasoning'; tex
   | { kind: 'steer'; text: string; step: number } | { kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; text?: string }
   | { kind: 'images'; images: { id: string; type: string; name: string }[] }
   | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' };
-export type WireMessage = { id: string; role: 'user' | 'assistant' | 'system'; content: string; parts: WirePart[] | null; status: 'complete' | 'stopped' | 'error'; runId: string | null; durationMs: number | null; createdAt: string; agentId?: string; code?: 'run_interrupted' | 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit'; changes?: { files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number } };
+export type WireMessage = { id: string; role: 'user' | 'assistant' | 'system'; content: string; parts: WirePart[] | null; status: 'complete' | 'stopped' | 'error'; runId: string | null; durationMs: number | null; createdAt: string; agentId?: string; model?: string; code?: 'run_interrupted' | 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit' | ProviderCode; changes?: { files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number } };
 export type RunEvent = ({ seq: number; at?: number }) & (
   | { type: 'text' | 'reasoning'; content: string }
   | { type: 'tool_start'; step: number; tools: { id: string; name: string; input: string }[] }
   | { type: 'tool_result'; step: number; results: { id: string; name: string; output: string; isError: boolean; ms?: number; approvalId?: string }[] }
-  | { type: 'preview'; content: string; tool?: string; steps?: LiveStep[]; plan?: LivePlanStep[] }
+  | { type: 'preview'; content: string; tool?: string; /** The model's company asked to wait this many seconds. */ waitSec?: number; steps?: LiveStep[]; plan?: LivePlanStep[] }
   | { type: 'notice'; code: 'rate_limited' | 'claude_key_missing' | 'local_model_slow' | 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; waitSec?: number; model?: string; text?: string }
   | { type: 'steer'; content: string; step: number }
   | { type: 'images'; images: { id: string; type: string; name: string }[] }
-  | { type: 'end'; status: 'complete' | 'stopped' | 'error'; ms: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit'; unusedSteers?: string[] });
+  | { type: 'end'; status: 'complete' | 'stopped' | 'error'; ms: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit' | ProviderCode; unusedSteers?: string[] });
 export function projectRunEvent(x: unknown): RunEvent | undefined;
 export class RunEventParser {
   constructor(after?: number);

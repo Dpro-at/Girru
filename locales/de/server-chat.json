@@ -13,6 +13,13 @@
   "stoppedNotSignedIn": "Gestoppt: Sie sind auf diesem Computer nicht bei der Programmier-App angemeldet.",
   "stoppedUsageLimit": "Gestoppt: Das Nutzungslimit des Tarifs der Programmier-App wurde erreicht.",
   "stoppedModel": "Gestoppt: Das verwendete Modell war nicht verfügbar.",
+  "stoppedNoCredit": "Gestoppt: Beim Modellanbieter ist kein Guthaben mehr vorhanden.",
+  "stoppedKey": "Gestoppt: Der Modellanbieter hat den Schlüssel nicht akzeptiert.",
+  "stoppedVault": "Gestoppt: Der Tresor ist gesperrt, daher konnte der Schlüssel nicht verwendet werden.",
+  "stoppedBusy": "Gestoppt: Der Modellanbieter verlangt eine zu lange Wartezeit.",
+  "stoppedCut": "Gestoppt: Der Modellanbieter hat die Antwort abgebrochen.",
+  "stoppedNotReady": "Gestoppt: Der Modellanbieter ist nicht einsatzbereit.",
+  "stoppedCompany": "Gestoppt: Der Modellanbieter hat nicht geantwortet.",
   "stoppedError": "Wegen eines Fehlers gestoppt ({code}).",
   "toolFormatDropped": "Die Programmier-App hat ein Werkzeug in einem von Girru nicht unterstützten Format aufgerufen. Es wurde nichts ausgeführt.",
   "voiceUploadsBusy": "In diesem Chat werden zu viele Sprachnachrichten gleichzeitig gesendet."

@@ -73,6 +73,7 @@ import { allowedDocIndex, docIndexResponse, docIndexRoute } from './doc-index-co
 import { allowedProjectTrust, projectTrustResponse, projectTrustRoute } from './project-trust-contract.js';
 import { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } from './store-switches-contract.js';
 import { allowedBackups, backupsRoute, backupsResponse } from './backups-contract.js';
+import { allowedProviders, providersResponse, providersRoute } from './providers-contract.js';
 import { allowedVault, vaultRoute, vaultResponse } from './vault-contract.js';
 import { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } from './security-status-contract.js';
 import { allowedBotChat, botChatRoute, botChatResponse } from './bot-chat-contract.js';
@@ -188,6 +189,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (projectTrustRoute(path)) return allowedProjectTrust(method, path, body);
   if (storeSwitchesRoute(path)) return allowedStoreSwitches(method, path, body);
   if (backupsRoute(path)) return allowedBackups(method, path, body);
+  if (providersRoute(path)) return allowedProviders(method, path, body);
   if (vaultRoute(path)) return allowedVault(method, path, body);
   if (securityStatusRoute(path)) return allowedSecurityStatus(method, path, body);
   if (botChatRoute(path)) return allowedBotChat(method, path, body);
@@ -318,6 +320,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (projectTrustRoute(path)) return { status: response.status, body: projectTrustResponse(path, response.status, response.body) };
   if (storeSwitchesRoute(path)) return { status: response.status, body: storeSwitchesResponse(response.status, response.body) };
   if (backupsRoute(path)) return { status: response.status, body: backupsResponse(path, response.status, response.body) };
+  if (providersRoute(path)) return { status: response.status, body: providersResponse(path, response.status, response.body) };
   if (vaultRoute(path)) return { status: response.status, body: vaultResponse(path, response.status, response.body) };
   if (securityStatusRoute(path)) return { status: response.status, body: securityStatusResponse(path, response.status, response.body) };
   if (botChatRoute(path)) return { status: response.status, body: botChatResponse(path, response.status, response.body) };

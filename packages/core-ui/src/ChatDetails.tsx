@@ -3,6 +3,7 @@
 // Place (folders, schedule) · Team (who works, with their model; Stop) · Results (changes, files made)
 // · Rules and Memory rows (CHAT-ENV-ROWS: open Library › Rules and the project's Memory) · From memory · MCP connections. Each part folds (a one-line summary stays) and moves (drag or ⌥↑/⌥↓);
 // folds and order are saved per person. Hidden, the panel becomes a thin rail of icons with dots.
+import { companyName, companyParts } from './company-marks';
 import { ProviderMark } from './providers';
 import { codingAppOf, providerOfModel, type CodingAppId } from './provider-list.js';
 import { useProjectCounts } from './project-links';
@@ -84,11 +85,13 @@ const copy = (text: string) => { void navigator.clipboard?.writeText(text).catch
 const localModel = (m: string) => providerOfModel(m)?.local === true;
 
 /** CH12: the app that answers for a model id (its mark is drawn from brand-icons; a model on this computer gets the chip). */
-export type ModelApp = { id: CodingAppId | 'claude' | 'local'; name: string };
+export type ModelApp = { id: CodingAppId | 'claude' | 'local' | `provider:${string}`; name: string };
 export function modelApp(model: string): ModelApp | null {
   if (!model || model === 'auto') return null;
   const app = codingAppOf(model);
   if (app) return { id: app.id, name: app.name };
+  const store = companyParts(model);
+  if (store) return { id: `provider:${store.company}`, name: companyName(store.company) };
   const provider = providerOfModel(model);
   // An id Girru does not know has no mark: it is never shown as a model on this computer.
   if (!provider) return null;
@@ -227,7 +230,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
   const agentModel = (id: string | null | undefined) => (id ? s.agents.find(a => a.id === id)?.model : undefined) ?? '';
   const leadModel = s.model && s.model !== 'auto' ? s.model : live.usage.length === 1 ? live.usage[0].model : agentModel(chatAgent || s.agents.find(a => a.primary)?.id);
   const helpers = [...new Map(live.team.map(d => [d.agentId, d])).values()];
-  const others = writers.filter(w => w && w !== (conv?.agentId ?? ''));
+  const others = writers.filter(w => w && w !== (conv?.agentId || s.agents.find(a => a.primary)?.id));
   const used = modelsUsed([{ name: lead, model: leadModel }, ...others.map(w => ({ name: nameOf(w), model: agentModel(w) })), ...helpers.map(d => ({ name: d.agentName, model: d.model }))], live.usage, m => answersLabel(m, s.models, 'normal'));
   const people = 1 + others.length + helpers.length;
   const teamTitle = `${people} ${people === 1 ? 'agent' : 'agents'}${used.length ? ` · ${used.length} ${used.length === 1 ? 'model' : 'models'}` : ''}`;

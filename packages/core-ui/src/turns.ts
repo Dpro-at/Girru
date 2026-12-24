@@ -2,6 +2,7 @@
 // message or a live run's events become a Turn; tool calls become one short
 // human line ("Ran npm test", "Read config.ts"); a finished turn splits into
 // its work (reasoning, tools, interim notes) and its final answer.
+import type { ProviderCode } from './providers-contract.js';
 import type { LivePlanStep, LiveStep, RunEvent, WireMessage, WirePart } from './conversation-contract.js';
 import { tr } from './i18n';
 
@@ -18,11 +19,13 @@ export type Part =
 export type TurnStatus = 'running' | 'complete' | 'stopped' | 'error';
 export type Turn = Readonly<{
   key: string; role: 'user' | 'assistant'; content: string; parts: readonly Part[]; status: TurnStatus;
-  runId: string | null; durationMs: number | null; startedAt?: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'run_interrupted' | 'subscription_org_blocked' | 'usage_limit'; lastSeq: number; pending?: boolean;
+  runId: string | null; durationMs: number | null; startedAt?: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'run_interrupted' | 'subscription_org_blocked' | 'usage_limit' | ProviderCode; lastSeq: number; pending?: boolean;
   /** Client clock time of the run's start, from the first event's `at` (keeps durations right after a re-attach). */
   base?: number;
   /** CHAT-PRO-02 I: the agent that wrote this reply (absent = the conversation's agent). */
   agentId?: string;
+  /** The model of a company from the Store that wrote it (its logo and name show above the reply). */
+  model?: string;
   /** CHAT-BUILD-01 stage 5: files this reply changed (Undo / Redo). */
   changes?: Readonly<{ files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number }>;
   /** CHAT-BUILD-01 stage 5: what the reply has written so far, shown live until its checked events arrive. */
@@ -55,7 +58,7 @@ function fromWirePart(p: WirePart): Part {
 export function fromWire(m: WireMessage): Turn {
   // A message you sent keeps only its images and voice (CHAT-GAPS-01, CHAT-VOICE-01); a reply keeps all its parts.
   const parts = m.role === 'assistant' ? (m.parts?.length ? m.parts.map(fromWirePart) : m.content ? [{ kind: 'text' as const, text: m.content }] : []) : (m.parts ?? []).filter(p => p.kind === 'images' || p.kind === 'voice').map(fromWirePart);
-  return Object.freeze({ key: m.id, role: m.role === 'user' ? 'user' : 'assistant', content: m.content, parts, status: m.status, runId: m.runId, durationMs: m.durationMs, lastSeq: 0, ...(m.code ? { code: m.code } : {}), ...(m.createdAt ? { at: m.createdAt } : {}), ...(m.agentId ? { agentId: m.agentId } : {}), ...(m.changes ? { changes: m.changes } : {}) });
+  return Object.freeze({ key: m.id, role: m.role === 'user' ? 'user' : 'assistant', content: m.content, parts, status: m.status, runId: m.runId, durationMs: m.durationMs, lastSeq: 0, ...(m.code ? { code: m.code } : {}), ...(m.createdAt ? { at: m.createdAt } : {}), ...(m.agentId ? { agentId: m.agentId } : {}), ...(m.model ? { model: m.model } : {}), ...(m.changes ? { changes: m.changes } : {}) });
 }
 
 /** Applies one run event to the live assistant turn (events at or below lastSeq are ignored). */

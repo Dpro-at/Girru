@@ -2,6 +2,7 @@
 // versioned persona (preset or traits, dialect, lock, history, roll back),
 // permissions (tools, memory drawers it reads/writes, off/ask/allow) and the
 // memories it can read. Owner only; every save carries the version it read.
+import type { ModelOption as ChatModelOption } from './conversations';
 import { modelProvider } from './provider-list.js';
 import type { SessionClient } from './session';
 import type { PublicAgent } from './agents';
@@ -15,7 +16,7 @@ export type CardTab = 'profile' | 'persona' | 'voice' | 'permissions' | 'memory'
 export type Grants = { version: number; granted: readonly string[]; available: readonly { name: string; description: string; requiresApproval: boolean; allowedByServer: boolean; execClass: boolean }[] };
 export type Permissions = { memoryRead: string[]; memoryWrite: string[]; sharedMemory: boolean; modes: Record<string, string>; version: number };
 export type ProfileDraft = { role: string; department: string; description: string; model: string };
-export type ModelOption = { id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; available?: boolean };
+export type ModelOption = ChatModelOption & { available?: boolean };
 export type CardState = Readonly<{
   agentId: string; tab: CardTab; phase: 'loading' | 'ready' | 'saving' | 'error';
   agent?: PublicAgent; profile: ProfileDraft; models?: readonly ModelOption[];
@@ -97,11 +98,11 @@ export class AgentCardController {
     if ((tab === 'persona' || tab === 'activity') && !this.#state.versions) await this.loadVersions();
   }
 
-  private async loadModels() {
+  async loadModels() {
     try {
       const r = await this.get('/api/models');
       // An agent's default model is a signed-in coding app (Claude Code, Codex, Gemini), Ollama or Claude; LM Studio models are picked per reply in the chat.
-      if (r.status === 200 && record(r.body) && Array.isArray(r.body.models)) this.publish({ models: (r.body.models as ModelOption[]).filter(m => (m.provider === 'subscription' || modelProvider(m.provider)?.agentDefault === true) && m.available !== false) });
+      if (r.status === 200 && record(r.body) && Array.isArray(r.body.models)) this.publish({ models: (r.body.models as ModelOption[]).filter(m => (m.provider === 'subscription' || m.provider === 'provider' || modelProvider(m.provider)?.agentDefault === true) && m.available !== false) });
     } catch { /* the model stays as it is */ }
   }
 

@@ -127,6 +127,8 @@ export interface ProviderView {
   before: { regions: string[]; retentionDays: number | null; trains: string; forwards: boolean; pricing: string } | null;
   logos: { v: string; dark: boolean } | null; info: ReturnType<typeof publicManifest> | null;
   models: { id: string; name: string }[]; modelCount: number; favourites: string[];
+  /** The Vault item that holds its key (the Vault shows there that the key is ready). */
+  vaultItem: string | null;
 }
 async function viewOf(id: string, added: Added | undefined, withModels = true): Promise<ProviderView | null> {
   const listed = await listedProvider(id);
@@ -143,7 +145,7 @@ async function viewOf(id: string, added: Added | undefined, withModels = true): 
     id, name: m?.name ?? a!.name, state, problem: a?.problem ?? null, changes,
     before: a && changes.length ? { regions: a.agreed.regions, retentionDays: a.agreed.retentionDays, trains: a.agreed.trains, forwards: a.agreed.forwards, pricing: a.agreed.pricing } : null,
     logos: listed?.logos['logo.png'] && listed.logos['logo-small.png'] ? { v: listed.logos['logo-small.png'].slice(0, 12), dark: !!listed.logos['logo-dark.png'] && !!listed.logos['logo-small-dark.png'] } : null,
-    info: m ? publicManifest(m) : null, models: list.slice(0, 3).map(({ id: mid, name }) => ({ id: mid, name })), modelCount: list.length, favourites: a?.favourites ?? [],
+    info: m ? publicManifest(m) : null, models: list.slice(0, 3).map(({ id: mid, name }) => ({ id: mid, name })), modelCount: list.length, favourites: a?.favourites ?? [], vaultItem: a?.itemId ?? null,
   };
 }
 export async function listProviders(o: { fresh?: boolean } = {}): Promise<{ providers: ProviderView[]; asOf: string | null; fresh: boolean; vault: { exists: boolean; unlocked: boolean } }> {
@@ -159,7 +161,7 @@ export async function storeModels(): Promise<Array<{ id: string; name: string; p
     if (!a.on || a.removedAt) continue;
     const v = await viewOf(a.id, a, false), m = (await listedProvider(a.id))?.manifest;
     if (!v || !m) continue;
-    for (const x of await modelsOf(m, a)) out.push({ id: `provider:${a.id}/${x.id}`, name: x.name, provider: 'provider', company: a.id, companyName: m.name, companyState: v.state, ...(a.favourites.includes(x.id) ? { favourite: true as const } : {}), size: '', available: true });
+    for (const x of await modelsOf(m, a)) out.push({ id: `provider:${a.id}/${x.id}`, name: x.name, provider: 'provider', company: a.id, companyName: m.name, companyState: v.problem === 'provider_key_refused' ? 'needs_key' as const : v.state, ...(a.favourites.includes(x.id) ? { favourite: true as const } : {}), size: '', available: true });
   }
   return out;
 }

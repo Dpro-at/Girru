@@ -118,6 +118,7 @@ const APPROVALS_READ = /^\/api\/approvals\?status=pending&limit=(?:[1-9]\d?|100)
 const STEER = /^\/api\/chat\/runs\/[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}\/steer$/;
 const AGENT = /^\/api\/agents\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 /** AV18: an agent's round-face picture (read only), so the phone shows the same faces as the computer. */
+const COMPANY_LOGO = /^\/api\/providers\/[a-z][a-z0-9-]{1,31}\/logo\/small$/;
 const AGENT_FACE = /^\/api\/agents\/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\/avatar\/face$/;
 /** The open chat's meetings, read only (phone board P29): starting, steering and reviewing stay on the computer. */
 /** Owner's decision (11 November): export, Add to board and Remember work from the phone too. The desktop gate still checks each body. */
@@ -160,6 +161,8 @@ export async function phoneMayCall(method: string, target: string): Promise<bool
   if (method === 'GET' && AGENT_FACE.test(target)) return true;
   // The message box's model button lists the models this computer offers (names only; keys never leave the computer).
   if (method === 'GET' && target === '/api/models') return true;
+  // The logos of the companies in that list (small pictures from the Store); adding a company and its key stay on the computer.
+  if (method === 'GET' && COMPANY_LOGO.test(target)) return true;
   // P59: live talk speaks the agent's answer with its voice on this computer (speak, job, cancel).
   if ((method === 'GET' || method === 'POST') && target === '/api/chat/voice') return true;
   // Bot mode's chat list: the agents to chat with (read), and pinning or hiding one in that list.
@@ -396,7 +399,7 @@ async function terminalStream(ctx: CommandContext, path: string, id: string, aft
   };
 }
 
-type Run = { status: string; since(after: number): Array<{ seq: number; frame: Record<string, unknown> }>; emitter: import('node:events').EventEmitter };
+type Run = { status: string; since(after: number): Array<{ seq: number; frame: Record<string, unknown> }>; livePreview(): Record<string, unknown> | undefined; emitter: import('node:events').EventEmitter };
 
 /** Same events and order as GET /api/chat/runs/:runId/events, each projected as the desktop page reads it. */
 function followEvents(ctx: CommandContext, run: Run, after: number, project: (x: unknown) => Record<string, unknown> | null): Promise<void> {
@@ -420,7 +423,7 @@ function followEvents(ctx: CommandContext, run: Run, after: number, project: (x:
       if (data.type === 'end') finish('complete');
     };
     const onPreview = (p: Record<string, unknown>) => {
-      if (p && p.type === 'preview' && typeof p.content === 'string') send({ seq: 0, type: 'preview', content: p.content.slice(0, 128 * 1024), ...(typeof p.tool === 'string' ? { tool: p.tool.slice(0, 128) } : {}) });
+      if (p && p.type === 'preview' && typeof p.content === 'string') send({ seq: 0, type: 'preview', content: p.content.slice(0, 128 * 1024), ...(typeof p.tool === 'string' ? { tool: p.tool.slice(0, 128) } : {}), ...(Number.isSafeInteger(p.waitSec) ? { waitSec: p.waitSec } : {}) });
     };
     const onEnd = () => finish('complete');
     for (const e of run.since(after)) onEvent(e);
@@ -429,5 +432,7 @@ function followEvents(ctx: CommandContext, run: Run, after: number, project: (x:
     run.emitter.on('event', onEvent);
     run.emitter.on('preview', onPreview);
     run.emitter.once('end', onEnd);
+    // As on the computer: a screen that attaches late sees the work so far, and how long the model's company asked to wait.
+    const live = run.livePreview(); if (live) onPreview(live);
   });
 }

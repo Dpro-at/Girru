@@ -13,6 +13,13 @@
   "stoppedNotSignedIn": "Stopped: the coding app is not signed in on this computer.",
   "stoppedUsageLimit": "Stopped: the coding app hit its plan limit.",
   "stoppedModel": "Stopped: the model it uses was not available.",
+  "stoppedNoCredit": "Stopped: no credit left at the model's company.",
+  "stoppedKey": "Stopped: the model's company did not accept the key.",
+  "stoppedVault": "Stopped: the Vault is locked, so the company's key could not be used.",
+  "stoppedBusy": "Stopped: the model's company asked to wait too long.",
+  "stoppedCut": "Stopped: the model's company broke off the answer.",
+  "stoppedNotReady": "Stopped: the model's company is not ready to use.",
+  "stoppedCompany": "Stopped: the model's company did not answer.",
   "stoppedError": "Stopped because of an error ({code}).",
   "toolFormatDropped": "The coding app tried to call a tool in a format Girru does not run, so nothing was run.",
   "voiceUploadsBusy": "Too many voice messages are being sent to this chat at once."

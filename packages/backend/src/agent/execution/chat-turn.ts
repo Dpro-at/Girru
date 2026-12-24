@@ -1,3 +1,4 @@
+import { getTranslator } from '../../i18n/index.js';
 import { notAnOllamaModel, providerNamed, storeModelParts } from '../../llm/provider-registry.js';
 import {consumeAdmittedMemory,scopeAdmittedMemory} from './run-admission-entry.js';
 import {withRunAdmission,beforeAdmittedModel,taintRunAdmission,observeAdmittedContext,executeAdmittedTool,admittedModelStep,beforeAdmittedTools,runInputDigest} from './run-admission-entry.js';
@@ -653,8 +654,8 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     if (!localModelOnly() && (resolvedProvider === 'provider' || storeModelParts(resolvedModel))) {
       resolvedProvider = 'provider';
       const found = await resolveStoreModel(resolvedModel);
-      if (!found.ok) return reply.status(409).send({ error: 'The model provider cannot answer now', code: found.code });
-      if (input.images?.length && !found.model.images) return reply.status(409).send({ error: 'This model cannot see pictures', code: 'provider_no_images' });
+      if (!found.ok) return reply.status(409).send({ error: getTranslator('en')('server-api.companyCannotAnswer'), code: found.code });
+      if (input.images?.length && !found.model.images) return reply.status(409).send({ error: getTranslator('en')('server-api.companyNoPictures'), code: 'provider_no_images' });
       storeModel = found.model;
     }
     // A Claude model name never goes to the local model server.

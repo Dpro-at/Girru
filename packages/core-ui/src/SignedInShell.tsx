@@ -1,3 +1,4 @@
+import { CompanyClient } from './company-marks';
 import {MindReachFooter} from './MindReachSettings';
 import {MarketingWorkspace} from './MarketingWorkspace';
 import { requestNewVoice } from './VoiceSettings';
@@ -306,12 +307,12 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const openSettings=(tab:SettingsTab)=>{setSettingsTab(tab);setSettingsVisit(n=>n+1);setPage('settings');};
   // NOTIFY-01: a card's Open goes to a named place of Girru (never a free address).
   const PLACES:readonly Page[]=['computers','reports','browser','rules','code','trading','library','store','approvals','chat','genvr','agents','board','runs','memory','skills','mcp','terminal','specialties','personalities','security','marketing','vault'];
-  const openPlace=(place:string)=>{if(place==='settings')setPage('settings');else if(place==='downloads'){if(user.role==='owner'){setStoreRequest(r=>({updates:false,downloads:true,n:(r?.n??0)+1}));setPage('store');}}else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
+  const openPlace=(place:string)=>{if(place==='settings')setPage('settings');else if(place==='downloads'){if(user.role==='owner'){setStoreRequest(r=>({updates:false,downloads:true,n:(r?.n??0)+1}));setPage('store');}}else if(place==='providers'||place.startsWith('providers:')){if(user.role==='owner'){setStoreRequest(r=>({updates:false,company:place.slice(10)||true as const,n:(r?.n??0)+1}));setPage('store');}}else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
   useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string}>).detail?.place;if(typeof p==='string')openPlace(p);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
   const noticesOn=user.role!=='guest'&&mode==='live'&&!phone;
   const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);
   const openRuns=(place:RunsPlace,chat?:{id:string;title:string})=>{setRunsRequest(r=>({place,n:(r?.n??0)+1,...(chat?{chat}:{})}));setPage('runs');};
-  const [storeRequest,setStoreRequest]=useState<{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string;downloads?:boolean}>();
+  const [storeRequest,setStoreRequest]=useState<{updates:boolean;n:number;local?:'claude-code'|'codex';mine?:boolean;item?:string;search?:string;downloads?:boolean;company?:string|true}>();
   const openCodeInStore=()=>{setStoreRequest(r=>({updates:false,item:'girru:code',n:(r?.n??0)+1}));setPage('store');};
   const openGenvr=async()=>{
     const seq=++genvrOpenSeq.current;
@@ -425,7 +426,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       </div>;
   // WIN-01: on Windows the menu row is gone; the ☰ button at the left of the bar opens the same menu.
   const appMenu = typeof document !== 'undefined' && document.documentElement.dataset.desktop === 'win' ? (window as unknown as { dproApp?: { openAppMenu?: (x: number, y: number) => Promise<unknown> } }).dproApp?.openAppMenu : undefined;
-  return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-world-chat={sideWorld||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
+  return <LanguageScope><AgentFacesProvider client={owner?client:null} agents={chatState?.agents??NO_FACES}><CompanyClient.Provider value={owner?client:null}><ComputerDevicesProvider key={user.id} client={client} enabled={owner && mode==='live'}><div className="shell app-shell" data-theme={theme} data-rail={sidebarShown ? 'open' : 'closed'} data-section={page} data-browser-chat={page==='browser'&&browserChat||undefined} data-world-chat={sideWorld||undefined} data-phone={phone || undefined} lang={i18n.lang} dir={i18n.dir}>
     <header className="titlebar">
       {appMenu&&<button type="button" className="tool titlebar-app-menu" aria-label={tr('shell.menuFileEditViewWindow')} title="Menu (Alt)" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();void appMenu(r.left,r.bottom);}}><UiIcon name="app-menu" size={16}/></button>}
       {browser.problem&&<span role="alert">{browser.problem}</span>}{!phone&&<WorkspaceModes onModeChange={mode=>{if(mode==='code')setPage('code');else if(page==='code')setPage('chat');}}/>}
@@ -537,7 +538,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     {reporting && <ProblemReportSheet client={client} page={page} onClose={() => setReporting(false)}/>}
     {/* The phone's bar at the bottom (it replaces the app's own tab bar): Chat, Approvals, Board, Agents. Settings stays in the chat drawer. */}
     {phone&&iosBar&&page!=='chat'&&<nav className="phone-tabbar" aria-label={tr('shell.sections')}>{(['chat','approvals','board','agents'] as const).filter(id=>id!=='approvals'||user.role!=='guest').map(id=><button key={id} type="button" aria-current={page===id?'page':undefined} aria-label={footerSections[id].label} title={footerSections[id].label} onClick={()=>{setPage(id);setRail(false);}}><UiIcon name={footerSections[id].icon} size={22}/><span>{footerSections[id].label}</span>{id==='approvals'&&approvalsWaiting>0&&<span className="footer-sections-dot" aria-hidden="true"/>}</button>)}</nav>}
-  </div></ComputerDevicesProvider></AgentFacesProvider></LanguageScope>;
+  </div></ComputerDevicesProvider></CompanyClient.Provider></AgentFacesProvider></LanguageScope>;
 }
 
 const noopSubscribe = () => () => {};

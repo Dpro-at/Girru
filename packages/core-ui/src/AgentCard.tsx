@@ -1,3 +1,9 @@
+import type { SessionClient } from './session';
+import { Pop } from './ChatComposerControls';
+import { AllCompanyModels, CompanyModelGroups } from './CompanyChat';
+import { useCompaniesChanged } from './companies';
+import { CompanyMark, companyModel, companyName, companyParts } from './company-marks';
+import { ProviderMark } from './providers';
 import { modelProvider, modelProviders } from './provider-list.js';
 import {AgentMemoryList} from './AgentMemoryList';
 import {AgentNotesRow,ExportAgentSheet,useAgentPackages} from './AgentNotes';
@@ -142,7 +148,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     {label:tr('agent-card.removeAgent'),icon:'trash',danger:true,disabled:!agents||acting,run:()=>setRemoving(true)}]);
   const status=!n||!sel?'':n.phase==='generating'?tr('agent-card.suggestingAName'):n.phase==='saving'?tr('agent-card.saving'):n.phase==='reading'?tr('agent-card.reading'):nameOk&&nameOk!==sel.name&&!n.needsReview?tr('agent-card.enterSavesTheName'):tr('agent-card.savedUndoWithZ');
   return <div className="ag-part ag-general">
-    <div className="ag-who"><Avatar agentId={id} live name={sel?.name??a?.name??'?'} size={72}/>
+    <div className="ag-who"><span className="ag-face"><Avatar agentId={id} live name={sel?.name??a?.name??'?'} size={72}/>{companyParts(a?.model??'')&&<span className="ag-face-company" role="img" aria-label={tr('model-providers.answersThrough',{name:companyName(companyParts(a!.model!)!.company)})} title={companyName(companyParts(a!.model!)!.company)}><CompanyMark id={companyParts(a!.model!)!.company} size={22}/></span>}</span>
       <div className="ag-who-text">
         {agents&&sel?<div className="ag-name-row"><input className="ag-name" aria-label={tr('agent-card.name')} value={n!.draft} disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onChange={e=>agents.edit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void saveName();}if(e.key==='Escape'){e.preventDefault();agents.cancel();}}} onBlur={()=>void saveName()}/>
           <IconButton icon="sparkle" label={tr('agent-card.suggestAName')} disabled={nameBusy||n!.unknown||!!sel.nameUnavailable} onClick={()=>void agents.generate('en')}/></div>:<b className="ag-name-static"><bdi>{a?.name??tr('agent-card.loadingAgent')}</bdi></b>}
@@ -159,7 +165,7 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
     <div className="ag-two">
       <label className="ag-field">{tr('agent-card.department')}<span className="ag-picker"><DepartmentTile department={(dept??s.profile.department).trim().toLowerCase()||null} size={20}/><input list={`ag-departments-${id}`} aria-label={tr('agent-card.department')} placeholder={tr('agent-card.noDepartment')} maxLength={64} value={dept??s.profile.department} disabled={busy} onChange={e=>setDept(e.target.value)} onBlur={commitDept} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();commitDept();}if(e.key==='Escape'){e.preventDefault();setDept(null);}}}/></span>
         <datalist id={`ag-departments-${id}`}>{departments.map(d=><option key={d} value={d}/>)}</datalist></label>
-      <AnswersWith card={card} busy={busy} onPick={(model,label)=>void change({model},`Answers with ${label}`)}/>
+      <AnswersWith card={card} client={card.client as never} busy={busy} onPick={(model,label)=>void change({model},`Answers with ${label}`)}/>
     </div>
     <div className="ag-field"><span>{tr('agent-card.responsibilities')}</span>
       <button type="button" className="ag-longtext" title={tr('agent-card.openTheLongTextEditor')} disabled={busy} onClick={()=>setEditing(s.profile.description)}><span dir="auto">{s.profile.description||tr('agent-card.whatThisAgentIsResponsible')}</span><small>{tr('agent-card.opensTheLongTextEditor')}</small></button>
@@ -174,20 +180,30 @@ function GeneralPart({ card, agents, onDone, onChat, onGone }: { card: AgentCard
 }
 
 /** Who answers for the agent: signed-in coding apps, installed local models, and Claude only when a key exists. */
-function AnswersWith({ card, busy, onPick }: { card: AgentCardController; busy: boolean; onPick: (model: string, label: string) => void }) {
+function AnswersWith({ card, client, busy, onPick }: { card: AgentCardController; client?: SessionClient | null; busy: boolean; onPick: (model: string, label: string) => void }) {
   const s = useSyncExternalStore(card.subscribe, card.getSnapshot, card.getSnapshot);
   const models = s.models ?? [];
   const current = s.profile.model;
   const known = models.some(m => m.id === current);
   const claudeWithoutKey = s.agent?.provider === 'claude' && !models.some(m => m.provider === 'claude');
-  return <label className="ag-field">{tr('agent-card.answersWith')}<span className="ag-picker"><UiIcon name={s.agent?.provider==='subscription'||modelProvider(s.agent?.provider??'')?.local===false?'sparkle':'screen'} size={14}/>
-    <select aria-label={tr('agent-card.answersWith')} value={current} disabled={busy || !models.length} onChange={e => { const m = models.find(x => x.id === e.target.value); onPick(e.target.value, m?.label ?? e.target.value); }}>
-      {!known && <option value={current}>{modelDisplayName(current) || tr('agent-card.notSet')}{claudeWithoutKey ? tr('agent-card.noKey') : ''}</option>}
-      {models.some(m => m.provider === 'subscription') && <optgroup label={tr('agent-card.codingAppsYourSubscription')}>{models.filter(m => m.provider === 'subscription').map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>}
-      {modelProviders.filter(p => p.agentDefault && models.some(m => m.provider === p.id)).map(p => <optgroup key={p.id} label={p.local ? tr('agent-card.onThisComputer') : tr('agent-card.paidProvider', { name: p.name })}>{models.filter(m => m.provider === p.id).map(m => <option key={m.id} value={m.id}>{m.label}{p.local && m.size ? ` · ${m.size}` : ''}</option>)}</optgroup>)}
-    </select></span>
+  const [open, setOpen] = useState(false), [all, setAll] = useState<string | null>(null);
+  useCompaniesChanged(() => void card.loadModels());
+  const company = companyModel(current, models), found = models.find(m => m.id === current), local = models.filter(m => modelProvider(m.provider)?.local === true), paid = models.filter(m => m.provider === 'claude');
+  const shown = company ? `${company.name} · ${company.label}` : known ? found!.label : `${modelDisplayName(current) || tr('agent-card.notSet')}${claudeWithoutKey ? tr('agent-card.noKey') : ''}`;
+  const close = () => { setOpen(false); setAll(null); };
+  const pick = (id: string) => { const m = models.find(x => x.id === id); close(); if (id !== current) onPick(id, m?.companyName ? `${m.companyName} · ${m.label}` : m?.label ?? id); };
+  const row = (m: (typeof models)[number], note = '') => <button key={m.id} type="button" role="radio" aria-checked={m.id === current} className="pop-row" onClick={() => pick(m.id)}><span className="pop-text"><b>{m.label}</b>{note && <small>{note}</small>}</span></button>;
+  return <div className="ag-field"><span>{tr('agent-card.answersWith')}</span><span className="composer-anchor" data-pop-anchor>
+    <button type="button" className="ag-model" aria-label={`${tr('agent-card.answersWith')}: ${shown}`} aria-expanded={open} disabled={busy || !models.length} onClick={() => setOpen(v => !v)}><ProviderMark id={company ? `provider:${company.company}` : s.agent?.provider === 'subscription' ? current.split('/')[0] : s.agent?.provider ?? ''} size={14}/><span>{shown}</span><UiIcon name="chevron-down" size={12}/></button>
+    <Pop open={open} onClose={close} label={tr('agent-card.answersWith')} wide>
+      {all ? <AllCompanyModels client={client} company={all} models={models} value={current} onPick={pick} onBack={() => setAll(null)}/> : <>
+        {local.length > 0 && <><p className="pop-title"><UiIcon name="cpu" size={12}/>{tr('agent-card.onThisComputer')}</p>{local.map(m => row(m, m.size))}</>}
+        {models.some(m => m.provider === 'subscription') && <><p className="pop-title">{tr('agent-card.codingAppsYourSubscription')}</p>{models.filter(m => m.provider === 'subscription').map(m => row(m))}</>}
+        {paid.length > 0 && <><p className="pop-title">{tr('agent-card.paidProvider', { name: modelProvider('claude')!.name })}</p>{paid.map(m => row(m))}</>}
+        <CompanyModelGroups models={models} value={current} onPick={pick} onAll={setAll}/></>}
+    </Pop></span>
     {claudeWithoutKey && <small className="ag-muted">{tr('agent-card.setToClaudeButNo')}</small>}
-  </label>;
+  </div>;
 }
 
 /** AG3a: what the agent remembers, and one line for what it may read and write. */

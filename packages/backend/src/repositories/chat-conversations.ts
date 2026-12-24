@@ -7,6 +7,7 @@
  * id where it matters; the routes never pass one from the request body.
  */
 
+import { PROVIDER_CODES } from '../llm/provider-registry.js';
 import { deleteSessionSummaries } from '../memory/context/summaries.js';
 import { deleteSessionTraces } from '../memory/context/trace.js';
 import { randomUUID } from 'node:crypto';
@@ -87,12 +88,14 @@ export interface ConversationMessage {
   code?: 'run_interrupted' | (typeof KEPT_ERROR_CODES)[number];
   /** CHAT-PRO-02 I: the agent that wrote an assistant reply (null = the conversation's agent). */
   agentId?: string | null;
+  /** The model of a company from the Store that wrote it (`provider:<company>/<model>`); other models are not named here. */
+  model?: string;
   /** CHAT-BUILD-01 stage 5: files this reply changed in the project folder, and whether they were undone. */
   changes?: { files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number };
 }
 
 interface SessionRow { skill?: string | null; origin?: string | null; mode?: string | null; thinking?: string | null; queued?: string | null; archived_at?: string | null; parent_id?: string | null; model?: string; id: string; user_id: string; title: string | null; agent_id: string | null; project_id?: string | null; pinned: number; created_at: string; updated_at: string; preview?: string | null }
-interface MessageRow { checkpoint_added?: number | null; checkpoint_removed?: number | null; checkpoint_files?: number | null; checkpoint_undone?: number | null; id: string; role: ConversationMessage['role']; content: string; parts: string | null; status: TurnStatus | null; run_id: string | null; duration_ms: number | null; created_at: string; agent_id?: string | null; error_code?: string | null }
+interface MessageRow { checkpoint_added?: number | null; checkpoint_removed?: number | null; checkpoint_files?: number | null; checkpoint_undone?: number | null; id: string; role: ConversationMessage['role']; content: string; parts: string | null; status: TurnStatus | null; run_id: string | null; duration_ms: number | null; created_at: string; model?: string | null; agent_id?: string | null; error_code?: string | null }
 
 const PREVIEW_CHARS = 140;
 
@@ -119,7 +122,7 @@ function parseParts(raw: string | null): TurnPart[] | null {
 function toMessage(r: MessageRow): ConversationMessage {
   return {
     id: r.id, role: r.role, content: r.content, parts: parseParts(r.parts), status: r.status ?? 'complete',
-    runId: r.run_id, durationMs: r.duration_ms, createdAt: r.created_at, agentId: r.agent_id ?? null, ...(r.error_code === 'run_interrupted' || (KEPT_ERROR_CODES as readonly string[]).includes(r.error_code ?? '') ? { code: r.error_code as ConversationMessage['code'] } : {}),
+    runId: r.run_id, durationMs: r.duration_ms, createdAt: r.created_at, agentId: r.agent_id ?? null, ...(r.role === 'assistant' && r.model?.startsWith('provider:') ? { model: r.model } : {}), ...(r.error_code === 'run_interrupted' || (KEPT_ERROR_CODES as readonly string[]).includes(r.error_code ?? '') ? { code: r.error_code as ConversationMessage['code'] } : {}),
     ...(Number(r.checkpoint_files) > 0 ? { changes: { files: Number(r.checkpoint_files), undone: !!r.checkpoint_undone, ...(r.checkpoint_added != null ? { added: Number(r.checkpoint_added), removed: Number(r.checkpoint_removed ?? 0) } : {}) } } : Number(r.checkpoint_files) === -1 ? { changes: { files: 0, undone: false, unavailable: true } } : {}),
   };
 }
@@ -248,7 +251,7 @@ export async function addUserMessage(sessionId: string, content: string, runId: 
 
 /** Stores the assistant's turn of a run (once per run id). */
 /** CHAT-LIVE-01 (LW6): why a reply failed, kept with it so the chat shows the same plain text live and after reopening. */
-export const KEPT_ERROR_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit'] as const;
+export const KEPT_ERROR_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit', ...PROVIDER_CODES] as const;
 export async function addAssistantMessage(sessionId: string, input: { runId: string; content: string; parts: TurnPart[]; status: TurnStatus; durationMs: number; agentId?: string | null; errorCode?: string | null }): Promise<ConversationMessage> {
   const id = orderedId();
   return sql().tx(function* (): Step<ConversationMessage> {

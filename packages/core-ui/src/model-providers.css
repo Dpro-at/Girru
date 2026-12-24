@@ -1,0 +1,76 @@
+/* Model providers from the Store: logos, the Store's place, the sheets, the model menu and the chat cards (boards MP1–MP6). */
+.company-mark { display:inline-flex; flex:none; align-items:center; justify-content:center; overflow:hidden; border-radius:22%; line-height:1; }
+.company-mark img { inline-size:100%; block-size:100%; object-fit:cover; }
+.company-mark[data-letter] { background:color-mix(in srgb,var(--text) 12%,transparent); color:var(--text); font-weight:650; }
+.company-mark img[data-for="dark"] { display:none; }
+[data-theme="dark"] .company-mark img[data-for="dark"] { display:block; }
+[data-theme="dark"] .company-mark img[data-for="light"] { display:none; }
+
+.mp-head { display:flex; align-items:center; gap:12px; inline-size:100%; }
+.mp-head > div { flex:1; min-inline-size:0; }
+.st-inspector .mp-head h3 { margin:0; overflow-wrap:anywhere; }
+.mp-close { display:none; align-self:flex-start; }
+.mp-state-line { display:flex; align-items:center; gap:8px; inline-size:100%; min-block-size:28px; }
+.mp-state-line .st-state { margin-inline-end:auto; }
+.mp-says { margin:8px 0 0; font-size:12px; font-weight:600; color:var(--text-3); }
+.mp-facts { display:grid; gap:8px; margin:0; inline-size:100%; }
+.mp-facts > div { display:grid; grid-template-columns:88px minmax(0,1fr); gap:10px; font-size:12.5px; line-height:1.45; }
+.mp-facts dt { color:var(--text-3); }
+.mp-facts dd { margin:0; color:var(--text); overflow-wrap:anywhere; }
+.mp-facts s { display:block; color:var(--text-4); }
+.mp-link { display:inline-flex; align-items:center; gap:5px; font-size:12.5px; }
+
+.dk-sheet-title[data-mark] { display:flex; align-items:center; gap:12px; font-size:15px !important; }
+.dk-sheet-actions .mp-start { margin-inline-end:auto; }
+.mp-key-line { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-block-end:5px; font-size:12px; color:var(--text-3); }
+.mp-key { inline-size:100%; }
+.dk-sheet input[aria-invalid="true"] { border-color:var(--needs); }
+.dk-sheet .mp-error { margin:6px 0 0; font-size:12px; color:var(--needs); }
+.dk-sheet .mp-kept { display:flex; gap:8px; margin:0; font-size:12px; line-height:1.5; color:var(--text-3); }
+.mp-kept > svg { flex:none; margin-block-start:2px; }
+.mp-touch { justify-self:start; display:inline-flex; align-items:center; gap:7px; }
+
+.mp-none { display:flex; flex-direction:column; align-items:center; gap:10px; padding:26px 16px; text-align:center; }
+.mp-none p { margin:0; font-size:12.5px; color:var(--text-3); }
+.reply-section-head > button, .mp-none > button { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+
+.app-shell .mp-check { margin-inline-start:auto; display:inline-flex; color:var(--text-3); }
+[dir="rtl"] .mp-check svg:has(path[d="M9 6l6 6-6 6"]), [dir="rtl"] .mp-all-head .tool svg { transform:scaleX(-1); }
+.mp-all-head { display:flex; align-items:center; gap:8px; padding:4px 4px 6px; font-size:12.5px; }
+.mp-model { display:flex; align-items:center; }
+.mp-model .pop-row { flex:1; min-inline-size:0; }
+.app-shell .mp-star { flex:none; inline-size:28px; block-size:28px; display:inline-flex; align-items:center; justify-content:center; padding:0; border:0; background:transparent; box-shadow:none; color:var(--text-4); }
+.app-shell .mp-star[aria-pressed="true"] { color:var(--text); }
+.mp-star[aria-pressed="true"] svg { fill:currentColor; }
+.app-shell .pop-row:disabled { opacity:.55; }
+
+/* One quiet grey card for every reason a reply did not come. */
+.mp-card { display:flex; align-items:center; gap:12px; padding:11px 14px; border-radius:10px; background:color-mix(in srgb,var(--text) 6%,transparent); color:var(--text); }
+.mp-card > svg { flex:none; color:var(--text-3); }
+.mp-card-text { flex:1 1 180px; min-inline-size:0; display:grid; gap:2px; font-size:12.5px; }
+.mp-card-text strong { font-weight:600; }
+.mp-card-text span { color:var(--text-3); }
+.mp-card-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.app-shell .mp-card-actions button { display:inline-flex; align-items:center; gap:6px; background:color-mix(in srgb,var(--text) 9%,transparent); color:var(--text); border:0; box-shadow:none; }
+.app-shell .mp-card-actions button:hover { background:color-mix(in srgb,var(--text) 15%,transparent); }
+@media (max-width:640px) { .mp-card { flex-wrap:wrap; align-items:flex-start; } .mp-card-actions { flex-basis:100%; } }
+
+.ag-face { position:relative; display:inline-flex; flex:none; }
+.ag-face-company { position:absolute; inset-inline-end:-4px; inset-block-end:-4px; display:inline-flex; padding:2px; border-radius:7px; background:var(--canvas); }
+.app-shell .ag-model { display:inline-flex; align-items:center; gap:8px; max-inline-size:100%; }
+.ag-model > span:nth-of-type(1) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Narrow window: the list stays, the details slide over it (MP5). */
+@media (max-width:1000px) {
+  .st-store:has(.mp-split) { position:relative; overflow:hidden; }
+  .mp-split .mp-inspector { display:none; }
+  .mp-split[data-open] .mp-inspector { display:flex; position:absolute; z-index:5; inset-block:0; inset-inline-end:0; inline-size:min(340px,90%); overflow:auto; border-radius:0; border-width:0; border-inline-start:1px solid var(--border); box-shadow:0 0 40px #0005; }
+  .mp-close { display:block; }
+}
+
+.mp-inspector .st-maker { color:var(--text-3); }
+
+.pop-title:has(> .company-mark) { display:flex; align-items:center; justify-content:flex-start; gap:7px; }
+.app-shell .composer-pop .pop-title > .company-mark, .pop-title > .company-mark { margin-inline-start:0; }
+.pop-title > .company-mark + span { margin-inline-start:auto; }
+.reply-company { display:inline-flex; align-items:center; gap:5px; margin-inline-start:8px; font-size:12px; color:var(--text-3); }

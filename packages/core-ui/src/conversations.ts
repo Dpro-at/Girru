@@ -2,6 +2,8 @@
 // rename, pin, delete), sending a message as a run, following the run's
 // events (and re-attaching after a dropped connection or a reload), Stop,
 // and a queue of messages typed while the agent is still working.
+import { companyParts, rememberCompanies } from './company-marks';
+import type { CompanyState } from './providers-contract.js';
 import { codingAppChoice, type ModelProviderEntry } from './provider-list.js';
 import { SessionFailure } from './session-failure';
 import type { SessionClient } from './session';
@@ -25,7 +27,7 @@ export type ProjectOptions = WireProjectOptions;
 export type ProjectProfile = { description?: string; departments?: string[]; readers?: string[] };
 /** about: the first words of the agent's description ("Frontend developer"), shown after its name; subAgentOf: whose sub-agent it is. */
 export type AgentChoice = Readonly<{ id: string; name: string; department?: string | null; primary?: boolean; about?: string; subAgentOf?: string; role?: string | null; /** The model the agent is set to answer with (Team badges). */ model?: string }>;
-export type ModelOption = Readonly<{ id: string; provider: ModelProviderEntry['id'] | 'subscription'; label: string; size: string; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
+export type ModelOption = Readonly<{ id: string; provider: ModelProviderEntry['id'] | 'subscription' | 'provider'; label: string; size: string; /** A model of a company from the Store. */ company?: string; companyName?: string; companyState?: CompanyState; favourite?: boolean; think?: boolean; sessionPrefix?: string; variants?: readonly Readonly<{ id: string; label: string; note?: string }>[] }>;
 /** Capability display comes from the backend catalogue; Auto/agent-default remains server-resolved. */
 export const canThink = (model: string, models: readonly ModelOption[]): boolean => {
   if (model === 'auto' || !model) return true;
@@ -50,6 +52,8 @@ export type ConversationsState = Readonly<{
   /** True once the installed models were read (owner only): an empty list then means no model is ready. */
   modelsLoaded?: boolean;
   model: string;
+  /** Until when a company from the Store asked Girru to wait (clock time). */
+  companyWait?: number;
   /** Projects (owner only) and the one the list is filtered to ('' = all chats). */
   projects: readonly Project[];
   projectFilter: string;
@@ -250,14 +254,16 @@ export class ConversationsController {
    * with a key. `refresh` asks again (at most every 5 s), so a local server
    * started later shows up when the picker is opened.
    */
-  async loadModels(refresh = false) {
+  /** `now`: something the owner did just changed the list, so it is read again at once. */
+  async loadModels(refresh = false, now = false) {
     if (!this.live() || this.client.getSnapshot().user?.role !== 'owner' || (this.#state.models.length && !refresh)) return;
-    if (refresh && Date.now() - this.#modelsAt < 5000) return;
+    if (refresh && !now && Date.now() - this.#modelsAt < 5000) return;
     this.#modelsAt = Date.now();
     try {
       const r = await this.client.request({ method: 'GET', path: '/api/models' } as never);
       if (!this.live() || r.status !== 200 || !record(r.body) || !Array.isArray(r.body.models)) return;
       const models = r.body.models as ModelOption[];
+      rememberCompanies(models.flatMap(m => m.company ? [{ id: m.company, name: m.companyName ?? m.company }] : []));
       // A picked model that is gone (its server stopped) stays picked: the reply then says why it failed.
       this.publish({ modelsLoaded: true, models: this.#state.model && !models.some(m => m.id === this.#state.model) ? [...models, ...this.#state.models.filter(m => m.id === this.#state.model)] : models });
       // A blank new chat picks up the last chosen model once the list is known.
@@ -443,6 +449,14 @@ export class ConversationsController {
     const m = this.#lastModel;
     return m && (m === 'auto' || this.#state.models.some(x => x.id === m) || this.#appModel(m)) ? m : fallback;
   }
+  /** The company from the Store that answers in this chat now, or null. */
+  #companyAnswers(): string | null { return companyParts(this.answeringModel())?.company ?? null; }
+  /** The model id behind the next reply: the picked one, or the answering agent's own. */
+  answeringModel(): string {
+    const s = this.#state; if (s.model && s.model !== 'auto') return s.model;
+    const agent = s.replyAgent || s.conversations.find(c => c.id === s.activeId)?.agentId || s.agentId;
+    return (agent ? s.agents.find(a => a.id === agent) : s.agents.find(a => a.primary))?.model ?? '';
+  }
   selectModel(model: string) {
     if(!this.live() || !(model===''||model==='auto'||this.#state.models.some(m=>m.id===model)||this.#appModel(model)))return;
     if (model) this.#lastModel = model;
@@ -468,7 +482,7 @@ export class ConversationsController {
       if (!this.live()) return;
       if (r.status !== 200 || !record(r.body) || !Array.isArray(r.body.agents)) { this.#agentsLoaded = false; return; }
       const about = (d: unknown) => { const t = typeof d === 'string' ? d.split(/[.\n]/)[0].trim() : ''; return t && t.length <= 64 ? t : ''; };
-      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null; model?: string }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}), ...(typeof a.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(a.model) ? { model: a.model } : {}) })) });
+      this.publish({ agents: (r.body.agents as { id: string; name?: string; department?: string | null; isPrimary?: boolean; description?: string; subAgentOf?: string | null; role?: string | null; model?: string }[]).map(a => ({ id: a.id, name: a.name ?? a.id, department: typeof a.department === 'string' ? a.department : null, ...(a.isPrimary ? { primary: true } : {}), ...(about(a.description) ? { about: about(a.description) } : {}), ...(typeof a.subAgentOf === 'string' && a.subAgentOf ? { subAgentOf: a.subAgentOf } : {}), ...(typeof a.role === 'string' && a.role ? { role: a.role } : {}), ...(typeof a.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(a.model) ? { model: a.model } : {}) })) });
     } catch { this.#agentsLoaded = false; /* the picker stays on the primary agent; the next list load tries again */ }
   }
 
@@ -831,7 +845,11 @@ export class ConversationsController {
   }
 
   private onEvent(runId: string, e: RunEvent) {
-    if (e.type === 'notice') this.publish({ notice: NOTICES[e.code]?.(e) });
+    // A company from the Store asked to slow down: its own card counts the seconds; the next event ends it.
+    // The wait comes live with the preview; the kept notice arrives with the finished reply, when it is over.
+    if (e.type === 'preview' && e.waitSec !== undefined && this.#companyAnswers()) this.publish({ companyWait: Date.now() + e.waitSec * 1000 });
+    else if (e.type === 'notice' && !(e.code === 'rate_limited' && this.#companyAnswers())) this.publish({ notice: NOTICES[e.code]?.(e) });
+    else if (this.#state.companyWait) this.publish({ companyWait: undefined });
     // Steer now: messages the reply never took come back here and wait as the next message (once each).
     if (e.type === 'end' && Array.isArray(e.unusedSteers) && e.unusedSteers.length) this.#queueOnce(e.unusedSteers.filter((t): t is string => typeof t === 'string'));
     const turns = this.#state.turns.map(t => (t.role === 'assistant' && t.runId === runId ? applyEvent(t, e, this.now()) : t));

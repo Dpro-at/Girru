@@ -267,6 +267,11 @@ Store package paths must resolve consistently on Linux, macOS and Windows. Case-
 | `GET /api/store/setups/:id` | Owner only. A Setup (`kind: "setup"` in `GET /api/store`) as it stands for this owner: `state` (`available`, `adding`, `added`), `company`, `addedAt`, `version`, the running `job` and `parts` (`kind` agent/skill/note/task/app, `name`, `sub`, `state` `as-added`/`changed`/`gone`/`had`, `on` for regular tasks). |
 | `POST /api/store/setups/:id/add` | Owner only. `{ hash, company (1–80), offer (≤200), startWork }` with the `hash` the Store showed (it covers the Setup and what its apps ask for). Adds the apps, hires the team from their specialties (linked), gives them their skills, saves one company note and creates the regular tasks (paused unless `startWork`); follow `GET /api/store/setups/jobs/:job`. A failed step takes back everything the add made. Refused when apps cannot be added on this computer. |
 | `POST /api/store/setups/:id/remove` | Owner only. `{ confirm: true }`. Makes a backup first (stops if it fails), then removes only the parts that are as they were added; parts the owner changed, apps that keep data and apps another Setup uses stay. |
+| `GET /api/providers` | Owner only. The model companies of the Store with their state (`available`, `ready`, `off`, `locked`, `needs_key`, `changed`, `gone`), what the company says about price and privacy, changed rules to read, their first models and whether the Vault is open. `?fresh=1` reads the list again. Keys are never returned. |
+| `GET /api/providers/:id/logo/:size` | Owner only. The checked logo (`small` or `large`) as base64 PNG, with a `dark` one when the company has it. |
+| `PUT /api/providers/:id` | Owner only. `{ action }`: `turn_on` (`version`, `key`; sends one very short paid test message, then saves the key in the Vault), `change_key` (`key`), `on`, `off`, `agree` (`version`), `undo_remove`. |
+| `PUT /api/providers/:id/favourite` | Owner only. `{ model, on }` marks a model as a favourite in the model lists. |
+| `DELETE /api/providers/:id` | Owner only. Removes the company; its key goes to the Vault's Trash, so `undo_remove` brings both back. |
 
 ### Open in Code (owner only)
 

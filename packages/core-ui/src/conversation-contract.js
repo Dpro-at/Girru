@@ -1,3 +1,4 @@
+import { PROVIDER_CODES } from './providers-contract.js';
 import { approvalPath, allowedApproval, approvalResponse } from './recovery-approvals-contract.js';
 // CHAT-REBUILD-01 wire contract: saved conversations and resumable chat runs.
 // Shared by the browser boundary and the local bridge: a strict allow-list of
@@ -295,8 +296,9 @@ function message(x) {
   return { id: str(x.id, 64), role: x.role, content: x.content.slice(0, 1000000), parts,
     status: ['complete', 'stopped', 'error'].includes(x.status) ? x.status : 'complete',
     runId: validRunId(x.runId) ? x.runId : null, durationMs: num(x.durationMs) ?? null, createdAt: str(x.createdAt, 40),
-    ...(['run_interrupted', 'model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit'].includes(x.code) ? { code: x.code } : {}),
+    ...(['run_interrupted', 'model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit', ...PROVIDER_CODES].includes(x.code) ? { code: x.code } : {}),
     ...(agentId(x.agentId) ? { agentId: x.agentId } : {}),
+    ...(typeof x.model === 'string' && x.model.startsWith('provider:') && x.model.length <= 160 && savedModel(x.model) ? { model: x.model } : {}),
     ...(record(x.changes) && num(x.changes.files) ? { changes: { files: num(x.changes.files), undone: x.changes.undone === true, ...(Number.isSafeInteger(x.changes.added) && x.changes.added >= 0 && Number.isSafeInteger(x.changes.removed) && x.changes.removed >= 0 ? { added: x.changes.added, removed: x.changes.removed } : {}) } } : record(x.changes) && x.changes.unavailable === true ? { changes: { files: 0, undone: false, unavailable: true } } : {}) };
 }
 
@@ -450,7 +452,7 @@ export function projectRunEvent(x) {
   return e && num(x.at) !== undefined ? { ...e, at: num(x.at) } : e;
 }
 /** Typed reasons a run may end with (CHAT-PRO-02 G: LM Studio not running). */
-const END_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit'];
+const END_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit', ...PROVIDER_CODES];
 /** Notices a running turn may show (CHAT-BUILD-01); never part of the answer. */
 const NOTICE_CODES = ['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped'];
 function projectEvent(x) {
@@ -507,7 +509,7 @@ export class RunEventParser {
             const raw = JSON.parse(this.data.join('\n'));
             this.data = []; this.size = 0;
             // CHAT-BUILD-01 stage 5: the live preview has no number; it never moves the resume point.
-            if (raw && raw.type === 'preview' && (raw.seq === undefined || raw.seq === 0)) { if (!this.ended) out.push({ seq: 0, type: 'preview', content: str(raw.content, RUN_FRAME_BYTES), ...(typeof raw.tool === 'string' ? { tool: raw.tool.slice(0, 128) } : {}), ...previewWork(raw) }); }
+            if (raw && raw.type === 'preview' && (raw.seq === undefined || raw.seq === 0)) { if (!this.ended) out.push({ seq: 0, type: 'preview', content: str(raw.content, RUN_FRAME_BYTES), ...(typeof raw.tool === 'string' ? { tool: raw.tool.slice(0, 128) } : {}), ...(Number.isSafeInteger(raw.waitSec) && raw.waitSec >= 0 && raw.waitSec <= 600 ? { waitSec: raw.waitSec } : {}), ...previewWork(raw) }); }
             const frame = raw && raw.type === 'preview' && (raw.seq === undefined || raw.seq === 0) ? undefined : projectRunEvent(raw);
             if (frame && frame.seq > this.last) {
               if (this.ended) throw Error('protocol');

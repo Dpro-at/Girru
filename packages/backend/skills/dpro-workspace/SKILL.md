@@ -175,6 +175,14 @@ Use these MCP tools through the owner's authenticated local session.
 - An app from the Girru Store is checked file by file against what the store reviewed, set up in the data folder, and finishes when Girru starts again.
 - `uninstall` only on the owner's instruction. An app that keeps data of its own is removed by the owner in the Store (Girru saves a copy of its data first; adding it again brings it back).
 
+### Model providers (Store › Model providers)
+
+- A model provider is a company whose models the owner uses with their own key and pays directly. The Store lists the companies Girru has checked; each shows what you pay, how long texts are kept, whether they are used for training, whether they are passed on and where they are stored.
+- The main agent can read them: `team_admin_read` with `control_options` lists every model with `available`, and for a company also `company`, `companyName` and `companyState` (`ready`, `locked`, `needs_key`, `changed`, `off`, `gone`). Model ids look like `provider:<company>/<model>`.
+- On the owner's instruction, set an agent to one of these models with `team_agent_update`, like any other model (the owner approves it). Use only ids from the list, and say that this model is paid by use. Auto never picks one by itself.
+- Adding or removing a company, its key, turning it on or off, agreeing to changed rules and opening the Vault are the owner's own clicks. Never ask for a key in a chat: send the owner to Store › Model providers.
+- `locked` means the owner has to open the Vault once after Girru starts; then the key stays ready until Girru closes or the owner locks everything. `changed` means the company changed its rules and waits until the owner has read them.
+
 ## Downloads (tools `downloads_list`, `download_suggest`; Store › Downloads)
 
 - Downloads lists what Girru can bring to this computer: Girru's own parts and outside items (phone systems, characters, models, pictures) from a list we checked. A file is kept only when its size and fingerprint match that list; it goes from the publisher straight to this computer.
