@@ -90,7 +90,8 @@ export function avatarSetDownloads(list: DownloadItem[], handlers: Record<string
     checked = Date.now();
     for (const set of items) {
       const item = avatarSetItem(set);
-      if (!item || list.some(row => row.id === item.id)) continue;
+      // A set that came with the characters file is that row; it needs none of its own.
+      if (set.onComputer || !item || list.some(row => row.id === item.id)) continue;
       handlers[item.id] = handlerFor(set.id);
       list.push(item);
     }

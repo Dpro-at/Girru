@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isBinaryGltf, MAX_MODEL_BYTES, sniffAvatarImage } from './agent-avatar.js';
 import { checkedAgentDirectory, validAgentFileId } from './agent-files.js';
-import { importStoreSetModel, listLibrary, SET_LICENSES, useLibraryAvatar, type SetLicense } from './avatar-library.js';
+import { importStoreSetModel, listLibrary, packSetsRoot, SET_LICENSES, useLibraryAvatar, type SetLicense } from './avatar-library.js';
 import { readRegularFile } from './read-regular-file.js';
 import { readSignatureState, storeBase, writeSignatureState } from './store-repo.js';
 import { checkStoreSignature, type StoreSignatureState } from '../security/qsl/store-signature.js';
@@ -33,6 +33,8 @@ type SetItem = {
   owner: {id: 'girru'; name: 'Girru'}; maker: string; license: SetLicense; madeWithAI?: boolean; source: {designer: string; url: string; license: SetLicense};
   cover: string; abilities: {bodyMoves: boolean; expressions: boolean; mouth: boolean};
   characters: Character[]; options: Option[]; pictures: Record<string, File>;
+  /** Set only here, never by a list: the folder of a set that is already on this computer with the characters. */
+  here?: string;
 };
 type ErrorCode = 'offline' | 'store_unavailable' | 'file_mismatch' | 'too_large' | 'no_space' | 'not_allowed' | 'not_found' | 'busy';
 type State = {state: 'downloading'; received: number; total: number} | {state: 'checking' | 'installing' | 'cancelled'} |
@@ -71,6 +73,7 @@ export function parseAvatarSetsCatalogue(text: string, allowPrivatePortraits = f
         !Array.isArray(set.options) || !set.options.length || set.options.length > 128 ||
         !set.pictures || typeof set.pictures !== 'object' || Array.isArray(set.pictures) || Object.keys(set.pictures).length > 256)
       throw mismatch();
+    delete set.here;
     ids.add(set.id);
     for (const [id, file] of Object.entries(set.pictures)) {
       if (!validId(id)) throw mismatch();
@@ -140,7 +143,31 @@ let signature: StoreSignatureState | null = null;
 let catalogueCache: {base: string; until: number; sets: SetItem[]} | null = null;
 let catalogueRequest: Promise<SetItem[]> | undefined;
 
+/** Sets that came inside the characters file. Its hash is pinned in the app, so its list needs no signature. */
+async function setsHere(): Promise<SetItem[]> {
+  try {
+    const root = await packSetsRoot();
+    const value = root && (await readRegularFile(path.join(root,CATALOGUE),CATALOGUE_BYTES,{root})).data;
+    return value ? parseAvatarSetsCatalogue(value.toString('utf8')).map(set => ({...set,here:root!})) : [];
+  } catch { return []; }
+}
+
+/** All sets: those on this computer first, then the Store's. Without the Store the ones here still work. */
 async function catalogue(): Promise<SetItem[]> {
+  const here = await setsHere();
+  let store: SetItem[];
+  try { store = await storeCatalogue(); }
+  catch (error) {
+    if (here.length) return here;
+    throw error;
+  }
+  // The Store replaces a set here only with a later version of it.
+  const later = (a: string, b: string) => a.localeCompare(b,'en',{numeric:true}) > 0;
+  const kept = here.filter(set => !store.some(other => other.id === set.id && later(other.version,set.version)));
+  return [...kept,...store.filter(set => !kept.some(other => other.id === set.id))];
+}
+
+async function storeCatalogue(): Promise<SetItem[]> {
   const root = localRoot();
   if (root) {
     const value = (await readRegularFile(path.join(root,CATALOGUE),CATALOGUE_BYTES,{root})).data;
@@ -178,8 +205,8 @@ async function catalogue(): Promise<SetItem[]> {
 const libraryId = (set: SetItem, option: Option) => 'own-' + digest(Buffer.from(`${set.id}/${option.id}/${set.version}/${option.sha256}`)).slice(0,10);
 async function publicSet(set: SetItem, library?: Awaited<ReturnType<typeof listLibrary>>) {
   const installed = new Set((library ?? await listLibrary()).filter(a => a.fromSet?.id === set.id).map(a => a.id));
-  const {pictures: _pictures, options, ...meta} = set;
-  return { ...meta, options: options.map(({file: _file, sha256: _hash, head: _head, ...option}) => option),
+  const {pictures: _pictures, options, here, ...meta} = set;
+  return { ...meta, onComputer: !!here, options: options.map(({file: _file, sha256: _hash, head: _head, ...option}) => option),
     installed: options.flatMap(o => installed.has(libraryId(set,o)) ? [{option:o.id,libraryId:libraryId(set,o)}] : []) };
 }
 
@@ -222,7 +249,7 @@ async function asset(set: SetItem, file: File, parent?: AbortSignal, progress?: 
 
 async function readAsset(set: SetItem, file: File, signal: AbortSignal, progress: (size: number) => void) {
   let bytes: Buffer | null;
-  const root = localRoot();
+  const root = set.here ?? localRoot();
   if (root) {
     bytes = (await readRegularFile(path.join(root,file.file),file.size,{root})).data;
     if (bytes) progress(bytes.length);

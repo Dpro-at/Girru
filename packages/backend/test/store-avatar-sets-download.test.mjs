@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { registerHooks } from 'node:module';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
@@ -157,6 +157,42 @@ test('Downloads has one row per set; its button gets every character, and a brok
   assert.deepEqual(asked.filter(file => file.endsWith('.glb')),['pilot/options/three.glb'],'only the missing character is got');
   assert.equal((await service.readAvatarSet('pilot')).installed.length,3);
   assert.equal(list.length,items.length,'a set is listed once');
+});
+
+test('sets inside the characters file work without the Store and need no download row',async () => {
+  const {CHARACTER_PACK,CHARACTER_ZIP} = await import('../src/services/downloads/characters.ts');
+  const {avatarSetDownloads} = await import('../src/services/downloads/avatar-set-downloads.ts');
+  const pack = path.join(data,'.data','downloads',CHARACTER_PACK), root = path.join(pack,'files','sets');
+  const put = (name,bytes) => { mkdirSync(path.dirname(path.join(root,name)),{recursive:true}); writeFileSync(path.join(root,name),bytes); };
+  const write = version => {
+    const moved = JSON.parse(JSON.stringify(set).replaceAll('pilot/','packed/')), sets = [{...moved,id:'packed',name:'Packed',here:'/elsewhere'},{...set,version}];
+    for (const item of sets) for (const file of [...item.options,...Object.values(item.pictures)]) put(file.file,files.get(file.file.replace('packed/','pilot/')));
+    put('avatar-sets.json',JSON.stringify({schema:1,items:sets}));
+  };
+  write('0.9.0');
+  assert.ok(!(await service.listAvatarSets()).items.some(item => item.id === 'packed'),'no receipt, no sets');
+  writeFileSync(path.join(pack,'item.json'),JSON.stringify({id:CHARACTER_PACK,...CHARACTER_ZIP}));
+  asked.length = 0;
+  let sets = (await service.listAvatarSets()).items;
+  assert.deepEqual(sets.slice(0,2).map(item => [item.id,item.version,item.onComputer]),[['packed','1.0.0',true],['pilot','1.0.0',false]],'the Store has the later pilot');
+  assert.ok(!JSON.stringify(sets).includes(data),'no local path leaves the service');
+  write('1.0.0');
+  assert.deepEqual((await service.listAvatarSets()).items.map(item => item.id).slice(0,2),['packed','pilot']);
+  assert.equal((await service.readAvatarSet('pilot')).onComputer,true,'the same version is not got again');
+  assert.equal((await service.readAvatarSetPicture('packed','one')).type,'image/png');
+  assert.equal((await install('packed','two')).state,'done');
+  assert.deepEqual(asked,[],'nothing is asked from the Store');
+  const list = []; await avatarSetDownloads(list,{})();
+  assert.ok(!list.some(row => ['avatar-set-packed','avatar-set-pilot'].includes(row.id)));
+  const store = process.env.GIRRU_STORE_URL; process.env.GIRRU_STORE_URL = 'http://127.0.0.1:9';
+  try {
+    sets = (await service.listAvatarSets()).items;
+    assert.deepEqual(sets.map(item => item.id),['packed','pilot']);
+    assert.equal((await install('packed','three')).state,'done');
+  } finally { process.env.GIRRU_STORE_URL = store; }
+  put('packed/options/one.glb',Buffer.from('changed'));
+  assert.equal((await install('packed','one')).code,'file_mismatch');
+  rmSync(pack,{recursive:true,force:true});
 });
 
 test('every character of the given real sets downloads',{skip:!real},async context => {

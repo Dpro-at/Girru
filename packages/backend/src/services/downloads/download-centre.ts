@@ -201,6 +201,8 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
   async function kept(id: string): Promise<Kept | null> {
     try { return JSON.parse(await readFile(inside(id, 'item.json'), 'utf8')) as Kept; } catch { return null; }
   }
+  /** Our own pack in an earlier version: its files keep working, and the new version can be got. */
+  const outdated = (row: DownloadItem, record: Kept) => defaults.has(row.id) && !!row.file && record.sha256 !== row.file.sha256;
   const partPath = (id: string) => inside('.incoming', `${id}.part`);
   const partNote = (id: string) => inside('.incoming', `${id}.json`);
   async function partSize(row: DownloadItem): Promise<number> {
@@ -247,7 +249,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     if (job) return { ...base, state: 'downloading', received: job.received };
     if (queue.includes(row.id)) return { ...base, state: 'waiting', received: await partSize(row) };
     const record = await kept(row.id);
-    if (record) return { ...base, state: 'added', addedAt: record.addedAt };
+    if (record && !outdated(row, record)) return { ...base, state: 'added', addedAt: record.addedAt };
     if (!here(row)) return { ...base, state: 'not-here' };
     if (!row.file && !row.set) return { ...base, state: 'checking' };
     if (failed.has(row.id)) return { ...base, state: 'failed', reason: failed.get(row.id), received: await partSize(row) };
@@ -424,15 +426,17 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     setup.automatic = false;
     clearTimeout(setup.retry);
     await mkdir(folder, { recursive: true });
-    await writeFile(setup.marker, 'done', { mode: 0o600 });
+    await writeFile(setup.marker, find(id).file?.sha256 ?? 'done', { mode: 0o600 });
   }
 
   async function startDefault(id: string) {
     const setup = defaults.get(id);
     const row = list.find(r => r.id === id);
     if (!setup || !row?.file || row.licence.accept || !here(row) || jobs.has(id) || queue.includes(id)) return;
-    if (await stat(setup.marker).catch(() => null)) return;
-    if (await kept(id)) return finishSetup(id);
+    const marker = await readFile(setup.marker, 'utf8').catch(() => null), record = await kept(id);
+    // A computer that kept an earlier version gets the new one once; a pause, stop or Forget of this version stays.
+    if (marker !== null && !(record && outdated(row, record) && marker !== row.file.sha256)) return;
+    if (record && !outdated(row, record)) return finishSetup(id);
     if ((await readdir(inside('.forgotten')).catch(() => [])).some(name => name.startsWith(id + '-'))) return finishSetup(id);
     setup.automatic = true;
     try { await begin(row, true); } catch { failed.set(id, 'unavailable'); }
@@ -474,7 +478,8 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
   async function begin(row: DownloadItem, fromSetup = false): Promise<DownloadRow['state']> {
     if (jobs.has(row.id)) return 'downloading';
     if (queue.includes(row.id)) return 'waiting';
-    if (await kept(row.id)) return 'added';
+    const record = await kept(row.id);
+    if (record && !outdated(row, record)) return 'added';
     const zip = row.file?.kind === 'zip' ? row.file.bytes : 0;
     if (zip > ZIP_MAX_BYTES) throw new DownloadError('This ZIP is larger than we unpack.', 'not-ready');
     const need = spaceNeeded(row, await partSize(row));

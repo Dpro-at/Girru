@@ -15,7 +15,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CHARACTER_PACK, CHARACTER_ZIP } from './downloads/characters.js';
+import { CHARACTER_PACK, CHARACTER_SETS, CHARACTER_ZIP, CHARACTER_ZIPS_BEFORE } from './downloads/characters.js';
 import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
 import { MAX_TALK_BYTES } from './avatar-talk.js';
@@ -169,7 +169,7 @@ async function readFile(dir: string, name: string, limit: number): Promise<Buffe
 // Downloads installs a verified ZIP by renaming the whole folder. Forget/Restore
 // moves the same folder, so the gallery never needs to copy the pack.
 let checkedReceipt: string | undefined;
-async function packRoot(): Promise<string | null> {
+export async function packRoot(): Promise<string | null> {
   const parent = dataPath('downloads');
   const dir = path.join(parent, CHARACTER_PACK);
   if (!await realDir(parent) || !await realDir(dir)) return null;
@@ -183,12 +183,20 @@ async function packRoot(): Promise<string | null> {
     if (!receipt) return null;
     try {
       const record = JSON.parse(receipt.toString('utf8'));
-      if (record.id !== CHARACTER_PACK || record.sha256 !== CHARACTER_ZIP.sha256 || record.bytes !== CHARACTER_ZIP.bytes) return null;
+      if (record.id !== CHARACTER_PACK || ![CHARACTER_ZIP, ...CHARACTER_ZIPS_BEFORE].some(zip => zip.sha256 === record.sha256 && zip.bytes === record.bytes)) return null;
       checkedReceipt = stamp;
     } catch { return null; }
   }
   const files = path.join(dir, 'files');
   return await realDir(files) ? files : null;
+}
+
+/** The 3D avatar sets that came with the characters, or null when they are not on this computer. */
+export async function packSetsRoot(): Promise<string | null> {
+  const files = await packRoot();
+  if (!files) return null;
+  const dir = path.join(files, CHARACTER_SETS);
+  return await realDir(dir) ? dir : null;
 }
 
 async function readEntry(root: string, id: string, lang: string, packed: boolean) {
