@@ -365,6 +365,7 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/eg-program-01" title="eg-program-01"><img src="https://avatars.githubusercontent.com/u/369305262?v=4&s=80" width="40" height="40" alt="eg-program-01"></a>
 <a href="https://github.com/zeyadsleem" title="zeyadsleem"><img src="https://avatars.githubusercontent.com/u/65178857?v=4&s=80" width="40" height="40" alt="zeyadsleem"></a>
 <a href="https://github.com/danielkangdev" title="danielkangdev"><img src="https://avatars.githubusercontent.com/u/123021563?v=4&s=80" width="40" height="40" alt="danielkangdev"></a>
+<a href="https://github.com/hazem-nady" title="hazem-nady"><img src="https://avatars.githubusercontent.com/u/373291043?v=4&s=80" width="40" height="40" alt="hazem-nady"></a>
 </p>
 <!-- contributors:end -->
 
