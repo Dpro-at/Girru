@@ -327,6 +327,7 @@
   "findALanguage": "Sprache suchen",
   "noLanguageFound": "Keine Sprache mit diesem Namen.",
   "freeVoice": "Kostenlose Stimme",
+  "voiceOnThisComputer": "Stimme auf diesem Computer",
   "captionsVoiceFromACharacter": "Untertitel; Stimme von einer Figur",
   "spokenIn_one": "Gesprochen in 1 Sprache",
   "spokenIn_other": "Gesprochen in {count} Sprachen",

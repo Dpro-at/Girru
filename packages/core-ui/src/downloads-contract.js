@@ -61,7 +61,7 @@ export function downloadRow(x) {
     received: count(v.received),
     platforms: Array.isArray(v.platforms) ? v.platforms.filter(p => typeof p === 'string' && /^(darwin|win32|linux)(-(arm64|x64))?$/.test(p)).slice(0, 9) : [],
     needed: Number.isSafeInteger(v.needed) && v.needed >= 0 ? v.needed : null,
-    reason: v.reason === 'not-expected' || v.reason === 'needs-runner' ? v.reason : typeof v.reason === 'string' ? 'other' : null,
+    reason: ['not-expected', 'not-published', 'needs-runner'].includes(v.reason) ? v.reason : typeof v.reason === 'string' ? 'other' : null,
     managed: v.managed === true,
     addedAt: when(v.addedAt),
     accepted: accepted ? { at: when(accepted.at) } : null,

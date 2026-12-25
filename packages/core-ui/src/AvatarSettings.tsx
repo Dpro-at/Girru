@@ -259,11 +259,11 @@ export function cardLine(x:LibraryAvatar&{own?:boolean;format?:string;body?:stri
  return [(STYLE_WORDS[x.style]??x.style).replace(/ 3D$/,''),FRAMING_WORDS[x.framing]].filter(Boolean).join(' · ');
 }
 /** AV12 + AV17: our avatars and yours, 2D and 3D; one main button. */
-export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,initialSide='2d',onPick,onOwnFile,onMakeOwn,onEditInGenVR,onNotice,onClose}:{client:SessionClient;agentName:string;/** AVATAR-SETS-01: the agent a set choice is used for. */agentId?:string;/** AVATAR-SETS-01: a set choice is in use (notice + Undo). */onSetDone?:(r:{text:string;usedBy?:{agentId:string;previous:string|null}})=>void;current:string|null;busy:string;initialSide?:AvatarSide;/** AV19: a short notice on the page, with Undo. */onNotice?:(text:string,undo?:()=>void)=>void;onPick:(x:LibraryAvatar)=>void;/** AV17: opens the Upload sheet. */onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;/** AV17: opens GenVR's Avatar tab. */onEditInGenVR?:(x:LibraryAvatar)=>void;onClose:()=>void}){
+export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,initialSide='2d',onPick,onOwnFile,onMakeOwn,onEditInGenVR,onNotice,onClose}:{client:SessionClient;agentName:string;/** AVATAR-SETS-01: the agent a set choice is used for; without it (GenVR) the choice is only handed back. */agentId?:string;/** AVATAR-SETS-01: a set choice is in use (notice + Undo). */onSetDone?:(r:{text:string;libraryId:string;usedBy?:{agentId:string;previous:string|null}})=>void;current:string|null;busy:string;initialSide?:AvatarSide;/** AV19: a short notice on the page, with Undo. */onNotice?:(text:string,undo?:()=>void)=>void;onPick:(x:LibraryAvatar)=>void;/** AV17: opens the Upload sheet. */onOwnFile:()=>void;/** AV15: opens our chat with the Avatar designer. */onMakeOwn?:()=>void;/** AV17: opens GenVR's Avatar tab. */onEditInGenVR?:(x:LibraryAvatar)=>void;onClose:()=>void}){
  const [items,setItems]=useState<LibraryAvatar[]|null>(null),[failed,setFailed]=useState(false),[chosen,setChosen]=useState(current??''),[search,setSearch]=useState('');
  const [side,setSide]=useState<AvatarSide>(initialSide),[filter,setFilter]=useState<Filter>(NO_FILTER);
  const menu=useMenu();
- const [openSet,setOpenSet]=useState<string|null>(null),{sets}=useAvatarSets(client,!!agentId&&!!onSetDone);
+ const [openSet,setOpenSet]=useState<string|null>(null),{sets}=useAvatarSets(client,!!onSetDone);
  // AVATAR-2D-MOTION-01: Shapes, Stick Figures and ASCII Souls are one card each (300 choices), opened in their own sheet.
  const [openMotion,setOpenMotion]=useState<string|null>(null);
  const set=sets?.find(s=>s.id===openSet)??null;
@@ -282,6 +282,8 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
  const motionSets=side==='2d'?motionCollections(items??[]):[],motionSet=motionSets.find(m=>m.id===openMotion)??null;
  const shown=(items??[]).filter(x=>(!inCollection(x)||q||filter.who||filter.style||filter.body)&&avatarGroup(x).side===side&&(!filter.who||x.gender===filter.who)&&(!filter.style||x.style===filter.style)&&(!filter.body||x.framing===filter.body)&&(!q||x.name.toLowerCase().includes(q)));
  const pick=shown.find(x=>x.id===chosen)??null;
+ // GenVR names its own bodies `builtin:<body>`.
+ const inUse=(x:LibraryAvatar)=>!!current&&(current===x.id||(!!x.body&&current===`builtin:${x.body}`));
  const filtered=!!(filter.who||filter.style||filter.body);
  const opt=(key:keyof Filter,value:string,label:string):MenuItem=>({label,checked:filter[key]===value,run:()=>setFilter(f=>({...f,[key]:value}))});
  const filterItems:MenuItem[]=[opt('who','','Everyone'),opt('who','girl','Women'),opt('who','boy','Men'),'sep',opt('style','','All styles'),opt('style','painted-3d','Painted'),opt('style','anime','Anime'),opt('style','realistic','Realistic'),opt('style','pixel','Pixel'),'sep',opt('body','','Any body'),opt('body','head','Head only'),opt('body','half-body','Half body'),opt('body','full-body','Full body')];
@@ -295,7 +297,7 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
   <span className="avg-name">{renaming===x.id?<input className="avg-rename" autoFocus defaultValue={x.name} maxLength={80} aria-label={tr('avatar.rename')} onClick={e=>e.stopPropagation()} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter')renameOwn(x,e.currentTarget.value);if(e.key==='Escape')setRenaming('');}} onBlur={e=>renameOwn(x,e.currentTarget.value)}/>:<b dir="auto" title={x.name}>{x.name}</b>}{x.type==='3d'&&<small className="avg-3d" title={tr('avatar.genvrDrawsIt2')}>3D</small>}</span>
   <small className="avg-meta">{cardLine(x)}</small>
   {x.type==='3d'&&x.moves!==undefined&&<small className={x.moves?'avg-moves':'avg-moves avg-still'} title={x.moves?tr('avatar.movesWhy'):tr('avatar.stillWhy')}>{x.moves?tr('avatar.movesInWorlds'):tr('avatar.standsStill')}</small>}
-  {current===x.id&&<small className="avg-in-use">{tr('avatar.inUse')}</small>}
+  {inUse(x)&&<small className="avg-in-use">{tr('avatar.inUse')}</small>}
   {x.store&&<span className="avg-store" title={tr('avatar.fromTheGirruStoreDownloaded')} aria-label={tr('avatar.fromTheGirruStoreDownloaded2')}><UiIcon name="download" size={13}/></span>}</button>;
  return <div className="avg-scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
   <div className="avg" role="dialog" aria-modal="true" aria-label={tr('avatar.chooseAnAvatarFor', { agentName: String(agentName) })} onKeyDown={e=>{if((e.key==='r'||e.key==='R')&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!(e.target instanceof HTMLInputElement)){e.preventDefault();dice();}}}>
@@ -323,7 +325,7 @@ export function AvatarGallery({client,agentName,agentId,onSetDone,current,busy,i
   </div>
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
   {motionSet&&<MotionSetSheet set={motionSet} agentName={agentName} inUse={current} busy={busy} cover={x=><Cover client={client} item={x}/>} onUse={x=>onPick(x)} onClose={()=>setOpenMotion(null)}/>}
-  {set&&agentId&&onSetDone&&<AvatarSetSheet client={client} set={set} agent={{id:agentId,name:agentName}} inUse={current} onClose={()=>setOpenSet(null)} onDone={r=>{setOpenSet(null);onSetDone(r);}}/>}
+  {set&&onSetDone&&<AvatarSetSheet client={client} set={set} agent={agentId?{id:agentId,name:agentName}:null} useName={agentId?undefined:agentName} inUse={current} onClose={()=>setOpenSet(null)} onDone={r=>{setOpenSet(null);onSetDone(r);}}/>}
  </div>;
 }
 

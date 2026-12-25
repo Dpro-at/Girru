@@ -50,7 +50,7 @@ export function rowLine(row: DownloadRow): string {
     case 'downloading': return row.size ? tr('downloads.lineDownloading', { percent: String(percent(row)), size: size! }) : tr('downloads.lineStarting');
     case 'waiting': return tr('downloads.lineWaiting');
     case 'paused': return tr('downloads.linePaused', { percent: String(percent(row)) });
-    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : row.reason === 'needs-runner' ? tr('downloads.lineNeedsRunner') : tr('downloads.lineFailed');
+    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : row.reason === 'not-published' ? tr('downloads.lineNotPublished') : row.reason === 'needs-runner' ? tr('downloads.lineNeedsRunner') : tr('downloads.lineFailed');
     case 'checking': return tr('downloads.lineChecking');
     case 'not-here': return tr('downloads.lineNotHere');
     case 'added': return size ? tr('downloads.lineAdded', { publisher: row.publisher, size }) : row.publisher;

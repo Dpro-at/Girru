@@ -81,3 +81,27 @@ test('A16d: GenVR Studio also gets the installed engines\' own voices, speaks th
  await studio.call({action:'assign',voiceId:id,target:'hero',projectId:'space-1'});
  assert.equal((await studio.call({action:'voices'})).assignments['space-1:hero'],id,'a saved voice replaces the engine voice');
 });
+
+test('GenVR shows the owner\'s voices as Settings › Voice does: names, copies, forgotten ones and the installed engines',async t=>{
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'girru-genvr-same-voices-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+ const gone='22222222-2222-4222-8222-222222222222',copy='copy-1',row=(id,name)=>({id,name,language:'ar',model:'chatterbox-multilingual-v3',authorization:'consented-sample'});
+ await fs.writeFile(path.join(directory,'library.json'),JSON.stringify({voices:[row(id,'Voice 1'),row(gone,'Old')],assignments:{}}));
+ await fs.writeFile(path.join(directory,id+'.wav'),'RIFF');
+ await fs.writeFile(path.join(directory,'girru-settings.json'),JSON.stringify({owner:{names:{[id]:'Mohamed'},copies:[{id:copy,of:'supertonic-m1',name:'My M1'}],forgotten:{[gone]:{at:1}},engineId:'chatterbox-torch'}}));
+ const started=[],preset={id:'supertonic-m1',name:'Supertonic · M1',language:'ar',model:'supertonic-3',authorization:'built-in'};
+ const portableService={models:async()=>[{id:'supertonic-3',name:'Supertonic',languages:['ar','tr'],installed:true},{id:'chatterbox-torch',name:'Chatterbox',languages:['ar','de'],installed:true},{id:'kitten-nano',languages:['en'],installed:true,runtimeAvailable:false}],presets:m=>m==='supertonic-3'?[preset]:m==='kitten-nano'?[{id:'kitten-x',model:'kitten-nano',authorization:'built-in'}]:[],
+  start:async(owner,input,reference)=>{started.push({...input,reference});return {id:'job-'+started.length,status:'running'};},job:(o,j)=>({id:j,status:'done',result:{duration:1}}),audio:()=>({mime:'audio/wav',data:'UklGRg=='}),has:()=>false,owns:m=>m==='chatterbox-torch'||m==='supertonic-3',isBusy:()=>false,close(){}};
+ const host=createVoiceLibrary({packageRoot:path.resolve(__dirname,'..'),portableService,env:{DPRO_GENVR_VOICES:directory,DPRO_VOICE_PYTHON:path.join(directory,'none')}});t.after(()=>host.close());
+ const played=[];const studio=await host.shared(async clip=>{played.push(clip);});host.setStudioOwner('owner');
+ const list=(await studio.call({action:'voices'})).voices;
+ assert.deepEqual(list.map(v=>[v.id,v.name]),[[id,'Mohamed'],['supertonic-m1','Supertonic · M1'],[copy,'My M1']]);
+ const models=(await studio.call({action:'models'})).models;
+ assert.ok(models.some(m=>m.id==='supertonic-3'&&m.languages.includes('tr')),'the engines and their languages');
+ assert.ok(!models.some(m=>m.id==='kitten-nano'),'an engine that cannot run yet is not offered');
+ await studio.call({action:'speak',voiceId:copy,text:'Merhaba',language:'tr',preview:false});
+ assert.equal(started[0].voiceId,'supertonic-m1','a copy speaks with the voice it was made of');assert.equal(started[0].language,'tr');
+ const job=await studio.call({action:'speak',voiceId:id,text:'Hallo',language:'de',preview:false});
+ assert.equal(started[1].model,'chatterbox-torch','the owner\'s engine speaks a cloned voice');assert.ok(started[1].reference.endsWith(id+'.wav'));
+ assert.equal((await studio.call({action:'job',jobId:job.id})).result.audioId,job.id);assert.equal(played.length,0,'a film line is made without playing it');
+ assert.equal((await studio.call({action:'audio',audioId:job.id})).data,'UklGRg==');
+});

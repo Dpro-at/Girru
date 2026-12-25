@@ -70,6 +70,8 @@ export interface DownloadCentreOptions {
   parallel?: number;
   /** Handlers for `handler` items, by handler id. */
   handlers?: Record<string, DownloadHandler>;
+  /** True when another part of Girru already has this item outside the Downloads folder (a voice model from Settings › Voice). */
+  elsewhere?: (row: DownloadItem) => Promise<boolean>;
   /** Looks for new rows (avatar sets of the Store) and adds them to the end of `list`; called before the list is read. */
   refresh?: () => Promise<void>;
 }
@@ -198,9 +200,15 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     await writeFile(temp, JSON.stringify(saved, null, 2), { mode: 0o600 });
     await rename(temp, inside('state.json'));
   }
+  /** The record of a kept item; none when one of its files was removed or cut short outside Girru. */
   async function kept(id: string): Promise<Kept | null> {
-    try { return JSON.parse(await readFile(inside(id, 'item.json'), 'utf8')) as Kept; } catch { return null; }
+    try {
+      const record = JSON.parse(await readFile(inside(id, 'item.json'), 'utf8')) as Kept;
+      const whole = await Promise.all(record.files.map(file => stat(inside(id, 'files', file.path)).then(s => s.size === file.bytes, () => false)));
+      return whole.every(Boolean) ? record : null;
+    } catch { return null; }
   }
+  const elsewhere = async (row: DownloadItem) => !!options.elsewhere && await options.elsewhere(row).catch(() => false);
   /** Our own pack in an earlier version: its files keep working, and the new version can be got. */
   const outdated = (row: DownloadItem, record: Kept) => defaults.has(row.id) && !!row.file && record.sha256 !== row.file.sha256;
   const partPath = (id: string) => inside('.incoming', `${id}.part`);
@@ -251,6 +259,8 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     const record = await kept(row.id);
     if (record && !outdated(row, record)) return { ...base, state: 'added', addedAt: record.addedAt };
     if (!here(row)) return { ...base, state: 'not-here' };
+    // The part that put it here also removes it (Settings › Voice): no Forget on this page.
+    if (await elsewhere(row)) return { ...base, state: 'added', managed: true };
     if (!row.file && !row.set) return { ...base, state: 'checking' };
     if (failed.has(row.id)) return { ...base, state: 'failed', reason: failed.get(row.id), received: await partSize(row) };
     const part = await partSize(row);
@@ -274,7 +284,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
         job.received = 0;
         hash = createHash('sha256');
       } else if (!(response.status === 200 || (start > 0 && response.status === 206))) {
-        throw new Error(`The publisher answered ${response.status}.`);
+        throw new Error([404, 410].includes(response.status) ? 'not-published' : `The publisher answered ${response.status}.`);
       }
       await writeBody(partPath(row.id), job, response, [hash], start > 0, file.bytes);
     }
@@ -316,7 +326,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
           sha = createHash('sha256');
           git = gitHash(file.bytes);
         } else if (!(response.status === 200 || (start > 0 && response.status === 206))) {
-          throw new Error(`The publisher answered ${response.status}.`);
+          throw new Error([404, 410].includes(response.status) ? 'not-published' : `The publisher answered ${response.status}.`);
         }
         await writeBody(part, job, response, [sha, git], start > 0, before + file.bytes);
       }
@@ -479,7 +489,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     if (jobs.has(row.id)) return 'downloading';
     if (queue.includes(row.id)) return 'waiting';
     const record = await kept(row.id);
-    if (record && !outdated(row, record)) return 'added';
+    if ((record && !outdated(row, record)) || await elsewhere(row)) return 'added';
     const zip = row.file?.kind === 'zip' ? row.file.bytes : 0;
     if (zip > ZIP_MAX_BYTES) throw new DownloadError('This ZIP is larger than we unpack.', 'not-ready');
     const need = spaceNeeded(row, await partSize(row));
@@ -610,7 +620,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     async suggest({ id, why = '', by = 'An agent' }: { id: string; why?: string; by?: string }) {
       await options.refresh?.();
       const row = find(id);
-      if (await kept(row.id)) return { id: row.id, state: 'added' as const, asked: false };
+      if (await kept(row.id) || await elsewhere(row)) return { id: row.id, state: 'added' as const, asked: false };
       const state = await load();
       const entry = { id: row.id, why: String(why).slice(0, 200), by: String(by).slice(0, 60), at: now().toISOString() };
       state.suggestions = [entry, ...state.suggestions.filter(other => other.id !== row.id)].slice(0, MAX_SUGGESTIONS);

@@ -84,29 +84,44 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
   if(typeof input.voiceId==='string'&&input.voiceId.startsWith('copy-')){const v=voices.find(v=>v.id===input.voiceId);if(!v)throw Error('invalid_voice');input={...input,voiceId:v.sourceId};}
   return legacy.call(owner,input);
  }
- // A16d: GenVR's Voice tab also lists the engines' own voices (Ready tab). Those voices are spoken by
- // the portable engines, not by GenVR's voice service, so this wrapper routes their sample and speech,
- // plays the result through the same generated() path and keeps their avatar assignment in girru-settings.
- const STUDIO='genvr-studio',delivered=new Set(),studioJobs=new Map();
+ // A16d: GenVR gets the same voices as Settings › Voice: the owner's made and copied ones with their names there
+ // (forgotten ones stay out), and the voices of every installed engine. The portable engines speak through `portable`,
+ // the others through GenVR's voice service; both play through the same generated() path unless `preview` is false.
+ const STUDIO='genvr-studio',delivered=new Set(),studioJobs=new Map();let studioOwner='';
  function studioVoice(svc,generated){
-  const presets=async()=>(await portable.models()).filter(m=>m.installed).flatMap(m=>portable.presets(m.id));
-  const preset=async id=>typeof id==='string'?(await presets()).find(v=>v.id===id):undefined;
+  const engines=async()=>(await portable.models()).filter(m=>m.installed&&m.runtimeAvailable!==false);
+  const presets=async()=>(await engines()).flatMap(m=>portable.presets(m.id));
+  const mine=async()=>(await prefs())[studioOwner]??{};
+  /** The voice as listed, with what speaks it: a portable engine (and its reference sample) or the voice service. */
+  const find=async id=>{if(typeof id!=='string')return undefined;const p=await mine(),source=(p.copies??[]).find(c=>c.id===id)?.of??id;
+   const ready=(await presets()).find(v=>v.id===source);if(ready)return {voice:ready,source,engine:ready.model};
+   const v=(await svc.call({action:'voices'})).voices.find(v=>v.id===source);if(!v)return undefined;
+   const engine=v.model==='chatterbox-multilingual-v3'&&p.engineId==='chatterbox-torch'?'chatterbox-torch':v.model;return {voice:v,source,engine:portable.owns(engine)?engine:null};};
   return {...svc,async call(args){
-   if(args?.action==='voices'){const r=await svc.call(args),extra=await presets(),own=(await prefs())[STUDIO]?.assignments??{};
-    return {...r,voices:[...r.voices,...extra.filter(v=>!r.voices.some(x=>x.id===v.id))],assignments:{...r.assignments,...own}};}
-   if(args?.action==='assign'){const v=await preset(args.voiceId),key=String(args.projectId??'')+':'+String(args.target??'self'),own={...((await prefs())[STUDIO]?.assignments)};
-    if(v){own[key]=v.id;await updatePrefs(STUDIO,{assignments:own});return {target:args.target??'self',voiceId:v.id};}
+   if(args?.action==='models'){const r=await svc.call(args),has=await engines();
+    return {...r,models:[...r.models,...has.filter(m=>!r.models.some(x=>x.id===m.id)).map(m=>({id:m.id,name:m.name,languages:m.languages??[],installed:true}))]};}
+   if(args?.action==='voices'){const r=await svc.call(args),p=await mine(),torch=p.engineId==='chatterbox-torch',own=(await prefs())[STUDIO]?.assignments??{};
+    const all=[...r.voices.map(v=>torch&&v.model==='chatterbox-multilingual-v3'?{...v,model:'chatterbox-torch'}:v),...(await presets()).filter(v=>!r.voices.some(x=>x.id===v.id))];
+    const copies=(p.copies??[]).flatMap(c=>{const of=all.find(v=>v.id===c.of);return of?[{...of,id:c.id,name:c.name}]:[];});
+    return {...r,voices:[...all,...copies].filter(v=>!p.forgotten?.[v.id]).map(v=>p.names?.[v.id]?{...v,name:p.names[v.id]}:v),assignments:{...r.assignments,...own}};}
+   if(args?.action==='assign'){const v=await find(args.voiceId),key=String(args.projectId??'')+':'+String(args.target??'self'),own={...((await prefs())[STUDIO]?.assignments)};
+    if(v&&(v.voice.authorization==='built-in'||v.source!==args.voiceId)){own[key]=args.voiceId;await updatePrefs(STUDIO,{assignments:own});return {target:args.target??'self',voiceId:args.voiceId};}
     if(own[key]){delete own[key];await updatePrefs(STUDIO,{assignments:own});}return svc.call(args);}
-   if(args?.action==='preview'||args?.action==='speak'){const v=await preset(args.voiceId);if(v){
-    if((await svc.call({action:'models'})).busy)throw Error('voice_busy');
-    const text=String(args.text??require('../src/speech-language.js').sampleSentence(v.language)).slice(0,600);
-    const j=await portable.start(STUDIO,{action:'speak',model:v.model,voiceId:v.id,text,language:args.language??v.language??'en'});
-    studioJobs.set(j.id,{target:args.target??'self',text,sessionId:args.sessionId,projectId:args.projectId});return {id:j.id,status:'running'};}}
+   if(args?.action==='preview'||args?.action==='speak'){const v=await find(args.voiceId);
+    if(v?.engine){
+     if((await svc.call({action:'models'})).busy)throw Error('voice_busy');
+     let reference;if(v.voice.authorization!=='built-in'){reference=await fs.realpath(path.join(directory,v.source+'.wav'));const parent=await fs.realpath(directory);if(!reference.startsWith(parent+path.sep))throw Error('invalid_reference');}
+     const text=String(args.text??require('../src/speech-language.js').sampleSentence(v.voice.language)).slice(0,600);
+     const j=await portable.start(STUDIO,{action:'speak',model:v.engine,voiceId:v.source,text,language:args.language??v.voice.language??'en'},reference);
+     while(studioJobs.size>=100)studioJobs.delete(studioJobs.keys().next().value);
+     studioJobs.set(j.id,{target:args.target??'self',text,quiet:args.preview===false,sessionId:args.sessionId,projectId:args.projectId});return {id:j.id,status:'running'};}
+    if(v&&v.source!==args.voiceId)return svc.call({...args,voiceId:v.source});}
    if(args?.action==='job'&&studioJobs.has(args.jobId)){const j=portable.job(STUDIO,args.jobId),meta=studioJobs.get(args.jobId);
-    if(j.status==='done'&&!delivered.has(j.id)){delivered.add(j.id);const a=portable.audio(STUDIO,j.id);await generated({data:a.data,duration:j.result?.duration,target:meta.target,text:meta.text},meta.sessionId,meta.projectId);}
-    return {id:j.id,status:j.status==='done'?'done':j.status==='failed'?'failed':'running',...(j.status==='failed'?{error:j.errorCode??'Voice operation failed.'}:{})};}
+    if(j.status==='done'&&!meta.quiet&&!delivered.has(j.id)){delivered.add(j.id);const a=portable.audio(STUDIO,j.id);await generated({data:a.data,duration:j.result?.duration,target:meta.target,text:meta.text},meta.sessionId,meta.projectId);}
+    return {id:j.id,status:j.status==='done'?'done':j.status==='failed'?'failed':'running',...(j.status==='done'?{result:{audioId:j.id,duration:j.result?.duration}}:{}),...(j.status==='failed'?{error:j.errorCode??'Voice operation failed.'}:{})};}
+   if(args?.action==='audio'&&studioJobs.has(args.audioId))return portable.audio(STUDIO,args.audioId);
    return svc.call(args);}};
  }
- return {call,chatCall,shared(generated){generatedSink=generated;return ensure().then(svc=>studioVoice(svc,generated));},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){portable.close();service?.close();jobs.clear();}};
+ return {call,chatCall,/** The owner whose voice names and choices GenVR shows (set when the owner opens GenVR). */setStudioOwner(id){studioOwner=typeof id==='string'?id:'';},shared(generated){generatedSink=generated;return ensure().then(svc=>studioVoice(svc,generated));},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){portable.close();service?.close();jobs.clear();}};
 }
 module.exports={createVoiceLibrary};

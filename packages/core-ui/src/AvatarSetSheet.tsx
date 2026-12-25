@@ -130,10 +130,12 @@ type Busy = { state: 'working'; job: string; step: AvatarSetJob } | { state: 'fa
 
 /** AS2: the set sheet. `agent` set → "Use for <agent>"; none → "Get" (adds it to the owner's avatars). */
 type AgentRef = { id: string; name: string };
-export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClose, onDone }: {
+export function AvatarSetSheet({ client, set, agent: fixed, useName, agents, inUse, onClose, onDone }: {
   client: SessionClient; set: AvatarSet;
   /** Settings › Avatar: the agent is fixed. */
   agent?: AgentRef | null;
+  /** GenVR › Change: who the choice is for. It is added to the avatars and handed back; no agent changes in Settings. */
+  useName?: string;
   /** Store: the owner picks which agent uses the choice (or none: only add it to the avatars). */
   agents?: readonly (AgentRef & { main?: boolean })[];
   inUse?: string | null;
@@ -180,6 +182,8 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
   };
 
   async function get() {
+    // Already here: GenVR only needs to know which one.
+    if (useName && installed) { onDone({ text: tr('avatar-sets.nowUses', { agent: useName, name }), libraryId: installed.libraryId }); return; }
     cancelled.current = false;
     let job: string;
     try {
@@ -196,7 +200,7 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
       if (!('state' in j)) { setBusy({ state: 'failed', code: j.code ?? 'store_unavailable' }); return; }
       if (j.state === 'done') {
         setBusy(null);
-        onDone({ text: agent ? tr('avatar-sets.nowUses', { agent: agent.name, name }) : tr('avatar-sets.added', { name }), libraryId: j.libraryId, ...(j.usedBy ? { usedBy: j.usedBy } : {}) });
+        onDone({ text: agent || useName ? tr('avatar-sets.nowUses', { agent: agent?.name ?? useName!, name }) : tr('avatar-sets.added', { name }), libraryId: j.libraryId, ...(j.usedBy ? { usedBy: j.usedBy } : {}) });
         return;
       }
       if (j.state === 'failed') { setBusy({ state: 'failed', code: j.code }); return; }
@@ -214,10 +218,10 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
 
   const step = busy?.state === 'working' ? busy.step : null;
   const percent = step?.state === 'downloading' && step.total ? Math.round(step.received / step.total * 100) : null;
-  const usedHere = !!agent && !!installed && inUse === installed.libraryId;
+  const usedHere = !!(agent || useName) && !!installed && inUse === installed.libraryId;
   const mainLabel = step ? (step.state === 'checking' ? tr('avatar-sets.checking') : step.state === 'installing' ? tr('avatar-sets.installing') : tr('avatar-sets.downloading'))
-    : usedHere ? tr('avatar-sets.inUse') : agent ? tr('avatar-sets.useFor', { name: agent.name }) : installed ? tr('avatar-sets.inYourAvatars') : tr('avatar-sets.get');
-  const mainOff = !!step || usedHere || (!agent && !!installed);
+    : usedHere ? tr('avatar-sets.inUse') : agent || useName ? tr('avatar-sets.useFor', { name: agent?.name ?? useName! }) : installed ? tr('avatar-sets.inYourAvatars') : tr('avatar-sets.get');
+  const mainOff = !!step || usedHere || (!agent && !useName && !!installed);
   const defaults = option.moves ? [option.moves.idle, option.moves.walk, option.moves.run] : [];
   const moves = [...defaults, ...option.clips.filter(clip => !defaults.includes(clip))];
   const ability = set.abilities.expressions ? (set.abilities.bodyMoves ? 'Body moves · Expressions and speech' : 'Head only · Expressions and speech') : set.abilities.bodyMoves ? tr('avatar-sets.abilityBody') : tr('avatar-sets.abilityNone');

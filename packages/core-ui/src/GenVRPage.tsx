@@ -10,9 +10,17 @@ import type { Publication } from './connections-contract.js';
 import type { SessionClient } from './session';
 import { canRevealFolder, revealFolder } from './chat-actions';
 import { GENVR_PATH, GENVR_AGENTS, STUDIO_TICKET_PATH, genvrId, validStudioProject } from './genvr-contract.js';
+import { VOICE_LIBRARY_PATH } from './voice-library-contract.js';
+import { Notice } from './desktop-ui';
 import { tr } from './i18n';
 import { AvatarGallery, MB, encode } from './AvatarSettings';
 import { AVATAR_MODEL_BYTES } from './agent-avatar-contract.js';
+/** Languages of the voices that can speak now: their engine and its runtime are on this computer. */
+export function spokenLanguages(body:unknown):ReadonlySet<string>{
+ const b=(body??{}) as {models?:{id:string;installed?:boolean;runtimeAvailable?:boolean;languages?:string[]}[];voices?:{model?:string}[]};
+ const used=new Set((b.voices??[]).map(v=>v.model));
+ return new Set((b.models??[]).filter(m=>m.installed&&m.runtimeAvailable!==false&&used.has(m.id)).flatMap(m=>m.languages??[]));
+}
 type Project=SpaceRow;
 /** GENVR-WORLD-01 (board W1): the open world as the Studio tells it, who answers there, and its folder. */
 type Place={projectId:string;name:string;tab:string;look:string;kind:string};
@@ -40,7 +48,12 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
  },[client,active,channel,retry]);
  const owner=client.getSnapshot?.().user?.role==='owner';
  // GenVR Studio's My character › Change: the Settings avatar window, answered with the picked library avatar.
- const [choosing,setChoosing]=useState<{id:string;name:string}|null>(null);
+ const [choosing,setChoosing]=useState<{id:string;name:string;current:string|null}|null>(null);
+ // Languages that the voice engines on this computer speak: a new film can have a voice in them.
+ const [spoken,setSpoken]=useState<ReadonlySet<string>>(()=>new Set());
+ useEffect(()=>{if(!owner||(creating!=='film'&&creating!=='series'))return;let on=true;void client.request({method:'GET',path:VOICE_LIBRARY_PATH}).then(r=>{if(on&&r.status===200)setSpoken(spokenLanguages(r.body));},()=>{});return()=>{on=false;};},[client,owner,creating]);
+ const [toast,setToast]=useState<{id:number;text:string;undo:boolean;then?:()=>void}|null>(null);
+ const say=(text:string,undo?:()=>void)=>setToast({id:Date.now(),text,undo:!!undo,then:undo});
  // AV19b: Upload… in that window picks a 3D file here; it goes into the library and GenVR uses it at once.
  const modelFile=useRef<HTMLInputElement>(null),[addingModel,setAddingModel]=useState(false);
  // Girru's chat beside the Studio: only when the Studio dropped its own Assistant panel for it.
@@ -121,7 +134,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
    if(data.operation==='open-folder'){if(folderPathRef.current&&canRevealFolder())revealFolder(folderPathRef.current);return;}
    if(data.operation==='open-voice-settings'){if(owner)onVoiceSettingsRef.current?.();return;}
    if(data.operation==='open-chat'){const id=conversationRef.current;if(id)onOpenChatRef.current?.(id);return;}
-   if(data.operation==='choose-avatar'&&typeof data.id==='string'&&/^\d{1,10}$/.test(data.id)){if(!owner){send({id:data.id,response:true,ok:true,value:null});return;}const v=data.value as {name?:unknown}|undefined;setChoosing({id:data.id,name:typeof v?.name==='string'&&v.name!=='My avatar'?v.name.slice(0,80):(client.getSnapshot().user?.name??tr('genvr.you'))});return;}
+   if(data.operation==='choose-avatar'&&typeof data.id==='string'&&/^\d{1,10}$/.test(data.id)){if(!owner){send({id:data.id,response:true,ok:true,value:null});return;}const v=data.value as {name?:unknown;current?:unknown}|undefined;setChoosing({id:data.id,current:typeof v?.current==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(v.current)?v.current:null,name:typeof v?.name==='string'&&v.name!=='My avatar'?v.name.slice(0,80):(client.getSnapshot().user?.name??tr('genvr.you'))});return;}
    if(data.operation==='choose-answerer'){if(owner&&place.current){void loadAgents();setPicking(true);}return;}
    if(typeof data.id!=='string'||!/^\d{1,10}$/.test(data.id))return;
    try{
@@ -216,7 +229,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
  const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length,published:published.length}} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
  return <div className="genvr-page">{sidebarSlot&&active?createPortal(nav,sidebarSlot):null}
- {choosing&&createPortal(<AvatarGallery client={client} agentName={choosing.name} current={null} busy={addingModel?tr('genvr.addingModel'):''} initialSide="3d" onPick={x=>{if(x.type!=='3d'){answerAvatar(null);setNotice(tr('genvr.worldsNeed3d'));return;}answerAvatar(x.body?`builtin:${x.body}`:x.id);}} onOwnFile={()=>{if(!addingModel)modelFile.current?.click();}} onClose={()=>answerAvatar(null)}/>,document.querySelector('.shell')??document.body)}
+ {choosing&&createPortal(<AvatarGallery client={client} agentName={choosing.name} current={choosing.current} busy={addingModel?tr('genvr.addingModel'):''} initialSide="3d" onNotice={say} onSetDone={r=>{say(r.text);answerAvatar(r.libraryId);}} onPick={x=>{if(x.type!=='3d'){say(tr('genvr.worldsNeed3d'));return;}answerAvatar(x.body?`builtin:${x.body}`:x.id);}} onOwnFile={()=>{if(!addingModel)modelFile.current?.click();}} onClose={()=>answerAvatar(null)}/>,document.querySelector('.shell')??document.body)}
+ {toast&&createPortal(<Notice toast={toast} onUndo={()=>{toast.then?.();setToast(null);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>,document.querySelector('.shell')??document.body)}
  <input ref={modelFile} type="file" accept=".glb,.vrm,model/gltf-binary" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)addModel(f);}}/>
  <input ref={workFile} type="file" accept=".genvr-studio,.genvr-world,.json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void openFile(f);}}/>
  {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>:null}
@@ -230,7 +244,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   :genvrPlace==='lab'?<p role="status">{tr('genvr.openingTheMotionLab')}</p>
   :inside?<SpaceInside key={inside.id} space={inside} section={section} onOpen={()=>open(inside.id)} onRename={title=>rename(inside.id,title)}>{store&&section!=='basic'?<PlaceSection key={section} section={section} store={store} published={published.some(p=>p.title===inside.title)} onChanged={patch=>setProjects(list=>list.map(p=>p.id===inside.id?{...p,...patch}:p))}/>:null}</SpaceInside>
   :creating==='game'?<NewGame onBack={()=>setCreating(null)} onCreate={create}/>
-  :creating?<NewFilm key={creating} kind={creating} onBack={()=>setCreating(null)} onCreate={create}/>
+  :creating?<NewFilm voices={spoken} key={creating} kind={creating} onBack={()=>setCreating(null)} onCreate={create}/>
   :<MyWork works={spaces} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={kind=>{setNotice('');setCreating(kind);}} onFile={()=>workFile.current?.click()} onRename={rename}/>}
  </section>:<>{phase==='loading'&&<p role="status">{tr('genvr.openingGenvrStudio')}</p>}{phase==='slow'&&<p role="status">{tr('genvr.theStudioIsTakingLong')}</p>}{phase==='unavailable'&&<p role="alert">{tr('genvr.genvrIsUnavailableInThis')}</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label={tr('genvr.whoAnswersHere')}>{who}</div>:null}<iframe key={channel} ref={frame} title={tr('genvr.genvrStudio')} className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock"/>
  </div>

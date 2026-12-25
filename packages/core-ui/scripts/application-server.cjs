@@ -435,12 +435,15 @@ function createApplicationServer({ healthCheck = null, browserController = null,
   if (!['candidate', 'current'].includes(channel) || !(typeof upstreamPort === 'function' || validPort(upstreamPort)) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10000) throw Error('Invalid launch configuration');
   if (!Number.isInteger(streamTimeoutMs) || streamTimeoutMs < 1 || streamTimeoutMs > CHAT_DEADLINE_MS || !Number.isInteger(streamIdleMs) || streamIdleMs < 1 || streamIdleMs > CHAT_IDLE_MS) throw Error('Invalid stream limits');
   if (!Number.isInteger(runStreamMs) || runStreamMs < 1 || runStreamMs > RUN_STREAM_MS || !Number.isInteger(runIdleMs) || runIdleMs < 1 || runIdleMs > RUN_IDLE_MS) throw Error('Invalid run stream limits');
+  // This program's own data folder: the avatar library and the voice models of App Store › Downloads live there.
+  // Only the backend process gets AGENT_PLAYER_DATA_DIR, so the parts that run here are told where it is.
+  const localEnv = storeAppsDataDir ? { ...process.env, AGENT_PLAYER_DATA_DIR: storeAppsDataDir } : process.env;
   // Live bridge (MCP + local voice) and the owner's private library for the GenVR frame.
   const genvrRuntime = resolveGenvrRuntime({ runtimesDir:typeof genvrRuntimesDir==='string'&&path.isAbsolute(genvrRuntimesDir)?genvrRuntimesDir:undefined, bundledRoot:process.env.GIRRU_GENVR_BUNDLED==='0'?undefined:path.join(packageRoot,'vendor/genvr') });
-  const studio = createStudioHost({ packageRoot, runtimePackage:genvrRuntime?.packageDir??null, voiceProvider:generated=>voiceLibrary.shared(generated) });
-  const chatVoice = createChatVoice({ packageRoot, blocked:()=>voiceLibrary.isBusy() });
+  const studio = createStudioHost({ env: localEnv, packageRoot, runtimePackage:genvrRuntime?.packageDir??null, voiceProvider:generated=>voiceLibrary.shared(generated) });
+  const chatVoice = createChatVoice({ env: localEnv, packageRoot, blocked:()=>voiceLibrary.isBusy() });
   const voiceEncoder = createVoiceEncoder();
-  const voiceLibrary=createVoiceLibrary({packageRoot,blocked:()=>chatVoice.isBusy()});
+  const voiceLibrary=createVoiceLibrary({env:localEnv,packageRoot,blocked:()=>chatVoice.isBusy()});
   let studioToken = null, genvrRetired = false;
   void studio.token().then(t => { if(!genvrRetired)studioToken = t; }, () => {});
   const serveGenVR = createGenVRAssets(packageRoot, () => studioToken, {runtime:genvrRuntime,dataDir:storeAppsDataDir});
@@ -623,6 +626,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
             return send(200, chatVoiceResponse(200, await voiceLibrary.chatCall(user.id, body, chatVoice))); }
           catch (e) { const code = ['voice_busy','voice_unavailable','invalid_input','forbidden'].includes(e.code) ? e.code : 'voice_failed'; return send(code === 'forbidden' ? 403 : code === 'voice_busy' ? 409 : 503, {code}); }
         }
+        voiceLibrary.setStudioOwner(user.id);
         return send(200, studio.issueTicket(user.id));
       }
       const headers = { ...(launchToken ? { [LAUNCH_HEADER]: launchToken } : {}), Host: `${HOST}:${port}`, Accept: chat || runEvents || termStream ? 'text/event-stream' : 'application/json', ...(chat ? { 'Idempotency-Key': req.headers['idempotency-key'] } : {}), ...(auth ? { Authorization: auth } : {}), ...(raw === '/api/auth/login' ? { [DEVICE_LABEL_HEADER]: deviceLabel(req.headers['user-agent']) } : {}), ...(req.headers.origin ? { Origin: origin } : {}), ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}) };

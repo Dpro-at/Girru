@@ -308,3 +308,14 @@ test('one run at a time: a second call joins the first', async () => {
   assert.deepEqual(a, b);
   assert.equal(ollama.calls.filter((c) => c === '/api/version').length, 1);
 });
+
+test('Downloads says what the runtime really has: a model already here is added, a removed one can be downloaded', async () => {
+  const { memoryHelper } = await load('src/services/downloads/index.ts');
+  const before = { running: ollama.running, models: [...ollama.models] };
+  try {
+    ollama.running = true; ollama.models = ['qwen3-embedding:0.6b'];
+    assert.equal((await memoryHelper.status()).state, 'added');
+    ollama.models = [];
+    assert.notEqual((await memoryHelper.status()).state, 'added');
+  } finally { Object.assign(ollama, before); }
+});

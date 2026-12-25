@@ -23,6 +23,7 @@
   "linePaused": "Bei {percent} % pausiert",
   "lineFailed": "Download gestoppt. Versuchen Sie es erneut.",
   "lineNotExpected": "Diese Datei stimmt nicht mit der geprüften Version überein. Nichts gespeichert.",
+  "lineNotPublished": "Diese Datei ist noch nicht auf dem Server. Auf diesem Computer wurde nichts geändert.",
   "lineChecking": "Noch nicht bereit: Prüfung läuft",
   "lineNotHere": "Nicht für diesen Computer",
   "lineAdded": "{publisher} · {size}",

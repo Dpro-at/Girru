@@ -196,13 +196,14 @@ export const firstLanguage = (locale = dateLocale() ?? 'en'): FilmLang => { cons
 export const findLanguages = (query: string, taken: readonly string[]) => { const q = query.trim().toLocaleLowerCase(); return LANGUAGES.filter(([code, own]) => !taken.includes(code) && (!q || code === q || own.toLocaleLowerCase().includes(q) || languageName(code).toLocaleLowerCase().includes(q))); };
 
 /** G18 and G19: the languages of a film, the main one first; for each one a voice and captions, or captions only. */
-function LanguagePicker({value, onChange}: {value: FilmLang[]; onChange: (next: FilmLang[]) => void}) {
+function LanguagePicker({value, voices, onChange}: {value: FilmLang[]; /** Languages the voice engines on this computer speak (Settings › Voice). */voices: ReadonlySet<string>; onChange: (next: FilmLang[]) => void}) {
+  const spokenHere = (code: string) => freeVoice(code) || voices.has(code);
   const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [active, setActive] = useState(0), box = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
-  const found = findLanguages(query, value.map(l => l.lang)), at = Math.min(active, found.length - 1), spoken = value.filter(l => l.level === 'text_voice'), own = spoken.filter(l => !freeVoice(l.lang));
+  const found = findLanguages(query, value.map(l => l.lang)), at = Math.min(active, found.length - 1), spoken = value.filter(l => l.level === 'text_voice'), own = spoken.filter(l => !spokenHere(l.lang));
   useEffect(() => { if (!open) return; menu.current?.scrollIntoView({block: 'nearest'}); const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; window.addEventListener('mousedown', close); return () => window.removeEventListener('mousedown', close); }, [open]);
   useEffect(() => { if (open) menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block: 'nearest'}); }, [open, at]);
   // The menu stays open, so several languages can be added one after another.
-  const add = (code: string) => { onChange([...value, {lang: code, level: freeVoice(code) ? 'text_voice' : 'text'}]); setQuery(''); setActive(0); if (value.length + 1 === LANGUAGES.length) setOpen(false); };
+  const add = (code: string) => { onChange([...value, {lang: code, level: spokenHere(code) ? 'text_voice' : 'text'}]); setQuery(''); setActive(0); if (value.length + 1 === LANGUAGES.length) setOpen(false); };
   const key = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); button.current?.focus(); }
     if (e.key === 'Enter') { e.preventDefault(); if (found[at]) add(found[at][0]); }
@@ -220,7 +221,7 @@ function LanguagePicker({value, onChange}: {value: FilmLang[]; onChange: (next: 
       {open && <div className="genvr-lang-menu" ref={menu} onKeyDown={key}>
         <label><UiIcon name="search" size={13}/><input autoFocus role="combobox" aria-expanded aria-controls="genvr-lang-list" aria-activedescendant={found[at] ? `genvr-lang-${found[at][0]}` : undefined} aria-label={tr('genvr.findALanguage')} placeholder={tr('genvr.findALanguage')} value={query} onChange={e => { setQuery(e.target.value); setActive(0); }}/></label>
         <div role="listbox" id="genvr-lang-list" aria-label={tr('genvr.languages')}>{found.map(([code, native, voice], i) => <button key={code} id={`genvr-lang-${code}`} type="button" role="option" tabIndex={-1} aria-selected={i === at} onMouseMove={() => { if (i !== at) setActive(i); }} onMouseDown={e => e.preventDefault()} onClick={() => add(code)}>
-          <span className="genvr-chip-two"><b>{languageName(code)}</b><small lang={code} dir="auto">{native}</small></span><span className="genvr-space"/><small><UiIcon name={voice ? 'speaker' : 'captions'} size={13}/>{voice ? tr('genvr.freeVoice') : tr('genvr.captionsVoiceFromACharacter')}</small></button>)}
+          <span className="genvr-chip-two"><b>{languageName(code)}</b><small lang={code} dir="auto">{native}</small></span><span className="genvr-space"/><small><UiIcon name={spokenHere(code) ? 'speaker' : 'captions'} size={13}/>{voice ? tr('genvr.freeVoice') : voices.has(code) ? tr('genvr.voiceOnThisComputer') : tr('genvr.captionsVoiceFromACharacter')}</small></button>)}
           {!found.length && <small className="genvr-lang-none">{tr('genvr.noLanguageFound')}</small>}</div>
       </div>}</div>}
     <Sum icon="language" text={spoken.length ? `${tr('genvr.spokenIn', {count: spoken.length})}, ${tr('genvr.captionsIn', {n: value.length})}` : tr('genvr.captionsOnlyIn', {count: value.length})} hint={own.length ? tr('genvr.needsAVoice', {names: own.map(l => languageName(l.lang)).join(', ')}) : tr('genvr.languagesHint')}/>
@@ -228,7 +229,8 @@ function LanguagePicker({value, onChange}: {value: FilmLang[]; onChange: (next: 
 }
 
 /** G6, G7, G13 and G14: a film or a series: what it is for, its name, how long it is, video sizes (one or more), look, languages (last, so the list can grow). */
-export function NewFilm({kind, onBack, onCreate}: {kind: 'film' | 'series'; onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
+const NO_VOICES: ReadonlySet<string> = new Set();
+export function NewFilm({kind, voices = NO_VOICES, onBack, onCreate}: {kind: 'film' | 'series'; voices?: ReadonlySet<string>; onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
   const [title, setTitle] = useState(kind === 'film' ? tr('genvr.myFilm') : tr('genvr.mySeries')), [purpose, setPurpose] = useState<Purpose>('film');
   const [sizes, setSizes] = useState<Shape[]>(['wide']), [quality, setQuality] = useState<FilmStart['quality']>('fullhd'), [partSeconds, setPart] = useState<Seconds>(15), [group, setGroup] = useState<'all' | LookGroup>('all'), [look, setLook] = useState(FILM_LOOKS[0][0]);
   // The size follows what it is for, until the person chooses sizes.
@@ -277,6 +279,6 @@ export function NewFilm({kind, onBack, onCreate}: {kind: 'film' | 'series'; onBa
       <div className="genvr-tiles five" role="radiogroup" aria-label={tr('genvr.look')}>{FILM_LOOKS.filter(l => group === 'all' || l[1] === group).map(([id, g, name]) => <button key={id} type="button" role="radio" aria-checked={look === id} className="genvr-tile" onClick={() => setLook(id)}><Cover src={lookCover(id)} icon={GROUP_ICON[g]}/><b>{name}</b><small>{groupName(g)}</small></button>)}</div>
       {FILM_LOOKS.find(l => l[0] === look)?.[1] === 'elearning' && <small className="genvr-label"><UiIcon name="cap" size={13}/>{tr('genvr.lessonQuestionsNext')}</small>}
     </Group>
-    <LanguagePicker value={languages} onChange={setLanguages}/>
+    <LanguagePicker value={languages} voices={voices} onChange={setLanguages}/>
   </Page>;
 }

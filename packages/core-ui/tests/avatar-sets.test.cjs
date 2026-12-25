@@ -86,3 +86,15 @@ test('the sheet: Get from the Store, Use for an agent from Settings, body moves 
   const installed = renderToStaticMarkup(React.createElement(AvatarSetSheet, { client, set: { ...set, installed: [{ option: 'medium-adventurer', libraryId: 'store-x' }] }, onClose() {}, onDone() {} }));
   assert.match(installed, /In your avatars/);
 });
+
+test('GenVR opens the same avatar window: sets without an agent, and a choice that is already here can be used', () => {
+  const render = props => renderToStaticMarkup(React.createElement(AvatarSetSheet, { client: { request: async () => ({ status: 404, body: {} }) }, onClose() {}, onDone() {}, ...props }));
+  const have = { ...kenney, installed: [{ option: 'medium-adventurer', libraryId: 'own-1' }] };
+  const button = html => /<button type="button" class="primary"([^>]*)>([^<]*)</.exec(html);
+  let [, attributes, words] = button(render({ set: have, useName: 'Mohamed' }));
+  assert.equal(words, 'Use for Mohamed'); assert.doesNotMatch(attributes, /disabled/);
+  [, attributes, words] = button(render({ set: have, useName: 'Mohamed', inUse: 'own-1' }));
+  assert.equal(words, 'In use'); assert.match(attributes, /disabled/);
+  const page = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/GenVRPage.tsx'), 'utf8');
+  assert.match(page, /<AvatarGallery[^\n]*current=\{choosing\.current\}[^\n]*onSetDone=/, 'the window gets the avatar in use and shows sets');
+});
