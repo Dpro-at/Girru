@@ -5,6 +5,8 @@ import { MyWork, NewFilm, NewGame, type CreateSpec } from './GenVRWork';
 import { UiIcon } from './ui-icons';
 import { PlaceSection, type SpaceStore } from './GenVRSections';
 import { WhoButton, type Who } from './ChatComposerControls';
+import { COMPANY_PATH, companyPicture } from './CompanyBuilding';
+import type { BuildingPicture } from './building-picture';
 import type { SpaceAgent } from './GenVRTeam';
 import type { Publication } from './connections-contract.js';
 import type { SessionClient } from './session';
@@ -47,6 +49,13 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   }).catch(()=>{if(!disposed)setListing('error');});return()=>{disposed=true;};
  },[client,active,channel,retry]);
  const owner=client.getSnapshot?.().user?.role==='owner';
+ // The company's building (D3): made once by itself, also for people who already use Girru; its card shows it as it stands.
+ const [company,setCompany]=useState<BuildingPicture|null>(null),asked=useRef(false),built=projects.find(p=>p.company);
+ useEffect(()=>{if(!owner||!active||channel||listing!=='ready')return;let on=true;
+  if(built){void companyPicture(client).then(p=>{if(on&&p)setCompany(p);});return()=>{on=false;};}
+  if(asked.current)return;asked.current=true;
+  void client.request({method:'POST',path:COMPANY_PATH,body:{}} as never).then(r=>{if(r.status===200)setRetry(n=>n+1);},()=>{});
+ },[client,owner,active,channel,listing,built?.id,built?.updatedAt]);
  // GenVR Studio's My character › Change: the Settings avatar window, answered with the picked library avatar.
  const [choosing,setChoosing]=useState<{id:string;name:string;current:string|null}|null>(null);
  // Languages that the voice engines on this computer speak: a new film can have a voice in them.
@@ -246,7 +255,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   :inside?<SpaceInside key={inside.id} space={inside} section={section} onOpen={()=>open(inside.id)} onRename={title=>rename(inside.id,title)}>{store&&section!=='basic'?<PlaceSection key={section} section={section} store={store} published={published.some(p=>p.title===inside.title)} onChanged={patch=>setProjects(list=>list.map(p=>p.id===inside.id?{...p,...patch}:p))}/>:null}</SpaceInside>
   :creating==='game'?<NewGame onBack={()=>setCreating(null)} onCreate={create}/>
   :creating?<NewFilm voices={spoken} works={projects} key={creating} kind={creating} onBack={()=>setCreating(null)} onCreate={create}/>
-  :<MyWork works={spaces} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={kind=>{setNotice('');setCreating(kind);}} onFile={()=>workFile.current?.click()} onRename={rename}/>}
+  :<MyWork works={spaces} company={company} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={kind=>{setNotice('');setCreating(kind);}} onFile={()=>workFile.current?.click()} onRename={rename}/>}
  </section>:<>{phase==='loading'&&<p role="status">{tr('genvr.openingGenvrStudio')}</p>}{phase==='slow'&&<p role="status">{tr('genvr.theStudioIsTakingLong')}</p>}{phase==='unavailable'&&<p role="alert">{tr('genvr.genvrIsUnavailableInThis')}</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label={tr('genvr.whoAnswersHere')}>{who}</div>:null}<iframe key={channel} ref={frame} title={tr('genvr.genvrStudio')} className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock" allow="fullscreen"/>
  </div>
 </>}

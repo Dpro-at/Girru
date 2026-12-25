@@ -5,6 +5,8 @@ import { Cover, DEVICES, Glyph, KIND_ICON, SCREENS, SIZES, STYLES, lookCover, wo
 import { FILM_LOOKS, LOOK_GROUPS, type LookGroup } from './genvr-looks';
 import realistic from '../assets/genvr/style-realistic.webp';
 import { dateLocale, tr } from './i18n';
+import { BuildingImage } from './CompanyBuilding';
+import type { BuildingPicture } from './building-picture';
 
 /**
  * GENVR-START-PAGE-01 (boards G1 to G10): one page for all work, filtered by films, series and games;
@@ -53,7 +55,7 @@ const NEW_MENU: {kind: WorkKind; name: () => string; hint: () => string}[] = [
 ];
 
 /** G1, G3 and G9: all work with its kind on every card. */
-export function MyWork({works, active, onInside, onOpen, onNew, onFile, onRename}: {works: SpaceRow[]; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkKind) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
+export function MyWork({works, company, active, onInside, onOpen, onNew, onFile, onRename}: {works: SpaceRow[]; /** The company's building as it stands now, for its card. */ company?: BuildingPicture | null; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkKind) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
   const [filter, setFilter] = useState<'all' | WorkKind>('all'), [find, setFind] = useState(''), [naming, setNaming] = useState(''), [notice, setNotice] = useState('');
   const menu = useMenu(), search = useRef<HTMLInputElement>(null), sending = useRef(''), waiting = useRef(0);
   // One click shows the settings, two open the Studio: the first click waits a moment for the second. The keyboard (detail 0) does not wait.
@@ -68,15 +70,17 @@ export function MyWork({works, active, onInside, onOpen, onNew, onFile, onRename
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [active, filter, onNew]);
-  if (!works.length) return <div className="genvr-first">
+  const start = <div className="genvr-first">
     <h2>{tr('genvr.whatDoYouWant')}</h2>
     <div className="genvr-first-row">{NEW_MENU.map(n => <button key={n.kind} type="button" className="genvr-first-card" onClick={() => onNew(n.kind)}>
       <Cover src={n.kind === 'game' ? realistic : lookCover(n.kind === 'film' ? 'cinematic-hero' : 'anime-adventure')} icon={KIND_ICON[n.kind]}/>
       <b><UiIcon name={KIND_ICON[n.kind]} size={17}/>{n.name()}</b><small>{n.hint()}</small></button>)}</div>
     <button type="button" className="link-button genvr-with-icon" onClick={onFile}><UiIcon name="folder" size={14}/>{tr('genvr.openASavedFile')}</button>
   </div>;
+  if (!works.length) return start;
   const words = find.trim().toLowerCase();
-  const shown = works.filter(w => (filter === 'all' || (w.kind ?? 'game') === filter) && (!words || w.title.toLowerCase().includes(words)));
+  // The company comes first (D3).
+  const shown = [...works].sort((a, b) => Number(!!b.company) - Number(!!a.company)).filter(w => (filter === 'all' || (w.kind ?? 'game') === filter) && (!words || w.title.toLowerCase().includes(words)));
   const newItems: MenuItem[] = [...NEW_MENU.map(n => ({label: n.name(), hint: n.hint(), icon: KIND_ICON[n.kind], run: () => onNew(n.kind)})), 'sep', {label: tr('genvr.openASavedFile'), icon: 'folder', run: onFile}];
   const items = (w: SpaceRow): MenuItem[] => [
     {label: tr('genvr.openInStudio'), icon: 'play', run: () => onOpen(w.id)},
@@ -101,11 +105,12 @@ export function MyWork({works, active, onInside, onOpen, onNew, onFile, onRename
     </div>
     {notice && <p role="alert" className="fine-print">{notice}</p>}
     {shown.length ? <div className="genvr-cards" role="list" aria-label={tr('genvr.myWork')}>{shown.map(w => { const kind = w.kind ?? 'game';
-      const inside = <><span className="genvr-pic"><Cover src={workCover(w)} icon={KIND_ICON[kind]}/><span className="genvr-kind"><UiIcon name={KIND_ICON[kind]} size={13}/>{kindName(kind)}</span></span></>;
+      const inside = <><span className="genvr-pic">{w.company && company ? <BuildingImage picture={company} label=""/> : <Cover src={workCover(w)} icon={KIND_ICON[kind]}/>}<span className="genvr-kind"><UiIcon name={w.company ? 'building' : KIND_ICON[kind]} size={13}/>{w.company ? tr('genvr.company') : kindName(kind)}</span></span></>;
       return <div key={w.id} role="listitem">{naming === w.id
         ? <div className="genvr-card">{inside}<input className="genvr-rename" autoFocus defaultValue={w.title} maxLength={120} aria-label={tr('genvr.name')} onFocus={e => e.target.select()} onBlur={e => void rename(w, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(w, e.currentTarget.value); if (e.key === 'Escape') { e.stopPropagation(); sending.current = w.id; setNaming(''); } }}/><small>{workLine(w)}</small></div>
-        : <button type="button" className="genvr-card" title={tr('genvr.clickToSeeItsSettings')} onClick={e => pick(w.id, e.detail)} onDoubleClick={() => { clearTimeout(waiting.current); onOpen(w.id); }} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(w))} onKeyDown={e => cardKey(e, w)}>{inside}<b>{w.title}</b><small>{workLine(w)}</small></button>}</div>; })}</div>
+        : <button type="button" className="genvr-card" title={tr(w.company ? 'genvr.clickToEnter' : 'genvr.clickToSeeItsSettings')} onClick={e => w.company ? onOpen(w.id) : pick(w.id, e.detail)} onDoubleClick={w.company ? undefined : () => { clearTimeout(waiting.current); onOpen(w.id); }} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(w))} onKeyDown={e => cardKey(e, w)}>{inside}<b>{w.title}</b><small>{w.company && company ? tr('genvr.companyLine', {agents: tr('genvr.agentCount', {count: company.agents}), floors: tr('genvr.floorCount', {count: company.floors})}) : workLine(w)}</small></button>}</div>; })}</div>
       : <div className="dk-empty"><p>{words ? tr('genvr.nothingFound') : filter === 'film' ? tr('genvr.noFilmsYet') : filter === 'series' ? tr('genvr.noSeriesYet') : tr('genvr.noGamesYet')}</p></div>}
+    {works.every(w => w.company) && start}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </div>;
 }

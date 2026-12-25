@@ -92,7 +92,7 @@ test('set_answerer and chat use the place chat routes and explain a place never 
 test('create makes films and series with the New page choices, and list shows one kind',async()=>{
  const calls=[];const doc={project:{id:'new-1',title:'Rima',kind:'film',film:{purpose:'stories',sizes:['tall','wide'],quality:'4k',look:'clay',partSeconds:30},world:{style:{base:'blocky'}},play:{}},revision:1,agents:[]};
  const backend={async request(method,path,body){calls.push({method,path,body});if(method==='POST')return {id:'new-1',revision:1};if(path==='/api/genvr/agents')return {agents:[]};if(path==='/api/genvr/looks')return {looks:[{id:'clay',group:'cartoon',name:'Clay'}]};
-  if(path==='/api/genvr/projects')return {projects:[{id:'g',title:'Park',kind:'game'},{id:'f',title:'Rima',kind:'film',updatedAt:null,film:{look:'clay',seconds:54,episodes:0}}]};return doc;}};
+  if(path==='/api/genvr/projects')return {projects:[{id:'c',title:'My company',kind:'game',company:{floors:2}},{id:'g',title:'Park',kind:'game'},{id:'f',title:'Rima',kind:'film',updatedAt:null,film:{look:'clay',seconds:54,episodes:0}}]};return doc;}};
  const make=async args=>{calls.length=0;const out=await callTool('genvr_spaces',{operation:'create',...args},{backend});return {out,body:calls.find(c=>c.method==='POST')?.body};};
  let r=await make({title:'Rima',work_kind:'film',purpose:'stories',video_sizes:['tall','wide'],quality:'4k',film_look:'clay',part_seconds:30});
  assert.deepEqual(r.body,{kind:'film',title:'Rima',film:{purpose:'stories',sizes:['tall','wide'],quality:'4k',look:'clay',partSeconds:30}});assert.equal(r.out.structuredContent.work_kind,'film');assert.deepEqual(r.out.structuredContent.started_as.video_sizes,['tall','wide']);

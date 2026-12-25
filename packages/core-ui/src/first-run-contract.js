@@ -7,7 +7,7 @@ import { validCompanyKind } from './company-kinds.js';
 
 export const FIRST_RUN_PATH = '/api/first-run';
 // 'phone' is the last step; until the backend stores it, the page keeps it to itself (MOB-ONBOARD-01).
-const STEPS = ['discovery', 'tools', 'model', 'team', 'phone'];
+const STEPS = ['discovery', 'tools', 'model', 'team', 'building', 'phone'];
 const TOOLS = ['claude', 'codex', 'gemini'];
 export const HEALTH_STATES = ['ok', 'not_installed', 'not_signed_in', 'plan_blocked', 'no_answer'];
 const record = x => typeof x === 'object' && x !== null && !Array.isArray(x);

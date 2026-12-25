@@ -55,7 +55,7 @@ test('GV1 agents: a space is made like the create page, only with the create pag
  for(const bad of [{...good,kind:'song'},{title:'No kind'},[]])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
  const made=await post(good);
  if(made.statusCode===409){assert.equal(made.json().code,'genvr_unavailable');return;}
- for(const bad of [{...good,title:''},{...good,title:'x'.repeat(121)},{...good,style:'anime'},{...good,sizeTier:'tiny'},{...good,starter:'island'},{...good,play:{...good.play,view:'top'}},{...good,play:{...good.play,devices:[]}},{...good,extra:1},{kind:'film',title:'A',film:{look:'no-such-look'}},{kind:'film',title:'A',film:{sizes:[]}}])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
+ for(const bad of [{...good,title:''},{...good,title:'x'.repeat(121)},{...good,style:'anime'},{...good,sizeTier:'gigantic'},{...good,starter:'island'},{...good,play:{...good.play,view:'top'}},{...good,play:{...good.play,devices:[]}},{...good,extra:1},{kind:'film',title:'A',film:{look:'no-such-look'}},{kind:'film',title:'A',film:{sizes:[]}}])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
  assert.equal(made.statusCode,200);const {id,revision}=made.json();assert.equal(revision,1);
  const saved=(await app.inject({url:'/api/genvr/projects/'+id,headers:owner})).json();
  if(saved.project.world.voxels?.generator===2){// a runtime whose films have worlds
@@ -77,4 +77,24 @@ test('My work: every row has its kind, its film facts and when it was saved, new
  const rows=await list(),row=id=>rows.find(r=>r.id===id);
  assert.equal(rows[0].id,'w-film');assert.equal(rows[0].kind,'series');assert.deepEqual(rows[0].film,{look:'puppet',seconds:54,episodes:2});assert.match(rows[0].updatedAt,/^\d{4}-.*Z$/);
  assert.equal(row('w-game').kind,'game');assert.equal(row('w-game').updatedAt,null);assert.equal(row('w-old').kind,'film');assert.equal(row('w-old-game').kind,'game');
+});
+
+test('the company building: made once with a desk for everybody, changed by the setup only until it is opened, never replaced',async()=>{
+ const who=headers('studio-owner'),url='/api/genvr/company',get=(path='')=>app.inject({url:url+path,headers:who}),post=payload=>app.inject({method:'POST',url,headers:who,payload});
+ assert.equal((await app.inject({url})).statusCode,401);assert.equal((await app.inject({method:'POST',url,payload:{}})).statusCode,401);
+ const first=await get();if(first.statusCode===409){assert.equal(first.json().code,'genvr_unavailable');assert.equal((await post({})).statusCode,409);return;}
+ const {place,agents,departments}=first.json();assert.equal(place,null);assert.ok(agents>0);assert.ok(Number.isInteger(departments));
+ assert.equal((await get('/picture')).statusCode,404,'nothing stands yet');
+ for(const bad of ['?rooms=gold','?shape=cube','?people=9'])assert.equal((await get('/picture'+bad)).statusCode,400,bad);
+ for(const bad of [{rooms:'gold'},{shape:1},{title:'x'},[]])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
+ const preview=(await get('/picture?rooms=scary&shape=tower')).json();assert.equal(preview.shape,'tower');assert.equal(preview.rooms,'scary');assert.equal(preview.agents,agents);assert.ok(preview.seats.length>=agents);
+ const made=(await post({rooms:'cute'})).json();assert.equal(made.made,true);
+ const again=(await post({rooms:'cool',shape:'round'})).json();assert.deepEqual(again,{id:made.id,made:false});
+ const stands=(await get('/picture')).json();assert.equal(stands.rooms,'cool');assert.equal(stands.shape,'round');
+ const row=(await app.inject({url:'/api/genvr/projects',headers:who})).json().projects.filter(p=>p.company);assert.equal(row.length,1);assert.equal(row[0].id,made.id);assert.equal(row[0].company.floors,stands.floors);
+ const saved=(await app.inject({url:'/api/genvr/projects/'+made.id,headers:who})).json();assert.equal(saved.project.title,'My company');assert.equal(saved.project.world.style.base,'voxel');
+ assert.equal((await app.inject({method:'PUT',url:'/api/genvr/projects/'+made.id,headers:who,payload:{project:{...saved.project,title:'Our house'},revision:saved.revision}})).statusCode,200);
+ assert.deepEqual((await post({rooms:'nature'})).json(),{id:made.id,made:false});assert.equal((await get('/picture')).json().rooms,'cool','the owner has it now');
+ assert.equal((await get()).json().place.title,'Our house');
+ assert.equal((await app.inject({url:url+'/picture',headers:other})).statusCode,404,'only its owner sees it');
 });

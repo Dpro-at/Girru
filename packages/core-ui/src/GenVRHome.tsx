@@ -5,6 +5,7 @@ import realistic from '../assets/genvr/style-realistic.webp';
 import blocky from '../assets/genvr/style-blocky.webp';
 import anime from '../assets/genvr/style-anime.webp';
 import voxel from '../assets/genvr/style-voxel.webp';
+import buildingRound from '../assets/genvr/building/round.webp';
 import worldSide from '../assets/genvr/world-side.webp';
 import { FILM_LOOKS } from './genvr-looks';
 import { tr } from './i18n';
@@ -15,7 +16,7 @@ import { tr } from './i18n';
  * with its settings sections in the sidebar.
  */
 export type WorkKind = 'game' | 'film' | 'series';
-export interface SpaceRow {id: string; title: string; kind?: WorkKind; updatedAt?: string | null; film?: {look?: string | null; seconds?: number | null; episodes?: number | null}; agentCount?: number; style?: string | null; sizeTier?: string | null; view?: string | null; orientation?: string | null; devices?: string[]; lab?: boolean}
+export interface SpaceRow {id: string; title: string; kind?: WorkKind; updatedAt?: string | null; film?: {look?: string | null; seconds?: number | null; episodes?: number | null}; agentCount?: number; /** The company's own building. */ company?: {floors: number}; style?: string | null; sizeTier?: string | null; view?: string | null; orientation?: string | null; devices?: string[]; lab?: boolean}
 export type GenVRPlace = 'spaces' | 'published' | 'market' | 'lab';
 
 /** later: the package cannot make this look yet (its own create page shows it as coming). */
@@ -74,7 +75,7 @@ export function Cover({src, icon, className, size = 28}: {src: string | null; ic
   const [missing, setMissing] = useState('');
   return src && missing !== src ? <img className={className} src={src} alt="" loading="lazy" onError={() => setMissing(src)}/> : <span className={`genvr-no-cover ${className ?? ''}`}><UiIcon name={icon} size={size}/></span>;
 }
-export const workCover = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? (w.view === 'side' ? worldSide : pictureOf(w.style)) : w.film?.look ? lookCover(w.film.look) : w.style ? pictureOf(w.style) : null;
+export const workCover = (w: SpaceRow) => w.company ? buildingRound : (w.kind ?? 'game') === 'game' ? (w.view === 'side' ? worldSide : pictureOf(w.style)) : w.film?.look ? lookCover(w.film.look) : w.style ? pictureOf(w.style) : null;
 export const workLook = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? styleName(w.style) : FILM_LOOKS.find(l => l[0] === w.film?.look)?.[2] ?? (w.style ? styleName(w.style) : tr('genvr.noLookYet'));
 
 /** The GenVR section's places in the app sidebar; inside a space, its settings sections instead. */

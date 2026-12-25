@@ -361,5 +361,12 @@
   "worldsInThisFilmHint": "Jede Szene wird in einer davon gefilmt. Deine Spiele bleiben, wie sie sind. Weitere Welten kannst du jederzeit hinzufügen.",
   "chooseAWorld": "Wähle eine oder mehrere Welten",
   "noWorldsYet": "Du hast noch keine Spiele",
-  "noWorldsYetHint": "Wähle „Neue Welt“, um mit einer leeren zu starten."
+  "noWorldsYetHint": "Wähle „Neue Welt“, um mit einer leeren zu starten.",
+  "company": "Firma",
+  "companyLine": "{agents} · {floors}",
+  "agentCount_one": "{count} Agent",
+  "agentCount_other": "{count} Agenten",
+  "floorCount_one": "{count} Etage",
+  "floorCount_other": "{count} Etagen",
+  "clickToEnter": "Klicken, um hineinzugehen"
 }

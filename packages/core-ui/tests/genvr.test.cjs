@@ -34,6 +34,17 @@ test('the team of a place: only its own fields pass, and only a read is allowed'
  for(const bad of [{...row,avatar:9},{...row,working:'yes'},{...row,department:''}])assert.throws(()=>genvrResponse(route,200,{agents:[bad]}));
 });
 
+test('the company building: only its own choices pass, and the card and the setup step show it',()=>{
+ const route='/api/genvr/company',picture={shape:'round',rooms:'cute',floors:2,roomCount:9,agents:40,boxes:[[0,3,0,0,0,0,1,2,1,2,255,0]],seats:[[0,3,0,0,0,0,1]]};
+ for(const [method,path,body,ok] of [['GET',route,undefined,true],['POST',route,{},true],['POST',route,{rooms:'cute',shape:'round'},true],['POST',route,{rooms:'gold'},false],['POST',route,{title:'x'},false],['PUT',route,{},false],['GET',route+'/picture',undefined,true],['GET',route+'/picture?rooms=cute&shape=round',undefined,true],['GET',route+'/picture?rooms=gold',undefined,false],['POST',route+'/picture',{},false]])assert.equal(allowed(method,path,body),ok,method+path+JSON.stringify(body));
+ assert.deepEqual(genvrResponse(route+'/picture',200,{...picture,extra:1}),picture);assert.throws(()=>genvrResponse(route+'/picture',200,{...picture,boxes:[[1]]}));
+ assert.deepEqual(genvrResponse(route,200,{place:null,agents:40,departments:4}),{place:null,agents:40,departments:4});assert.deepEqual(genvrResponse(route,409,{code:'genvr_unavailable'}),{code:'genvr_unavailable'});
+ assert.deepEqual(genvrResponse('/api/genvr/projects',200,{projects:[{id:'a',title:'My company',company:{floors:2}}]}).projects[0].company,{floors:2});
+ const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),{MyWork}=require('../src/GenVRWork.tsx'),noop=()=>{};
+ const html=renderToStaticMarkup(React.createElement(MyWork,{works:[{id:'g',title:'Garden',kind:'game',style:'voxel'},{id:'c',title:'My company',kind:'game',style:'voxel',company:{floors:2}}],company:picture,active:false,onInside:noop,onOpen:noop,onNew:noop,onFile:noop,onRename:async()=>{}}));
+ assert.ok(html.indexOf('My company')<html.indexOf('Garden'),'the company is first');assert.match(html,/40 agents · 2 floors/);assert.match(html,/>Company</);
+ const {framing,people}=require('../src/building-picture.ts'),near=framing([[0,0,0],[10,5,10]],1.6),wide=framing([[0,0,0],[100,5,100]],1.6);assert.ok(wide.distance>near.distance*5);assert.ok(near.eye[2]<0,'seen from the entrance');assert.equal(people(picture.seats).length,3);
+});
 test('asset replaced by a symlink between path validation and open is never served',()=>{
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'genvr-assets-race-'));
  const open=fs.openSync;
@@ -184,7 +195,7 @@ test('GENVR-START-PAGE-01: one page for all work, one New menu, and every choice
 });
 test('film looks are the shipped covers, and the list keeps only known facts of a work',()=>{
  const {FILM_LOOKS}=require('../src/genvr-looks.ts'),covers=require('../scripts/genvr-look-covers.cjs');
- const names=JSON.stringify(covers);for(const [id] of FILM_LOOKS)assert.ok(names.includes(id),id);assert.equal(new Set(FILM_LOOKS.map(l=>l[0])).size,59);
+ const names=JSON.stringify(covers);for(const [id] of FILM_LOOKS)assert.ok(names.includes(id),id);assert.equal(new Set(FILM_LOOKS.map(l=>l[0])).size,70);
  const row=genvrResponse('/api/genvr/projects',200,{projects:[{id:'a',title:'A',kind:'film',updatedAt:'2026-12-25T10:00:00.000Z',film:{look:'<b>',seconds:-1,episodes:2,secret:'x'},document:'private'},{id:'b',title:'B',kind:'nonsense',updatedAt:'soon'}]}).projects;
  assert.equal(row[0].kind,'film');assert.deepEqual(row[0].film,{look:null,seconds:null,episodes:2});assert.equal('document' in row[0],false);assert.equal(row[1].kind,'game');assert.equal(row[1].updatedAt,null);
 });

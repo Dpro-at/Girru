@@ -22,6 +22,17 @@ GenVR opens on **My work**: every film, series and game of this computer in one 
 
 An empty place, and every new film or series, starts on light squares instead of grass. Ground painted there keeps its own color.
 
+## The company building
+
+A company gets its own building by itself, from the agents and departments it has. There is a desk for every agent.
+
+- **Setup:** one step after the team shows the finished building. The kind of rooms (Mixed, Cool, Cute, Scary, Nature, Around the world) and the shape can be changed there. One person gets an office and chooses only the rooms. The step is skipped when GenVR is not on the computer.
+- **My work:** the building is the first card, with a picture of how it stands now. One click opens it. People who already use Girru get it the first time they open GenVR. An existing place is never replaced.
+- **It grows:** a new agent takes a free desk in their department. When all desks are taken a room is added, then a floor. The Studio tells who moved in, with **Show**. Nothing disappears when an agent leaves, and the owner's own changes stay.
+- **Changing it:** **World › Building** in the Studio, or the chat (`change_building`). Undo takes it back in one step.
+
+No AI model is used. `GET /api/genvr/company` tells whether it stands, `POST` makes it once, and `GET /api/genvr/company/picture` gives its boxes for a picture. The place has at most 200 agents. This needs a GenVR runtime with `createCompany`.
+
 ## Recordings
 
 Girru keeps the recordings of a work as files in the `recordings` folder of that work (`packages/core-ui/scripts/genvr-recordings.cjs`), not in the browser storage, so a long film is limited only by the disk. The Studio reads and writes them through `/studio-library/film-list`, `film-get` and `film-put`. The film's plan and timeline stay in the Studio's own storage.

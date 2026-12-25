@@ -8,6 +8,7 @@ export function allowedGenVR(method:string,path:string,body?:unknown):boolean;
 export function genvrResponse(path:string,status:number,body:unknown):unknown;
 
 export const GENVR_AGENTS:string;
+export const GENVR_COMPANY:'/api/genvr/company';
 export function validGenVRTeam(value:unknown):boolean;
 
 export function genvrMarket(path:string):boolean;

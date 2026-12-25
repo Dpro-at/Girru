@@ -2,7 +2,7 @@
  * FIRSTRUN-01 setup steps after the owner account (owner only).
  *
  *   GET  /api/first-run              -> { pending, step }
- *   PUT  /api/first-run              -> { step: 'tools' | 'model' | 'team' }
+ *   PUT  /api/first-run              -> { step: 'tools' | 'model' | 'team' | 'building' }
  *   GET    /api/first-run/tools      -> { tools: [{ id, name, installed, signedIn, install, signIn, needs?, removable? }] }
  *   POST   /api/first-run/tools/check   -> { id } -> { id, state, ms }: a real "reply yes" test (owner + loopback)
  *   POST   /api/first-run/tools/gemini  -> confirmed local install (owner + loopback)
