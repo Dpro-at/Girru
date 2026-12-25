@@ -27,6 +27,13 @@ test('space agent contracts reject duplicates, forged grants and invalid avatars
  assert.deepEqual(genvrResponse('/api/genvr/agents',200,{agents:[{id:'main-agent',name:'Fictional agent',avatar:2,systemPrompt:'private'}]}),{agents:[{id:'main-agent',name:'Fictional agent',avatar:2}]});
 });
 
+test('the team of a place: only its own fields pass, and only a read is allowed',()=>{
+ const route='/api/genvr/projects/'+project.id+'/team',row={id:'main-agent',name:'Fictional agent',avatar:2,department:'sales',lead:true,working:false,chosen:false};
+ assert.equal(allowed('GET',route),true);assert.equal(allowedRequest('GET',route),true);assert.equal(allowed('PUT',route,{}),false);assert.equal(allowed('GET','/api/genvr/projects/../keys/team'),false);
+ assert.deepEqual(genvrResponse(route,200,{agents:[{...row,systemPrompt:'private'}]}),{agents:[row]});
+ for(const bad of [{...row,avatar:9},{...row,working:'yes'},{...row,department:''}])assert.throws(()=>genvrResponse(route,200,{agents:[bad]}));
+});
+
 test('asset replaced by a symlink between path validation and open is never served',()=>{
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'genvr-assets-race-'));
  const open=fs.openSync;

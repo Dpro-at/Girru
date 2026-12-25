@@ -34,6 +34,20 @@ test('space membership and looks stay private and survive ordinary saves',async(
  assert.equal((await save([],0,'team-space',other)).statusCode,200);assert.deepEqual((await app.inject({url:'/api/genvr/projects/team-space',headers:other})).json().agents,[]);
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM genvr_members WHERE user_id=?').get('studio-owner').n,1);
 });
+test('the team of a place: its members, and in a building with desks every agent with department and work',async()=>{
+ const team=async(pid,headers=owner)=>app.inject({url:`/api/genvr/projects/${pid}/team`,headers});
+ const roster=(await app.inject({url:'/api/genvr/agents',headers:owner})).json().agents,aid=roster[0].id;
+ const save=(pid,params,agents)=>app.inject({method:'PUT',url:'/api/genvr/projects/'+pid,headers:owner,payload:{project:{...project,id:pid,world:{...project.world,instances:[{instanceId:'a',params}]}},revision:0,agents}});
+ assert.equal((await save('plain-place',{crew:'talk'},[{id:aid,avatar:4}])).statusCode,200);
+ assert.deepEqual((await team('plain-place')).json().agents,[{id:aid,name:roster[0].name,avatar:4}]);
+ assert.equal((await save('company-place',{crew:'desk',crewRoom:'sales'},[])).statusCode,200);
+ const rows=(await team('company-place')).json().agents;
+ assert.equal(rows.length,roster.length);const one=rows.find(a=>a.id===aid);
+ assert.equal(one.chosen,true);assert.equal(one.avatar,4);assert.equal(one.working,false);assert.equal(typeof one.lead,'boolean');
+ assert.ok(rows.every(a=>Object.keys(a).every(k=>['id','name','avatar','department','lead','working','chosen'].includes(k))));
+ assert.equal((await team('company-place',other)).statusCode,404);assert.equal((await app.inject({url:'/api/genvr/projects/company-place/team'})).statusCode,401);
+});
+
 test('GV1 agents: a space is made like the create page, only with the create page choices and a verified SDK',async()=>{
  const post=payload=>app.inject({method:'POST',url:'/api/genvr/projects',headers:owner,payload});
  const good={kind:'game',title:' Agent shop ',style:'voxel',starter:'empty',sizeTier:'small',play:{view:'side',orientation:'portrait',moves:['dash'],devices:['phone','tv']}};

@@ -142,11 +142,9 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
    try{
     if(data.operation==='agents'&&!genvrId(data.value)){send({id:data.id,response:true,ok:true,value:[]});return;}
     if(data.operation==='agents'&&genvrId(data.value)){
-     const [saved,roster]=await Promise.all([client.request({method:'GET',path:`${GENVR_PATH}/${data.value}`} as never),client.request({method:'GET',path:GENVR_AGENTS} as never)]);
-     if(saved.status!==200||roster.status!==200)throw Error();
-     const members=(saved.body as {agents:SpaceAgent[]}).agents,available=(roster.body as {agents:{id:string;name:string;avatar:number|null}[]}).agents;
-     const rows=members.flatMap(member=>{const agent=available.find(a=>a.id===member.id);return agent?[{id:agent.id,name:agent.name,avatar:agent.avatar??member.avatar}]:[];});
-     if(!disposed)send({id:data.id,response:true,ok:true,value:rows});return;
+     const team=await client.request({method:'GET',path:`${GENVR_PATH}/${data.value}/team`} as never);
+     if(team.status!==200)throw Error();
+     if(!disposed)send({id:data.id,response:true,ok:true,value:(team.body as {agents:unknown[]}).agents});return;
     }
     if(data.operation==='catalog-list'){
      const items:unknown[]=[],ids=new Set<string>();let after:string|null=null;
