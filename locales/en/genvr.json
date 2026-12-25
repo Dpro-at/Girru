@@ -131,6 +131,8 @@
   "styleAnimeSub": "Painted colors",
   "styleVoxel": "Voxel",
   "styleVoxelSub": "Cube worlds",
+  "sizeTiny": "Tiny",
+  "sizeCompact": "Compact",
   "sizeSmall": "Small",
   "sizeMedium": "Medium",
   "sizeLarge": "Large",

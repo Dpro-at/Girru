@@ -73,7 +73,7 @@ test('create makes a space with the create page defaults and checks every choice
  assert.equal(out.structuredContent.space_id,'new-1');
  const simple=await callTool('genvr_spaces',{operation:'create',title:'A',look:'simple',view:'2d',devices:['tv','phone']},{backend});assert.notEqual(simple.isError,true);
  assert.deepEqual(calls.find((c,i)=>i>0&&c.method==='POST').body,{kind:'game',title:'A',style:'blocky',starter:'small',sizeTier:'small',play:{view:'side',moves:[],devices:['phone','tv'],orientation:'landscape'}});
- for(const bad of [{title:''},{title:'x'.repeat(61)},{title:'A',look:'anime'},{title:'A',size:'tiny'},{title:'A',devices:[]},{title:'A',devices:['vr']},{title:'A',view:'top'},{title:'A',space_id:'x'},{title:'A',work_kind:'song'},{title:'A',look:'voxel',start_with:'island'},{title:'A',moves:['dash']},{title:'A',purpose:'clip'}])assert.equal((await callTool('genvr_spaces',{operation:'create',...bad},{backend})).isError,true,JSON.stringify(bad));
+ for(const bad of [{title:''},{title:'x'.repeat(61)},{title:'A',look:'anime'},{title:'A',size:'atom'},{title:'A',devices:[]},{title:'A',devices:['vr']},{title:'A',view:'top'},{title:'A',space_id:'x'},{title:'A',work_kind:'song'},{title:'A',look:'voxel',start_with:'island'},{title:'A',moves:['dash']},{title:'A',purpose:'clip'}])assert.equal((await callTool('genvr_spaces',{operation:'create',...bad},{backend})).isError,true,JSON.stringify(bad));
 });
 
 test('set_answerer and chat use the place chat routes and explain a place never opened',async()=>{
@@ -96,11 +96,11 @@ test('create makes films and series with the New page choices, and list shows on
  const make=async args=>{calls.length=0;const out=await callTool('genvr_spaces',{operation:'create',...args},{backend});return {out,body:calls.find(c=>c.method==='POST')?.body};};
  let r=await make({title:'Rima',work_kind:'film',purpose:'stories',video_sizes:['tall','wide'],quality:'4k',film_look:'clay',part_seconds:30});
  assert.deepEqual(r.body,{kind:'film',title:'Rima',film:{purpose:'stories',sizes:['tall','wide'],quality:'4k',look:'clay',partSeconds:30}});assert.equal(r.out.structuredContent.work_kind,'film');assert.deepEqual(r.out.structuredContent.started_as.video_sizes,['tall','wide']);
- r=await make({title:'Clip',work_kind:'film',purpose:'clip'});assert.deepEqual(r.body,{kind:'film',title:'Clip',film:{purpose:'clip',sizes:['tall'],quality:'fullhd',look:''},world:{style:'realistic',sizeTier:'small'}});
+ r=await make({title:'Clip',work_kind:'film',purpose:'clip'});assert.deepEqual(r.body,{kind:'film',title:'Clip',film:{purpose:'clip',sizes:['tall'],quality:'fullhd',look:''},world:{style:'realistic',sizeTier:'compact'}});
  r=await make({title:'Cubes',work_kind:'film',look:'voxel',size:'biggest'});assert.deepEqual(r.body.world,{style:'voxel',sizeTier:'max'});
  r=await make({title:'Mix',work_kind:'series',worlds:['g']});assert.deepEqual([r.body.worlds,r.body.world,r.body.film.look],[['g'],undefined,'']);
  r=await make({title:'Drawn',work_kind:'film',made_in:'pictures'});assert.deepEqual([r.body.worlds,r.body.world],[undefined,undefined]);
- r=await make({title:'Show',work_kind:'series',episode:'The bridge'});assert.deepEqual(r.body,{kind:'series',title:'Show',film:{purpose:'film',sizes:['wide'],quality:'fullhd',look:'',episode:'The bridge'},world:{style:'realistic',sizeTier:'small'}});
+ r=await make({title:'Show',work_kind:'series',episode:'The bridge'});assert.deepEqual(r.body,{kind:'series',title:'Show',film:{purpose:'film',sizes:['wide'],quality:'fullhd',look:'',episode:'The bridge'},world:{style:'realistic',sizeTier:'compact'}});
  r=await make({title:'Long',work_kind:'film',length_minutes:120});assert.equal(r.body.film.seconds,7200);
  r=await make({title:'Show',work_kind:'series',seasons:3,episodes:9,length_minutes:24});assert.deepEqual([r.body.film.seasons,r.body.film.episodes,r.body.film.seconds],[3,9,1440]);
  r=await make({title:'Show',work_kind:'film',languages:[{language:'ar'},{language:'tr'},{language:'en',voice:false}]});assert.deepEqual(r.body.film.languages,[{lang:'ar',level:'text_voice'},{lang:'tr',level:'text'},{lang:'en',level:'text'}]);

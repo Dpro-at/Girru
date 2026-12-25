@@ -28,6 +28,8 @@ export const STYLES: {id: string; name: string; sub: string; picture: string; la
 ];
 /** The package's size tiers (contracts SIZE_TIERS): side length and players. */
 export const SIZES: {id: string; name: string; side: string; players: number; icon: string}[] = [
+  {id: 'tiny', get name() { return tr('genvr.sizeTiny'); }, side: '50 m', players: 10, icon: 'M11 11h2v2h-2z'},
+  {id: 'compact', get name() { return tr('genvr.sizeCompact'); }, side: '150 m', players: 20, icon: 'M10 10h4v4h-4z'},
   {id: 'small', get name() { return tr('genvr.sizeSmall'); }, side: '500 m', players: 30, icon: 'M9 9h6v6H9z'},
   {id: 'medium', get name() { return tr('genvr.sizeMedium'); }, side: '1 km', players: 50, icon: 'M7 7h10v10H7z'},
   {id: 'large', get name() { return tr('genvr.sizeLarge'); }, side: '2 km', players: 100, icon: 'M5 5h14v14H5z'},
@@ -60,7 +62,7 @@ export const SECTIONS: {id: string; name: string; icon: string}[] = [
 
 export const pictureOf = (style?: string | null) => STYLES.find(s => s.id === style)?.picture ?? realistic;
 export const styleName = (style?: string | null) => STYLES.find(s => s.id === style)?.name ?? tr('genvr.styleRealistic');
-export const sizeLine = (tier?: string | null) => { const s = SIZES.find(x => x.id === (tier ?? 'small')) ?? SIZES[0]; return tr('genvr.sizeLine', { name: s.name, side: s.side, players: s.players }); };
+export const sizeLine = (tier?: string | null) => { const s = SIZES.find(x => x.id === (tier ?? 'small')) ?? SIZES.find(x => x.id === 'small')!; return tr('genvr.sizeLine', { name: s.name, side: s.side, players: s.players }); };
 export const playLine = (r: SpaceRow) => [r.view === 'side' ? tr('genvr.view2dSide') : '3D', r.orientation === 'portrait' ? tr('genvr.screenPortrait') : r.orientation === 'any' ? tr('genvr.screenAny') : tr('genvr.screenLandscape'), (r.devices?.length ? r.devices : ['phone', 'tablet', 'computer', 'tv']).map(d => d === 'tv' ? tr('genvr.deviceTvShort') : DEVICES.find(x => x.id === d)?.name ?? d).join(', ')].join(' · ');
 
 export const Glyph = ({d, size = 14}: {d: string; size?: number}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;

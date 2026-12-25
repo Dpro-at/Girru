@@ -131,6 +131,8 @@
   "styleAnimeSub": "Gemalte Farben",
   "styleVoxel": "Voxel",
   "styleVoxelSub": "Würfelwelten",
+  "sizeTiny": "Winzig",
+  "sizeCompact": "Kompakt",
   "sizeSmall": "Klein",
   "sizeMedium": "Mittel",
   "sizeLarge": "Groß",

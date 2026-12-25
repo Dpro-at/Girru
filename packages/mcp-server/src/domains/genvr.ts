@@ -47,7 +47,7 @@ export const workspaceGenvrDefinition={
   view:{type:'string',enum:['3d','2d']},
   work_kind:{type:'string',enum:[...KINDS],description:'For list (only these) and create (default game)'},
   look:{type:'string',enum:['simple','realistic','voxel'],description:'For create: the look of the world of a game, or of the new, empty world of a film or series made in 3D; default realistic'},
-  size:{type:'string',enum:['small','medium','large','huge','biggest'],description:'For create: the size of that world; default small (500 m, 30 players)'},
+  size:{type:'string',enum:['tiny','compact','small','medium','large','huge','biggest'],description:'For create: the size of that world: tiny 50 m (a room or one street), compact 150 m, small 500 m, medium 1 km, large 2 km, huge 4 km, biggest 8 km. Default compact for a film or series, small for a game. A game that starts with a valley, plain, island or mountains needs small or more'},
   start_with:{type:'string',enum:Object.keys(STARTS),description:'For create, a game; default small_garden. simple and voxel have small_garden and empty only'},
   purpose:{type:'string',enum:[...PURPOSES],description:'For create, a film: a full film (default), a short clip, or stories cut into parts by themselves'},
   video_sizes:{type:'array',minItems:1,maxItems:5,items:{type:'string',enum:[...VIDEO_SIZES]},description:'For create, a film or series: wide 16:9, tall 9:16, square 1:1, portrait 4:5, cinema 21:9. The first is the main size. Default wide; tall for a clip or stories'},
@@ -120,11 +120,12 @@ export async function workspaceGenvrTool(args:Record<string,unknown>,backend:Bac
   const wrong=(kind==='game'?FILM_FIELDS:GAME_FIELDS.filter(k=>!WORLD_FIELDS.includes(k))).filter(k=>args[k]!==undefined);if(wrong.length)bad(`a ${kind} does not take: ${wrong.join(', ')}`);
   const one=<T extends string|number>(value:unknown,allowed:readonly T[],name:string,standard:T):T=>{if(value===undefined)return standard;if(!allowed.includes(value as T))bad(`${name} must be ${allowed.join(', ')}`);return value as T;};
   let spec:Record<string,unknown>;
-  const looks={simple:'blocky',realistic:'realistic',voxel:'voxel'} as const,sizes={small:'small',medium:'medium',large:'large',huge:'huge',biggest:'max'} as const;
-  const look=one(args.look,Object.keys(looks) as (keyof typeof looks)[],'look','realistic'),size=one(args.size,Object.keys(sizes) as (keyof typeof sizes)[],'size','small');
+  const looks={simple:'blocky',realistic:'realistic',voxel:'voxel'} as const,sizes={tiny:'tiny',compact:'compact',small:'small',medium:'medium',large:'large',huge:'huge',biggest:'max'} as const;
+  const look=one(args.look,Object.keys(looks) as (keyof typeof looks)[],'look','realistic'),size=one(args.size,Object.keys(sizes) as (keyof typeof sizes)[],'size',kind==='game'?'small':'compact');
   if(kind==='game'){
    const start=one(args.start_with,Object.keys(STARTS) as (keyof typeof STARTS)[],'start_with','small_garden');
    if(look!=='realistic'&&start!=='small_garden'&&start!=='empty')bad(`${look} starts with small_garden or empty`);
+   if((size==='tiny'||size==='compact')&&start!=='small_garden'&&start!=='empty')bad(`${start} needs size small or more`);
    const view=one(args.view,['3d','2d'] as const,'view','3d'),orientation=one(args.orientation,SCREENS,'orientation','landscape');
    if(args.moves!==undefined&&view!=='2d')bad('extra moves are for a 2d place; set view 2d');
    const moves=args.moves===undefined?[]:list(args.moves,MOVES,'moves'),devices=args.devices===undefined?[...DEVICES]:list(args.devices,DEVICES,'devices');if(!devices.length)bad('choose at least one device');

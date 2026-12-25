@@ -136,15 +136,15 @@ const flip = (list: string[], id: string, order: readonly string[], least = 0) =
 export function NewGame({onBack, onCreate}: {onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
   const [title, setTitle] = useState(tr('genvr.myGame')), [style, setStyle] = useState('realistic'), [starter, setStarter] = useState('small'), [custom, setCustom] = useState(false), [sizeTier, setSize] = useState('small');
   const [view, setView] = useState<'free' | 'side'>('free'), [moves, setMoves] = useState<string[]>([]), [devices, setDevices] = useState(['phone', 'tablet', 'computer', 'tv']), [orientation, setOrientation] = useState<'landscape' | 'portrait' | 'any'>('landscape');
-  const starters = STARTERS.filter(s => s.all || style === 'realistic'), size = SIZES.find(s => s.id === sizeTier)!, madeFor = DEVICES.filter(d => !d.later);
+  const starters = STARTERS.filter(s => s.all || style === 'realistic'), roomy = starter !== 'empty' && starter !== 'small', offered = SIZES.filter(s => !roomy || (s.id !== 'tiny' && s.id !== 'compact')), size = offered.find(s => s.id === sizeTier) ?? offered[0]!, madeFor = DEVICES.filter(d => !d.later);
   const line = [`${size.name}, ${size.side}`, view === 'side' ? tr('genvr.view2dSide') : '3D', devices.length === madeFor.length ? tr('genvr.allDevices') : madeFor.filter(d => devices.includes(d.id)).map(d => d.name).join(', '), SCREENS.find(s => s.id === orientation)!.name].join(' · ');
-  return <Page title={tr('genvr.newGame')} onBack={onBack} ready={!!title.trim()} onCreate={() => onCreate({kind: 'game', title: title.trim(), style, starter, sizeTier, play: {view, moves: view === 'side' ? moves : [], devices, orientation}})}>
+  return <Page title={tr('genvr.newGame')} onBack={onBack} ready={!!title.trim()} onCreate={() => onCreate({kind: 'game', title: title.trim(), style, starter, sizeTier: size.id, play: {view, moves: view === 'side' ? moves : [], devices, orientation}})}>
     <NameField label={tr('genvr.name')} value={title} onChange={setTitle} focus/>
     <Group icon="palette" label={tr('genvr.look')}><div className="genvr-tiles three" role="radiogroup" aria-label={tr('genvr.look')}>{STYLES.filter(s => !s.later).map(s => <button key={s.id} type="button" role="radio" aria-checked={style === s.id} className="genvr-tile" onClick={() => { setStyle(s.id); if (s.id !== 'realistic' && !STARTERS.find(x => x.id === starter)?.all) setStarter('small'); }}><img src={s.picture} alt=""/><b>{s.name}</b><small>{s.sub}</small></button>)}</div></Group>
     <Group icon="map" label={tr('genvr.startWith')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.startWith')}>{starters.map(s => <Chip key={s.id} radio on={starter === s.id} icon={s.icon} name={s.name()} onClick={() => setStarter(s.id)}/>)}</div></Group>
     <button type="button" className="genvr-customize" aria-expanded={custom} onClick={() => setCustom(!custom)}><UiIcon name="sliders" size={14}/><b>{tr('genvr.customizeTheWorld')}</b>{!custom && <small>{line}</small>}<span className="genvr-space"/><UiIcon name={custom ? 'chevron-down' : 'chevron'} size={14}/></button>
     {custom && <div className="genvr-custom">
-      <Group icon="expand" label={tr('genvr.size')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.size')}>{SIZES.map(s => <Chip key={s.id} radio on={sizeTier === s.id} glyph={s.icon} name={s.name} sub={tr('genvr.sizeShort', {side: s.side, players: s.players})} onClick={() => setSize(s.id)}/>)}</div></Group>
+      <Group icon="expand" label={tr('genvr.size')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.size')}>{offered.map(s => <Chip key={s.id} radio on={size.id === s.id} glyph={s.icon} name={s.name} sub={tr('genvr.sizeShort', {side: s.side, players: s.players})} onClick={() => setSize(s.id)}/>)}</div></Group>
       <div className="genvr-two">
         <Group icon="game" label={tr('genvr.howItIsPlayed')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.howItIsPlayed')}><Chip radio on={view === 'free'} icon="cube" name="3D" onClick={() => setView('free')}/><Chip radio on={view === 'side'} icon="device-landscape" name={tr('genvr.view2dSide')} onClick={() => setView('side')}/></div></Group>
         {view === 'side' && <Group icon="plus" label={tr('genvr.extraMovesInSideView')}><div className="genvr-chips">{MOVES.map(m => <Chip key={m.id} on={moves.includes(m.id)} icon={m.icon} name={m.name()} onClick={() => setMoves(flip(moves, m.id, MOVES.map(x => x.id)))}/>)}</div></Group>}
@@ -233,7 +233,7 @@ const MAX_WORLDS = 12;
 /** G20 and G21: how a film is made, and its worlds: a new empty one, or copies of games made before. */
 type Making = {way: 'world' | 'pictures'; from: 'new' | 'mine'; style: string; sizeTier: string; picked: string[]};
 function WorldChoice({value, games, onChange}: {value: Making; games: SpaceRow[]; onChange: (next: Making) => void}) {
-  const [resize, setResize] = useState(false), set = (next: Partial<Making>) => onChange({...value, ...next}), size = SIZES.find(s => s.id === value.sizeTier)!;
+  const set = (next: Partial<Making>) => onChange({...value, ...next});
   const ways = [{id: 'world' as const, icon: 'cube' as const, name: tr('genvr.inA3dWorld'), sub: tr('genvr.inA3dWorldSub')}, {id: 'pictures' as const, icon: 'image' as const, name: tr('genvr.fromPictures'), sub: tr('genvr.fromPicturesSub')}];
   return <><Group icon="film" label={tr('genvr.howDoYouMakeIt')}><div className="genvr-purposes two" role="radiogroup" aria-label={tr('genvr.howDoYouMakeIt')}>{ways.map(w => <button key={w.id} type="button" role="radio" aria-checked={value.way === w.id} className="genvr-purpose" onClick={() => set({way: w.id})}><UiIcon name={w.icon} size={20}/><span className="genvr-chip-two"><b>{w.name}</b><small>{w.sub}</small></span></button>)}</div></Group>
     {value.way === 'world' && <>
@@ -241,8 +241,7 @@ function WorldChoice({value, games, onChange}: {value: Making; games: SpaceRow[]
       {value.from === 'new' ? <>
         <Group icon="palette" label={tr('genvr.worldLook')}><div className="genvr-tiles three" role="radiogroup" aria-label={tr('genvr.worldLook')}>{STYLES.filter(s => !s.later).map(s => <button key={s.id} type="button" role="radio" aria-checked={value.style === s.id} className="genvr-tile" onClick={() => set({style: s.id})}><img src={s.picture} alt=""/><b>{s.name}</b><small>{s.sub}</small></button>)}</div></Group>
         <Sum icon="square" text={tr('genvr.startsEmpty')} hint={tr('genvr.startsEmptyHint')}/>
-        <button type="button" className="genvr-customize" aria-expanded={resize} onClick={() => setResize(!resize)}><UiIcon name="expand" size={14}/><b>{tr('genvr.sizeOfTheWorld')}</b>{!resize && <small>{size.name}, {size.side}</small>}<span className="genvr-space"/><UiIcon name={resize ? 'chevron-down' : 'chevron'} size={14}/></button>
-        {resize && <div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.sizeOfTheWorld')}>{SIZES.map(s => <Chip key={s.id} radio on={value.sizeTier === s.id} glyph={s.icon} name={s.name} sub={s.side} onClick={() => set({sizeTier: s.id})}/>)}</div>}
+        <Group icon="expand" label={tr('genvr.sizeOfTheWorld')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.sizeOfTheWorld')}>{SIZES.map(s => <Chip key={s.id} radio on={value.sizeTier === s.id} glyph={s.icon} name={s.name} sub={s.side} onClick={() => set({sizeTier: s.id})}/>)}</div></Group>
       </> : games.length ? <>
         <div className="genvr-cards genvr-pick" role="group" aria-label={tr('genvr.fromMyWorlds')}>{games.map(g => { const on = value.picked.includes(g.id), first = value.picked[0] === g.id;
           return <div key={g.id} className="genvr-pick-one" data-on={on || undefined}><button type="button" className="genvr-card" aria-pressed={on} disabled={!on && value.picked.length >= MAX_WORLDS} onClick={() => set({picked: on ? value.picked.filter(x => x !== g.id) : [...value.picked, g.id]})}>
@@ -266,7 +265,7 @@ export function NewFilm({kind, voices = NO_VOICES, works = NO_GAMES, onBack, onC
   const [seconds, setSeconds] = useState(0), [other, setOther] = useState(false), [seasons, setSeasons] = useState(1), [episodes, setEpisodes] = useState(8), [minutes, setMinutes] = useState(24);
   const most = Math.min(50, Math.floor(200 / seasons)), perSeason = Math.min(episodes, most);
   const [languages, setLanguages] = useState<FilmLang[]>(() => [firstLanguage()]);
-  const [making, setMaking] = useState<Making>({way: 'world', from: 'new', style: 'realistic', sizeTier: 'small', picked: []}), games = works.filter(w => !w.lab && (w.kind ?? 'game') === 'game');
+  const [making, setMaking] = useState<Making>({way: 'world', from: 'new', style: 'realistic', sizeTier: 'compact', picked: []}), games = works.filter(w => !w.lab && (w.kind ?? 'game') === 'game');
   const in3d = making.way === 'world', mine = in3d && making.from === 'mine', worlds = making.picked.filter(id => games.some(g => g.id === id));
   const picture = !in3d ? lookCover(look) : mine ? workCover(games.find(g => g.id === worlds[0]) ?? {id: '', title: '', style: making.style}) : STYLES.find(s => s.id === making.style)!.picture;
   const stories = kind === 'film' && purpose === 'stories', full = kind === 'film' && purpose === 'film', cut = full ? chapters(seconds) : [];
