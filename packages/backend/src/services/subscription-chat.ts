@@ -16,6 +16,19 @@ import {windowsAppCliDirs} from './windows-app-clis.js';
 import {MAX_IMAGE_BYTES,sniffImage} from './chat-images.js';
 export type SubscriptionKind=CodingAppKind;
 export const subscriptionModel=(value:unknown):value is string=>typeof value==='string'&&CODING_APP_MODEL.test(value);
+// Log registry labels and fixed categories only. A model can contain a session ID.
+const logReasons = [
+  'cli_timeout', 'cli_tool_limit', 'cli_tool_invalid', 'cli_input_invalid',
+  'cli_tool_result_too_large', 'cli_missing', 'cli_unavailable', 'not_signed_in',
+  'cli_usage_limit', 'usage_limit', 'subscription_org_blocked', 'cancelled',
+];
+export function subscriptionFailureFields(model: string | undefined, error: unknown, stopped: boolean) {
+  const message = error instanceof Error ? error.message : '';
+  const reason = stopped ? 'stopped' : /^cli_exit_-?\d{1,4}$/.test(message) ? 'cli_exit'
+    : logReasons.find(code => code === message) ?? 'unclassified';
+  return { provider: codingAppOf(model)?.modelPrefix ?? 'unknown', reason };
+}
+
 /** The coding app's own model after the slash (subscription:claude/opus, subscription:codex/gpt-6.1-sol), or undefined for its default (CORE-PICKER-02). */
 export const subscriptionVariant=(model:string):string|undefined=>model.match(/\/([a-z0-9][a-z0-9.-]{0,40})$/)?.[1];
 const CLAUDE_VARIANTS=[{id:'fable',label:'Fable'},{id:'opus',label:'Opus'},{id:'sonnet',label:'Sonnet'},{id:'haiku',label:'Haiku'}];

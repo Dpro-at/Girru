@@ -361,6 +361,10 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/RealThanhNguyxn" title="RealThanhNguyxn"><img src="https://avatars.githubusercontent.com/u/274720769?v=4&s=80" width="40" height="40" alt="RealThanhNguyxn"></a>
 <a href="https://github.com/ThanhNguyxn07" title="ThanhNguyxn07"><img src="https://avatars.githubusercontent.com/u/272073999?v=4&s=80" width="40" height="40" alt="ThanhNguyxn07"></a>
 <a href="https://github.com/lj1166" title="lj1166"><img src="https://avatars.githubusercontent.com/u/187236931?v=4&s=80" width="40" height="40" alt="lj1166"></a>
+<a href="https://github.com/Thakonkert" title="Thakonkert"><img src="https://avatars.githubusercontent.com/u/134798948?v=4&s=80" width="40" height="40" alt="Thakonkert"></a>
+<a href="https://github.com/eg-program-01" title="eg-program-01"><img src="https://avatars.githubusercontent.com/u/369305262?v=4&s=80" width="40" height="40" alt="eg-program-01"></a>
+<a href="https://github.com/zeyadsleem" title="zeyadsleem"><img src="https://avatars.githubusercontent.com/u/65178857?v=4&s=80" width="40" height="40" alt="zeyadsleem"></a>
+<a href="https://github.com/danielkangdev" title="danielkangdev"><img src="https://avatars.githubusercontent.com/u/123021563?v=4&s=80" width="40" height="40" alt="danielkangdev"></a>
 </p>
 <!-- contributors:end -->
 

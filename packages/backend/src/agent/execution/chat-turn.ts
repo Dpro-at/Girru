@@ -1,5 +1,5 @@
 import { getTranslator } from '../../i18n/index.js';
-import { notAnOllamaModel, providerNamed, storeModelParts } from '../../llm/provider-registry.js';
+import { codingAppOf, notAnOllamaModel, providerNamed, storeModelParts } from '../../llm/provider-registry.js';
 import {consumeAdmittedMemory,scopeAdmittedMemory} from './run-admission-entry.js';
 import {withRunAdmission,beforeAdmittedModel,taintRunAdmission,observeAdmittedContext,executeAdmittedTool,admittedModelStep,beforeAdmittedTools,runInputDigest} from './run-admission-entry.js';
 import { preferredTarget } from '../context/target.js';
@@ -12,7 +12,7 @@ import { frameUntrustedMemory } from '../../services/untrusted-memory-context.js
 import { narrowProjectMemory } from '../../tools/memory/project-access.js';
 
 import { currentChatRun } from '../../services/chat-run-context.js';
-import { subscriptionModel, subscriptionEnabled, runSubscription, chatImagesSeenBy } from '../../services/subscription-chat.js';
+import { subscriptionFailureFields, subscriptionModel, subscriptionEnabled, runSubscription, chatImagesSeenBy } from '../../services/subscription-chat.js';
 import { subscriptionAgentContext, subscriptionReplyPrompt } from '../../services/subscription-agent-context.js';
 import { isPilotAgent } from '../../memory/outbox/pilot.js';
 import { resolveAgentContext } from '../../agent/context/resolve.js';
@@ -447,7 +447,16 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content:'',done:true})}\n\n`);
       }catch(error){
         // CP15: a coding app that stopped leaves a short, safe reason in the log (an error code only, never its output).
-        {const m=error instanceof Error?error.message:'';if(!abort.signal.aborted&&subscriptionSource){try{const {signedInCodingApps}=await import('../../devices/ai-tool.js');if(!(await signedInCodingApps()).has(subscriptionSource.split(':').slice(0,2).join(':')))currentChatRun()?.notice?.('not_signed_in',`${subscriptionSource.includes('codex')?'Codex':subscriptionSource.includes('gemini')?'Antigravity':'Claude Code'} is not signed in on this computer. Sign in once with the button below (it opens Girru's Terminal), then try again.`);}catch{/* the error line below still shows */}}console.warn('subscription_turn_failed',subscriptionSource?.replace(/[^a-z:_-]/gi,'').slice(0,40)??'unknown',abort.signal.aborted?'stopped':/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'unclassified');}
+        if (!abort.signal.aborted && subscriptionSource) {
+          try {
+            const { signedInCodingApps } = await import('../../devices/ai-tool.js');
+            const app = codingAppOf(subscriptionSource);
+            if (app && !(await signedInCodingApps()).has(subscriptionSource.split(':').slice(0, 2).join(':'))) {
+              currentChatRun()?.notice?.('not_signed_in', `${app.name} is not signed in on this computer. Sign in once with the button below (it opens Girru's Terminal), then try again.`);
+            }
+          } catch { /* The failure is still logged below. */ }
+        }
+        console.warn('subscription_turn_failed', subscriptionFailureFields(subscriptionSource, error, abort.signal.aborted));
         // The reply keeps a short reason why it ended (timeout, exit code, tool steps used up), never a bare "stopped".
         if(!abort.signal.aborted){const m=error instanceof Error?error.message:'';currentChatRun()?.notice?.('run_stopped',codingStopText(/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'cli_failed'));}
         // CHAT-BUILD-01 stage 5 (CH10): a coding app that hit its plan limit says so before the error.

@@ -1,6 +1,7 @@
+import { CODING_APPS } from '../src/llm/provider-registry.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {subscriptionModel,subscriptionArgs,subscriptionAnswer,runSubscription} from '../src/services/subscription-chat.ts';
+import {subscriptionFailureFields,subscriptionModel,subscriptionArgs,subscriptionAnswer,runSubscription} from '../src/services/subscription-chat.ts';
 test('subscription ids and outputs accept only reviewed providers and assistant text',()=>{
  assert.equal(subscriptionModel('subscription:claude'),true);assert.equal(subscriptionModel('subscription:codex:'+'a'.repeat(32)),true);
  for(const s of ['subscription:claude:../private','subscription:other','claude-cli'])assert.equal(subscriptionModel(s),false);
@@ -92,4 +93,16 @@ test('a chat without a project folder gets its own private folder for the coding
   await removeChatWorkspace('conv-0123456789');assert.equal(existsSync(dir),false);
   await removeChatWorkspace('../../etc');
  }finally{if(old===undefined)delete process.env.DPRO_CHAT_WORKSPACES;else process.env.DPRO_CHAT_WORKSPACES=old;}
+});
+
+test('subscription failure logs omit session IDs, model variants and arbitrary error text', () => {
+  const prefix = CODING_APPS.find(app => app.app.sessions).modelPrefix;
+  const model = prefix + ':' + 'a'.repeat(32) + '/custom';
+  for (const message of ['private_value', 'bad\nline', 'cli_timeout\r', 'cli_exit_1_extra']) {
+    assert.deepEqual(subscriptionFailureFields(model, new Error(message), false),
+      { provider: prefix, reason: 'unclassified' });
+  }
+  assert.equal(subscriptionFailureFields(model, new Error('cli_exit_42'), false).reason, 'cli_exit');
+  assert.equal(subscriptionFailureFields(model, new Error('cli_timeout'), false).reason, 'cli_timeout');
+  assert.deepEqual(subscriptionFailureFields(undefined, null, true), { provider: 'unknown', reason: 'stopped' });
 });
