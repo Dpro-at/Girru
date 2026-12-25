@@ -46,6 +46,19 @@ test('only marked tool objects pass the switch; other exec tools are still refus
   assert.equal(isToolObjectAllowedByExecPolicy({ name: 'execute_code' }), false, 'built-in exec tools stay off');
 });
 
+test('only marked bundled tools that read run without an approval', async () => {
+  const { markTrustedReadTool } = await import('../src/tools/exec-policy.ts');
+  const { approvalCategory } = await import('../src/tools/approvals.ts');
+  const { changesSomething } = await import('../src/tools/registry.ts');
+  const tool = name => ({ name, execClass: true, requiresApproval: false, mcp: {} });
+  const read = markTrustedReadTool(markTrustedBundledTool(tool('mcp__genvr-local__get_film_cast')));
+  assert.equal(approvalCategory(read), null); assert.equal(changesSomething(read), false);
+  const write = markTrustedBundledTool(tool('mcp__genvr-local__film_cast'));
+  assert.equal(approvalCategory(write), 'other'); assert.equal(changesSomething(write), true);
+  assert.equal(approvalCategory({ ...read }), 'other', 'a copy still asks');
+  assert.equal(approvalCategory(markTrustedReadTool(tool('mcp__other__get_x'))), 'other', 'another program still asks');
+});
+
 test('migration recognises only managed entries and exact current or historical pinned loaders', async () => {
  const path=await import('node:path');
  const {isManagedGenvrLaunch,GENVR_PACKAGE_HASH,GENVR_ENTRY_HASHES}=await import('../src/mcp-client/bundled-genvr.ts');

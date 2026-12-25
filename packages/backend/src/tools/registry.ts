@@ -20,7 +20,7 @@ import { requiresReviewerApproval } from '../auth/verification/reviewer-quorum.j
 import { currentChatRun } from '../services/chat-run-context.js';
 import { modeFor, permissionCategory } from './agent-permissions.js';
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
-import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass } from './exec-policy.js';
+import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass, isTrustedReadTool } from './exec-policy.js';
 import { channelToolCallRefusal, isToolAllowedInChannel } from './channel-policy.js';
 import { defaultGrants, grantCallRefusal, isToolGranted, type AgentToolGrants } from './grants.js';
 import { approvalCategory, consumeApprovalTicket, isConfinedChannelReply, requestApproval } from './approvals.js';
@@ -104,7 +104,7 @@ export function autoLifts(tool: Tool, category: string): boolean {
 }
 /** CHAT-BUILD-01 stage 3: does this tool change something (files, messages, settings, money, programs)? */
 export function changesSomething(tool: Pick<Tool, 'name'> & { mcp?: unknown; execClass?: boolean; extensionId?: string }): boolean {
-  if (MODE_FREE.has(tool.name)) return false;
+  if (MODE_FREE.has(tool.name) || isTrustedReadTool(tool)) return false;
   // An extension's tool changes something unless its name says it only reads.
   if (tool.extensionId) return !/^([a-z0-9]+_)*(get|list|read|search|fetch|find|show|view|status|info|lookup|check)(_|$)/.test(tool.name);
   if (/^(board|memory)_(comment|check|checklist|trash|restore|reflect|edit|delete|forget|move)/.test(tool.name)) return true;

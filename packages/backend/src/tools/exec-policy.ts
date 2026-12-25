@@ -67,6 +67,14 @@ export function isToolExecClass(tool: { name: string; execClass?: boolean }): bo
 const trustedBundledTools = new WeakSet<object>();
 export function markTrustedBundledTool<T extends object>(tool: T): T { trustedBundledTools.add(tool); return tool; }
 
+/**
+ * GenVR's bundled tools that its own server marks as only reading. They run without an approval; every other
+ * tool of that server, and every tool of any other local program, keeps asking. Marked objects only, as above.
+ */
+const trustedReadTools = new WeakSet<object>();
+export function markTrustedReadTool<T extends object>(tool: T): T { trustedReadTools.add(tool); return tool; }
+export function isTrustedReadTool(tool: object): boolean { return trustedReadTools.has(tool) && trustedBundledTools.has(tool); }
+
 /** Like isToolAllowedByExecPolicy, but also honours the tool's own exec flag. */
 export function isToolObjectAllowedByExecPolicy(tool: { name: string; execClass?: boolean }): boolean {
   return !isToolExecClass(tool) || isExecToolsEnabled() || trustedBundledTools.has(tool);

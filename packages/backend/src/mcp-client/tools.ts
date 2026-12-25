@@ -28,7 +28,7 @@ import { MAX_DESCRIPTION_CHARS, NO_MCP_AGENTS, qualifiedToolName } from './confi
 import { callServerTool, mapMcpError, serverSecretValues, type RawCallResult } from './connection.js';
 import { validateArguments } from './schema.js';
 import { isTrustedBundledLaunch } from './bundled-genvr.js';
-import { markTrustedBundledTool } from '../tools/exec-policy.js';
+import { markTrustedBundledTool, markTrustedReadTool } from '../tools/exec-policy.js';
 import { getServerRow, getToolRowStep, isLaunchApproved, isServerActive, parseObject, toolRequiresApproval, type McpServerRow, type McpToolRow } from './store.js';
 
 const OUTPUT_OPEN = '<mcp_tool_output>';
@@ -110,7 +110,11 @@ function buildTool(server: McpServerRow, row: McpToolRow, schema: Record<string,
     execute: (params, context) => executeMcpTool(server.id, row.tool_name, params, context),
   };
   // GenVR's bundled server (bundled-genvr.ts) is the one stdio server allowed without AGENT_EXEC_TOOLS.
-  return isTrustedBundledLaunch(server) ? markTrustedBundledTool(tool) : tool;
+  if (!isTrustedBundledLaunch(server)) return tool;
+  // Its tools that only read run without asking, unless the owner made one ask.
+  const hints = parseObject(row.annotations);
+  if (hints?.readOnlyHint === true && hints.destructiveHint !== true && !toolRequiresApproval(row)) markTrustedReadTool(tool);
+  return markTrustedBundledTool(tool);
 }
 
 function failure(qualifiedName: string, code: string, message: string): ToolResult {

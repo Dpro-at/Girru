@@ -247,7 +247,7 @@ function createCharacterLibrary({ root }) {
         const data = await readSmall(path.join(dir, file), MAX_FACE); if (data) { picture = `data:${type};base64,${data.toString('base64')}`; break; }
       }
       const set = m.fromSet && typeof m.fromSet.id === 'string' && textOf(m.fromSet.name) ? { id: m.fromSet.id.slice(0, 64), name: textOf(m.fromSet.name).slice(0, 80) } : null;
-      out.push({ id: n, name: (textOf(m.name).split('__')[0].replace(/_/g, ' ').trim() || 'Avatar').slice(0, 60), ...(meta ? { body: meta.id } : {}), ...(picture ?? meta?.thumbnail ? { picture: picture ?? meta.thumbnail } : {}), ...(set ? { set } : {}) });
+      out.push({ id: n, name: (textOf(m.name).split('__')[0].replace(/_/g, ' ').trim() || 'Avatar').slice(0, 60), format: m.format, ...(meta ? { body: meta.id } : {}), ...(picture ?? meta?.thumbnail ? { picture: picture ?? meta.thumbnail } : {}), ...(set ? { set } : {}) });
       if (out.length >= MAX_PEOPLE) break;
     }
     return out;
