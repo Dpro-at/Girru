@@ -14,7 +14,7 @@ type Shape = 'wide' | 'tall' | 'square' | 'portrait' | 'cinema';
 type Purpose = 'film' | 'clip' | 'stories';
 type Seconds = 15 | 30 | 60;
 type FilmLang = {lang: string; level: 'text' | 'text_voice'};
-type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '4k'; look: string; partSeconds?: Seconds; seconds?: number; seasons?: number; episodes?: number; languages?: FilmLang[]};
+type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '4k'; look: string; partSeconds?: Seconds; seconds?: number; seasons?: number; episodes?: number; languages?: FilmLang[]; /** How many main characters and extras it begins with. */ cast?: {main: number; extras: number}};
 /** The package's NewWork: what New game, New film and New series give to its createWork. */
 export type CreateSpec =
   | {kind: 'game'; title: string; style: string; starter: string; sizeTier: string; play: {view: 'free' | 'side'; moves: string[]; devices: string[]; orientation: 'landscape' | 'portrait' | 'any'}}
@@ -264,12 +264,13 @@ export function NewFilm({kind, voices = NO_VOICES, works = NO_GAMES, onBack, onC
   // How long: a plan only. 0 = not sure yet; "Other…" types the minutes.
   const [seconds, setSeconds] = useState(0), [other, setOther] = useState(false), [seasons, setSeasons] = useState(1), [episodes, setEpisodes] = useState(8), [minutes, setMinutes] = useState(24);
   const most = Math.min(50, Math.floor(200 / seasons)), perSeason = Math.min(episodes, most);
+  const [main, setMain] = useState(3), [extras, setExtras] = useState(20);
   const [languages, setLanguages] = useState<FilmLang[]>(() => [firstLanguage()]);
   const [making, setMaking] = useState<Making>({way: 'world', from: 'new', style: 'realistic', sizeTier: 'compact', picked: []}), games = works.filter(w => !w.lab && (w.kind ?? 'game') === 'game');
   const in3d = making.way === 'world', mine = in3d && making.from === 'mine', worlds = making.picked.filter(id => games.some(g => g.id === id));
   const picture = !in3d ? lookCover(look) : mine ? workCover(games.find(g => g.id === worlds[0]) ?? {id: '', title: '', style: making.style}) : STYLES.find(s => s.id === making.style)!.picture;
   const stories = kind === 'film' && purpose === 'stories', full = kind === 'film' && purpose === 'film', cut = full ? chapters(seconds) : [];
-  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look: in3d ? '' : look, languages, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}, ...(mine ? {worlds} : in3d ? {world: {style: making.style, sizeTier: making.sizeTier}} : {})});
+  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look: in3d ? '' : look, languages, cast: {main, extras: in3d ? extras : 0}, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}, ...(mine ? {worlds} : in3d ? {world: {style: making.style, sizeTier: making.sizeTier}} : {})});
   return <Page wide title={newName(kind)} onBack={onBack} ready={!!title.trim() && (!mine || worlds.length > 0)} onCreate={create}>
     {kind === 'film' && <Group icon="flag" label={tr('genvr.whatIsItFor')}><div className="genvr-purposes" role="radiogroup" aria-label={tr('genvr.whatIsItFor')}>{PURPOSES.map(p => <button key={p.id} type="button" role="radio" aria-checked={purpose === p.id} className="genvr-purpose" onClick={() => choose(p.id)}><UiIcon name={p.icon} size={20}/><span className="genvr-chip-two"><b>{p.name()}</b><small>{p.sub()}</small></span></button>)}</div></Group>}
     <NameField label={kind === 'film' ? tr('genvr.name') : tr('genvr.seriesName')} value={title} onChange={setTitle} focus/>
@@ -288,6 +289,10 @@ export function NewFilm({kind, voices = NO_VOICES, works = NO_GAMES, onBack, onC
       <div className="genvr-seasons">{Array.from({length: seasons}, (_, s) => <div key={s}><span className="genvr-label"><UiIcon name="layers" size={13}/>{tr('genvr.seasonN', {n: s + 1})}</span>
         <div className="genvr-plan">{Array.from({length: perSeason}, (_x, i) => <span key={i} data-first={(!s && !i) || undefined}><b>{i + 1}</b></span>)}</div></div>)}</div>
       <Sum icon="series" text={`${tr('genvr.episodes', {count: seasons * perSeason})} · ${tr('genvr.inAll', {length: lengthText(seasons * perSeason * minutes * 60)})}`} hint={tr('genvr.seasonsHint')}/></>}
+    {/* G24: who is in it, as two numbers; names and looks come in the Studio. Extras stand in a 3D world. */}
+    <div className="genvr-steppers"><Stepper icon="star" label={tr('genvr.mainCharacters')} value={main} min={0} max={40} onChange={setMain}/>
+      {in3d && <Stepper icon="users" label={tr('genvr.extras')} value={extras} min={0} max={60} onChange={setExtras}/>}</div>
+    <Sum icon="paw" text={tr('genvr.namesAndLooksNext')} hint={in3d ? tr('genvr.animalsWhileBuilding') : ''}/>
     <WorldChoice value={{...making, picked: worlds}} games={games} onChange={setMaking}/>
     <Group icon="fit" label={tr('genvr.videoSizes')}>
       <div className="genvr-sizes">{SHAPES.map(s => { const on = sizes.includes(s.id), main = sizes[0] === s.id, k = Math.min(44 / s.ratio[0], 30 / s.ratio[1]);

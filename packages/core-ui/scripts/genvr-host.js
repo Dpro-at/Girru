@@ -118,6 +118,8 @@ async function studioHost(ticket){
   source:'In your Girru avatar library',
   restore:async id=>{await call('restore',{id});changed();},
   faces:async()=>(await call('faces')).faces,
+  people:async()=>(await call('people')).people,
+  store:()=>send({operation:'open-downloads'}),
   waiting:async()=>(await call('waiting')).waiting,
   waitingFile:avatar=>call('waiting-file',{avatar},true),
   // My character › Change opens Girru's avatar window; a picked library avatar becomes its GenVR character id

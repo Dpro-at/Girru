@@ -199,6 +199,8 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
         await characters.restore(input.id); return json(res, 200, { ok: true });
       }
       case '/studio-library/faces': return json(res, 200, { faces: await characters.faces() });
+      // The cast of a film: every 3D character of the library with its picture and set.
+      case '/studio-library/people': return json(res, 200, { people: await characters.people() });
       case '/studio-library/waiting': return json(res, 200, { waiting: await characters.waiting(new Set((await readIndex()).tried ?? [])) });
       case '/studio-library/waiting-file': {
         if (typeof input.avatar !== 'string' || !/^own-[a-f0-9]{10}$/.test(input.avatar)) return json(res, 400, { error: 'Invalid avatar.' });
@@ -234,7 +236,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     if (isBridge) return bridge.handle(req, res);
     if (!allowedRequest(req)) { json(res, 401, { error: 'Studio authentication required.' }); return true; }
     if (!ticketOk(req)) { json(res, 403, { error: 'The private library is for the workspace owner.' }); return true; }
-    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|waiting|waiting-file|recipes|save-recipe|undo-recipe|film-put|film-get|film-list|film-remove)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
+    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|people|waiting|waiting-file|recipes|save-recipe|undo-recipe|film-put|film-get|film-list|film-remove)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
     try { await library(req, res, pathname); } catch (e) { if (!res.headersSent) json(res, e?.status ?? 400, { error: e instanceof Error ? e.message.slice(0, 300) : 'Library request failed.', ...(typeof e?.code === 'string' && e.status ? { code: e.code } : {}) }); else res.destroy(); }
     return true;
   }

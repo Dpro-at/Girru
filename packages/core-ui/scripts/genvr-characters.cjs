@@ -30,6 +30,7 @@ const MAX_FOLDERS = 2000;
 const MAX_FACE = 200 * 1024;
 const MAX_COVER = MAX_META;
 const MAX_FACES = 120;
+const MAX_PEOPLE = 200;
 const MAX_RECIPE = 64 * 1024;
 const MAX_RECIPES = 200;
 const MAX_VERSIONS = 30;
@@ -232,6 +233,27 @@ function createCharacterLibrary({ root }) {
   }
 
   /**
+   * Every 3D character that can move, for the cast of a film in GenVR: its folder, name, small picture and the set it was
+   * downloaded with; `body` is its GenVR id once GenVR has converted it.
+   */
+  async function people() {
+    const out = [];
+    for (const n of await folders()) {
+      const dir = path.join(root, n), m = await manifest(dir);
+      if (!m || m.own !== true || m.id !== n || m.type !== '3d' || m.moves === false || !['GLB', 'VRM'].includes(m.format)) continue;
+      const meta = await metaIn(dir, n);
+      let picture;
+      for (const [file, type] of [['cover.webp', 'image/webp'], ['cover.png', 'image/png'], ['cover.jpg', 'image/jpeg']]) {
+        const data = await readSmall(path.join(dir, file), MAX_FACE); if (data) { picture = `data:${type};base64,${data.toString('base64')}`; break; }
+      }
+      const set = m.fromSet && typeof m.fromSet.id === 'string' && textOf(m.fromSet.name) ? { id: m.fromSet.id.slice(0, 64), name: textOf(m.fromSet.name).slice(0, 80) } : null;
+      out.push({ id: n, name: (textOf(m.name).split('__')[0].replace(/_/g, ' ').trim() || 'Avatar').slice(0, 60), ...(meta ? { body: meta.id } : {}), ...(picture ?? meta?.thumbnail ? { picture: picture ?? meta.thumbnail } : {}), ...(set ? { set } : {}) });
+      if (out.length >= MAX_PEOPLE) break;
+    }
+    return out;
+  }
+
+  /**
    * Copies characters saved by older versions (index entries + <state>/user-library/<id>.glb) into the library,
    * once. Old files stay. Returns how many were copied.
    */
@@ -344,7 +366,7 @@ function createCharacterLibrary({ root }) {
     catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw e; }
   }
 
-  return { root, list, has, get, put, forget, restore, waiting, waitingFile, faces, moveIn, recipes, saveRecipe, undoRecipe };
+  return { root, list, has, get, put, forget, restore, waiting, waitingFile, faces, people, moveIn, recipes, saveRecipe, undoRecipe };
 }
 
 module.exports = { createCharacterLibrary, avatarLibraryRoot, glbHasSkin, CHARACTER_ID };

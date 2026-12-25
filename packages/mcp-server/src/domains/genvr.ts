@@ -20,7 +20,7 @@ const PURPOSES=['film','clip','stories'] as const;
 const VIDEO_SIZES=['wide','tall','square','portrait','cinema'] as const;
 const QUALITIES=['hd','fullhd','4k'] as const;
 const PARTS=[15,30,60] as const;
-const GAME_FIELDS=['look','view','moves','orientation','devices','size','start_with'],FILM_FIELDS=['purpose','video_sizes','quality','part_seconds','film_look','episode','length_minutes','seasons','episodes','languages','made_in','worlds'];
+const GAME_FIELDS=['look','view','moves','orientation','devices','size','start_with'],FILM_FIELDS=['purpose','video_sizes','quality','part_seconds','film_look','episode','length_minutes','seasons','episodes','languages','made_in','worlds','main_characters','extras'];
 /** A film in a 3D world also takes the look and size of its new world. */
 const WORLD_FIELDS=['look','size'];
 /** Film languages; true: a free voice speaks it. */
@@ -57,6 +57,8 @@ export const workspaceGenvrDefinition={
   made_in:{type:'string',enum:['3d_world','pictures'],description:'For create, a film or series: filmed in a 3D world (default; a new, empty, flat one in look and size, or the owner\'s own games in worlds) or made from pictures (default when film_look is given)'},
   worlds:{type:'array',minItems:1,maxItems:12,items:{type:'string',maxLength:128},description:'For create, a film or series in 3D: space ids of the owner\'s games (list, work_kind game). The film gets copies, the first one opens; the games stay as they are. Later worlds, opening one and the world of each scene: the live Studio tool film_worlds'},
   episode:{type:'string',minLength:1,maxLength:80,description:'For create, a series: name of the first episode; default Episode 1'},
+  main_characters:{type:'integer',minimum:0,maximum:40,description:'For create, how many main characters the film or series begins with (none without it). They wait for names and looks: in the open Studio with film_cast and cast.set, or in its Avatar tab'},
+  extras:{type:'integer',minimum:0,maximum:60,description:'For create in a 3d_world, how many people are in the background (none without it). They wait for looks and a place in the Studio: film_cast, or Items › People. Animals are added there too'},
   length_minutes:{type:'number',minimum:0.2,maximum:240,description:'For create, the planned length: of a full film (more than 10 minutes is divided into chapters of at most 10 minutes), or of one episode of a series (at most 60). It is a plan and can change later'},
   seasons:{type:'integer',minimum:1,maximum:10,description:'For create, a series; default 1'},
   episodes:{type:'integer',minimum:1,maximum:50,description:'For create, a series: episodes in each season; default 1. At most 200 in all seasons together'},
@@ -91,7 +93,7 @@ const list=<T extends string>(value:unknown,allowed:readonly T[],name:string)=>{
 
 function summary(doc:Doc,names:Map<string,string>){
  const p=doc.project,play=p.play??{},game=p.world?.game;
- return {space_id:p.id,title:p.title,...(KINDS.includes(p.kind)?{work_kind:p.kind}:{}),...(p.film&&p.kind!=='game'?{started_as:{purpose:p.film.purpose,video_sizes:p.film.sizes,quality:p.film.quality,film_look:p.film.look||null,...(p.film.partSeconds?{part_seconds:p.film.partSeconds}:{}),...(p.film.episode?{episode:p.film.episode}:{}),...(Array.isArray(p.film.languages)?{languages:p.film.languages.map((l:any)=>({language:l.lang,voice:l.level==='text_voice'}))}:{})}}:{}),look:p.world?.style?.base??null,size:p.world?.sizeTier??null,...(p.worlds?{worlds:p.worlds.list.map((w:any)=>({world_id:w.id,title:w.title,look:(w.world??p.world)?.style?.base??null,open:w.id===p.worlds.current}))}:{}),
+ return {space_id:p.id,title:p.title,...(KINDS.includes(p.kind)?{work_kind:p.kind}:{}),...(p.film&&p.kind!=='game'?{started_as:{purpose:p.film.purpose,video_sizes:p.film.sizes,quality:p.film.quality,film_look:p.film.look||null,...(p.film.partSeconds?{part_seconds:p.film.partSeconds}:{}),...(p.film.cast?{main_characters:p.film.cast.main??0,extras:p.film.cast.extras??0}:{}),...(p.film.episode?{episode:p.film.episode}:{}),...(Array.isArray(p.film.languages)?{languages:p.film.languages.map((l:any)=>({language:l.lang,voice:l.level==='text_voice'}))}:{})}}:{}),look:p.world?.style?.base??null,size:p.world?.sizeTier??null,...(p.worlds?{worlds:p.worlds.list.map((w:any)=>({world_id:w.id,title:w.title,look:(w.world??p.world)?.style?.base??null,open:w.id===p.worlds.current}))}:{}),
   play:{view:play.view==='side'?'2d':'3d',moves:play.view==='side'?(play.moves??[]):[],orientation:play.orientation??null,devices:play.devices??[]},
   game:game?{on:true,teams:game.teams?.mode==='two'?'two':'none',friendly_fire:!!game.teams?.friendlyFire,match_minutes:(game.match?.durationSec??300)/60,players_to_start:game.match?.minPlayers??2,health:game.health?.max??100,back_in_seconds:game.respawn?.delaySec??3,score_to_win:game.score?.goal??null,made_in_studio:['counters','rules','hud'].filter(k=>Array.isArray(game[k])&&game[k].length)}:{on:false},
   agents:doc.agents.map(a=>({id:a.id,name:names.get(a.id)??a.id})),revision:doc.revision};
@@ -154,8 +156,10 @@ export async function workspaceGenvrTool(args:Record<string,unknown>,backend:Bac
    if(film_look!==''&&!(((await backend.request('GET','/api/genvr/looks'))?.looks??[]) as {id:string}[]).some(l=>l.id===film_look))bad('film_look is not one of the ids in film_looks');
    const rows=args.languages as {language?:unknown;voice?:unknown}[]|undefined;if(rows!==undefined&&(!Array.isArray(rows)||!rows.length||rows.some(r=>!r||typeof r.language!=='string'||!Object.hasOwn(LANGUAGES,r.language)||(r.voice!==undefined&&typeof r.voice!=='boolean'))||new Set(rows.map(r=>r.language)).size!==rows.length))bad(`languages must use each at most once: ${Object.keys(LANGUAGES).join(', ')}`);
    const languages=rows?.map(r=>({lang:r.language,level:(r.voice??LANGUAGES[r.language as string])?'text_voice':'text'}));
+   const count=(value:unknown,max:number,name:string)=>{if(value===undefined)return 0;if(!Number.isInteger(value)||(value as number)<0||(value as number)>max)bad(`${name} must be 0 to ${max}`);return value as number;};
+   const main=count(args.main_characters,40,'main_characters'),extras=count(args.extras,60,'extras');if(extras&&made_in==='pictures')bad('extras are for a film in a 3d_world');
    const episode=args.episode===undefined?'Episode 1':typeof args.episode==='string'?args.episode.trim():'';if(kind==='series'&&(!episode||episode.length>80))bad('episode must be 1 to 80 characters');
-   spec={kind,title,film:{purpose,sizes:chosen,quality,look:film_look,...(languages?{languages}:{}),...(purpose==='stories'?{partSeconds:one(args.part_seconds,PARTS,'part_seconds',15)}:{}),...(minutes!==undefined?{seconds:Math.round((minutes as number)*60)}:{}),...(kind==='series'?{episode,...(args.seasons!==undefined?{seasons}:{}),...(args.episodes!==undefined?{episodes}:{})}:{})},...(own?{worlds:own}:made_in==='3d_world'?{world:{style:looks[look],sizeTier:sizes[size]}}:{})};
+   spec={kind,title,film:{purpose,sizes:chosen,quality,look:film_look,...(languages?{languages}:{}),...(main||extras?{cast:{main,extras}}:{}),...(purpose==='stories'?{partSeconds:one(args.part_seconds,PARTS,'part_seconds',15)}:{}),...(minutes!==undefined?{seconds:Math.round((minutes as number)*60)}:{}),...(kind==='series'?{episode,...(args.seasons!==undefined?{seasons}:{}),...(args.episodes!==undefined?{episodes}:{})}:{})},...(own?{worlds:own}:made_in==='3d_world'?{world:{style:looks[look],sizeTier:sizes[size]}}:{})};
   }
   const made=await backend.request('POST','/api/genvr/projects',spec);
   return {message:`${title} is made: a private ${kind} on this computer. It is built in the Studio.`,data:summary(await load(made.id),new Map((await roster()).map(a=>[a.id,a.name])))};
