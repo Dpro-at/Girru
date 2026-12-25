@@ -26,6 +26,8 @@ const b64len = bytes => Math.ceil(bytes / 3) * 4;
 export const AVATAR_SET_RESPONSE = b64len(AVATAR_SET_OPTION_BYTES) + 64 * 1024;
 export const AVATAR_SET_ERRORS = ['offline', 'store_unavailable', 'file_mismatch', 'too_large', 'no_space', 'too_old', 'not_allowed', 'genvr_missing', 'not_found', 'busy'];
 const STATES = ['downloading', 'checking', 'installing', 'done', 'failed', 'cancelled'];
+/** The licences a set's maker may choose; private-preview is only for a list on the owner's own computer. */
+export const AVATAR_SET_LICENCES = ['own-art', 'CC0-1.0', 'CC-BY-4.0', 'private-preview'];
 const LIMITS = { sets: 200, characters: 64, styles: 16, options: 256, clips: 64 };
 
 const record = x => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -85,7 +87,7 @@ function option(o, headOnly) {
 /** One set as the page draws it; anything that does not fit drops the set (never a half-drawn card). */
 export function avatarSet(x) {
   if (!record(x) || !id(x.id) || x.kind !== 'avatar' || x.type !== '3d-set') return null;
-  if (!text(x.name, 80) || !text(x.summary, 200) || !text(x.version, 20) || !text(x.updated, 10) || !text(x.maker, 80) || !['CC0-1.0','private-preview'].includes(x.license) || !id(x.cover)) return null;
+  if (!text(x.name, 80) || !text(x.summary, 200) || !text(x.version, 20) || !text(x.updated, 10) || !text(x.maker, 80) || !AVATAR_SET_LICENCES.includes(x.license) || !id(x.cover)) return null;
   if (!record(x.owner) || !id(x.owner.id) || !text(x.owner.name, 80)) return null;
   if (!record(x.source) || !text(x.source.designer, 80) || !HTTPS.test(x.source.url ?? '') || !text(x.source.license, 40)) return null;
   if (!record(x.abilities) || !['bodyMoves', 'expressions', 'mouth'].every(k => typeof x.abilities[k] === 'boolean')) return null;

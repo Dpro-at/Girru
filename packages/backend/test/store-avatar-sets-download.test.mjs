@@ -71,8 +71,7 @@ const set = {id:'pilot',kind:'avatar',type:'3d-set',name:'Pilot',summary:'Comple
   pictures:Object.fromEntries(names.map(id => [id,listed(`pilot/pictures/${id}.png`,picture)]))};
 const items = [set], real = process.env.GIRRU_TEST_AVATAR_SETS_DIR;
 if (real) for (const item of JSON.parse(readFileSync(path.join(real,'avatar-sets.json'),'utf8')).items) {
-  // Only this in-memory test list carries a public licence; the sets themselves stay private.
-  items.push({...item,license:'CC0-1.0',source:{...item.source,license:'CC0-1.0'}});
+  items.push(item);
   for (const file of [...item.options,...Object.values(item.pictures)]) files.set(file.file,readFileSync(path.join(real,file.file)));
 }
 const indexText = JSON.stringify({schema:1,items});

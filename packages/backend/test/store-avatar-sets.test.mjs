@@ -92,3 +92,14 @@ test('a private set may hold complete characters with their own moves', () => {
   complete.options[0].clips = [];
   assert.throws(() => parse(complete),{code:'file_mismatch'});
 });
+
+test('the maker of a set chooses one of the Store licences', () => {
+  const read = (license, source = license) => {
+    const chosen = structuredClone(set);
+    chosen.license = license; chosen.source.license = source;
+    return service.parseAvatarSetsCatalogue(JSON.stringify({schema:1,items:[chosen]}))[0].license;
+  };
+  for (const license of ['own-art','CC0-1.0','CC-BY-4.0']) assert.equal(read(license),license);
+  for (const license of ['private-preview','CC-BY-NC-4.0',undefined]) assert.throws(() => read(license),{code:'file_mismatch'});
+  assert.throws(() => read('own-art','CC0-1.0'),{code:'file_mismatch'});
+});

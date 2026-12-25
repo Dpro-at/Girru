@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isBinaryGltf, MAX_MODEL_BYTES, sniffAvatarImage } from './agent-avatar.js';
 import { checkedAgentDirectory, validAgentFileId } from './agent-files.js';
-import { importStoreSetModel, listLibrary, useLibraryAvatar } from './avatar-library.js';
+import { importStoreSetModel, listLibrary, SET_LICENSES, useLibraryAvatar, type SetLicense } from './avatar-library.js';
 import { readRegularFile } from './read-regular-file.js';
 import { readSignatureState, storeBase, writeSignatureState } from './store-repo.js';
 import { checkStoreSignature, type StoreSignatureState } from '../security/qsl/store-signature.js';
@@ -28,7 +28,7 @@ type Style = { id: string; name: string; thumb: string };
 type Character = { id: string; name: string; thumb: string; gender?: 'man' | 'woman'; styles: Style[] };
 type SetItem = {
   id: string; kind: 'avatar'; type: '3d-set'; name: string; summary: string; version: string; updated: string;
-  owner: {id: 'girru'; name: 'Girru'}; maker: string; license: 'CC0-1.0' | 'private-preview'; source: {designer: string; url: string; license: 'CC0-1.0' | 'private-preview'};
+  owner: {id: 'girru'; name: 'Girru'}; maker: string; license: SetLicense; madeWithAI?: boolean; source: {designer: string; url: string; license: SetLicense};
   cover: string; abilities: {bodyMoves: boolean; expressions: boolean; mouth: boolean};
   characters: Character[]; options: Option[]; pictures: Record<string, File>;
 };
@@ -55,7 +55,8 @@ export function parseAvatarSetsCatalogue(text: string, allowPrivatePortraits = f
   for (const set of items as SetItem[]) {
     const privatePortrait = allowPrivatePortraits && set?.license === 'private-preview';
     if (!set || !validId(set.id) || ids.has(set.id) || set.kind !== 'avatar' || set.type !== '3d-set' ||
-        set.owner?.id !== 'girru' || set.owner.name !== 'Girru' || (set.license !== 'CC0-1.0' && !privatePortrait) ||
+        set.owner?.id !== 'girru' || set.owner.name !== 'Girru' || (!(SET_LICENSES as readonly string[]).includes(set.license) && !privatePortrait) ||
+        (set.madeWithAI !== undefined && typeof set.madeWithAI !== 'boolean') ||
         !validText(set.name,80) || !validText(set.summary,200) || !validText(set.maker,80) ||
         !VERSION.test(set.version) || !/^\d{4}-\d{2}-\d{2}$/.test(set.updated) ||
         set.source?.designer !== set.maker || set.source.license !== set.license || !/^https:\/\/[^\s<>"']{1,300}$/.test(set.source.url) ||
@@ -304,7 +305,7 @@ export async function startAvatarSetInstall(owner: string, setId: string, option
         const style = c.styles.find(value => value.id === option.style);
         await importStoreSetModel(target,bytes,{
           name:[c.name,style?.name].filter(Boolean).join(' · '),maker:set.maker,source:set.source,
-          portrait:!set.abilities.bodyMoves,
+          portrait:!set.abilities.bodyMoves,madeWithAI:set.madeWithAI,
           version:set.version,updated:set.updated,fromSet:{id:set.id,name:set.name,option:option.id,character:option.character,style:option.style},
         });
       }

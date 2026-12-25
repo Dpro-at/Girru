@@ -396,11 +396,21 @@ export function gltfHasSkin(data: Buffer): boolean {
   } catch { return false; }
 }
 
+/** The licences a set's maker may choose, the same three as for the Store's other avatars. */
+export const SET_LICENSES = ['own-art','CC0-1.0','CC-BY-4.0'] as const;
+export type SetLicense = typeof SET_LICENSES[number] | 'private-preview';
+const LICENSE_WORDS: Record<SetLicense,string> = {
+  'own-art': "The designer's own art. You may use it for your own agents in Girru and GenVR. You may not sell it or publish it on its own.",
+  'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/ (name the designer)',
+  'private-preview': 'Private local preview. Redistribution is pending rights verification.',
+};
+
 /** Install a checked Store option through the same library layout that the GLB player uses. */
 export async function importStoreSetModel(id: string, bytes: Buffer, metadata: {
   name: string; maker: string; version: string; updated: string; fromSet: FromSet;
-  source: {designer: string; url: string; license: 'CC0-1.0' | 'private-preview'};
-  portrait?: boolean;
+  source: {designer: string; url: string; license: SetLicense};
+  portrait?: boolean; madeWithAI?: boolean;
 }) {
   if (!OWN_ID.test(id) || !avatarSetOrigin(metadata.fromSet) ||
       bytes.length > MAX_MODEL_BYTES || !isBinaryGltf(bytes)) throw new AvatarError(400,'invalid_avatar');
@@ -411,8 +421,8 @@ export async function importStoreSetModel(id: string, bytes: Buffer, metadata: {
   const manifest = {schema:1,kind:'avatar',id,type:'3d',name:metadata.name,maker:metadata.maker,own:true,
     version:metadata.version,updated:metadata.updated,fromSet:metadata.fromSet,source:metadata.source,
     owner:{id:'girru',name:'Girru'},figure:'person',portrays:'fictional',license:metadata.source.license,
-    madeWithAI:false,style:'painted-3d',framing:metadata.portrait ? 'head' : 'full-body',format:'GLB',moves:!metadata.portrait,expressions:[]};
-  const credit = `# Attribution and license\n\nOriginal designer: ${metadata.source.designer}\n\nSource: ${metadata.source.url}\n\nLicense: ${metadata.source.license === 'private-preview' ? 'Private local preview. Redistribution is pending rights verification.' : 'https://creativecommons.org/publicdomain/zero/1.0/'}\n\nPublisher: Girru.\n`;
+    madeWithAI:metadata.madeWithAI === true,style:'painted-3d',framing:metadata.portrait ? 'head' : 'full-body',format:'GLB',moves:!metadata.portrait,expressions:[]};
+  const credit = `# Attribution and license\n\nOriginal designer: ${metadata.source.designer}\n\nSource: ${metadata.source.url}\n\nLicense: ${LICENSE_WORDS[metadata.source.license]}\n\nPublisher: Girru.\n`;
   try {
     await fs.writeFile(path.join(temporary,'model.glb'),bytes,{flag:'wx',mode:0o600});
     await fs.writeFile(path.join(temporary,'avatar.json'),JSON.stringify(manifest,null,2),{flag:'wx',mode:0o600});

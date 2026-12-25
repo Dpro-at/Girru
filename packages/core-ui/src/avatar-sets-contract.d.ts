@@ -1,10 +1,12 @@
 export type AvatarSetError = 'offline' | 'store_unavailable' | 'file_mismatch' | 'too_large' | 'no_space' | 'too_old' | 'not_allowed' | 'genvr_missing' | 'not_found' | 'busy';
+export type AvatarSetLicence = 'own-art' | 'CC0-1.0' | 'CC-BY-4.0' | 'private-preview';
+export declare const AVATAR_SET_LICENCES: AvatarSetLicence[];
 export type AvatarSetStyle = { id: string; name: string; thumb: string };
 export type AvatarSetCharacter = { id: string; name: string; gender?: 'man' | 'woman'; thumb: string; styles: AvatarSetStyle[] };
 export type AvatarSetOption = { id: string; character: string; style: string | null; size: number; clips: string[]; moves: { idle: string; walk: string; run: string } | null };
 export type AvatarSet = {
   id: string; kind: 'avatar'; type: '3d-set'; name: string; summary: string; version: string; updated: string;
-  owner: { id: string; name: string }; maker: string; license: 'CC0-1.0' | 'private-preview';
+  owner: { id: string; name: string }; maker: string; license: AvatarSetLicence;
   source: { designer: string; url: string; license: string }; cover: string;
   abilities: { bodyMoves: boolean; expressions: boolean; mouth: boolean };
   characters: AvatarSetCharacter[]; options: AvatarSetOption[];

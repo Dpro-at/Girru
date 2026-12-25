@@ -41,7 +41,8 @@ test('only the agreed calls pass, with the agreed bodies', () => {
 
 test('a set passes only whole: bad options, unknown skins and missing moves drop it', () => {
   assert.equal(avatarSet(kenney).options.length, 3);
-  assert.equal(avatarSet({ ...kenney, license: 'CC-BY-4.0' }), null);
+  for (const license of ['own-art', 'CC-BY-4.0']) assert.equal(avatarSet({ ...kenney, license }).license, license);
+  assert.equal(avatarSet({ ...kenney, license: 'CC-BY-NC-4.0' }), null);
   assert.equal(avatarSet({ ...kenney, source: { ...kenney.source, url: 'http://kenney.nl' } }), null);
   assert.equal(avatarSet({ ...kenney, options: [{ ...kenney.options[0], style: 'skater' }] }), null);
   assert.equal(avatarSet({ ...kenney, options: [{ ...kenney.options[0], style: null }] }), null);
