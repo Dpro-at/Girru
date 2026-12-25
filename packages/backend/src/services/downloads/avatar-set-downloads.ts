@@ -10,7 +10,7 @@ import { DOWNLOAD_ID, parseDownloadList, type DownloadItem } from './download-li
 
 const PREFIX = 'avatar-set-';
 /** How long the Downloads page waits for the Store before it shows what it already knows. */
-const WAIT_MS = 1500, POLL_MS = 150, AGAIN_MS = 30_000;
+const SHARE_MS = 5000, WAIT_MS = 1500, POLL_MS = 150, AGAIN_MS = 30_000;
 /** Plain words for the owner, as in the set window; the Creative Commons text itself is the terms link. */
 const LICENCE: Record<SetLicense, { words: string; terms?: string }> = {
   'CC0-1.0': { words: 'Open to everyone: use, change and share it, also in your own products.', terms: 'https://creativecommons.org/publicdomain/zero/1.0/' },
@@ -36,6 +36,14 @@ export function avatarSetItem(set: Pick<Sets[number], 'id' | 'name' | 'summary' 
 /** Adds a row and its handler for every set of the Store list that has none yet; rows are only added, never moved. */
 export function avatarSetDownloads(list: DownloadItem[], handlers: Record<string, DownloadHandler>) {
   const runs = new Map<string, Run>();
+  // The page asks every second while something moves; the avatar library has hundreds of files, so all rows share one read.
+  let shared: { at: number; items: Promise<Sets> } | null = null;
+  const now = async (id: string) => {
+    if (!shared || Date.now() - shared.at > SHARE_MS) shared = { at: Date.now(), items: listAvatarSets().then(list => list.items) };
+    const set = (await shared.items).find(item => item.id === id);
+    if (!set) throw new Error('unavailable');
+    return set;
+  };
   let checked = 0, asking: Promise<void> | null = null;
 
   async function getAll(id: string, run: Run) {
@@ -62,7 +70,7 @@ export function avatarSetDownloads(list: DownloadItem[], handlers: Record<string
     async status() {
       const run = runs.get(id);
       if (run?.state === 'downloading') return { ...run };
-      const set = await readAvatarSet(id), left = missing(set);
+      const set = await now(id), left = missing(set);
       if (!left.length) return { state: 'added', size: sizeOf(set.options) };
       // Only what is still to come: characters already here are not got again.
       return run ? { ...run, size: sizeOf(left), received: 0 } : { state: 'available', size: sizeOf(left) };
@@ -71,7 +79,7 @@ export function avatarSetDownloads(list: DownloadItem[], handlers: Record<string
       if (runs.get(id)?.state === 'downloading') return;
       const run: Run = { state: 'downloading', received: 0, size: 0 };
       runs.set(id, run);
-      void getAll(id, run).then(() => { runs.delete(id); }, (error: unknown) => {
+      void getAll(id, run).finally(() => { shared = null; }).then(() => { runs.delete(id); }, (error: unknown) => {
         runs.set(id, { ...run, state: 'failed', reason: error instanceof Error ? error.message : 'failed' });
       });
     },

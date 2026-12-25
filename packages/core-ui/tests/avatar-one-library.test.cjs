@@ -84,3 +84,9 @@ test('an agent with its own 3D file gets the GenVR view, its card picture on sma
  const html=renderToStaticMarkup(React.createElement(GenVRAvatar,{file:{client,agentId:'raven'},picture:a.images.picture,name:'Raven',size:200}));
  assert.match(html,/src="\/genvr\/avatar\.html#/);assert.match(html,/genvr-avatar-still/);assert.doesNotMatch(html,/next update/);
 });
+
+test('the big view takes the focus once, not on every render (a 3D frame made the window lose and get it without end)',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/AvatarStage.tsx'),'utf8');
+ const effect=/back\.current = document\.activeElement[\s\S]*?\n  \}, (\[[^\]]*\])\);/.exec(src);
+ assert.equal(effect?.[1],'[]');
+});

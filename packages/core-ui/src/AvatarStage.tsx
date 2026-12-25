@@ -92,14 +92,16 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
     return () => { alive = false; };
   }, [client, agentId]);
 
-  // Focus moves into the view; Esc closes it and focus goes back where it was.
+  // Focus moves into the view once; Esc closes it and focus goes back where it was. It must not run again on every
+  // render: taking the focus back from the 3D frame each time made the window lose and get it in an endless loop.
+  const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
     back.current = document.activeElement as HTMLElement | null;
     panel.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus();
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); close.current(); } };
     window.addEventListener('keydown', esc);
     return () => { window.removeEventListener('keydown', esc); back.current?.focus?.(); };
-  }, [onClose]);
+  }, []);
 
   const move = (items: Expression[], now: string, set: (id: string) => void, group: string) => (e: ReactKeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

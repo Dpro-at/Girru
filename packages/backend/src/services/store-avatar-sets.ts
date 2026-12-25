@@ -171,14 +171,17 @@ async function catalogue(): Promise<SetItem[]> {
 }
 
 const libraryId = (set: SetItem, option: Option) => 'own-' + digest(Buffer.from(`${set.id}/${option.id}/${set.version}/${option.sha256}`)).slice(0,10);
-async function publicSet(set: SetItem) {
-  const installed = new Set((await listLibrary()).filter(a => a.fromSet?.id === set.id).map(a => a.id));
+async function publicSet(set: SetItem, library?: Awaited<ReturnType<typeof listLibrary>>) {
+  const installed = new Set((library ?? await listLibrary()).filter(a => a.fromSet?.id === set.id).map(a => a.id));
   const {pictures: _pictures, options, ...meta} = set;
   return { ...meta, options: options.map(({file: _file, sha256: _hash, ...option}) => option),
     installed: options.flatMap(o => installed.has(libraryId(set,o)) ? [{option:o.id,libraryId:libraryId(set,o)}] : []) };
 }
 
-export async function listAvatarSets() { return {items:await Promise.all((await catalogue()).map(publicSet))}; }
+export async function listAvatarSets() {
+  const sets = await catalogue(), library = sets.length ? await listLibrary() : []; // read once for all sets
+  return {items:await Promise.all(sets.map(set => publicSet(set,library)))};
+}
 async function getSet(id: string) {
   if (!validId(id)) throw missing();
   const set = (await catalogue()).find(s => s.id === id);
