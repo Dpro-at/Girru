@@ -18,7 +18,7 @@ type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '
 /** The package's NewWork: what New game, New film and New series give to its createWork. */
 export type CreateSpec =
   | {kind: 'game'; title: string; style: string; starter: string; sizeTier: string; play: {view: 'free' | 'side'; moves: string[]; devices: string[]; orientation: 'landscape' | 'portrait' | 'any'}}
-  | {kind: 'film' | 'series'; title: string; film: FilmStart};
+  | {kind: 'film' | 'series'; title: string; film: FilmStart; /** A new, empty world. */ world?: {style: string; sizeTier: string}; /** Copies of these games, the first one opens. */ worlds?: string[]};
 
 const kindName = (kind: WorkKind) => kind === 'film' ? tr('genvr.kindFilm') : kind === 'series' ? tr('genvr.kindSeries') : tr('genvr.kindGame');
 const newName = (kind: WorkKind) => kind === 'film' ? tr('genvr.newFilm') : kind === 'series' ? tr('genvr.newSeries') : tr('genvr.newGame');
@@ -228,9 +228,34 @@ function LanguagePicker({value, voices, onChange}: {value: FilmLang[]; /** Langu
   </Group>;
 }
 
+/** The package's FILM_WORLD_LIMIT. */
+const MAX_WORLDS = 12;
+/** G20 and G21: how a film is made, and its worlds: a new empty one, or copies of games made before. */
+type Making = {way: 'world' | 'pictures'; from: 'new' | 'mine'; style: string; sizeTier: string; picked: string[]};
+function WorldChoice({value, games, onChange}: {value: Making; games: SpaceRow[]; onChange: (next: Making) => void}) {
+  const [resize, setResize] = useState(false), set = (next: Partial<Making>) => onChange({...value, ...next}), size = SIZES.find(s => s.id === value.sizeTier)!;
+  const ways = [{id: 'world' as const, icon: 'cube' as const, name: tr('genvr.inA3dWorld'), sub: tr('genvr.inA3dWorldSub')}, {id: 'pictures' as const, icon: 'image' as const, name: tr('genvr.fromPictures'), sub: tr('genvr.fromPicturesSub')}];
+  return <><Group icon="film" label={tr('genvr.howDoYouMakeIt')}><div className="genvr-purposes two" role="radiogroup" aria-label={tr('genvr.howDoYouMakeIt')}>{ways.map(w => <button key={w.id} type="button" role="radio" aria-checked={value.way === w.id} className="genvr-purpose" onClick={() => set({way: w.id})}><UiIcon name={w.icon} size={20}/><span className="genvr-chip-two"><b>{w.name}</b><small>{w.sub}</small></span></button>)}</div></Group>
+    {value.way === 'world' && <>
+      <Group icon="map" label={tr('genvr.world')}><Segments label={tr('genvr.world')} value={value.from} onChange={from => set({from})} options={[{id: 'new', name: tr('genvr.newWorld'), icon: 'plus'}, {id: 'mine', name: tr('genvr.fromMyWorlds'), icon: 'folder'}]}/></Group>
+      {value.from === 'new' ? <>
+        <Group icon="palette" label={tr('genvr.worldLook')}><div className="genvr-tiles three" role="radiogroup" aria-label={tr('genvr.worldLook')}>{STYLES.filter(s => !s.later).map(s => <button key={s.id} type="button" role="radio" aria-checked={value.style === s.id} className="genvr-tile" onClick={() => set({style: s.id})}><img src={s.picture} alt=""/><b>{s.name}</b><small>{s.sub}</small></button>)}</div></Group>
+        <Sum icon="square" text={tr('genvr.startsEmpty')} hint={tr('genvr.startsEmptyHint')}/>
+        <button type="button" className="genvr-customize" aria-expanded={resize} onClick={() => setResize(!resize)}><UiIcon name="expand" size={14}/><b>{tr('genvr.sizeOfTheWorld')}</b>{!resize && <small>{size.name}, {size.side}</small>}<span className="genvr-space"/><UiIcon name={resize ? 'chevron-down' : 'chevron'} size={14}/></button>
+        {resize && <div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.sizeOfTheWorld')}>{SIZES.map(s => <Chip key={s.id} radio on={value.sizeTier === s.id} glyph={s.icon} name={s.name} sub={s.side} onClick={() => set({sizeTier: s.id})}/>)}</div>}
+      </> : games.length ? <>
+        <div className="genvr-cards genvr-pick" role="group" aria-label={tr('genvr.fromMyWorlds')}>{games.map(g => { const on = value.picked.includes(g.id), first = value.picked[0] === g.id;
+          return <div key={g.id} className="genvr-pick-one" data-on={on || undefined}><button type="button" className="genvr-card" aria-pressed={on} disabled={!on && value.picked.length >= MAX_WORLDS} onClick={() => set({picked: on ? value.picked.filter(x => x !== g.id) : [...value.picked, g.id]})}>
+            <span className="genvr-pic"><Cover src={workCover(g)} icon="game"/><span className="genvr-kind"><UiIcon name="game" size={13}/>{kindName('game')}</span>{on && <span className="genvr-tick"><UiIcon name="check" size={13}/></span>}</span><b dir="auto">{g.title}</b><small>{workLine(g)}</small></button>
+            {on && value.picked.length > 1 && (first ? <span className="genvr-main"><UiIcon name="star" size={10}/>{tr('genvr.opensFirst')}</span> : <button type="button" className="link-button genvr-with-icon" onClick={() => set({picked: [g.id, ...value.picked.filter(x => x !== g.id)]})}><UiIcon name="star" size={12}/>{tr('genvr.openFirst')}</button>)}</div>; })}</div>
+        <Sum icon="copy" text={value.picked.length ? tr('genvr.worldsInThisFilm', {count: value.picked.length}) : tr('genvr.chooseAWorld')} hint={tr('genvr.worldsInThisFilmHint')}/>
+      </> : <Sum icon="info" text={tr('genvr.noWorldsYet')} hint={tr('genvr.noWorldsYetHint')}/>}
+    </>}</>;
+}
+
 /** G6, G7, G13 and G14: a film or a series: what it is for, its name, how long it is, video sizes (one or more), look, languages (last, so the list can grow). */
-const NO_VOICES: ReadonlySet<string> = new Set();
-export function NewFilm({kind, voices = NO_VOICES, onBack, onCreate}: {kind: 'film' | 'series'; voices?: ReadonlySet<string>; onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
+const NO_VOICES: ReadonlySet<string> = new Set(), NO_GAMES: SpaceRow[] = [];
+export function NewFilm({kind, voices = NO_VOICES, works = NO_GAMES, onBack, onCreate}: {kind: 'film' | 'series'; voices?: ReadonlySet<string>; /** Everything on My work; its games are the worlds to choose from. */ works?: SpaceRow[]; onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
   const [title, setTitle] = useState(kind === 'film' ? tr('genvr.myFilm') : tr('genvr.mySeries')), [purpose, setPurpose] = useState<Purpose>('film');
   const [sizes, setSizes] = useState<Shape[]>(['wide']), [quality, setQuality] = useState<FilmStart['quality']>('fullhd'), [partSeconds, setPart] = useState<Seconds>(15), [group, setGroup] = useState<'all' | LookGroup>('all'), [look, setLook] = useState(FILM_LOOKS[0][0]);
   // The size follows what it is for, until the person chooses sizes.
@@ -241,9 +266,12 @@ export function NewFilm({kind, voices = NO_VOICES, onBack, onCreate}: {kind: 'fi
   const [seconds, setSeconds] = useState(0), [other, setOther] = useState(false), [seasons, setSeasons] = useState(1), [episodes, setEpisodes] = useState(8), [minutes, setMinutes] = useState(24);
   const most = Math.min(50, Math.floor(200 / seasons)), perSeason = Math.min(episodes, most);
   const [languages, setLanguages] = useState<FilmLang[]>(() => [firstLanguage()]);
+  const [making, setMaking] = useState<Making>({way: 'world', from: 'new', style: 'realistic', sizeTier: 'small', picked: []}), games = works.filter(w => !w.lab && (w.kind ?? 'game') === 'game');
+  const in3d = making.way === 'world', mine = in3d && making.from === 'mine', worlds = making.picked.filter(id => games.some(g => g.id === id));
+  const picture = !in3d ? lookCover(look) : mine ? workCover(games.find(g => g.id === worlds[0]) ?? {id: '', title: '', style: making.style}) : STYLES.find(s => s.id === making.style)!.picture;
   const stories = kind === 'film' && purpose === 'stories', full = kind === 'film' && purpose === 'film', cut = full ? chapters(seconds) : [];
-  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look, languages, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}});
-  return <Page wide title={newName(kind)} onBack={onBack} ready={!!title.trim()} onCreate={create}>
+  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look: in3d ? '' : look, languages, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}, ...(mine ? {worlds} : in3d ? {world: {style: making.style, sizeTier: making.sizeTier}} : {})});
+  return <Page wide title={newName(kind)} onBack={onBack} ready={!!title.trim() && (!mine || worlds.length > 0)} onCreate={create}>
     {kind === 'film' && <Group icon="flag" label={tr('genvr.whatIsItFor')}><div className="genvr-purposes" role="radiogroup" aria-label={tr('genvr.whatIsItFor')}>{PURPOSES.map(p => <button key={p.id} type="button" role="radio" aria-checked={purpose === p.id} className="genvr-purpose" onClick={() => choose(p.id)}><UiIcon name={p.icon} size={20}/><span className="genvr-chip-two"><b>{p.name()}</b><small>{p.sub()}</small></span></button>)}</div></Group>}
     <NameField label={kind === 'film' ? tr('genvr.name') : tr('genvr.seriesName')} value={title} onChange={setTitle} focus/>
     {full && <Group icon="clock" label={tr('genvr.length')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.length')}>
@@ -261,6 +289,7 @@ export function NewFilm({kind, voices = NO_VOICES, onBack, onCreate}: {kind: 'fi
       <div className="genvr-seasons">{Array.from({length: seasons}, (_, s) => <div key={s}><span className="genvr-label"><UiIcon name="layers" size={13}/>{tr('genvr.seasonN', {n: s + 1})}</span>
         <div className="genvr-plan">{Array.from({length: perSeason}, (_x, i) => <span key={i} data-first={(!s && !i) || undefined}><b>{i + 1}</b></span>)}</div></div>)}</div>
       <Sum icon="series" text={`${tr('genvr.episodes', {count: seasons * perSeason})} · ${tr('genvr.inAll', {length: lengthText(seasons * perSeason * minutes * 60)})}`} hint={tr('genvr.seasonsHint')}/></>}
+    <WorldChoice value={{...making, picked: worlds}} games={games} onChange={setMaking}/>
     <Group icon="fit" label={tr('genvr.videoSizes')}>
       <div className="genvr-sizes">{SHAPES.map(s => { const on = sizes.includes(s.id), main = sizes[0] === s.id, k = Math.min(44 / s.ratio[0], 30 / s.ratio[1]);
         return <div key={s.id} className="genvr-size" data-on={on || undefined}>
@@ -271,14 +300,14 @@ export function NewFilm({kind, voices = NO_VOICES, onBack, onCreate}: {kind: 'fi
     </Group>
     {stories && <Group icon="clock" label={tr('genvr.lengthOfEachPart')}>
       <div className="genvr-line"><Segments label={tr('genvr.lengthOfEachPart')} value={partSeconds} onChange={setPart} options={([15, 30, 60] as const).map(n => ({id: n, name: tr('genvr.seconds', {n}), icon: 'clock' as const}))}/><small>{tr('genvr.cutIntoParts')}</small></div>
-      <div className="genvr-parts" aria-label={tr('genvr.partsExample')}>{exampleParts(partSeconds).map((n, i) => <span key={i}><span className="genvr-part"><Cover src={lookCover(look)} icon="stories"/><u/></span><small>{i + 1} · {tr('genvr.seconds', {n})}</small></span>)}</div>
+      <div className="genvr-parts" aria-label={tr('genvr.partsExample')}>{exampleParts(partSeconds).map((n, i) => <span key={i}><span className="genvr-part"><Cover src={picture} icon="stories"/><u/></span><small>{i + 1} · {tr('genvr.seconds', {n})}</small></span>)}</div>
       <small>{tr('genvr.partsExample')}</small>
     </Group>}
-    <Group icon="palette" label={tr('genvr.look')}>
+    {!in3d && <Group icon="palette" label={tr('genvr.look')}>
       <Segments label={tr('genvr.lookGroups')} value={group} onChange={setGroup} options={[{id: 'all', name: tr('genvr.all'), icon: 'layers'}, ...LOOK_GROUPS.map(g => ({id: g, name: groupName(g), icon: GROUP_ICON[g]}))]}/>
       <div className="genvr-tiles five" role="radiogroup" aria-label={tr('genvr.look')}>{FILM_LOOKS.filter(l => group === 'all' || l[1] === group).map(([id, g, name]) => <button key={id} type="button" role="radio" aria-checked={look === id} className="genvr-tile" onClick={() => setLook(id)}><Cover src={lookCover(id)} icon={GROUP_ICON[g]}/><b>{name}</b><small>{groupName(g)}</small></button>)}</div>
       {FILM_LOOKS.find(l => l[0] === look)?.[1] === 'elearning' && <small className="genvr-label"><UiIcon name="cap" size={13}/>{tr('genvr.lessonQuestionsNext')}</small>}
-    </Group>
+    </Group>}
     <LanguagePicker value={languages} voices={voices} onChange={setLanguages}/>
   </Page>;
 }

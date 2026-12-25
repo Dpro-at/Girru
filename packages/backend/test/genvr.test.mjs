@@ -44,6 +44,12 @@ test('GV1 agents: a space is made like the create page, only with the create pag
  for(const bad of [{...good,title:''},{...good,title:'x'.repeat(121)},{...good,style:'anime'},{...good,sizeTier:'tiny'},{...good,starter:'island'},{...good,play:{...good.play,view:'top'}},{...good,play:{...good.play,devices:[]}},{...good,extra:1},{kind:'film',title:'A',film:{look:'no-such-look'}},{kind:'film',title:'A',film:{sizes:[]}}])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
  assert.equal(made.statusCode,200);const {id,revision}=made.json();assert.equal(revision,1);
  const saved=(await app.inject({url:'/api/genvr/projects/'+id,headers:owner})).json();
+ if(saved.project.world.voxels?.generator===2){// a runtime whose films have worlds
+  const film=await post({kind:'film',title:'Two worlds',film:{},worlds:[id]});assert.equal(film.statusCode,200);
+  const made=(await app.inject({url:'/api/genvr/projects/'+film.json().id,headers:owner})).json().project;assert.equal(made.worlds.list[0].title,'Agent shop');assert.equal(made.world.style.base,'voxel');
+  for(const bad of [{worlds:['no-such-space']},{worlds:'x'},{worlds:[id],world:{style:'voxel'}}])assert.equal((await post({kind:'film',title:'A',film:{},...bad})).statusCode,400,JSON.stringify(bad));
+  assert.equal((await app.inject({method:'POST',url:'/api/genvr/projects',headers:other,payload:{kind:'film',title:'A',film:{},worlds:[id]}})).statusCode,400,'another person cannot copy it');
+ }
  assert.equal(saved.project.title,'Agent shop');assert.equal(saved.project.world.style.base,'voxel');assert.deepEqual(saved.project.play,{orientation:'portrait',view:'side',moves:['dash'],devices:['phone','tv']});
  assert.equal((await app.inject({url:'/api/genvr/projects/'+id,headers:other})).statusCode,404);
 });

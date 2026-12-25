@@ -72,8 +72,8 @@ export function Cover({src, icon, className, size = 28}: {src: string | null; ic
   const [missing, setMissing] = useState('');
   return src && missing !== src ? <img className={className} src={src} alt="" loading="lazy" onError={() => setMissing(src)}/> : <span className={`genvr-no-cover ${className ?? ''}`}><UiIcon name={icon} size={size}/></span>;
 }
-export const workCover = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? (w.view === 'side' ? worldSide : pictureOf(w.style)) : w.film?.look ? lookCover(w.film.look) : null;
-export const workLook = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? styleName(w.style) : FILM_LOOKS.find(l => l[0] === w.film?.look)?.[2] ?? tr('genvr.noLookYet');
+export const workCover = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? (w.view === 'side' ? worldSide : pictureOf(w.style)) : w.film?.look ? lookCover(w.film.look) : w.style ? pictureOf(w.style) : null;
+export const workLook = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? styleName(w.style) : FILM_LOOKS.find(l => l[0] === w.film?.look)?.[2] ?? (w.style ? styleName(w.style) : tr('genvr.noLookYet'));
 
 /** The GenVR section's places in the app sidebar; inside a space, its settings sections instead. */
 export function GenVRSidebar({place, onPlace, counts, inside, section, onSection, onBack}: {

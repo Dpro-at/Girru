@@ -161,7 +161,9 @@ function filmRecordings(token,ticket){
 /** The choices of New game, New film and New series: the package checks them and makes the work, Girru saves it. */
 async function createFromSpec(spec){
  const {createWork}=await import('/genvr/dist/studio-project.js');
- const project=createWork(spec);
+ // Copies of the person's own games as worlds of a film: read here, the games stay as they are.
+ const sources=await Promise.all((Array.isArray(spec?.worlds)?spec.worlds:[]).map(id=>request('read',id)));
+ const project=createWork(spec,sources);
  await request('write',project);
  return project.id;
 }

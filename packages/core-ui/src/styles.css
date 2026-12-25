@@ -5409,4 +5409,8 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-lang-menu [role=listbox]{display:flex;flex-direction:column;max-block-size:250px;overflow-y:auto}
 .genvr-lang-menu [role=option]{display:flex;flex:none;align-items:center;gap:12px;block-size:auto;min-block-size:42px;padding:6px 10px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;text-align:start;cursor:pointer}.genvr-lang-menu [role=option][aria-selected=true]{background:var(--selected,var(--subtle))}
 .genvr-lang-menu [role=option]>small{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}.genvr-lang-none{padding:10px;color:var(--muted)}
+.genvr-purposes.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.genvr-pick{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}.genvr-pick-one{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-block-end:8px;border-radius:12px}.genvr-pick-one[data-on]{background:var(--subtle)}
+.genvr-pick .genvr-card{inline-size:100%;text-align:start;align-items:stretch}.genvr-pick .genvr-card:disabled{opacity:.5;cursor:default}.genvr-pick .genvr-main{position:static;margin-inline-start:10px}.genvr-pick .link-button{margin-inline-start:10px;font-size:12px}
+.genvr-tick{position:absolute;inset-block-start:8px;inset-inline-end:8px;display:grid;place-items:center;inline-size:22px;block-size:22px;border-radius:6px;background:var(--accent);color:var(--on-accent)}
 .genvr-sum{display:flex;align-items:center;gap:11px;padding-inline-start:3px}
