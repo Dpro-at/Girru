@@ -466,6 +466,7 @@ enum PhoneLook {
         ("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
         ("tr", "Türkçe", "Turkish"),
         ("vi", "Tiếng Việt", "Vietnamese"),
+        ("zh-Hans", "简体中文", "Chinese (Simplified)"),
         ("zh-Hant", "繁體中文", "Chinese (Traditional)"),
     ]
     static func appearanceName(_ value: String) -> String { value == "light" ? "Light" : value == "dark" ? "Dark" : "System" }
