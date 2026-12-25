@@ -1,0 +1,21 @@
+{
+  "encryptedMemoryIsUnavailable": "الذاكرة المشفرة غير متاحة",
+  "notFound": "غير موجود",
+  "encryptedMemoryOperationUnavailable": "عملية الذاكرة المشفرة غير متاحة",
+  "objectRequestRequired": "مطلوب طلب كائن",
+  "invalidPagination": "ترقيم صفحات غير صالح",
+  "invalidTextImport": "استيراد نص غير صالح",
+  "invalidPinnedFact": "حقيقة مثبتة غير صالحة",
+  "invalidAuxiliaryUpdate": "تحديث مساعد غير صالح",
+  "invalidRequest": "طلب غير صالح",
+  "invalidMemory": "ذاكرة غير صالحة",
+  "reviewedGraphDecisionRequired": "يلزم قرار مراجَع على الرسم",
+  "hostAuthorizedDocumentRequired": "يلزم مستند مصرّح به من المضيف",
+  "invalidDocumentReview": "مراجعة مستند غير صالحة",
+  "explicitReviewedNewContentDecision": "يلزم قرار صريح مراجَع بشأن محتوى جديد",
+  "invalidRecord": "سجل غير صالح",
+  "invalidProposal": "اقتراح غير صالح",
+  "reviewedDecisionRequired": "يلزم قرار مراجَع",
+  "explicitConfirmationRequired": "يلزم تأكيد صريح",
+  "thisOperationRequiresAnEncrypted": "تتطلب هذه العملية محولًا مشفرًا"
+}
