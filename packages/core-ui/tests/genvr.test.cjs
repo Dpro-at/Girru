@@ -188,3 +188,11 @@ test('film looks are the shipped covers, and the list keeps only known facts of 
  const row=genvrResponse('/api/genvr/projects',200,{projects:[{id:'a',title:'A',kind:'film',updatedAt:'2026-12-25T10:00:00.000Z',film:{look:'<b>',seconds:-1,episodes:2,secret:'x'},document:'private'},{id:'b',title:'B',kind:'nonsense',updatedAt:'soon'}]}).projects;
  assert.equal(row[0].kind,'film');assert.deepEqual(row[0].film,{look:null,seconds:null,episodes:2});assert.equal('document' in row[0],false);assert.equal(row[1].kind,'game');assert.equal(row[1].updatedAt,null);
 });
+test('GENVR-AGENT-VIEW-01: an agent clicked in a place opens their chat, and a place may fill the screen',()=>{
+ const fs=require('node:fs'),read=f=>fs.readFileSync(require('node:path').join(__dirname,f),'utf8');
+ assert.match(read('../scripts/genvr-host.js'),/onAgentChat:agentId=>send\(\{operation:'open-agent-chat',agentId\}\)/);
+ const page=read('../src/GenVRPage.tsx');
+ assert.match(page,/open-agent-chat'\)\{if\(owner&&typeof data\.agentId==='string'&&/);
+ assert.match(page,/allow-pointer-lock" allow="fullscreen"/);
+ assert.match(read('../../desktop/src/main.cjs'),/requestingOrigin === appOrigin && \([^)]*'fullscreen'\)/);
+});

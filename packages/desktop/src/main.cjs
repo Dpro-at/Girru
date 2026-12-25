@@ -78,14 +78,14 @@ const codeRuntime = () => require('./code-runtime.cjs').resolveCodeRuntime({ bun
 
 function hardenSession() {
   require('./meeting-screen.cjs').installMeetingScreenCapture({ electron, session: session.defaultSession, getOrigin: () => appOrigin, getWindows: () => [mainWindow, ...chatWindows].filter(Boolean) });
-  // Media and clipboard writes only for this origin; screen capture also requires the trusted picker.
+  // Media, clipboard writes and full screen (a GenVR place) only for this origin; screen capture also requires the trusted picker.
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const origin = (() => { try { return new URL(details.requestingUrl || contents.getURL()).origin; } catch { return null; } })();
-    const allowed = origin !== null && origin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write');
+    const allowed = origin !== null && origin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
     if (!allowed || permission !== 'media') { callback(allowed); return; }
     require('./permissions.cjs').allowMediaRequest(electron.systemPreferences, process.platform, details.mediaTypes).then(callback, () => callback(false));
   });
-  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => requestingOrigin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write'));
+  session.defaultSession.setPermissionCheckHandler((_contents, permission, requestingOrigin) => requestingOrigin === appOrigin && (permission === 'media' || permission === 'display-capture' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
 }
 
 function openExternal(url) {
