@@ -1,0 +1,135 @@
+// AVATAR-SETS-01: avatar sets over HTTP, from a Store copy on 127.0.0.1 whose list is signed with a throwaway key.
+// GIRRU_TEST_AVATAR_SETS_DIR=<folder with avatar-sets.json> also downloads every character of those real sets.
+// Run: node --import tsx --test test/store-avatar-sets-download.test.mjs
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { registerHooks } from 'node:module';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import test, { after } from 'node:test';
+
+const data = mkdtempSync(path.join(tmpdir(),'girru-avatar-download-'));
+mkdirSync(path.join(data,'.data'));
+Object.assign(process.env,{HOME:data,AGENT_PLAYER_DATA_DIR:path.join(data,'.data'),DATABASE_PATH:path.join(data,'.data','agent-player.db'),
+  JWT_SECRET:'x'.repeat(64),NODE_ENV:'test'});
+delete process.env.GIRRU_AVATAR_SETS_DIR; delete process.env.GIRRU_STORE_REPO;
+
+// The key first, then the list of trusted keys with it, then everything that reads that list.
+const signatures = await import('../src/security/qsl/signatures.ts');
+const key = signatures.generateCompositeKeyPair(), keyId = 'store-test';
+registerHooks({load(url,context,next) {
+  if (!/\/trust-roots\.[jt]s(\?|$)/.test(url)) return next(url,context);
+  return {format:'module',shortCircuit:true,source:`export const UPDATE_SIGNING_PINNED = true;
+    export const STORE_INDEX_KEYS = ${JSON.stringify([{keyId,publicKey:signatures.encodeCompositePublicKey(key.publicKey)}])};`};
+}});
+const q = await import('../src/security/qsl/index.ts');
+
+const files = new Map(), broken = new Map(), asked = [];
+let slow = 0;
+const server = createServer(async (request,response) => {
+  const name = request.url.slice(1), bytes = files.get(name), fault = broken.get(name);
+  asked.push(name);
+  if (fault === 'redirect') return void response.writeHead(302,{location:'https://example.com/other.glb'}).end();
+  if (!bytes) return void response.writeHead(404).end();
+  response.writeHead(200,{'content-length':bytes.length});
+  if (fault === 'cut') { response.write(bytes.subarray(0,Math.ceil(bytes.length/2))); return void setTimeout(() => response.destroy(),30); }
+  const sent = fault === 'changed' ? Buffer.from(bytes.map((b,i) => i === bytes.length-1 ? b^1 : b)) : bytes;
+  if (!slow) return void response.end(sent);
+  const half = Math.ceil(sent.length/2);
+  response.write(sent.subarray(0,half));
+  setTimeout(() => response.end(sent.subarray(half)),slow);
+});
+await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+process.env.GIRRU_STORE_URL = `http://127.0.0.1:${server.address().port}`;
+const { getDatabase, closeDatabase } = await import('../src/db/database.ts');
+await getDatabase().initialize();
+const service = await import('../src/services/store-avatar-sets.ts');
+after(async () => { server.closeAllConnections(); server.close(); await closeDatabase(); rmSync(data,{recursive:true,force:true}); });
+
+const joints = ['Hips','Spine','Spine1','Spine2','Neck','Head',
+  ...['Left','Right'].flatMap(side => ['Shoulder','Arm','ForeArm','Hand','UpLeg','Leg','Foot'].map(joint => side+joint))];
+function glb(name) {
+  const json = JSON.stringify({asset:{version:'2.0',extras:{name}},buffers:[{byteLength:4}],nodes:joints.map((joint,i) => ({
+    name:joint, ...(i === 0 ? {children:joints.slice(1).map((_,index) => index+1)} : {}),
+  })),skins:[{joints:joints.map((_,i) => i)}],animations:['Idle','Walk','Run'].map(clip => ({name:clip,channels:[{}]}))});
+  const payload = Buffer.from(json.padEnd(Math.ceil(json.length/4)*4)), result = Buffer.alloc(32+payload.length);
+  result.write('glTF'); result.writeUInt32LE(2,4); result.writeUInt32LE(result.length,8);
+  result.writeUInt32LE(payload.length,12); result.write('JSON',16); payload.copy(result,20);
+  result.writeUInt32LE(4,20+payload.length); result.write('BIN\0',24+payload.length);
+  return result;
+}
+const listed = (name,bytes) => { files.set(name,bytes); return {file:name,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}; };
+const names = ['one','two','three'];
+const picture = Buffer.from([137,80,78,71,13,10,26,10]);
+const set = {id:'pilot',kind:'avatar',type:'3d-set',name:'Pilot',summary:'Complete characters',version:'1.0.0',updated:'2026-12-25',
+  owner:{id:'girru',name:'Girru'},maker:'Girru',license:'CC0-1.0',source:{designer:'Girru',url:'https://girru.dev',license:'CC0-1.0'},
+  cover:'one',abilities:{bodyMoves:true,expressions:true,mouth:true},
+  characters:names.map(id => ({id,name:id,thumb:id,styles:[]})),
+  options:names.map(id => ({id,character:id,style:null,clips:['Idle','Walk','Run'],moves:{idle:'Idle',walk:'Walk',run:'Run'},...listed(`pilot/options/${id}.glb`,glb(id))})),
+  pictures:Object.fromEntries(names.map(id => [id,listed(`pilot/pictures/${id}.png`,picture)]))};
+const items = [set], real = process.env.GIRRU_TEST_AVATAR_SETS_DIR;
+if (real) for (const item of JSON.parse(readFileSync(path.join(real,'avatar-sets.json'),'utf8')).items) {
+  // Only this in-memory test list carries a public licence; the sets themselves stay private.
+  items.push({...item,license:'CC0-1.0',source:{...item.source,license:'CC0-1.0'}});
+  for (const file of [...item.options,...Object.values(item.pictures)]) files.set(file.file,readFileSync(path.join(real,file.file)));
+}
+const indexText = JSON.stringify({schema:1,items});
+files.set('avatar-sets.json',Buffer.from(indexText));
+
+async function install(setId,option) {
+  const {job} = await service.startAvatarSetInstall('owner',setId,option);
+  const steps = [];
+  for (;;) {
+    const step = service.avatarSetJob('owner',job);
+    steps.push(step);
+    if (['done','failed','cancelled'].includes(step.state)) { await new Promise(resolve => setImmediate(resolve)); return {...step,steps}; }
+    await new Promise(resolve => setTimeout(resolve,5));
+  }
+}
+
+test('a list without a valid signature is refused',async () => {
+  await assert.rejects(service.listAvatarSets());
+  const statement = q.buildStoreStatement({keyId,seq:1,issued:new Date(Date.now()-1000),validDays:30,indexText:indexText+' ',setupsText:null});
+  files.set('avatar-sets.sig.json',Buffer.from(q.signStoreStatement(key.privateKey,statement)));
+  await assert.rejects(service.listAvatarSets());
+});
+
+test('a signed set with expressions and speech is listed and its characters download one by one',async () => {
+  const statement = q.buildStoreStatement({keyId,seq:2,issued:new Date(Date.now()-1000),validDays:30,indexText,setupsText:null});
+  files.set('avatar-sets.sig.json',Buffer.from(q.signStoreStatement(key.privateKey,statement)));
+  assert.equal((await service.listAvatarSets()).items[0].abilities.mouth,true);
+  assert.equal((await service.readAvatarSetPicture('pilot','one')).type,'image/png');
+  slow = 60;
+  const first = await install('pilot','one');
+  slow = 0;
+  assert.equal(first.state,'done',JSON.stringify(first));
+  assert.ok(first.steps.some(step => step.state === 'downloading' && step.received > 0 && step.received < step.total),'progress is reported');
+  assert.deepEqual(readFileSync(path.join(data,'.data/avatar-library/avatars',first.libraryId,'model.glb')),files.get('pilot/options/one.glb'));
+  asked.length = 0;
+  assert.equal((await install('pilot','one')).libraryId,first.libraryId);
+  assert.ok(!asked.includes('pilot/options/one.glb'),'an installed character is not downloaded again');
+});
+
+test('a cut, changed or redirected file installs nothing, and trying again works',async () => {
+  const file = 'pilot/options/two.glb';
+  for (const [fault,code] of [['cut','store_unavailable'],['changed','file_mismatch'],['redirect','store_unavailable']]) {
+    broken.set(file,fault);
+    const result = await install('pilot','two');
+    assert.equal(result.state,'failed',fault);
+    assert.equal(result.code,code,fault);
+    assert.ok(!(await service.readAvatarSet('pilot')).installed.some(item => item.option === 'two'),fault);
+  }
+  broken.clear();
+  assert.equal((await install('pilot','two')).state,'done');
+});
+
+test('every character of the given real sets downloads',{skip:!real},async context => {
+  for (const item of items.slice(1)) {
+    const start = Date.now();
+    for (const option of item.options) assert.equal((await install(item.id,option.id)).state,'done',`${item.id}/${option.id}`);
+    assert.equal((await service.readAvatarSet(item.id)).installed.length,item.options.length);
+    context.diagnostic(`${item.id}: ${item.options.length} characters, ${Date.now()-start} ms`);
+  }
+});

@@ -59,8 +59,9 @@ export function parseAvatarSetsCatalogue(text: string, allowPrivatePortraits = f
         !validText(set.name,80) || !validText(set.summary,200) || !validText(set.maker,80) ||
         !VERSION.test(set.version) || !/^\d{4}-\d{2}-\d{2}$/.test(set.updated) ||
         set.source?.designer !== set.maker || set.source.license !== set.license || !/^https:\/\/[^\s<>"']{1,300}$/.test(set.source.url) ||
-        typeof set.abilities?.bodyMoves !== 'boolean' || (!privatePortrait && !set.abilities.bodyMoves) || set.abilities.expressions !== privatePortrait ||
-        set.abilities.mouth !== privatePortrait ||
+        typeof set.abilities?.bodyMoves !== 'boolean' || (!privatePortrait && !set.abilities.bodyMoves) ||
+        typeof set.abilities.expressions !== 'boolean' || typeof set.abilities.mouth !== 'boolean' ||
+        (privatePortrait && !(set.abilities.expressions && set.abilities.mouth)) ||
         !Array.isArray(set.characters) || !set.characters.length || set.characters.length > 64 ||
         !Array.isArray(set.options) || !set.options.length || set.options.length > 128 ||
         !set.pictures || typeof set.pictures !== 'object' || Array.isArray(set.pictures) || Object.keys(set.pictures).length > 256)
@@ -190,17 +191,35 @@ function pick(set: SetItem, id: string) {
   return option;
 }
 
+/** Where a set's 3D files are. A test run (GIRRU_STORE_URL on 127.0.0.1) reads them from its own copy of the Store. */
+function modelUrl(set: SetItem, file: File) {
+  const base = storeBase();
+  return base.startsWith('http://127.0.0.1:') ? `${base}/${file.file}`
+    : `https://github.com/Dpro-at/girru-store/releases/download/avatar-set-${set.id}-v${set.version}/${path.basename(file.file)}`;
+}
+
+/** A download may take long on a slow connection; it ends when no data comes for this long, or at the longest time. */
+const STALL_MS = 30_000;
+const LONGEST_MS = 300_000;
+
 async function asset(set: SetItem, file: File, parent?: AbortSignal, progress?: (size: number) => void) {
-  const signal = parent ? AbortSignal.any([parent,AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000);
+  const stalled = new AbortController();
+  const timer = setTimeout(() => stalled.abort(new Error('download stalled')),STALL_MS);
+  const signal = AbortSignal.any([stalled.signal,AbortSignal.timeout(LONGEST_MS),...(parent ? [parent] : [])]);
+  try {
+    return await readAsset(set,file,signal,size => { timer.refresh(); progress?.(size); });
+  } finally { clearTimeout(timer); }
+}
+
+async function readAsset(set: SetItem, file: File, signal: AbortSignal, progress: (size: number) => void) {
   let bytes: Buffer | null;
   const root = localRoot();
   if (root) {
     bytes = (await readRegularFile(path.join(root,file.file),file.size,{root})).data;
-    if (bytes) progress?.(bytes.length);
+    if (bytes) progress(bytes.length);
   } else {
-    let url = `${storeBase()}/${file.file}`;
     const model = file.file.endsWith('.glb');
-    if (model) url = `https://github.com/Dpro-at/girru-store/releases/download/avatar-set-${set.id}-v${set.version}/${path.basename(file.file)}`;
+    const url = model ? modelUrl(set,file) : `${storeBase()}/${file.file}`;
     let response = await fetch(url,{signal,redirect:model ? 'manual' : 'error'});
     if (model && [301,302,303,307,308].includes(response.status)) {
       const destination = new URL(response.headers.get('location') ?? '',url);
