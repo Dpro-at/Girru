@@ -242,6 +242,8 @@ async function readState(root: string): Promise<State> {
     return { current, versions, forgotten, ...(view ? { view } : {}), ...(voice ? { voice } : {}), ...(voiceLanguage ? { voiceLanguage } : {}) };
   } catch { return { current: null, versions: [], forgotten: [] }; }
 }
+/** What the owner chose under Show; until then a 3D character shows its whole body and a drawn avatar half of it. */
+const shownView = (s: State): AvatarView => s.view ?? (s.versions.find(v => v.id === s.current)?.kind === 'model' ? 'full' : 'half');
 const writeState = (root: string, s: State) => writeAtomic(root, 'avatar.json', JSON.stringify(s));
 
 /** One change at a time per agent. */
@@ -263,7 +265,7 @@ async function clearExpired(f: { root: string; forgotten: string }, s: State): P
 }
 const view = (s: State): AvatarStatus => ({
   current: s.versions.find(v => v.id === s.current) ?? null,
-  view: s.view ?? 'half',
+  view: shownView(s),
   voice: s.voice ?? null,
   voiceLanguage: s.voiceLanguage ?? null,
   versions: [...s.versions].sort((a, b) => b.id.localeCompare(a.id)),
@@ -389,7 +391,7 @@ export async function setAvatarView(agentId: string, value: unknown): Promise<{ 
   return locked(agentId, async () => {
     const f = await folders(agentId);
     const s = await readState(f.root);
-    const previousView = s.view ?? 'half';
+    const previousView = shownView(s);
     s.view = value as AvatarView;
     await writeState(f.root, s);
     return { previousView, status: view(s) };

@@ -12,8 +12,9 @@ import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import {Avatar,ContextMenu,IconButton,Notice,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
-import {AvatarFace,avatarChanged} from './AvatarFace';
-import type {AvatarView} from './AvatarFace';
+import {AvatarFace,avatarChanged,boxStyle} from './AvatarFace';
+import type {AvatarView,Box} from './AvatarFace';
+import {GENVR_BODY_PICTURES} from './genvr-bodies';
 import {AvatarStage} from './AvatarStage';
 import {GenVRAvatar} from './GenVRAvatar';
 import {AvatarSetCard,AvatarSetSheet,useAvatarSets} from './AvatarSetSheet';
@@ -53,22 +54,31 @@ const when=(iso:string|null)=>{if(!iso)return '';const d=new Date(iso);if(Number
 function Face({client,agent,version,size}:{client:SessionClient;agent:Agent;version:AvatarVersion|null;size:number}){
  const src=usePicture(client,agent.id,version),[noBody,setNoBody]=useState(false);
  // An older GenVR may not have this body's picture yet: the cube stands in instead of a broken image.
- const body=version?.kind==='model'&&version.body&&!noBody?GENVR_COVERS[version.body]:undefined;
+ const body=version?.kind==='model'&&version.body&&!noBody?GENVR_BODY_PICTURES[version.body]:undefined;
  // AV19b: a 3D model from the library shows its card picture (GenVR's portrait) once GenVR made one.
- const portrait=useLibraryCover(client,version?.kind==='model'&&!version.body?version.info?.source:undefined);
- if(version?.kind==='model'&&!body&&portrait)return <img className="av-face av-face-body" src={portrait} alt="" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}/>;
- if(version?.kind==='model')return body?<img className="av-face" src={body} alt="" onError={()=>setNoBody(true)} style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dGenvrBody')}/>:<span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
+ const kit=version?.kind==='layers'&&size<120;
+ const cover=useLibraryCover(client,(version?.kind==='model'&&!version.body)||kit?version?.info?.source:undefined);
+ // A small round face shows only the head; a big one the whole picture.
+ if(version?.kind==='model'&&!body&&cover?.head&&size<120)return <span className="av-face av-face-head" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><img src={cover.src} alt="" draggable={false} style={boxStyle(cover.head)}/></span>;
+ if(version?.kind==='model'&&!body&&cover)return <img className="av-face av-face-body" src={cover.src} alt="" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}/>;
+ if(body&&size<120)return <span className="av-face av-face-head" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dGenvrBody')}><img src={body.src} alt="" draggable={false} onError={()=>setNoBody(true)} style={boxStyle(body.head)}/></span>;
+ if(version?.kind==='model')return body?<img className="av-face" src={body.src} alt="" onError={()=>setNoBody(true)} style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dGenvrBody')}/>:<span className="av-face av-face-3d" style={{inlineSize:size,blockSize:size}} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size*0.5)}/></span>;
+ // A layer kit from the library: its card picture is the head; its own picture is one layer of the whole body.
+ if(kit&&cover)return <img className="av-face" src={cover.src} alt="" style={{inlineSize:size,blockSize:size}}/>;
+ const head=kit?version?.info?.views?.head:undefined;
+ if(src&&head)return <span className="av-face av-face-head" style={{inlineSize:size,blockSize:size}}><img src={src} alt="" draggable={false} style={boxStyle(head)}/></span>;
  return src?<img className="av-face" src={src} alt="" style={{inlineSize:size,blockSize:size}}/>:<Avatar agentId={agent.id} name={agent.name} size={size}/>;
 }
 const cache=new Map<string,string>();
-const libraryCovers=new Map<string,string>();
-/** The card picture of a library avatar (AV19b: the 3D model's portrait), '' while there is none. */
+type LibraryCover={src:string;head?:Box};
+const libraryCovers=new Map<string,LibraryCover>();
+/** The card picture of a library avatar (AV19b: the 3D model's portrait) and where its head is, null while there is none. */
 function useLibraryCover(client:SessionClient,id:string|undefined){
- const [src,setSrc]=useState(id?libraryCovers.get(id)??'':'');
- useEffect(()=>{let alive=true;if(!id){setSrc('');return;}const hit=libraryCovers.get(id);if(hit){setSrc(hit);return;}setSrc('');
-  void client.request({method:'GET',path:`/api/avatar-library/${encodeURIComponent(id)}/cover`} as never).then(r=>{const b=r.body as {type?:string;data?:string};if(alive&&r.status===200&&b?.data&&b.type&&/^image\/(png|webp|jpeg)$/.test(b.type)){const url=`data:${b.type};base64,${b.data}`;if(libraryCovers.size>200)libraryCovers.clear();libraryCovers.set(id,url);setSrc(url);}},()=>{});
+ const [cover,setCover]=useState<LibraryCover|null>(id?libraryCovers.get(id)??null:null);
+ useEffect(()=>{let alive=true;if(!id){setCover(null);return;}const hit=libraryCovers.get(id);if(hit){setCover(hit);return;}setCover(null);
+  void client.request({method:'GET',path:`/api/avatar-library/${encodeURIComponent(id)}/cover`} as never).then(r=>{const b=r.body as {type?:string;data?:string;box?:Box};if(alive&&r.status===200&&b?.data&&b.type&&/^image\/(png|webp|jpeg)$/.test(b.type)){const read={src:`data:${b.type};base64,${b.data}`,...(b.box?{head:b.box}:{})};if(libraryCovers.size>200)libraryCovers.clear();libraryCovers.set(id,read);setCover(read);}},()=>{});
   return()=>{alive=false;};},[client,id]);
- return src;
+ return cover;
 }
 function usePicture(client:SessionClient,agentId:string,version:AvatarVersion|null){
  const key=version&&version.kind!=='model'?`${agentId}/${version.id}`:'';
@@ -193,14 +203,14 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
    <aside className="vs-inspector av-inspector" aria-label={tr('avatar.selectedAgentSAvatar')} data-drag={drag||undefined} onDragOver={e=>{if(agent){e.preventDefault();setDrag(true);}}} onDragLeave={()=>setDrag(false)} onDrop={onDrop}>{agent?<>
     <div className="vs-insp-head"><span className="vs-who"><b dir="auto">{agent.name}</b></span><span className="vs-push"><IconButton icon="more" label={tr('avatar.more')} onClick={e=>menu.at(e,agentItems(agent))}/></span></div>
     <button type="button" className="av-big" aria-label={tr('avatar.sFaceAndExpressions', { name: String(agent.name) })} title={tr('avatar.clickToSeeItsFace')} onClick={()=>setStage(true)}>
-     {cur?.kind==='model'&&cur.body?<GenVRAvatar body={cur.body} name={agent.name} size={240} className="av-big-face"/>:cur?.kind==='model'?<GenVRAvatar key={`${agent.id}/${cur.id}`} file={{client,agentId:agent.id}} play={['Idle']} name={agent.name} size={240} className="av-big-face"/>:cur?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
+     {cur?.kind==='model'&&cur.body?<GenVRAvatar body={cur.body} view={st?.view} name={agent.name} size={240} className="av-big-face"/>:cur?.kind==='model'?<GenVRAvatar key={`${agent.id}/${cur.id}`} file={{client,agentId:agent.id}} play={['Idle']} view={st?.view} name={agent.name} size={240} className="av-big-face"/>:cur?<AvatarFace client={client} agentId={agent.id} name={agent.name} size={240} talking={trying?'preview':'quiet'} className="avatar-stage av-big-face"/>:<Face client={client} agent={agent} version={cur} size={120}/>}</button>
     <span className="av-line">{cur?.kind==='model'?<>{trn('avatar.genvrDrawsIt', { model3dWords: model3dWords(cur), br: <br/> })}</>:cur?<>{cur.info?avatarLine(cur.info):sub(agent)}{cur.info&&<><br/>{cur.info.motion?<>{tr('avatar.motionAnimates')}{voiceOnly(cur.info.motion)?` · ${tr('avatar.motionSetVoiceOnly')}`:''}</>:<>{STYLE_WORDS[cur.info.style]??''}{cur.kind==='layers'&&!talksFromTake(cur)?tr('avatar.blinksAndTalks'):''}</>}</>}{talksFromTake(cur)&&<><br/>{tr('avatar.takeLine')}</>}</>:tr('avatar.noAvatarYetPick')}{cur&&pickedFrom[agent.id]&&<><br/>{tr('avatar.pickedFrom',{place:pickedFrom[agent.id]})}</>}</span>
     {cur?.missing?.length?<p className="vs-warn"><UiIcon name="alert" size={15}/><span>{tr('avatar.itCanBlinkAndTalk')} {cur.missing.map(partWords).join(', ')}.</span></p>:null}
     <span className="av-actions"><button type="button" className="primary" disabled={!!busy} onClick={()=>setGallery(true)}>{busy||(cur?tr('avatar.change'):tr('avatar.choose'))}</button>
      {!cur&&<span className="av-random-buttons"><button type="button" title={tr('avatar.pickAtRandomTip')} disabled={!!busy} onClick={()=>randomPick(agent)}><UiIcon name="dice" size={14}/>{tr('avatar.pickAtRandom')}</button><button type="button" className="av-split-more" aria-label={tr('avatar.pickFromTip')} title={tr('avatar.pickFromTip')} aria-haspopup="dialog" aria-expanded={randomOpen} disabled={!!busy} onClick={()=>setRandomOpen(v=>!v)}><UiIcon name="chevron-down" size={13}/></button></span>}
      {cur?.kind==='layers'&&<button type="button" aria-pressed={trying} onClick={()=>setTrying(v=>!v)}>{trying?tr('avatar.stop'):tr('avatar.tryTalking')}</button>}</span>
     {randomOpen&&<div className="av-random-anchor"><RandomPicker client={client} choice={choice} onPick={c=>chooseAndPick(agent,c)} onUpload={()=>{setRandomOpen(false);setUploading(true);}} onClose={()=>setRandomOpen(false)}/></div>}
-    {cur?.kind==='layers'&&(()=>{const now=st?.view??'half',views:AvatarView[]=cur.info?.framing==='full-body'||cur.info?.views?.full||now==='full'?['head','half','full']:['head','half'];
+    {(cur?.kind==='layers'||cur?.kind==='model')&&(()=>{const now=st?.view??(cur.kind==='model'?'full':'half'),views:AvatarView[]=cur.kind==='model'||cur.info?.framing==='full-body'||cur.info?.views?.full||now==='full'?['head','half','full']:['head','half'];
      return <span className="av-show"><span className="vs-label">{tr('avatar.show')}</span><span className="segmented" role="radiogroup" aria-label={tr('avatar.howMuchOfTheAvatar')}>{views.map(v=><button key={v} type="button" role="radio" aria-checked={now===v} disabled={!!busy} title={v==='full'?tr('avatar.theWholeBody'):v==='half'?tr('avatar.halfTheBody'):tr('avatar.theFace')} onClick={()=>now!==v&&showAs(agent,v,now)}>{VIEW_WORDS[v]}</button>)}</span></span>;})()}
     {drag&&<p className="av-drop-hint"><UiIcon name="upload" size={16}/>{tr('avatar.dropToUseThisFile')}</p>}
     {versions&&st&&st.versions.length>0&&<><span className="vs-label av-vtitle"><UiIcon name="history" size={13}/>{tr('avatar.versions2')}<span className="vs-push"><IconButton icon="close" label={tr('avatar.hideVersions')} onClick={()=>setVersions(false)}/></span></span>
@@ -224,9 +234,8 @@ export function AvatarPage({client,onOpenChat,onOpenGenvr}:{client:SessionClient
 
 const covers=new Map<string,string>();
 /** GenVR's own body pictures, served with GenVR (AV17); bodies without one (or an older GenVR without the picture) show the cube. */
-const GENVR_COVERS:Record<string,string>=Object.fromEntries(['robot','classic','simple','starter','human','anime-boy','warrior'].map(body=>[body,`/genvr/dist/studio-assets/bodies/${body}.webp`]));
 export function Cover({client,item}:{client:SessionClient;item:LibraryAvatar}){
- const id=item.id,builtIn=!!item.body,[src,setSrc]=useState(builtIn?GENVR_COVERS[item.body!]??'':covers.get(id)??''),[broken,setBroken]=useState(false);
+ const id=item.id,builtIn=!!item.body,[src,setSrc]=useState(builtIn?GENVR_BODY_PICTURES[item.body!]?.src??'':covers.get(id)??''),[broken,setBroken]=useState(false);
  useEffect(()=>{let alive=true;if(builtIn)return;if(covers.has(id)){setSrc(covers.get(id)!);return;}
   void client.request({method:'GET',path:`/api/avatar-library/${encodeURIComponent(id)}/cover`} as never).then(r=>{const b=r.body as {type?:string;data?:string};if(alive&&r.status===200&&b?.data&&b.type){const url=`data:${b.type};base64,${b.data}`;if(covers.size>300)covers.clear();covers.set(id,url);setSrc(url);}}).catch(()=>{});
   return()=>{alive=false;};},[client,id,builtIn]);

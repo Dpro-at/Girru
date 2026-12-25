@@ -134,6 +134,9 @@ function motion(m) {
 function collection(c) {
   return record(c) && libraryId(c.id) && text(c.name, 80) && c.name ? { id: c.id, name: c.name } : null;
 }
+const part = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+/** Where the head is in a picture (fractions of it); anything else is dropped. */
+const headBox = b => record(b) && part(b.x) && part(b.y) && part(b.w) && part(b.h) && b.w > 0 && b.h > 0 ? { x: b.x, y: b.y, w: b.w, h: b.h } : undefined;
 /** The kit's crop boxes (fractions of the canvas); anything else is dropped. */
 function views(v) {
   if (!record(v)) return null;
@@ -198,7 +201,8 @@ export function avatarResponse(path, status_, body) {
   }
   if (p.part === 'cover') {
     if (!['image/png', 'image/webp', 'image/jpeg'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES))) throw Error('protocol');
-    return { type: body.type, data: body.data };
+    const box = headBox(body.box);
+    return { type: body.type, data: body.data, ...(box ? { box } : {}) };
   }
   if (p.part === 'expression' || ('expression' in body && 'until' in body)) {
     return { expression: AVATAR_EXPRESSIONS.includes(body.expression) ? body.expression : null, until: iso(body.until),
@@ -209,8 +213,7 @@ export function avatarResponse(path, status_, body) {
   if ('gesture' in body && 'gestureUntil' in body) return { gesture: AVATAR_GESTURES.includes(body.gesture) ? body.gesture : null, gestureUntil: iso(body.gestureUntil) };
   if (p.part === 'face') {
     if (!versionId(body.version) || !['image/png', 'image/jpeg', 'image/webp'].includes(body.type) || !base64(body.data, b64len(AVATAR_PICTURE_BYTES)) || !['head', 'body'].includes(body.crop)) throw Error('protocol');
-    const f = n => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
-    const box = record(body.box) && f(body.box.x) && f(body.box.y) && f(body.box.w) && f(body.box.h) && body.box.w > 0 && body.box.h > 0 ? { x: body.box.x, y: body.box.y, w: body.box.w, h: body.box.h } : undefined;
+    const box = headBox(body.box);
     return { version: body.version, type: body.type, data: body.data, crop: body.crop, ...(box ? { box } : {}) };
   }
   if (p.part === 'picture') {

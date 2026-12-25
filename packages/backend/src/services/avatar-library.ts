@@ -280,7 +280,9 @@ export async function previewRig(id: string) {
 }
 
 /** The card picture of a library avatar (or of a Store avatar not on this computer yet). */
-export async function libraryCover(id: unknown): Promise<{ type: string; data: string }> {
+/** A library card's picture. */
+type Cover = { type: string; data: string; /** Where the head is in a 3D character's full-body picture. */ box?: NonNullable<NonNullable<AvatarInfo['views']>['head']> };
+export async function libraryCover(id: unknown): Promise<Cover> {
   if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
   const found = await lookup(id);
   if (!found) return (await store()).storeAvatarCover(id);
@@ -288,11 +290,56 @@ export async function libraryCover(id: unknown): Promise<{ type: string; data: s
   for (const name of ['cover.webp', 'cover.png', 'cover.jpg']) {
     const bytes = await readFile(dir, name, COVER_BYTES);
     const type = bytes && sniffAvatarImage(bytes);
-    if (bytes && type) return { type, data: bytes.toString('base64') };
+    if (bytes && type) return { type, data: bytes.toString('base64'), ...await headIn(dir, found.avatar) };
   }
   const set = found.avatar.fromSet;
-  if (set) return setCover(dir, set.id);
+  if (set) return { ...await setCover(dir, set.id), ...await headIn(dir, found.avatar) };
   throw new AvatarError(404, 'no_picture');
+}
+
+/** Where a full figure starts and how much of the picture it fills: the pictures of the avatar sets, and GenVR's portraits. */
+const SET_FIGURE = [.087, .828] as const, GENVR_FIGURE = [.071, .893] as const;
+const modelHeads = new Map<string, number | null>();
+/** The head of a 3D character in its full-body picture: the box its set gives, else worked out from its head joint. */
+async function headIn(dir: string, avatar: LibraryAvatar): Promise<{ box?: NonNullable<NonNullable<AvatarInfo['views']>['head']> }> {
+  if (avatar.type !== '3d' || avatar.framing === 'head') return {};
+  if (avatar.views?.head) return { box: avatar.views.head };
+  const file = path.join(dir, 'model.glb');
+  if (!modelHeads.has(file)) {
+    if (modelHeads.size > 200) modelHeads.clear();
+    modelHeads.set(file, headJointHeight(await readFile(dir, 'model.glb', MAX_MODEL_BYTES)));
+  }
+  const joint = modelHeads.get(file);
+  if (!joint) return {};
+  const [top, tall] = avatar.fromSet ? SET_FIGURE : GENVR_FIGURE;
+  const side = Math.min(.5, ((1 - joint) * tall + .042) * 1.18), r = (n: number) => Math.round(n * 1000) / 1000;
+  return { box: { x: r(.5 - side / 2), y: r(Math.max(0, top - .012 - side * .03)), w: r(side), h: r(side) } };
+}
+
+/** How high the head joint of a GLB sits, as a part of the figure's height; null when the file does not say it clearly. */
+export function headJointHeight(bytes: Buffer | null): number | null {
+  try {
+    if (!bytes || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(16) !== 0x4e4f534a) return null;
+    const g = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))) as { nodes?: any[]; meshes?: any[]; accessors?: any[] };
+    const nodes = g.nodes ?? [], head = nodes.findIndex(n => /(^|[:_])Head$/.test(String(n?.name ?? '')));
+    if (head < 0) return null;
+    let point = [0, 0, 0], at = head;
+    for (let step = 0; at >= 0; step++) {
+      if (step > 64 || nodes[at].matrix) return null;
+      const n = nodes[at], s = n.scale ?? [1, 1, 1], [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], t = n.translation ?? [0, 0, 0];
+      const [a, b, c] = point.map((v, i) => v * s[i]) as [number, number, number];
+      const u = 2 * (y * c - z * b), v = 2 * (z * a - x * c), q = 2 * (x * b - y * a);
+      point = [a + w * u + y * q - z * v + t[0], b + w * v + z * u - x * q + t[1], c + w * q + x * v - y * u + t[2]];
+      const child = at; at = nodes.findIndex(p => p?.children?.includes(child));
+    }
+    let low = Infinity, high = -Infinity;
+    for (const p of (g.meshes ?? []).flatMap(m => m.primitives ?? [])) {
+      const box = g.accessors?.[p.attributes?.POSITION];
+      if (box?.min && box?.max) { low = Math.min(low, box.min[1]); high = Math.max(high, box.max[1]); }
+    }
+    const part = (point[1]! - low) / (high - low);
+    return part > .4 && part < .95 ? part : null;
+  } catch { return null; }
 }
 
 /** A character of an avatar set has no picture of its own: the set's picture of it, checked like every set file, kept beside the model. */
@@ -317,7 +364,11 @@ export async function agentFace(agentId: string): Promise<{ version: string; typ
   if (!v) throw new AvatarError(404, 'no_avatar');
   // A 3D model has no picture of its own: its library card's cover (GenVR's portrait, full body) stands in.
   if (v.kind === 'model') {
-    if (v.info?.source) { try { return { version: v.id, ...(await libraryCover(v.info.source)), crop: 'body' }; } catch { /* no portrait yet */ } }
+    if (v.info?.source) {
+      try {
+        return { version: v.id, ...await libraryCover(v.info.source), crop: 'body' };
+      } catch { /* no portrait yet */ }
+    }
     throw new AvatarError(404, 'no_picture');
   }
   // A kit's face.* is a full-canvas layer, not a head crop: only a picture or a preview.* is shown as it is.
@@ -424,6 +475,8 @@ export async function importStoreSetModel(id: string, bytes: Buffer, metadata: {
   name: string; maker: string; version: string; updated: string; fromSet: FromSet;
   source: {designer: string; url: string; license: SetLicense};
   portrait?: boolean; madeWithAI?: boolean;
+  /** Where the head is in the card picture: left, top and side, in parts of a square picture. */
+  head?: readonly [number, number, number];
 }) {
   if (!OWN_ID.test(id) || !avatarSetOrigin(metadata.fromSet) ||
       bytes.length > MAX_MODEL_BYTES || !isBinaryGltf(bytes)) throw new AvatarError(400,'invalid_avatar');
@@ -434,7 +487,8 @@ export async function importStoreSetModel(id: string, bytes: Buffer, metadata: {
   const manifest = {schema:1,kind:'avatar',id,type:'3d',name:metadata.name,maker:metadata.maker,own:true,
     version:metadata.version,updated:metadata.updated,fromSet:metadata.fromSet,source:metadata.source,
     owner:{id:'girru',name:'Girru'},figure:'person',portrays:'fictional',license:metadata.source.license,
-    madeWithAI:metadata.madeWithAI === true,style:'painted-3d',framing:metadata.portrait ? 'head' : 'full-body',format:'GLB',moves:!metadata.portrait,expressions:[]};
+    madeWithAI:metadata.madeWithAI === true,style:'painted-3d',framing:metadata.portrait ? 'head' : 'full-body',format:'GLB',moves:!metadata.portrait,expressions:[],
+    ...(metadata.head ? {canvas:[1000,1000],crops:{head:[metadata.head[0],metadata.head[1],metadata.head[2],metadata.head[2]].map(v => Math.round(v*1000))}} : {})};
   const credit = `# Attribution and license\n\nOriginal designer: ${metadata.source.designer}\n\nSource: ${metadata.source.url}\n\nLicense: ${LICENSE_WORDS[metadata.source.license]}\n\nPublisher: Girru.\n`;
   try {
     await fs.writeFile(path.join(temporary,'model.glb'),bytes,{flag:'wx',mode:0o600});

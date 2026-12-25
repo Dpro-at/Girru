@@ -57,7 +57,7 @@ function useAvatarInfo(client: SessionClient, agentId: string): Info | null {
         if (!alive) return;
         const v = a.version as ({ id: string; kind: 'picture' | 'layers' | 'model'; body?: string; format?: string; info?: { source?: string; framing?: string; views?: Partial<Record<AvatarView, unknown>> } | null } | null);
         const view = a.view ?? 'half';
-        const full = v?.info?.framing === 'full-body' || !!v?.info?.views?.full || view === 'full';
+        const full = v?.info?.framing === 'full-body' || !!v?.info?.views?.full || view === 'full' || v?.kind === 'model';
         setInfo({ kind: v?.kind ?? 'none', view, views: full ? ['head', 'half', 'full'] : ['head', 'half'], source: v?.info?.source ?? null, ...(v?.body ? { body: v.body } : {}), ...(v?.format ? { format: v.format } : {}), ...(v ? { version: v.id } : {}), ...(v?.kind === 'model' && a.images.picture ? { picture: a.images.picture } : {}) });
       }).catch(() => { if (alive) setInfo({ kind: 'none', view: 'half', views: [], source: null }); });
     };
@@ -161,13 +161,13 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
                   {/* Phone board P18: no avatar picker on the phone; it stays on the computer. */}{!isPhoneShell() && <button type="button" className="link-button" onClick={e => { e.stopPropagation(); setGallery(true); }}>{tr('agent.chooseOne')}</button>}
                 </span>
               : info?.kind === 'model' ? (info.body
-                ? <GenVRAvatar body={info.body} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />
-                : <GenVRAvatar key={`${agent.id}/${info.version}`} file={{ client, agentId: agent.id }} picture={info.picture} play={speaking ? ['Talk', 'Idle'] : state === 'working' ? ['Think', 'Type', 'Idle'] : ['Idle']} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />)
+                ? <GenVRAvatar body={info.body} view={info.view} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />
+                : <GenVRAvatar key={`${agent.id}/${info.version}`} file={{ client, agentId: agent.id }} picture={info.picture} play={speaking ? ['Talk', 'Idle'] : state === 'working' ? ['Think', 'Type', 'Idle'] : ['Idle']} view={info.view} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />)
               : info ? <AvatarFace client={client} agentId={agent.id} name={agent.name} size={Math.max(120, width)} mood={mood} gesture={look.gesture ?? undefined} motion={look.motion} working={state === 'working'} className="panel-avatar-face" /> : null}
             {speaking && <span className="panel-avatar-chip" role="status"><span className="dot" aria-hidden="true" />{tr('agent.speaking')}</span>}
             {info && info.kind !== 'none' && <button type="button" className="panel-avatar-open" aria-label={tr('agent.openTheAvatarView')} title={tr('agent.openTheAvatarView')}
               onClick={e => { e.stopPropagation(); setStage(true); }} onKeyDown={e => { if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') menu.at(e, items); }}><UiIcon name="expand" size={13} /></button>}
-            {info?.kind === 'layers' && info.views.length > 1 && <span className="segmented panel-avatar-views" role="radiogroup" aria-label={tr('agent.howMuchOfTheAvatar')} onClick={e => e.stopPropagation()}>
+            {(info?.kind === 'layers' || info?.kind === 'model') && info.views.length > 1 && <span className="segmented panel-avatar-views" role="radiogroup" aria-label={tr('agent.howMuchOfTheAvatar')} onClick={e => e.stopPropagation()}>
               {info.views.map(v => <button key={v} type="button" role="radio" aria-checked={info.view === v} disabled={!!busy} title={v === 'full' ? tr('agent.theWholeBody') : v === 'half' ? tr('agent.halfTheBody') : tr('agent.theFace')} onClick={() => showAs(v)}>{tr(VIEW_WORDS[v])}</button>)}
             </span>}
             <span className="panel-avatar-resize" role="slider" tabIndex={0} aria-label={tr('agent.avatarSize')} title={tr('agent.avatarSizeHint')}

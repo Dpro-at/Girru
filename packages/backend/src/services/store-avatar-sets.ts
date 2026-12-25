@@ -23,7 +23,9 @@ const validText = (value: unknown, length: number): value is string =>
   typeof value === 'string' && !!value.trim() && value.length <= length && !/[\x00-\x1f\x7f]/.test(value);
 
 type File = { file: string; size: number; sha256: string };
-type Option = File & { id: string; character: string; style: string | null; clips: string[]; moves: {idle: string; walk: string; run: string} | null };
+type Option = File & { id: string; character: string; style: string | null; clips: string[]; moves: {idle: string; walk: string; run: string} | null;
+  /** Where the head is in the choice's square picture: left, top and side, as parts of it. */
+  head?: [number, number, number] };
 type Style = { id: string; name: string; thumb: string };
 type Character = { id: string; name: string; thumb: string; gender?: 'man' | 'woman'; styles: Style[] };
 type SetItem = {
@@ -43,6 +45,8 @@ export class AvatarSetError extends Error {
 const mismatch = () => new AvatarSetError(502, 'file_mismatch');
 const missing = () => new AvatarSetError(404, 'not_found');
 const unavailable = () => new AvatarSetError(503, 'store_unavailable');
+
+const headBox = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every(n => typeof n === 'number' && n >= 0 && n <= 1) && v[2] >= .1 && v[0] + v[2] <= 1 && v[1] + v[2] <= 1;
 
 function checkedFile(value: File, file: string, limit: number) {
   if (!value || value.file !== file || !SHA.test(value.sha256) || !Number.isSafeInteger(value.size) || value.size < 1 || value.size > limit) throw mismatch();
@@ -97,6 +101,7 @@ export function parseAvatarSetsCatalogue(text: string, allowPrivatePortraits = f
           !o.clips.every(v => validText(v,64)) ||
           (!set.abilities.bodyMoves ? o.moves !== null || o.clips.length !== 0 :
             !o.moves || ![o.moves.idle,o.moves.walk,o.moves.run].every(v => o.clips.includes(v)))) throw mismatch();
+      if (o.head !== undefined && !headBox(o.head)) throw mismatch();
       checkedFile(o,`${set.id}/options/${o.id}.glb`,MAX_MODEL_BYTES);
       options.add(o.id);
       choices.add(`${c.id}:${o.style ?? ''}`);
@@ -174,7 +179,7 @@ const libraryId = (set: SetItem, option: Option) => 'own-' + digest(Buffer.from(
 async function publicSet(set: SetItem, library?: Awaited<ReturnType<typeof listLibrary>>) {
   const installed = new Set((library ?? await listLibrary()).filter(a => a.fromSet?.id === set.id).map(a => a.id));
   const {pictures: _pictures, options, ...meta} = set;
-  return { ...meta, options: options.map(({file: _file, sha256: _hash, ...option}) => option),
+  return { ...meta, options: options.map(({file: _file, sha256: _hash, head: _head, ...option}) => option),
     installed: options.flatMap(o => installed.has(libraryId(set,o)) ? [{option:o.id,libraryId:libraryId(set,o)}] : []) };
 }
 
@@ -315,7 +320,7 @@ export async function startAvatarSetInstall(owner: string, setId: string, option
         const style = c.styles.find(value => value.id === option.style);
         await importStoreSetModel(target,bytes,{
           name:[c.name,style?.name].filter(Boolean).join(' · '),maker:set.maker,source:set.source,
-          portrait:!set.abilities.bodyMoves,madeWithAI:set.madeWithAI,
+          portrait:!set.abilities.bodyMoves,madeWithAI:set.madeWithAI,head:option.head,
           version:set.version,updated:set.updated,fromSet:{id:set.id,name:set.name,option:option.id,character:option.character,style:option.style},
         });
       }

@@ -9,6 +9,7 @@
 .vs-split.av-split{min-block-size:460px}
 .av-main{padding-block-start:12px}
 .av-face{display:block;border-radius:50%;object-fit:cover;object-position:50% 0;flex:none;background:var(--surface)}
+.av-face-head{position:relative;overflow:hidden}
 .av-face-3d{display:inline-grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface))}
 .av-inspector[data-drag]{outline:2px dashed var(--accent);outline-offset:-6px}
 .av-drop{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 12px;border:1.5px dashed var(--border);border-radius:12px;color:var(--text-3);text-align:center;font-size:12.5px}

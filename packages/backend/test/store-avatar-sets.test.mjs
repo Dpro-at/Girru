@@ -103,3 +103,9 @@ test('the maker of a set chooses one of the Store licences', () => {
   for (const license of ['private-preview','CC-BY-NC-4.0',undefined]) assert.throws(() => read(license),{code:'file_mismatch'});
   assert.throws(() => read('own-art','CC0-1.0'),{code:'file_mismatch'});
 });
+
+test('the head box of a choice must lie inside its picture',() => {
+  const read=head => service.parseAvatarSetsCatalogue(JSON.stringify({schema:1,items:[{...set,options:[{...option,head}]}]}));
+  assert.deepEqual(read([.3,.08,.4])[0].options[0].head,[.3,.08,.4]);
+  for(const head of [[.8,.1,.4],[.1,.1],[-.1,0,.3],['0',0,.3],[0,0,.01],{x:0}])assert.throws(() => read(head),{code:'file_mismatch'});
+});

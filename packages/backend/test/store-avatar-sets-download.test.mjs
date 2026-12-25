@@ -67,7 +67,7 @@ const set = {id:'pilot',kind:'avatar',type:'3d-set',name:'Pilot',summary:'Comple
   owner:{id:'girru',name:'Girru'},maker:'Girru',license:'CC0-1.0',source:{designer:'Girru',url:'https://girru.dev',license:'CC0-1.0'},
   cover:'one',abilities:{bodyMoves:true,expressions:true,mouth:true},
   characters:names.map(id => ({id,name:id,thumb:id,styles:[]})),
-  options:names.map(id => ({id,character:id,style:null,clips:['Idle','Walk','Run'],moves:{idle:'Idle',walk:'Walk',run:'Run'},...listed(`pilot/options/${id}.glb`,glb(id))})),
+  options:names.map(id => ({id,character:id,style:null,head:[.3,.08,.4],clips:['Idle','Walk','Run'],moves:{idle:'Idle',walk:'Walk',run:'Run'},...listed(`pilot/options/${id}.glb`,glb(id))})),
   pictures:Object.fromEntries(names.map(id => [id,listed(`pilot/pictures/${id}.png`,picture)]))};
 const items = [set], real = process.env.GIRRU_TEST_AVATAR_SETS_DIR;
 if (real) for (const item of JSON.parse(readFileSync(path.join(real,'avatar-sets.json'),'utf8')).items) {
@@ -115,11 +115,14 @@ test('a set character has the set picture for small faces, read from the Store o
   const {libraryCover,useLibraryAvatar,agentFace} = await import('../src/services/avatar-library.ts');
   const {libraryId} = await install('pilot','one');
   asked.length = 0;
-  assert.deepEqual(await libraryCover(libraryId),{type:'image/png',data:picture.toString('base64')});
+  assert.deepEqual(await libraryCover(libraryId),{type:'image/png',data:picture.toString('base64'),box:{x:.3,y:.08,w:.4,h:.4}});
   assert.ok(asked.includes('pilot/pictures/one.png'));
   asked.length = 0;
   await useLibraryAvatar('agent-face',libraryId);
-  assert.equal((await agentFace('agent-face')).data,picture.toString('base64'));
+  const face = await agentFace('agent-face');
+  assert.equal(face.data,picture.toString('base64'));
+  assert.deepEqual(face.box,{x:.3,y:.08,w:.4,h:.4},'the small face knows where the head is');
+  assert.equal((await (await import('../src/services/agent-avatar.ts')).avatarStatus('agent-face')).view,'full','a 3D character shows its whole body until the owner chooses');
   assert.ok(!asked.includes('pilot/pictures/one.png'),'the picture is kept with the character');
 });
 

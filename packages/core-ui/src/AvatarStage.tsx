@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { SessionClient } from './session';
-import { AvatarFace, loadAvatar } from './AvatarFace';
+import { AvatarFace, loadAvatar, type AvatarView } from './AvatarFace';
 import { GenVRAvatar } from './GenVRAvatar';
 import { UiIcon } from './ui-icons';
 import { AVATAR_EXPRESSIONS, AVATAR_GESTURES } from './agent-avatar-contract.js';
@@ -63,7 +63,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
   const [list, setList] = useState<Expression[]>([{ id: 'normal', label: tr('avatar.normal') }]);
   const [kind, setKind] = useState<string | null>(null);
   // A 3D avatar: GenVR draws it here too, and a file's own moves are the list on the right.
-  const [model, setModel] = useState<{ version: string; body?: string; picture?: string } | null>(null);
+  const [model, setModel] = useState<{ version: string; body?: string; picture?: string; view?: AvatarView } | null>(null);
   const [mood, setMood] = useState('normal');
   const [hands, setHands] = useState<Expression[]>([]);
   const [hand, setHand] = useState('rest');
@@ -85,7 +85,7 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
       const m = v?.kind === 'layers' ? v.info?.motion ?? null : null;
       setSpec(m); setMoves(motionsOf(m));
       setKind(v?.kind ?? 'none');
-      setModel(v?.kind === 'model' ? { version: v.id, body: v.body, picture: a.images.picture } : null);
+      setModel(v?.kind === 'model' ? { version: v.id, body: v.body, picture: a.images.picture, view: a.view } : null);
       setList(v?.kind === 'layers' ? stageExpressions(v.parts, v.info) : [{ id: 'normal', label: tr('avatar.normal') }]);
       setHands(v?.kind === 'layers' && !m ? stageGestures(v.parts) : []);
     }).catch(() => { if (alive) setKind('none'); });
@@ -123,8 +123,8 @@ export function AvatarStage({ client, agentId, name, onClose, onSettings }: { cl
     <main className="avatar-stage-main">
       <button type="button" className="avatar-stage-close" aria-label="Back (Esc)" title="Back (Esc)" onClick={onClose}><UiIcon name="close" size={16} /></button>
       <b className="avatar-stage-name" dir="auto">{name}</b>
-      {model ? (model.body ? <GenVRAvatar body={model.body} name={name} size={size} className="avatar-stage-model" />
-        : <GenVRAvatar key={model.version} file={{ client, agentId }} picture={model.picture} play={picked === 'auto' ? ['Idle'] : [picked]} onClips={list => setMoves(list.map(id => ({ id, name: id }) as Motion))} name={name} size={size} className="avatar-stage-model" />)
+      {model ? (model.body ? <GenVRAvatar body={model.body} view={model.view} name={name} size={size} className="avatar-stage-model" />
+        : <GenVRAvatar key={model.version} file={{ client, agentId }} picture={model.picture} play={picked === 'auto' ? ['Idle'] : [picked]} onClips={list => setMoves(list.map(id => ({ id, name: id }) as Motion))} view={model.view} name={name} size={size} className="avatar-stage-model" />)
       : <AvatarFace client={client} agentId={agentId} name={name} size={size} talking={trying ? 'preview' : 'voice'} mood={mood === 'normal' ? undefined : mood} gesture={hand === 'rest' ? undefined : hand} motion={picked === 'auto' ? null : picked} className="avatar-stage avatar-stage-big" />}
       {silent ? <span className="avatar-stage-empty">{tr('avatar.motionVoiceOnly')}</span>
         : only ? <span className="avatar-stage-empty">{talkable ? tr('avatar.thisAvatarHasNoExpressions') : kind === 'none' ? tr('avatar.thisAgentHasNoAvatar') : tr('avatar.thisAvatarShowsAsIt')}</span>
