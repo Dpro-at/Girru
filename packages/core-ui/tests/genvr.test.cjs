@@ -166,8 +166,8 @@ test('GENVR-START-PAGE-01: one page for all work, one New menu, and every choice
  assert.equal((page.match(/class="genvr-kind"/g)??[]).length,4);
  const first=show(W.MyWork,{...none,works:[]});for(const t of ['What do you want to make?','Game','Film','Series','Open a saved file'])assert.ok(first.includes(t),t);assert.doesNotMatch(first,/type="search"/);
  const game=show(W.NewGame,{onBack(){},onCreate(){}});for(const t of ['New game','My game','Small garden','Mountains','Empty land','Customize the world','Small, 500 m · 3D · all devices · Landscape','Create and open'])assert.ok(game.includes(t),t);
- const film=show(W.NewFilm,{kind:'film',onBack(){},onCreate(){}});for(const t of ['What is it for?','Stories','Wide 16:9','Cinema 21:9','Main','Full HD','E-Learning',FILM_LOOKS[0][2]])assert.ok(film.includes(t),t);
- const series=show(W.NewFilm,{kind:'series',onBack(){},onCreate(){}});for(const t of ['Series name','First episode','Episode 1'])assert.ok(series.includes(t),t);assert.doesNotMatch(series,/What is it for/);
+ const film=show(W.NewFilm,{kind:'film',onBack(){},onCreate(){}});for(const t of ['What is it for?','Stories','Length','Not sure yet','2 hours','Wide 16:9','Cinema 21:9','Main','Full HD','E-Learning',FILM_LOOKS[0][2]])assert.ok(film.includes(t),t);
+ const series=show(W.NewFilm,{kind:'series',onBack(){},onCreate(){}});for(const t of ['Series name','Seasons','Episodes in each season','Length of an episode','8 episodes','3 h 12 min in all'])assert.ok(series.includes(t),t);assert.doesNotMatch(series,/What is it for/);
  // Every choice (chips, purposes, look groups, filters) carries an icon; quality is letters by nature (HD, Full HD, 4K).
  for(const html of [page,first,game,film,series])for(const [button] of html.matchAll(/<button.*?<\/button>/g))assert.ok(/<svg|<img|genvr-shape/.test(button)||/>(HD|Full HD|4K)</.test(button),button);
  assert.deepEqual(W.exampleParts(15),[15,15,15,9]);assert.deepEqual(W.exampleParts(60),[54]);

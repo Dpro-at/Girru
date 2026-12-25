@@ -14,6 +14,13 @@ GenVR opens on **My work**: every film, series and game of this computer in one 
 
 - **Game** asks for a name, a look and a starting world. Size, 3D or 2D side view, extra moves and devices are under Customize the world.
 - **Film** and **Series** ask for the video sizes (one or more), the quality and the look. Stories also ask how long each part may be.
+- **Film** also asks for the length, up to 2 hours. A film longer than 10 minutes is planned in chapters. **Series** asks for the number of seasons, the episodes in each season and the length of an episode: up to 10 seasons, 200 episodes and 1 hour each.
+
+An empty place, and every new film or series, starts on light squares instead of grass. Ground painted there keeps its own color.
+
+## Recordings
+
+Girru keeps the recordings of a work as files in the `recordings` folder of that work (`packages/core-ui/scripts/genvr-recordings.cjs`), not in the browser storage, so a long film is limited only by the disk. The Studio reads and writes them through `/studio-library/film-list`, `film-get` and `film-put`. The film's plan and timeline stay in the Studio's own storage.
 
 These pages need a GenVR runtime with `createWork`, first included in SDK 0.3.0-preview.27. With an older runtime a new work is refused instead of being saved incompletely. The page, the `genvr_spaces` tool and the API send the same choices. Game choices, sizes and looks come from the SDK; add new ones there first. Every choice on these pages has an icon from `ui-icons.tsx`; a test checks it.
 

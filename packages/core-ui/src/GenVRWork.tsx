@@ -13,7 +13,7 @@ import { tr } from './i18n';
 type Shape = 'wide' | 'tall' | 'square' | 'portrait' | 'cinema';
 type Purpose = 'film' | 'clip' | 'stories';
 type Seconds = 15 | 30 | 60;
-type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '4k'; look: string; partSeconds?: Seconds; episode?: string};
+type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '4k'; look: string; partSeconds?: Seconds; seconds?: number; seasons?: number; episodes?: number};
 /** The package's NewWork: what New game, New film and New series give to its createWork. */
 export type CreateSpec =
   | {kind: 'game'; title: string; style: string; starter: string; sizeTier: string; play: {view: 'free' | 'side'; moves: string[]; devices: string[]; orientation: 'landscape' | 'portrait' | 'any'}}
@@ -28,8 +28,14 @@ export function editedLine(updatedAt: string | null | undefined, now = new Date(
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), days = Math.round((day(now) - day(at)) / 86400000);
   return days <= 0 ? tr('genvr.editedToday') : days === 1 ? tr('genvr.editedYesterday') : tr('genvr.editedOn', {date: at.toLocaleDateString()});
 }
+/** "45 s", "24 min", "10 h 48 min". */
+export function lengthText(seconds: number): string {
+  if (seconds < 60) return tr('genvr.seconds', {n: seconds});
+  const minutes = Math.round(seconds / 60), h = Math.floor(minutes / 60), m = minutes % 60;
+  return !h ? tr('genvr.minutes', {n: minutes}) : m ? tr('genvr.hoursMinutes', {h, m}) : tr('genvr.hours', {n: h});
+}
 export function workLine(w: SpaceRow): string {
-  const film = w.film, long = film?.seconds ? film.seconds < 60 ? tr('genvr.seconds', {n: film.seconds}) : tr('genvr.minutes', {n: Math.round(film.seconds / 60)}) : null;
+  const film = w.film, long = film?.seconds ? lengthText(film.seconds) : null;
   const more = w.kind === 'series' && film?.episodes ? tr('genvr.episodes', {count: film.episodes}) : w.kind === 'film' && long ? long : editedLine(w.updatedAt);
   return [(w.kind ?? 'game') === 'game' && w.view === 'side' ? tr('genvr.view2dSide') : null, workLook(w), more].filter(Boolean).join(' · ');
 }
@@ -161,19 +167,53 @@ const groupName = (g: LookGroup) => ({film: () => tr('genvr.lookFilm'), motion: 
 /** The example under Stories: a film of 54 seconds cut into parts. */
 export const exampleParts = (seconds: number, film = 54) => Array.from({length: Math.ceil(film / seconds)}, (_, i) => Math.min(seconds, film - i * seconds));
 
-/** G6, G7 and G8: a film or a series: what it is for, names, video sizes (one or more), look. */
+/** G13: a long film is made of chapters of at most 10 minutes (the package's chapterPlan). */
+export const chapters = (seconds: number) => { const n = Math.ceil(seconds / 600); return n < 2 ? [] : Array.from({length: n}, (_, i) => i * Math.floor(seconds / n)); };
+const clock = (seconds: number) => { const m = Math.floor(seconds / 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const LENGTHS = [60, 300, 600, 1800, 3600, 7200], MAX_MINUTES = 240;
+/** A number with minus and plus; it can also be typed. */
+function Stepper({icon, label, value, min, max, unit, onChange}: {icon: UiIconName; label: string; value: number; min: number; max: number; unit?: string; onChange: (n: number) => void}) {
+  const [text, setText] = useState(String(value)); useEffect(() => setText(String(value)), [value]);
+  const put = (n: number) => { const next = Math.min(max, Math.max(min, Math.round(n) || min)); setText(String(next)); onChange(next); };
+  return <Group icon={icon} label={label}><span className="genvr-stepper">
+    <button type="button" aria-label={tr('genvr.less')} title={tr('genvr.less')} disabled={value <= min} onClick={() => put(value - 1)}><UiIcon name="minus" size={14}/></button>
+    <input inputMode="numeric" aria-label={label} value={text} style={{inlineSize: `${Math.max(2, text.length) + 1}ch`}} onFocus={e => e.target.select()} onChange={e => setText(e.target.value.replace(/\D/g, '').slice(0, 3))} onBlur={() => put(Number(text))}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); put(Number(text)); } if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); put(value + (e.key === 'ArrowUp' ? 1 : -1)); } }}/>{unit && <small>{unit}</small>}
+    <button type="button" aria-label={tr('genvr.more')} title={tr('genvr.more')} disabled={value >= max} onClick={() => put(value + 1)}><UiIcon name="plus" size={14}/></button></span></Group>;
+}
+const Sum = ({icon, text, hint}: {icon: UiIconName; text: string; hint: string}) => <div className="genvr-sum" role="status"><UiIcon name={icon} size={17}/><span className="genvr-chip-two"><b>{text}</b><small>{hint}</small></span></div>;
+
+/** G6, G7, G13 and G14: a film or a series: what it is for, its name, how long it is, video sizes (one or more), look. */
 export function NewFilm({kind, onBack, onCreate}: {kind: 'film' | 'series'; onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
-  const [title, setTitle] = useState(kind === 'film' ? tr('genvr.myFilm') : tr('genvr.mySeries')), [episode, setEpisode] = useState(tr('genvr.episodeOne')), [purpose, setPurpose] = useState<Purpose>('film');
+  const [title, setTitle] = useState(kind === 'film' ? tr('genvr.myFilm') : tr('genvr.mySeries')), [purpose, setPurpose] = useState<Purpose>('film');
   const [sizes, setSizes] = useState<Shape[]>(['wide']), [quality, setQuality] = useState<FilmStart['quality']>('fullhd'), [partSeconds, setPart] = useState<Seconds>(15), [group, setGroup] = useState<'all' | LookGroup>('all'), [look, setLook] = useState(FILM_LOOKS[0][0]);
   // The size follows what it is for, until the person chooses sizes.
   const chosen = useRef(false);
   const choose = (next: Purpose) => { setPurpose(next); if (!chosen.current) setSizes([next === 'film' ? 'wide' : 'tall']); };
   const change = (next: Shape[]) => { if (next.length) { chosen.current = true; setSizes(next); } };
-  const stories = kind === 'film' && purpose === 'stories';
-  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look, ...(stories ? {partSeconds} : {}), ...(kind === 'series' ? {episode: episode.trim()} : {})}});
-  return <Page wide title={newName(kind)} onBack={onBack} ready={!!title.trim() && (kind === 'film' || !!episode.trim())} onCreate={create}>
+  // How long: a plan only. 0 = not sure yet; "Other…" types the minutes.
+  const [seconds, setSeconds] = useState(0), [other, setOther] = useState(false), [seasons, setSeasons] = useState(1), [episodes, setEpisodes] = useState(8), [minutes, setMinutes] = useState(24);
+  const most = Math.min(50, Math.floor(200 / seasons)), perSeason = Math.min(episodes, most);
+  const stories = kind === 'film' && purpose === 'stories', full = kind === 'film' && purpose === 'film', cut = full ? chapters(seconds) : [];
+  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}});
+  return <Page wide title={newName(kind)} onBack={onBack} ready={!!title.trim()} onCreate={create}>
     {kind === 'film' && <Group icon="flag" label={tr('genvr.whatIsItFor')}><div className="genvr-purposes" role="radiogroup" aria-label={tr('genvr.whatIsItFor')}>{PURPOSES.map(p => <button key={p.id} type="button" role="radio" aria-checked={purpose === p.id} className="genvr-purpose" onClick={() => choose(p.id)}><UiIcon name={p.icon} size={20}/><span className="genvr-chip-two"><b>{p.name()}</b><small>{p.sub()}</small></span></button>)}</div></Group>}
-    {kind === 'film' ? <NameField label={tr('genvr.name')} value={title} onChange={setTitle} focus/> : <div className="genvr-two"><NameField label={tr('genvr.seriesName')} value={title} onChange={setTitle} focus/><NameField label={tr('genvr.firstEpisode')} value={episode} onChange={setEpisode}/></div>}
+    <NameField label={kind === 'film' ? tr('genvr.name') : tr('genvr.seriesName')} value={title} onChange={setTitle} focus/>
+    {full && <Group icon="clock" label={tr('genvr.length')}><div className="genvr-chips" role="radiogroup" aria-label={tr('genvr.length')}>
+      <Chip radio on={!other && !seconds} icon="refresh" name={tr('genvr.notSureYet')} onClick={() => { setOther(false); setSeconds(0); }}/>
+      {LENGTHS.map(n => <Chip key={n} radio on={!other && seconds === n} icon="clock" name={n < 3600 ? tr('genvr.minutes', {n: n / 60}) : n === 3600 ? tr('genvr.oneHour') : tr('genvr.hoursLong', {n: n / 3600})} onClick={() => { setOther(false); setSeconds(n); }}/>)}
+      <Chip radio on={other} icon="pencil" name={tr('genvr.otherLength')} onClick={() => { setOther(true); if (!seconds) setSeconds(900); }}/></div></Group>}
+    {full && other && <Stepper icon="clock" label={tr('genvr.lengthInMinutes')} unit={tr('genvr.min')} value={Math.round(seconds / 60)} min={1} max={MAX_MINUTES} onChange={n => setSeconds(n * 60)}/>}
+    {cut.length > 0 && <Group icon="flag" label={tr('genvr.chapters')}>
+      <div className="genvr-plan">{cut.map((at, i) => <span key={i} data-first={!i || undefined}><b>{i + 1}</b><small>{clock(at)}</small></span>)}</div>
+      <Sum icon="film" text={tr('genvr.inChapters', {length: lengthText(seconds), count: cut.length, each: lengthText(Math.round(seconds / cut.length))})} hint={tr('genvr.chaptersHint')}/></Group>}
+    {kind === 'series' && <><div className="genvr-steppers">
+      <Stepper icon="layers" label={tr('genvr.seasons')} value={seasons} min={1} max={10} onChange={setSeasons}/>
+      <Stepper icon="film" label={tr('genvr.episodesInEachSeason')} value={perSeason} min={1} max={most} onChange={setEpisodes}/>
+      <Stepper icon="clock" label={tr('genvr.lengthOfAnEpisode')} unit={tr('genvr.min')} value={minutes} min={1} max={60} onChange={setMinutes}/></div>
+      <div className="genvr-seasons">{Array.from({length: seasons}, (_, s) => <div key={s}><span className="genvr-label"><UiIcon name="layers" size={13}/>{tr('genvr.seasonN', {n: s + 1})}</span>
+        <div className="genvr-plan">{Array.from({length: perSeason}, (_x, i) => <span key={i} data-first={(!s && !i) || undefined}><b>{i + 1}</b></span>)}</div></div>)}</div>
+      <Sum icon="series" text={`${tr('genvr.episodes', {count: seasons * perSeason})} · ${tr('genvr.inAll', {length: lengthText(seasons * perSeason * minutes * 60)})}`} hint={tr('genvr.seasonsHint')}/></>}
     <Group icon="fit" label={tr('genvr.videoSizes')}>
       <div className="genvr-sizes">{SHAPES.map(s => { const on = sizes.includes(s.id), main = sizes[0] === s.id, k = Math.min(44 / s.ratio[0], 30 / s.ratio[1]);
         return <div key={s.id} className="genvr-size" data-on={on || undefined}>

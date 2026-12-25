@@ -111,6 +111,7 @@ async function studioHost(ticket){
  if(!ticket)return options;
  // A16: for the owner the Avatar Voice tab is a picker of Girru's voice library; making and copying voices stay in Settings › Voice.
  options.voiceSettings=()=>send({operation:'open-voice-settings'});
+ options.recordings=filmRecordings(token,ticket);
  const listeners=new Set(),changed=()=>{for(const l of listeners)try{l();}catch{}};
  options.userLibrary={scope:'dpro-owner',storage:{
   // AV19: one avatar library with Girru Settings › Avatar: Forget with Undo, 2D face cards, Settings uploads converted once.
@@ -139,6 +140,21 @@ async function studioHost(ticket){
  }};
  try{const {motions}=await call('motions');if(motions.length)options.motionLibrary={entries:motions.map(m=>({id:m.id,name:m.name,category:m.category,loop:m.loop,load:()=>call('motion',{id:m.id},true)}))};}catch{/* no private motion library on this computer */}
  return options;
+}
+
+/** Recordings of a film are files in the folder of its work. The folder is known a moment after the work opened, so the first calls wait for it. */
+function filmRecordings(token,ticket){
+ const PIECE=16*1024*1024,headers={Authorization:'Bearer '+token,'X-Studio-Library':ticket};
+ const post=async(route,init)=>{for(let tries=0;;tries++){const r=await fetch('/studio-library/film-'+route,{method:'POST',...init});if(r.ok||r.status===404)return r;let e={};try{e=await r.json();}catch{}if(e.code==='not_open'&&tries<40){await new Promise(done=>setTimeout(done,250));continue;}throw Error(e.error||'The folder of this work could not be used.');}};
+ const call=(route,body)=>post(route,{headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ return {
+  async put(project,id,blob){const upload=crypto.randomUUID();
+   for(let offset=0;offset<blob.size;offset+=PIECE){const meta=btoa(JSON.stringify({project,id,type:String(blob.type||'').slice(0,100),upload,offset,size:blob.size})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const r=await post('put',{headers:{...headers,'Content-Type':'application/octet-stream','X-Library-Metadata':meta},body:blob.slice(offset,offset+PIECE)});if(!r.ok)throw Error('The recording could not be saved.');if((await r.json()).done)return;}},
+  async get(project,id){const r=await call('get',{project,id});return r.ok?r.blob():null;},
+  async list(project){const r=await call('list',{project});return r.ok?(await r.json()).ids:[];},
+  async remove(project,id){await call('remove',{project,id});},
+ };
 }
 
 /** The choices of New game, New film and New series: the package checks them and makes the work, Girru saves it. */

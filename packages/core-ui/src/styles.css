@@ -5392,3 +5392,12 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 /* Board's Work group (Runs, Reports). */
 .board-rail .board-work .board-rail-item svg { flex:none; color:var(--muted); }
 .shell .footer-light-panel .status-dot, .shell .footer-light-panel .helper-dot { margin:0 2px; flex:none; }
+/* GENVR-LONG-FILMS-01: length, chapters, seasons and episodes. */
+.genvr-steppers{display:flex;flex-wrap:wrap;gap:14px 34px}
+.genvr-stepper{display:inline-flex;align-items:center;align-self:flex-start;gap:4px;padding:4px;border-radius:10px;background:var(--subtle)}
+.genvr-stepper button{display:grid;place-items:center;inline-size:28px;block-size:26px;padding:0;border:0;border-radius:7px;background:var(--surface);color:var(--text);cursor:pointer}.genvr-stepper button:disabled{opacity:.4;cursor:default}
+.genvr-stepper input{min-inline-size:38px;block-size:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-weight:700;font-size:14.5px;text-align:center}.genvr-stepper small{color:var(--muted);padding-inline-end:5px}
+.genvr-plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px;flex:1}
+.genvr-plan>span{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:7px;background:var(--subtle);font-size:12px}.genvr-plan>span[data-first]{box-shadow:inset 0 0 0 1.5px var(--accent)}.genvr-plan small{color:var(--muted);font-size:11px}
+.genvr-seasons{display:flex;flex-direction:column;gap:7px;max-block-size:260px;overflow-y:auto}.genvr-seasons>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;align-items:start}.genvr-seasons .genvr-label{padding-block-start:6px;color:var(--text)}
+.genvr-sum{display:flex;align-items:center;gap:11px;padding-inline-start:3px}

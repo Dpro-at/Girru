@@ -714,6 +714,8 @@ function createApplicationServer({ healthCheck = null, browserController = null,
         response.on('end', () => {
           try {
             const projected = project(raw, status, JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts))));
+            // The owner opened a GenVR work: its films keep their recordings in this folder.
+            if(status===200&&req.method==='POST'){const work=GENVR_WORLD.exec(raw);if(work?.[2]==='open')studio.workOpened(work[1],projected?.path);}
             if(raw==='/api/auth/login'&&status===200){
               if(body.recovery===true&&typeof projected?.token==='string')throw Error();
               if(projected?.recovered===true&&!(body.recovery===true&&body.verification))throw Error();

@@ -20,7 +20,7 @@ const PURPOSES=['film','clip','stories'] as const;
 const VIDEO_SIZES=['wide','tall','square','portrait','cinema'] as const;
 const QUALITIES=['hd','fullhd','4k'] as const;
 const PARTS=[15,30,60] as const;
-const GAME_FIELDS=['look','view','moves','orientation','devices','size','start_with'],FILM_FIELDS=['purpose','video_sizes','quality','part_seconds','film_look','episode'];
+const GAME_FIELDS=['look','view','moves','orientation','devices','size','start_with'],FILM_FIELDS=['purpose','video_sizes','quality','part_seconds','film_look','episode','length_minutes','seasons','episodes'];
 const LIMITS={durationSec:[30,1800],minPlayers:[1,50],health:[1,1000],respawnDelaySec:[0,60],scoreGoal:[1,1000]} as const;
 const newGame=()=>({match:{minPlayers:2,durationSec:300,countdownSec:5,resultsSec:10},score:{from:'kills'},win:{by:'highest_score'}});
 const OPS=['list','get','create','film_looks','agents_available','rename','set_play','set_game','set_agents','set_answerer','chat','market'] as const;
@@ -35,7 +35,7 @@ const FIELDS:Record<typeof OPS[number],string[]>={
 
 export const workspaceGenvrDefinition={
  name:'genvr_spaces',title:'GenVR spaces and market',
- description:'GenVR works on this computer (My work: games, films and series) and the GenVR market, like the GenVR page. list (all, or one work_kind) and get read a work (its kind, look, size, how it is played, its game, the agents in it). rename, set_play (view 3d or 2d, extra moves for 2d, phone screen, devices), set_game (on/off, teams, friendly fire, match length, players to start, health, back in, score to win; the same limits as the page) and set_agents (add or take out agents) save the place at once. set_answerer chooses who answers in the chat of the place; chat reads that chat (each place has one Girru chat, the same as its Studio chat). market searches items from GenVR creators (read only; paid items are bought on GenVR). Building inside a place and adding a free market item to it happen in the Studio: the agents in the place build there when the owner asks in the Studio chat (with the GenVR Studio tools connected, place_play also sets how the open place is played). Pictures, blocks, avatars, invite links, remixing and publishing are kept by GenVR for a published place and are not changed here. create makes a new private work with the choices of New game, New film and New series on the GenVR page. work_kind game (default): look, start_with, size, view, moves, phone screen, devices. work_kind film: purpose (film, clip or stories), one or more video_sizes with the main one first, quality, film_look (ids from film_looks), part_seconds for stories. work_kind series: the same sizes, quality and look, and the name of the first episode. The work is then built in the Studio.',
+ description:'GenVR works on this computer (My work: games, films and series) and the GenVR market, like the GenVR page. list (all, or one work_kind) and get read a work (its kind, look, size, how it is played, its game, the agents in it). rename, set_play (view 3d or 2d, extra moves for 2d, phone screen, devices), set_game (on/off, teams, friendly fire, match length, players to start, health, back in, score to win; the same limits as the page) and set_agents (add or take out agents) save the place at once. set_answerer chooses who answers in the chat of the place; chat reads that chat (each place has one Girru chat, the same as its Studio chat). market searches items from GenVR creators (read only; paid items are bought on GenVR). Building inside a place and adding a free market item to it happen in the Studio: the agents in the place build there when the owner asks in the Studio chat (with the GenVR Studio tools connected, place_play also sets how the open place is played). Pictures, blocks, avatars, invite links, remixing and publishing are kept by GenVR for a published place and are not changed here. create makes a new private work with the choices of New game, New film and New series on the GenVR page. work_kind game (default): look, start_with, size, view, moves, phone screen, devices. work_kind film: purpose (film, clip or stories), one or more video_sizes with the main one first, quality, film_look (ids from film_looks), part_seconds for stories, length_minutes for a full film (a long film is divided into chapters by itself, up to 4 hours). work_kind series: the same sizes, quality and look, seasons, episodes (in each season), length_minutes of one episode, and the name of the first episode. Ask the owner for the length, seasons and episodes when they did not say them. The work is then built in the Studio.',
  inputSchema:{type:'object',properties:{
   operation:{type:'string',enum:[...OPS]},
   space_id:{type:'string',maxLength:128},
@@ -51,6 +51,9 @@ export const workspaceGenvrDefinition={
   part_seconds:{type:'integer',enum:[...PARTS],description:'For create, stories: length of each part; default 15'},
   film_look:{type:'string',maxLength:40,description:'For create, a film or series: a look id from film_looks'},
   episode:{type:'string',minLength:1,maxLength:80,description:'For create, a series: name of the first episode; default Episode 1'},
+  length_minutes:{type:'number',minimum:0.2,maximum:240,description:'For create, the planned length: of a full film (more than 10 minutes is divided into chapters of at most 10 minutes), or of one episode of a series (at most 60). It is a plan and can change later'},
+  seasons:{type:'integer',minimum:1,maximum:10,description:'For create, a series; default 1'},
+  episodes:{type:'integer',minimum:1,maximum:50,description:'For create, a series: episodes in each season; default 1. At most 200 in all seasons together'},
   moves:{type:'array',maxItems:3,items:{type:'string',enum:[...MOVES]},description:'Extra moves for a 2d place (set_play replaces the list)'},
   orientation:{type:'string',enum:[...SCREENS],description:'Phone screen while playing'},
   devices:{type:'array',minItems:1,maxItems:4,items:{type:'string',enum:[...DEVICES]},description:'Made for (replaces the list; at least one)'},
@@ -120,14 +123,18 @@ export async function workspaceGenvrTool(args:Record<string,unknown>,backend:Bac
    spec={kind,title,style:looks[look],starter:STARTS[start],sizeTier:sizes[size],play:{view:view==='2d'?'side':'free',moves,devices,orientation}};
   }else{
    if(kind==='series'&&(args.purpose!==undefined||args.part_seconds!==undefined))bad('purpose and part_seconds are for a film');
-   if(kind==='film'&&args.episode!==undefined)bad('episode is for a series');
+   if(kind==='film'&&['episode','seasons','episodes'].some(k=>args[k]!==undefined))bad('episode, seasons and episodes are for a series');
    const purpose=one(args.purpose,PURPOSES,'purpose','film');if(args.part_seconds!==undefined&&purpose!=='stories')bad('part_seconds is for stories');
+   const whole=(value:unknown,max:number,name:string)=>{if(value===undefined)return 1;if(!Number.isInteger(value)||(value as number)<1||(value as number)>max)bad(`${name} must be 1 to ${max}`);return value as number;};
+   const seasons=whole(args.seasons,10,'seasons'),episodes=whole(args.episodes,50,'episodes');if(seasons*episodes>200)bad('a series has at most 200 episodes in all');
+   const most=kind==='series'?60:240,minutes=args.length_minutes;if(minutes!==undefined&&(typeof minutes!=='number'||!(minutes>=0.2&&minutes<=most)))bad(`length_minutes must be 0.2 to ${most} for a ${kind}`);
+   if(minutes!==undefined&&purpose!=='film')bad('length_minutes is for a full film or a series');
    // The order is kept: the first size is the main one.
    const chosen=args.video_sizes??[purpose==='film'?'wide':'tall'];if(!Array.isArray(chosen)||!chosen.length||new Set(chosen).size!==chosen.length||chosen.some(v=>!VIDEO_SIZES.includes(v)))bad(`video_sizes must use each at most once: ${VIDEO_SIZES.join(', ')}`);
    const quality=one(args.quality,QUALITIES,'quality','fullhd'),film_look=args.film_look??'';
    if(film_look!==''&&!(((await backend.request('GET','/api/genvr/looks'))?.looks??[]) as {id:string}[]).some(l=>l.id===film_look))bad('film_look is not one of the ids in film_looks');
    const episode=args.episode===undefined?'Episode 1':typeof args.episode==='string'?args.episode.trim():'';if(kind==='series'&&(!episode||episode.length>80))bad('episode must be 1 to 80 characters');
-   spec={kind,title,film:{purpose,sizes:chosen,quality,look:film_look,...(purpose==='stories'?{partSeconds:one(args.part_seconds,PARTS,'part_seconds',15)}:{}),...(kind==='series'?{episode}:{})}};
+   spec={kind,title,film:{purpose,sizes:chosen,quality,look:film_look,...(purpose==='stories'?{partSeconds:one(args.part_seconds,PARTS,'part_seconds',15)}:{}),...(minutes!==undefined?{seconds:Math.round((minutes as number)*60)}:{}),...(kind==='series'?{episode,...(args.seasons!==undefined?{seasons}:{}),...(args.episodes!==undefined?{episodes}:{})}:{})}};
   }
   const made=await backend.request('POST','/api/genvr/projects',spec);
   return {message:`${title} is made: a private ${kind} on this computer. It is built in the Studio.`,data:summary(await load(made.id),new Map((await roster()).map(a=>[a.id,a.name])))};

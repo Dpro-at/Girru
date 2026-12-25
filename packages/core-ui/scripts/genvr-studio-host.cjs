@@ -19,6 +19,7 @@
  */
 const fs = require('node:fs'), fsp = require('node:fs/promises'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { createRecordings, MAX_PIECE } = require('./genvr-recordings.cjs');
 const { createCharacterLibrary, avatarLibraryRoot } = require('./genvr-characters.cjs');
 
 const MAX_ASSET = 64 * 1024 * 1024;
@@ -72,6 +73,7 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
   // Private library access: a short-lived ticket per owner session, issued only after the
   // application server has checked the caller's Girru session (role owner) with the backend.
   const tickets = new Map();
+  const recordings = createRecordings();
   const TICKET_MS = 12 * 60 * 60 * 1000;
   function issueTicket(userId) {
     for (const [k, v] of tickets) if (v.expires <= Date.now()) tickets.delete(k);
@@ -130,8 +132,23 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
   }
 
+  /** Recordings of a film, kept in the folder of its work. */
+  async function film(req, res, what) {
+    if (what === 'put') {
+      let piece = null; try { piece = JSON.parse(Buffer.from(String(req.headers['x-library-metadata'] ?? ''), 'base64url').toString('utf8')); } catch { /* invalid below */ }
+      if (!piece || typeof piece !== 'object') return json(res, 400, { error: 'Invalid recording piece.' });
+      return json(res, 200, await recordings.put(piece, await body(req, MAX_PIECE)));
+    }
+    const input = JSON.parse((await body(req, 4096)).toString() || '{}');
+    if (what === 'get') return recordings.get(input, res);
+    if (what === 'list') return json(res, 200, await recordings.list(input));
+    if (what === 'remove') return json(res, 200, await recordings.remove(input));
+    return json(res, 404, { error: 'Unknown library endpoint.' });
+  }
+
   async function library(req, res, pathname) {
     if (req.method !== 'POST') return json(res, 405, { error: 'POST required.' });
+    if (pathname.startsWith('/studio-library/film-')) return film(req, res, pathname.slice('/studio-library/film-'.length));
     await moveIn();
     if (pathname === '/studio-library/put') {
       // Metadata travels in a header (base64url JSON): request URLs are kept short.
@@ -217,8 +234,8 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
     if (isBridge) return bridge.handle(req, res);
     if (!allowedRequest(req)) { json(res, 401, { error: 'Studio authentication required.' }); return true; }
     if (!ticketOk(req)) { json(res, 403, { error: 'The private library is for the workspace owner.' }); return true; }
-    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|waiting|waiting-file|recipes|save-recipe|undo-recipe)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
-    try { await library(req, res, pathname); } catch (e) { if (!res.headersSent) json(res, e?.status ?? 400, { error: e instanceof Error ? e.message.slice(0, 300) : 'Library request failed.' }); }
+    if (!libraryRoot && !pathname.match(/^\/studio-library\/(list|get|put|remove|assignment|assign|restore|faces|waiting|waiting-file|recipes|save-recipe|undo-recipe|film-put|film-get|film-list|film-remove)$/)) { json(res, 404, { error: 'No private library is configured.' }); return true; }
+    try { await library(req, res, pathname); } catch (e) { if (!res.headersSent) json(res, e?.status ?? 400, { error: e instanceof Error ? e.message.slice(0, 300) : 'Library request failed.', ...(typeof e?.code === 'string' && e.status ? { code: e.code } : {}) }); else res.destroy(); }
     return true;
   }
 
@@ -226,6 +243,6 @@ function createStudioHost({ env = process.env, packageRoot, voiceProvider, runti
   async function token() { if (!available()) return null; await ensure(); return bridge.token; }
   function status() { return { library: !!libraryRoot, motions: motions.entries.length, motionProblems: motions.problems, connectionFile: origin ? connectionFile : null }; }
   async function close() { tickets.clear(); if (!ready) return; await ready.catch(() => {}); voice?.close?.(); bridge?.close?.(); }
-  return { handle, listening, token, status, close, issueTicket };
+  return { handle, listening, token, status, close, issueTicket, workOpened: recordings.opened };
 }
 module.exports = { createStudioHost, motionCatalog };
