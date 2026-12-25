@@ -618,8 +618,6 @@
   "hireToolsSavedOnly": "Die Werkzeuge wurden gespeichert, Gedächtnis- und Freigabe-Einstellungen aber nicht. Speichern Sie erneut.",
   "hireNothingSent": "Es wurde nichts gesendet.",
   "hireSaveUnknown": "Das Ergebnis des Speicherns ist unbekannt. Laden Sie die Berechtigungen neu, um den gespeicherten Stand zu sehen.",
-  "n3dModel": "3D-Modell ·",
-  "genvrShowsYourOwn3d": "Nach dem nächsten Update zeigt GenVR Ihre eigenen 3D-Modelle an.",
   "avatarSize": "Avatargröße",
   "avatarSizeHint": "Zum Ändern der Größe ziehen · Doppelklick für volle Größe",
   "avatarFullSize": "Avatar in voller Größe",

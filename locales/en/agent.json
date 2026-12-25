@@ -618,8 +618,6 @@
   "hireToolsSavedOnly": "The tools were saved, but memory and approval settings were not. Try saving again.",
   "hireNothingSent": "Nothing was sent.",
   "hireSaveUnknown": "The save result is unknown. Reload the permissions to see what is stored.",
-  "n3dModel": "3D model ·",
-  "genvrShowsYourOwn3d": "GenVR shows your own 3D models after its next update.",
   "avatarSize": "Avatar size",
   "avatarSizeHint": "Drag to resize · double-click for full size",
   "avatarFullSize": "Avatar full size",

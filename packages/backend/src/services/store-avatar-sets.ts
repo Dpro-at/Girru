@@ -257,6 +257,13 @@ export async function readAvatarSetPicture(setId: string, picture: string) {
   return {type:'image/png',data:bytes.toString('base64')};
 }
 
+/** The set's own picture of one choice: its skin's picture, else its character's. */
+export async function avatarSetOptionPicture(setId: string, optionId: string) {
+  const set = await getSet(setId), option = pick(set,optionId);
+  const c = set.characters.find(value => value.id === option.character)!;
+  return readAvatarSetPicture(setId,c.styles.find(value => value.id === option.style)?.thumb ?? c.thumb);
+}
+
 export async function previewAvatarSet(setId: string, optionId: string) {
   const set = await getSet(setId), option = pick(set,optionId);
   const bytes = await asset(set,option);

@@ -148,6 +148,7 @@
   "n3dAvatar": "{name}, 3D-Avatar",
   "genvrIsDrawing": "GenVR rendert…",
   "genvrDraws3dAvatarsGet": "GenVR stellt 3D-Avatare dar. Holen Sie sich GenVR aus dem Girru Store.",
+  "genvrCannotDraw": "GenVR konnte diese 3D-Datei hier nicht anzeigen.",
   "errNoModel": "Das 3D-Modell dieses Avatars fehlt.",
   "errTooManyAvatars": "Die Bibliothek ist voll. Vergessen Sie zuerst einige eigene Avatare.",
   "theFileCouldNotBeAdded": "Die Datei konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",

@@ -1,6 +1,6 @@
 // AVATAR-01 (boards AV4, AV6, AV7): an agent's face wherever it shows. A 2D layer set is played by
 // Girru's own player: it blinks and its mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
-// shows its cube until the 3D view comes; no avatar shows the agent's letter. Large faces show the owner's
+// shows its card picture here (GenVRAvatar draws the moving one); no avatar shows the agent's letter. Large faces show the owner's
 // choice of view (head, half or full, AV14); small faces show half a square kit or the head of a full-body kit.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
@@ -52,7 +52,13 @@ export function loadAvatar(client: SessionClient, agentId: string, fresh = false
     const r = await client.request({ method: 'GET', path: avatarPath(agentId) } as never);
     const body = r.status === 200 ? (r.body as { current?: Version | null; view?: AvatarView } | null) : null;
     const version = body?.current ?? null, view = body?.view ?? 'half';
-    if (!version || version.kind === 'model') return { version, images: {}, view };
+    if (!version) return { version, images: {}, view };
+    // A 3D file is drawn by GenVR (GenVRAvatar); small faces show its card picture when it has one.
+    if (version.kind === 'model') {
+      const f = await client.request({ method: 'GET', path: avatarPath(agentId, '/face') } as never).catch(() => null);
+      const b = f?.status === 200 ? f.body as { type?: string; data?: string } | null : null;
+      return { version, images: b?.type?.startsWith('image/') && b.data ? { picture: `data:${b.type};base64,${b.data}` } : {}, view };
+    }
     if (version.kind === 'picture') return { version, images: { picture: await picture(client, agentId, version.id) }, view };
     // AVATAR-2D-MOTION-01: the engine draws Shapes, Stick Figures and ASCII Souls itself; only the pictures a small still face uses are read.
     const drawn = version.info?.motion && version.info.motion.engine !== 'painted';
@@ -147,6 +153,7 @@ export function AvatarFace({ client, agentId, name, size, talking = 'voice', moo
   /** AVATAR-2D-MOTION-01: a move picked by hand (its id) for a 2D motion avatar; the agent's work state; a still frame. */ motion?: string | null; working?: boolean; paused?: boolean; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
+  if (v?.kind === 'model' && avatar?.images.picture) return <span className={`avatar-face avatar-face-model ${className ?? ''}`} data-small={size < 120 || undefined} style={{ inlineSize: size, blockSize: size }} title={tr('avatar.n3dModel')}><img src={avatar.images.picture} alt="" draggable={false} /></span>;
   if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
   if (v?.kind === 'picture' && avatar?.images.picture) return <span className={`avatar-face ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }}><img className="avatar-face-breath" src={avatar.images.picture} alt="" draggable={false} /></span>;
   const spec = v?.kind === 'layers' ? v.info?.motion : undefined;

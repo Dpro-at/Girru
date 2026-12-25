@@ -72,3 +72,15 @@ test('AV17 (D4): the voice action passes all three gates only with a plain voice
  assert.equal(c.avatarResponse(p,200,{current:null,view:'half',voice:'../bad',versions:[],forgotten:[]}).voice,null);
  assert.equal(c.avatarResponse(p,200,{previousVoice:'voice-ar_1',status:{current:null,view:'half',voice:null,versions:[],forgotten:[]}}).previousVoice,'voice-ar_1');
 });
+
+test('an agent with its own 3D file gets the GenVR view, its card picture on small faces and its own moves',async()=>{
+ const {GenVRAvatar,firstClip}=require('../src/GenVRAvatar.tsx'),{loadAvatar}=require('../src/AvatarFace.tsx');
+ assert.equal(firstClip(['Idle','Talk'],['Talk','Idle']),'Talk');assert.equal(firstClip(['Idle'],['Think','Type','Idle']),'Idle');assert.equal(firstClip([],['Idle']),'');
+ const asked=[],client={request:async r=>{asked.push(r.path);return r.path.endsWith('/face')?{status:200,body:{version:V,type:'image/png',data:'iVBORw0KGgo=',crop:'body'}}:{status:200,body:{current:{id:V,kind:'model',format:'GLB'},view:'half'}};}};
+ const a=await loadAvatar(client,'raven');
+ assert.equal(a.images.picture,'data:image/png;base64,iVBORw0KGgo=');assert.deepEqual(asked,[c.avatarPath('raven'),c.avatarPath('raven','/face')]);
+ const none=await loadAvatar({request:async r=>r.path.endsWith('/face')?{status:404,body:{code:'no_picture'}}:{status:200,body:{current:{id:V,kind:'model',format:'GLB'}}}},'no-picture');
+ assert.deepEqual(none.images,{});
+ const html=renderToStaticMarkup(React.createElement(GenVRAvatar,{file:{client,agentId:'raven'},picture:a.images.picture,name:'Raven',size:200}));
+ assert.match(html,/src="\/genvr\/avatar\.html#/);assert.match(html,/genvr-avatar-still/);assert.doesNotMatch(html,/next update/);
+});

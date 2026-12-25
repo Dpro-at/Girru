@@ -44,7 +44,7 @@ export function panelAgentId(agents: readonly { id: string; primary?: boolean }[
 }
 
 const VIEW_WORDS: Record<AvatarView, string> = { head: 'agent.faceViewHead', half: 'agent.faceViewHalf', full: 'agent.faceViewFull' };
-type Info = { kind: 'none' | 'picture' | 'layers' | 'model'; view: AvatarView; views: AvatarView[]; source: string | null; /** AV17: a GenVR body GenVR draws. */ body?: string; format?: string };
+type Info = { kind: 'none' | 'picture' | 'layers' | 'model'; view: AvatarView; views: AvatarView[]; source: string | null; /** AV17: a GenVR body GenVR draws. */ body?: string; format?: string; /** The version in use and a 3D file's still picture. */ version?: string; picture?: string };
 
 /** What the panel needs to know about the avatar: its kind, the saved view and the views the kit can show. */
 function useAvatarInfo(client: SessionClient, agentId: string): Info | null {
@@ -55,10 +55,10 @@ function useAvatarInfo(client: SessionClient, agentId: string): Info | null {
       if (!agentId) { setInfo(null); return; }
       void loadAvatar(client, agentId, fresh).then(a => {
         if (!alive) return;
-        const v = a.version as ({ kind: 'picture' | 'layers' | 'model'; body?: string; format?: string; info?: { source?: string; framing?: string; views?: Partial<Record<AvatarView, unknown>> } | null } | null);
+        const v = a.version as ({ id: string; kind: 'picture' | 'layers' | 'model'; body?: string; format?: string; info?: { source?: string; framing?: string; views?: Partial<Record<AvatarView, unknown>> } | null } | null);
         const view = a.view ?? 'half';
         const full = v?.info?.framing === 'full-body' || !!v?.info?.views?.full || view === 'full';
-        setInfo({ kind: v?.kind ?? 'none', view, views: full ? ['head', 'half', 'full'] : ['head', 'half'], source: v?.info?.source ?? null, ...(v?.body ? { body: v.body } : {}), ...(v?.format ? { format: v.format } : {}) });
+        setInfo({ kind: v?.kind ?? 'none', view, views: full ? ['head', 'half', 'full'] : ['head', 'half'], source: v?.info?.source ?? null, ...(v?.body ? { body: v.body } : {}), ...(v?.format ? { format: v.format } : {}), ...(v ? { version: v.id } : {}), ...(v?.kind === 'model' && a.images.picture ? { picture: a.images.picture } : {}) });
       }).catch(() => { if (alive) setInfo({ kind: 'none', view: 'half', views: [], source: null }); });
     };
     read(false);
@@ -162,7 +162,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
                 </span>
               : info?.kind === 'model' ? (info.body
                 ? <GenVRAvatar body={info.body} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />
-                : <span className="panel-avatar-empty"><UiIcon name="cube" size={34} /><small>{tr('agent.n3dModel')} {info.format || 'GLB'}</small><small>{tr('agent.genvrShowsYourOwn3d')}</small></span>)
+                : <GenVRAvatar key={`${agent.id}/${info.version}`} file={{ client, agentId: agent.id }} picture={info.picture} play={speaking ? ['Talk', 'Idle'] : state === 'working' ? ['Think', 'Type', 'Idle'] : ['Idle']} name={agent.name} size={Math.max(120, width)} className="panel-avatar-face" />)
               : info ? <AvatarFace client={client} agentId={agent.id} name={agent.name} size={Math.max(120, width)} mood={mood} gesture={look.gesture ?? undefined} motion={look.motion} working={state === 'working'} className="panel-avatar-face" /> : null}
             {speaking && <span className="panel-avatar-chip" role="status"><span className="dot" aria-hidden="true" />{tr('agent.speaking')}</span>}
             {info && info.kind !== 'none' && <button type="button" className="panel-avatar-open" aria-label={tr('agent.openTheAvatarView')} title={tr('agent.openTheAvatarView')}

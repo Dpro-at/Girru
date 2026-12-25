@@ -290,7 +290,20 @@ export async function libraryCover(id: unknown): Promise<{ type: string; data: s
     const type = bytes && sniffAvatarImage(bytes);
     if (bytes && type) return { type, data: bytes.toString('base64') };
   }
+  const set = found.avatar.fromSet;
+  if (set) return setCover(dir, set.id);
   throw new AvatarError(404, 'no_picture');
+}
+
+/** A character of an avatar set has no picture of its own: the set's picture of it, checked like every set file, kept beside the model. */
+async function setCover(dir: string, setId: string): Promise<{ type: string; data: string }> {
+  try {
+    const manifest = JSON.parse((await readFile(dir, 'avatar.json', 64 * 1024))!.toString('utf8')) as { fromSet?: { option?: unknown } };
+    const { avatarSetOptionPicture } = await import('./store-avatar-sets.js');
+    const picture = await avatarSetOptionPicture(setId, String(manifest.fromSet?.option));
+    await fs.writeFile(path.join(dir, 'cover.png'), Buffer.from(picture.data, 'base64'), { flag: 'wx', mode: 0o600 }).catch(() => {});
+    return picture;
+  } catch { throw new AvatarError(404, 'no_picture'); }
 }
 
 /**

@@ -111,6 +111,18 @@ test('a signed set with expressions and speech is listed and its characters down
   assert.ok(!asked.includes('pilot/options/one.glb'),'an installed character is not downloaded again');
 });
 
+test('a set character has the set picture for small faces, read from the Store once',async () => {
+  const {libraryCover,useLibraryAvatar,agentFace} = await import('../src/services/avatar-library.ts');
+  const {libraryId} = await install('pilot','one');
+  asked.length = 0;
+  assert.deepEqual(await libraryCover(libraryId),{type:'image/png',data:picture.toString('base64')});
+  assert.ok(asked.includes('pilot/pictures/one.png'));
+  asked.length = 0;
+  await useLibraryAvatar('agent-face',libraryId);
+  assert.equal((await agentFace('agent-face')).data,picture.toString('base64'));
+  assert.ok(!asked.includes('pilot/pictures/one.png'),'the picture is kept with the character');
+});
+
 test('a cut, changed or redirected file installs nothing, and trying again works',async () => {
   const file = 'pilot/options/two.glb';
   for (const [fault,code] of [['cut','store_unavailable'],['changed','file_mismatch'],['redirect','store_unavailable']]) {
