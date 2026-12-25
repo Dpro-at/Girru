@@ -70,6 +70,8 @@ export interface DownloadCentreOptions {
   parallel?: number;
   /** Handlers for `handler` items, by handler id. */
   handlers?: Record<string, DownloadHandler>;
+  /** Looks for new rows (avatar sets of the Store) and adds them to the end of `list`; called before the list is read. */
+  refresh?: () => Promise<void>;
 }
 
 interface Job {
@@ -491,6 +493,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Owner's Downloads page only. No hostname, serial number or local path. */
     async overview() {
+      await options.refresh?.();
       const [rows, free] = await Promise.all([this.list(), freeBytes(folder).catch(() => NaN)]);
       const device = {
         platform, arch, cpu: cpus()[0]?.model.trim().slice(0, 100) ?? '', ram: totalmem(),
@@ -506,6 +509,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Every listed item with its state here (the Downloads place and downloads_list). */
     async list(): Promise<DownloadRow[]> {
+      await options.refresh?.();
       const state = await load();
       return Promise.all(list.map(row => rowOf(row, state)));
     },
@@ -516,6 +520,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Owner only. Accepting the publisher's terms is recorded once; the download starts or waits. */
     async add({ id, accept = false, by = 'owner' }: { id: string; accept?: boolean; by?: string }) {
+      await options.refresh?.();
       const row = find(id);
       if (!here(row)) throw new DownloadError('This is not for this computer.', 'not-here');
       const handler = row.handler ? handlers[row.handler.id] : undefined;
@@ -598,6 +603,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Agents suggest; the owner sees it under "Needs you" and decides (DL2). */
     async suggest({ id, why = '', by = 'An agent' }: { id: string; why?: string; by?: string }) {
+      await options.refresh?.();
       const row = find(id);
       if (await kept(row.id)) return { id: row.id, state: 'added' as const, asked: false };
       const state = await load();

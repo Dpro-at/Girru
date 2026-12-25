@@ -136,6 +136,26 @@ test('a cut, changed or redirected file installs nothing, and trying again works
   assert.equal((await install('pilot','two')).state,'done');
 });
 
+test('Downloads has one row per set; its button gets every character, and a broken one can be tried again',async () => {
+  const {createDownloadCentre} = await import('../src/services/downloads/download-centre.ts');
+  const {avatarSetDownloads} = await import('../src/services/downloads/avatar-set-downloads.ts');
+  const list = [], handlers = {}, centre = createDownloadCentre({folder:path.join(data,'downloads'),list,handlers,refresh:avatarSetDownloads(list,handlers)});
+  const until = async state => { for (let i = 0; i < 200; i++) { const row = await centre.item('avatar-set-pilot'); if (row.state === state) return row; await new Promise(r => setTimeout(r,20)); } assert.fail(state); };
+  const size = id => set.options.find(option => option.id === id).size;
+  const row = (await centre.overview()).items.find(item => item.id === 'avatar-set-pilot');
+  assert.deepEqual([row.group,row.state,row.managed,row.name,row.size],['characters','available',true,'Pilot',size('three')],'one and two are already here');
+  assert.match(row.licence.words,/^Open to everyone/);
+  broken.set('pilot/options/three.glb','changed');
+  await centre.add({id:'avatar-set-pilot'});
+  assert.equal((await until('failed')).reason,'file_mismatch');
+  broken.clear(); asked.length = 0;
+  await centre.add({id:'avatar-set-pilot'});
+  await until('added');
+  assert.deepEqual(asked.filter(file => file.endsWith('.glb')),['pilot/options/three.glb'],'only the missing character is got');
+  assert.equal((await service.readAvatarSet('pilot')).installed.length,3);
+  assert.equal(list.length,items.length,'a set is listed once');
+});
+
 test('every character of the given real sets downloads',{skip:!real},async context => {
   for (const item of items.slice(1)) {
     const start = Date.now();

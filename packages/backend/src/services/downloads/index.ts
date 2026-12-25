@@ -4,6 +4,7 @@
  */
 import { dataPath } from '../../config/data-root.js';
 import { ensureMemoryHelper, memoryHelperStatus } from '../../memory/helper.js';
+import { avatarSetDownloads } from './avatar-set-downloads.js';
 import { createDownloadCentre, type DownloadCentre, type DownloadHandler } from './download-centre.js';
 import { SHIPPED_DOWNLOADS } from './download-list.js';
 
@@ -24,7 +25,10 @@ const memoryHelper: DownloadHandler = {
 };
 
 export function downloadCentre(): DownloadCentre {
-  centre ??= createDownloadCentre({ folder: dataPath('downloads'), list: SHIPPED_DOWNLOADS, handlers: { 'memory-helper': memoryHelper } });
+  if (!centre) {
+    const list = [...SHIPPED_DOWNLOADS], handlers: Record<string, DownloadHandler> = { 'memory-helper': memoryHelper };
+    centre = createDownloadCentre({ folder: dataPath('downloads'), list, handlers, refresh: avatarSetDownloads(list, handlers) });
+  }
   return centre;
 }
 

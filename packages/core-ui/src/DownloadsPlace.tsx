@@ -20,6 +20,8 @@ const busy = (row: DownloadRow) => row.state === 'downloading' || row.state === 
 const moving = (row: DownloadRow) => busy(row) || row.state === 'paused' || row.state === 'failed';
 /** Pause and Stop are ours only for files this centre downloads itself. */
 const ours = (row: DownloadRow) => !row.managed;
+/** The 2D characters and every avatar set: once here, the button opens Store › Avatars. */
+const isAvatars = (row: DownloadRow) => row.id === 'girru-characters-2d' || row.id.startsWith('avatar-set-');
 
 export type DownloadFilter = 'all' | 'girru' | 'phones' | 'characters' | 'models' | 'pictures';
 const FILTERS: DownloadFilter[] = ['all', 'girru', 'phones', 'characters', 'models', 'pictures'];
@@ -118,7 +120,7 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
   const tooLarge = (row: DownloadRow) => device?.free != null && row.needed != null && device.free < row.needed;
   const main = (row: DownloadRow): [string, () => void] | null =>
     tooLarge(row) ? null
-    : row.state === 'added' && row.id === 'girru-characters-2d' && onAvatars ? [tr('downloads.preview'), onAvatars]
+    : row.state === 'added' && isAvatars(row) && onAvatars ? [tr('downloads.preview'), onAvatars]
     : row.state === 'available' ? [row.size ? tr('downloads.downloadSize', { size: sizeWords(row.size) }) : tr('downloads.downloadNow'), () => add(row)]
     : row.state === 'paused' ? [tr('downloads.resume'), () => add(row)]
     : row.state === 'failed' ? [tr('downloads.tryAgain'), () => add(row)]
@@ -169,7 +171,7 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
       {sel.usedBy.length > 0 && <><dt>{tr('downloads.usedBy')}</dt><dd>{sel.usedBy.join(', ')}</dd></>}
       {!!sel.platforms?.length && <><dt>{tr('downloads.systems')}</dt><dd>{sel.platforms.map(systemName).join(' · ')}</dd></>}
       {sel.needed != null && <><dt>{tr('downloads.requiredDisk')}</dt><dd>{capacity(sel.needed)}</dd></>}
-      <dt>{tr('downloads.state')}</dt><dd>{sel.state === 'added' && sel.id === 'girru-characters-2d' ? tr('downloads.ready') : rowLine(sel)}</dd>
+      <dt>{tr('downloads.state')}</dt><dd>{sel.state === 'added' && isAvatars(sel) ? tr('downloads.ready') : rowLine(sel)}</dd>
       {sel.accepted?.at && <><dt>{tr('downloads.accepted')}</dt><dd>{new Date(sel.accepted.at).toLocaleDateString()}</dd></>}
     </dl>
     {tooLarge(sel) && <p className="st-problem" role="status">{tr('downloads.freeMore', { size: Math.ceil((sel.needed! - device!.free!) / 1024 ** 2) + ' MiB' })}</p>}

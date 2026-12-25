@@ -96,6 +96,11 @@ test('characters have a direct download action that becomes Preview when install
   assert.match(render('available'), /dl-get[^>]*>Download · 37 MB/);
   assert.match(render('added'), /dl-get[^>]*>Preview characters/);
   assert.doesNotMatch(render('added'), /Download · 37 MB/);
+  const set = state => renderToStaticMarkup(React.createElement(DownloadsPlace, {
+    rows: [row({ id: 'avatar-set-midnight', name: 'Midnight', group: 'characters', managed: true, state, size: 53 * 1024 ** 2 })], initialFilter: 'characters', onAvatars() {},
+  }));
+  assert.match(set('available'), /dl-get[^>]*>Download · 53 MB/, 'an avatar set uses the same button');
+  assert.match(set('added'), /dl-get[^>]*>Preview characters/);
 });
 
 test('device panel shows the download disk separately from RAM and guards low space', () => {
