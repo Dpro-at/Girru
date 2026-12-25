@@ -4,7 +4,7 @@ import { UiIcon, type UiIconName } from './ui-icons';
 import { Cover, DEVICES, Glyph, KIND_ICON, SCREENS, SIZES, STYLES, lookCover, workCover, workLook, type SpaceRow, type WorkKind } from './GenVRHome';
 import { FILM_LOOKS, LOOK_GROUPS, type LookGroup } from './genvr-looks';
 import realistic from '../assets/genvr/style-realistic.webp';
-import { tr } from './i18n';
+import { dateLocale, tr } from './i18n';
 
 /**
  * GENVR-START-PAGE-01 (boards G1 to G10): one page for all work, filtered by films, series and games;
@@ -13,7 +13,8 @@ import { tr } from './i18n';
 type Shape = 'wide' | 'tall' | 'square' | 'portrait' | 'cinema';
 type Purpose = 'film' | 'clip' | 'stories';
 type Seconds = 15 | 30 | 60;
-type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '4k'; look: string; partSeconds?: Seconds; seconds?: number; seasons?: number; episodes?: number};
+type FilmLang = {lang: string; level: 'text' | 'text_voice'};
+type FilmStart = {purpose: Purpose; sizes: Shape[]; quality: 'hd' | 'fullhd' | '4k'; look: string; partSeconds?: Seconds; seconds?: number; seasons?: number; episodes?: number; languages?: FilmLang[]};
 /** The package's NewWork: what New game, New film and New series give to its createWork. */
 export type CreateSpec =
   | {kind: 'game'; title: string; style: string; starter: string; sizeTier: string; play: {view: 'free' | 'side'; moves: string[]; devices: string[]; orientation: 'landscape' | 'portrait' | 'any'}}
@@ -183,7 +184,50 @@ function Stepper({icon, label, value, min, max, unit, onChange}: {icon: UiIconNa
 }
 const Sum = ({icon, text, hint}: {icon: UiIconName; text: string; hint: string}) => <div className="genvr-sum" role="status"><UiIcon name={icon} size={17}/><span className="genvr-chip-two"><b>{text}</b><small>{hint}</small></span></div>;
 
-/** G6, G7, G13 and G14: a film or a series: what it is for, its name, how long it is, video sizes (one or more), look. */
+/** The languages of the package's FILM_LANGUAGES: code, own name, and whether a free voice speaks it. */
+export const LANGUAGES: readonly (readonly [code: string, own: string, voice: boolean])[] = [
+  ['en', 'English', true], ['ar', 'العربية', true], ['de', 'Deutsch', true], ['fr', 'Français', true], ['es', 'Español', true], ['it', 'Italiano', false], ['ru', 'Русский', true], ['zh', '中文', false],
+  ['nl', 'Nederlands', true], ['hi', 'हिन्दी', false], ['ja', '日本語', false], ['tr', 'Türkçe', false], ['pt', 'Português', true], ['fa', 'فارسی', true], ['ur', 'اردو', false]];
+const languageName = (code: string) => { try { return new Intl.DisplayNames([dateLocale() ?? 'en'], {type: 'language'}).of(code) ?? code; } catch { return LANGUAGES.find(l => l[0] === code)?.[1] ?? code; } };
+const freeVoice = (code: string) => !!LANGUAGES.find(l => l[0] === code)?.[2];
+/** A film starts in the language of the window when films can have it, else in English. */
+export const firstLanguage = (locale = dateLocale() ?? 'en'): FilmLang => { const base = locale.toLowerCase().split('-')[0]; return {lang: LANGUAGES.some(l => l[0] === base) ? base : 'en', level: 'text_voice'}; };
+/** Languages that fit what was typed: by their name here, their own name or their code. */
+export const findLanguages = (query: string, taken: readonly string[]) => { const q = query.trim().toLocaleLowerCase(); return LANGUAGES.filter(([code, own]) => !taken.includes(code) && (!q || code === q || own.toLocaleLowerCase().includes(q) || languageName(code).toLocaleLowerCase().includes(q))); };
+
+/** G18 and G19: the languages of a film, the main one first; for each one a voice and captions, or captions only. */
+function LanguagePicker({value, onChange}: {value: FilmLang[]; onChange: (next: FilmLang[]) => void}) {
+  const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [active, setActive] = useState(0), box = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null);
+  const found = findLanguages(query, value.map(l => l.lang)), at = Math.min(active, found.length - 1), spoken = value.filter(l => l.level === 'text_voice'), own = spoken.filter(l => !freeVoice(l.lang));
+  useEffect(() => { if (!open) return; menu.current?.scrollIntoView({block: 'nearest'}); const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); }; window.addEventListener('mousedown', close); return () => window.removeEventListener('mousedown', close); }, [open]);
+  useEffect(() => { if (open) menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block: 'nearest'}); }, [open, at]);
+  // The menu stays open, so several languages can be added one after another.
+  const add = (code: string) => { onChange([...value, {lang: code, level: freeVoice(code) ? 'text_voice' : 'text'}]); setQuery(''); setActive(0); if (value.length + 1 === LANGUAGES.length) setOpen(false); };
+  const key = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); button.current?.focus(); }
+    if (e.key === 'Enter') { e.preventDefault(); if (found[at]) add(found[at][0]); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(0, Math.min(found.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))); }
+  };
+  return <Group icon="language" label={tr('genvr.languages')}>
+    <div className="genvr-langs">{value.map((row, i) => { const name = languageName(row.lang), native = LANGUAGES.find(l => l[0] === row.lang)?.[1]; return <div key={row.lang} className="genvr-lang">
+      <b>{name}</b><small lang={row.lang} dir="auto">{native}</small>{!i && <span className="genvr-main"><UiIcon name="star" size={10}/>{tr('genvr.main')}</span>}<span className="genvr-space"/>
+      <Segments label={name} value={row.level} onChange={level => onChange(value.map(l => l.lang === row.lang ? {...l, level} : l))} options={[{id: 'text_voice', name: tr('genvr.voiceAndCaptions'), icon: 'speaker'}, {id: 'text', name: tr('genvr.captionsOnly'), icon: 'captions'}]}/>
+      <span className="genvr-lang-tools">{i > 0 && <><button type="button" className="icon-button" title={tr('genvr.makeMainLanguage')} aria-label={`${tr('genvr.makeMainLanguage')}: ${name}`} onClick={() => onChange([row, ...value.filter(l => l !== row)])}><UiIcon name="star" size={14}/></button>
+        <button type="button" className="icon-button" title={tr('genvr.removeLanguage')} aria-label={`${tr('genvr.removeLanguage')}: ${name}`} onClick={() => onChange(value.filter(l => l !== row))}><UiIcon name="close" size={14}/></button></>}</span>
+    </div>; })}</div>
+    {value.length < LANGUAGES.length && <div className="genvr-lang-add" ref={box}>
+      <button type="button" ref={button} className="genvr-chip" aria-haspopup="listbox" aria-expanded={open} onClick={() => { setOpen(!open); setQuery(''); setActive(0); }}><UiIcon name="plus" size={14}/>{tr('genvr.addALanguage')}</button>
+      {open && <div className="genvr-lang-menu" ref={menu} onKeyDown={key}>
+        <label><UiIcon name="search" size={13}/><input autoFocus role="combobox" aria-expanded aria-controls="genvr-lang-list" aria-activedescendant={found[at] ? `genvr-lang-${found[at][0]}` : undefined} aria-label={tr('genvr.findALanguage')} placeholder={tr('genvr.findALanguage')} value={query} onChange={e => { setQuery(e.target.value); setActive(0); }}/></label>
+        <div role="listbox" id="genvr-lang-list" aria-label={tr('genvr.languages')}>{found.map(([code, native, voice], i) => <button key={code} id={`genvr-lang-${code}`} type="button" role="option" tabIndex={-1} aria-selected={i === at} onMouseMove={() => { if (i !== at) setActive(i); }} onMouseDown={e => e.preventDefault()} onClick={() => add(code)}>
+          <span className="genvr-chip-two"><b>{languageName(code)}</b><small lang={code} dir="auto">{native}</small></span><span className="genvr-space"/><small><UiIcon name={voice ? 'speaker' : 'captions'} size={13}/>{voice ? tr('genvr.freeVoice') : tr('genvr.captionsVoiceFromACharacter')}</small></button>)}
+          {!found.length && <small className="genvr-lang-none">{tr('genvr.noLanguageFound')}</small>}</div>
+      </div>}</div>}
+    <Sum icon="language" text={spoken.length ? `${tr('genvr.spokenIn', {count: spoken.length})}, ${tr('genvr.captionsIn', {n: value.length})}` : tr('genvr.captionsOnlyIn', {count: value.length})} hint={own.length ? tr('genvr.needsAVoice', {names: own.map(l => languageName(l.lang)).join(', ')}) : tr('genvr.languagesHint')}/>
+  </Group>;
+}
+
+/** G6, G7, G13 and G14: a film or a series: what it is for, its name, how long it is, video sizes (one or more), look, languages (last, so the list can grow). */
 export function NewFilm({kind, onBack, onCreate}: {kind: 'film' | 'series'; onBack: () => void; onCreate: (spec: CreateSpec) => void}) {
   const [title, setTitle] = useState(kind === 'film' ? tr('genvr.myFilm') : tr('genvr.mySeries')), [purpose, setPurpose] = useState<Purpose>('film');
   const [sizes, setSizes] = useState<Shape[]>(['wide']), [quality, setQuality] = useState<FilmStart['quality']>('fullhd'), [partSeconds, setPart] = useState<Seconds>(15), [group, setGroup] = useState<'all' | LookGroup>('all'), [look, setLook] = useState(FILM_LOOKS[0][0]);
@@ -194,8 +238,9 @@ export function NewFilm({kind, onBack, onCreate}: {kind: 'film' | 'series'; onBa
   // How long: a plan only. 0 = not sure yet; "Other…" types the minutes.
   const [seconds, setSeconds] = useState(0), [other, setOther] = useState(false), [seasons, setSeasons] = useState(1), [episodes, setEpisodes] = useState(8), [minutes, setMinutes] = useState(24);
   const most = Math.min(50, Math.floor(200 / seasons)), perSeason = Math.min(episodes, most);
+  const [languages, setLanguages] = useState<FilmLang[]>(() => [firstLanguage()]);
   const stories = kind === 'film' && purpose === 'stories', full = kind === 'film' && purpose === 'film', cut = full ? chapters(seconds) : [];
-  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}});
+  const create = () => onCreate({kind, title: title.trim(), film: {purpose: kind === 'series' ? 'film' : purpose, sizes, quality, look, languages, ...(stories ? {partSeconds} : {}), ...(full && seconds ? {seconds} : {}), ...(kind === 'series' ? {seasons, episodes: perSeason, seconds: minutes * 60} : {})}});
   return <Page wide title={newName(kind)} onBack={onBack} ready={!!title.trim()} onCreate={create}>
     {kind === 'film' && <Group icon="flag" label={tr('genvr.whatIsItFor')}><div className="genvr-purposes" role="radiogroup" aria-label={tr('genvr.whatIsItFor')}>{PURPOSES.map(p => <button key={p.id} type="button" role="radio" aria-checked={purpose === p.id} className="genvr-purpose" onClick={() => choose(p.id)}><UiIcon name={p.icon} size={20}/><span className="genvr-chip-two"><b>{p.name()}</b><small>{p.sub()}</small></span></button>)}</div></Group>}
     <NameField label={kind === 'film' ? tr('genvr.name') : tr('genvr.seriesName')} value={title} onChange={setTitle} focus/>
@@ -232,5 +277,6 @@ export function NewFilm({kind, onBack, onCreate}: {kind: 'film' | 'series'; onBa
       <div className="genvr-tiles five" role="radiogroup" aria-label={tr('genvr.look')}>{FILM_LOOKS.filter(l => group === 'all' || l[1] === group).map(([id, g, name]) => <button key={id} type="button" role="radio" aria-checked={look === id} className="genvr-tile" onClick={() => setLook(id)}><Cover src={lookCover(id)} icon={GROUP_ICON[g]}/><b>{name}</b><small>{groupName(g)}</small></button>)}</div>
       {FILM_LOOKS.find(l => l[0] === look)?.[1] === 'elearning' && <small className="genvr-label"><UiIcon name="cap" size={13}/>{tr('genvr.lessonQuestionsNext')}</small>}
     </Group>
+    <LanguagePicker value={languages} onChange={setLanguages}/>
   </Page>;
 }

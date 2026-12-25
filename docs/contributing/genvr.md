@@ -15,6 +15,7 @@ GenVR opens on **My work**: every film, series and game of this computer in one 
 - **Game** asks for a name, a look and a starting world. Size, 3D or 2D side view, extra moves and devices are under Customize the world.
 - **Film** and **Series** ask for the video sizes (one or more), the quality and the look. Stories also ask how long each part may be.
 - **Film** also asks for the length, up to 2 hours. A film longer than 10 minutes is planned in chapters. **Series** asks for the number of seasons, the episodes in each season and the length of an episode: up to 10 seasons, 200 episodes and 1 hour each.
+- **Languages** come last in Film and Series, up to 15, the main one first. For each language choose a voice and captions, or captions only. Languages without a free voice start with captions; their voice comes from the characters. The languages are kept in Film settings and can change at any time. Agents pass `languages` to `genvr_spaces` `create`.
 
 An empty place, and every new film or series, starts on light squares instead of grass. Ground painted there keeps its own color.
 

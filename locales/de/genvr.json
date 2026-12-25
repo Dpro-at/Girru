@@ -317,5 +317,22 @@
   "lengthOfAnEpisode": "Länge einer Folge",
   "seasonN": "Staffel {n}",
   "inAll": "{length} insgesamt",
-  "seasonsHint": "Eine Staffel kann später ihre eigene Anzahl an Folgen haben."
+  "seasonsHint": "Eine Staffel kann später ihre eigene Anzahl an Folgen haben.",
+  "languages": "Sprachen",
+  "voiceAndCaptions": "Stimme und Untertitel",
+  "captionsOnly": "Nur Untertitel",
+  "makeMainLanguage": "Als Hauptsprache festlegen",
+  "removeLanguage": "Diese Sprache entfernen",
+  "addALanguage": "Sprache hinzufügen",
+  "findALanguage": "Sprache suchen",
+  "noLanguageFound": "Keine Sprache mit diesem Namen.",
+  "freeVoice": "Kostenlose Stimme",
+  "captionsVoiceFromACharacter": "Untertitel; Stimme von einer Figur",
+  "spokenIn_one": "Gesprochen in 1 Sprache",
+  "spokenIn_other": "Gesprochen in {count} Sprachen",
+  "captionsIn": "Untertitel in {n}",
+  "captionsOnlyIn_one": "Untertitel in 1 Sprache, ohne Stimme",
+  "captionsOnlyIn_other": "Untertitel in {count} Sprachen, ohne Stimme",
+  "needsAVoice": "Für {names} gibt es noch keine kostenlose Stimme: Geben Sie den Figuren im Studio eine Stimme.",
+  "languagesHint": "Untertitel lassen sich beim Export ausblenden. Sprachen können Sie jederzeit ändern."
 }

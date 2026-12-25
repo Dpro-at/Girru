@@ -317,5 +317,22 @@
   "lengthOfAnEpisode": "Length of an episode",
   "seasonN": "Season {n}",
   "inAll": "{length} in all",
-  "seasonsHint": "A season can have its own number of episodes later."
+  "seasonsHint": "A season can have its own number of episodes later.",
+  "languages": "Languages",
+  "voiceAndCaptions": "Voice and captions",
+  "captionsOnly": "Captions only",
+  "makeMainLanguage": "Make this the main language",
+  "removeLanguage": "Remove this language",
+  "addALanguage": "Add a language",
+  "findALanguage": "Find a language",
+  "noLanguageFound": "No language with this name.",
+  "freeVoice": "Free voice",
+  "captionsVoiceFromACharacter": "Captions; voice from a character",
+  "spokenIn_one": "Spoken in 1 language",
+  "spokenIn_other": "Spoken in {count} languages",
+  "captionsIn": "captions in {n}",
+  "captionsOnlyIn_one": "Captions in 1 language, no voice",
+  "captionsOnlyIn_other": "Captions in {count} languages, no voice",
+  "needsAVoice": "No free voice for {names} yet: give the characters a voice in the Studio.",
+  "languagesHint": "Captions can be hidden when you export. Languages can change at any time."
 }
