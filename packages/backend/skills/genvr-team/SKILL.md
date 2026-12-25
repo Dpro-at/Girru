@@ -50,8 +50,8 @@ film and go into every world. Shots already filmed stay when a scene gets anothe
 
 Plan who is in a film before the first scene. In `create`, `main_characters` (0 to 40) and `extras` (0 to 60, only
 in a 3D world) say how many it begins with; ask the owner when the story does not tell. Names, looks, places and
-animals come in the open Studio with its tool `film_cast`: `characters` lists the owner's library, `look` gives a
-main character one of them, `place` puts extras or animals in the open world. Only characters the owner has
+animals come in the open Studio: `get_film_cast` lists the cast and the owner's library, `film_cast` with `main` names
+all main characters and gives them their looks in one call, and `place` puts extras or animals in the open world. Only characters the owner has
 downloaded can be used; more are in Downloads.
 
 Building inside a place happens in the Studio while it is open:

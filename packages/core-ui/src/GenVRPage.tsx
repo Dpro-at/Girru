@@ -74,6 +74,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
  const besideChat=active&&!!channel&&beside&&conversation?conversation:null;
+ const besideRef=useRef<string|null>(null);besideRef.current=besideChat;
  useEffect(()=>{onWorldChat?.(besideChat);},[besideChat,onWorldChat]);
  useEffect(()=>()=>onWorldChat?.(null),[onWorldChat]);
  useEffect(()=>{if(!channel)setBeside(false);},[channel]);
@@ -169,8 +170,8 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   // Deciding stays in Girru (Approvals page, owner only); the card only points there.
   const seen=new Set<string>();let first=true;
   const approvals=client.getSnapshot().user?.role==='owner'?setInterval(()=>{void client.request({method:'GET',path:'/api/approvals?status=pending&limit=100'} as never).then(r=>{
-   if(disposed||r.status!==200)return;const rows=(r.body as {approvals?:{id:string;toolName:string;agentId:string|null}[]}).approvals??[];
-   for(const a of rows){if(seen.has(a.id))continue;seen.add(a.id);if(first)continue;send({operation:'notify',notification:{type:'approval',title:tr('genvr.approvalWaiting'),body:tr('genvr.isWaitingForYourApproval', { toolName: String(a.toolName) }),sourceId:a.id,needsApproval:true}});}
+   if(disposed||r.status!==200)return;const rows=(r.body as {approvals?:{id:string;toolName:string;agentId:string|null;sessionId?:string|null}[]}).approvals??[];
+   for(const a of rows){if(seen.has(a.id))continue;seen.add(a.id);if(first||a.sessionId&&a.sessionId===besideRef.current)continue;/* the chat beside the Studio already shows it */send({operation:'notify',notification:{type:'approval',title:tr('genvr.approvalWaiting'),body:tr('genvr.isWaitingForYourApproval', { toolName: String(a.toolName) }),sourceId:a.id,needsApproval:true}});}
    first=false;
   }).catch(()=>{});},15000):undefined;
   window.addEventListener('message',receive);const timer=setTimeout(()=>{if(!disposed)setPhase(current=>current==='loading'?'slow':current);},20000);
