@@ -14,11 +14,18 @@ const ITEM_ID=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const DEVICES=['phone','tablet','computer','tv'] as const;
 const SCREENS=['landscape','portrait','any'] as const;
 const MOVES=['double-jump','wall-jump','dash'] as const;
+const KINDS=['game','film','series'] as const;
+const STARTS={small_garden:'small',valley:'valley',island:'island',open_plain:'plain',mountains:'mountains',empty:'empty'} as const;
+const PURPOSES=['film','clip','stories'] as const;
+const VIDEO_SIZES=['wide','tall','square','portrait','cinema'] as const;
+const QUALITIES=['hd','fullhd','4k'] as const;
+const PARTS=[15,30,60] as const;
+const GAME_FIELDS=['look','view','moves','orientation','devices','size','start_with'],FILM_FIELDS=['purpose','video_sizes','quality','part_seconds','film_look','episode'];
 const LIMITS={durationSec:[30,1800],minPlayers:[1,50],health:[1,1000],respawnDelaySec:[0,60],scoreGoal:[1,1000]} as const;
 const newGame=()=>({match:{minPlayers:2,durationSec:300,countdownSec:5,resultsSec:10},score:{from:'kills'},win:{by:'highest_score'}});
-const OPS=['list','get','create','agents_available','rename','set_play','set_game','set_agents','set_answerer','chat','market'] as const;
+const OPS=['list','get','create','film_looks','agents_available','rename','set_play','set_game','set_agents','set_answerer','chat','market'] as const;
 const FIELDS:Record<typeof OPS[number],string[]>={
- list:[],get:['space_id'],create:['title','look','view','orientation','devices','size'],agents_available:[],rename:['space_id','title'],
+ list:['work_kind'],get:['space_id'],create:['title','work_kind',...GAME_FIELDS,...FILM_FIELDS],film_looks:[],agents_available:[],rename:['space_id','title'],
  set_play:['space_id','view','moves','orientation','devices'],
  set_game:['space_id','on','teams','friendly_fire','match_minutes','players_to_start','health','back_in_seconds','score_to_win'],
  set_agents:['space_id','add','remove'],
@@ -28,15 +35,23 @@ const FIELDS:Record<typeof OPS[number],string[]>={
 
 export const workspaceGenvrDefinition={
  name:'genvr_spaces',title:'GenVR spaces and market',
- description:'GenVR places on this computer (My spaces) and the GenVR market, like the GenVR page. list and get read a place (look, size, how it is played, its game, the agents in it). rename, set_play (view 3d or 2d, extra moves for 2d, phone screen, devices), set_game (on/off, teams, friendly fire, match length, players to start, health, back in, score to win; the same limits as the page) and set_agents (add or take out agents) save the place at once. set_answerer chooses who answers in the chat of the place; chat reads that chat (each place has one Girru chat, the same as its Studio chat). market searches items from GenVR creators (read only; paid items are bought on GenVR). Building inside a place and adding a free market item to it happen in the Studio: the agents in the place build there when the owner asks in the Studio chat (with the GenVR Studio tools connected, place_play also sets how the open place is played). Pictures, blocks, avatars, invite links, remixing and publishing are kept by GenVR for a published place and are not changed here. create makes a new private space like the create page of the GenVR page (look simple, realistic or voxel; view; phone screen; devices; size); it opens empty and is built in the Studio.',
+ description:'GenVR works on this computer (My work: games, films and series) and the GenVR market, like the GenVR page. list (all, or one work_kind) and get read a work (its kind, look, size, how it is played, its game, the agents in it). rename, set_play (view 3d or 2d, extra moves for 2d, phone screen, devices), set_game (on/off, teams, friendly fire, match length, players to start, health, back in, score to win; the same limits as the page) and set_agents (add or take out agents) save the place at once. set_answerer chooses who answers in the chat of the place; chat reads that chat (each place has one Girru chat, the same as its Studio chat). market searches items from GenVR creators (read only; paid items are bought on GenVR). Building inside a place and adding a free market item to it happen in the Studio: the agents in the place build there when the owner asks in the Studio chat (with the GenVR Studio tools connected, place_play also sets how the open place is played). Pictures, blocks, avatars, invite links, remixing and publishing are kept by GenVR for a published place and are not changed here. create makes a new private work with the choices of New game, New film and New series on the GenVR page. work_kind game (default): look, start_with, size, view, moves, phone screen, devices. work_kind film: purpose (film, clip or stories), one or more video_sizes with the main one first, quality, film_look (ids from film_looks), part_seconds for stories. work_kind series: the same sizes, quality and look, and the name of the first episode. The work is then built in the Studio.',
  inputSchema:{type:'object',properties:{
   operation:{type:'string',enum:[...OPS]},
   space_id:{type:'string',maxLength:128},
   title:{type:'string',minLength:1,maxLength:60},
   view:{type:'string',enum:['3d','2d']},
-  look:{type:'string',enum:['simple','realistic','voxel'],description:'For create; default realistic'},
-  size:{type:'string',enum:['small','medium','large','huge','biggest'],description:'For create; default small (500 m, 30 players)'},
-  moves:{type:'array',maxItems:3,items:{type:'string',enum:[...MOVES]},description:'Extra moves for a 2d place (replaces the list)'},
+  work_kind:{type:'string',enum:[...KINDS],description:'For list (only these) and create (default game)'},
+  look:{type:'string',enum:['simple','realistic','voxel'],description:'For create, a game; default realistic'},
+  size:{type:'string',enum:['small','medium','large','huge','biggest'],description:'For create, the world of a game; default small (500 m, 30 players)'},
+  start_with:{type:'string',enum:Object.keys(STARTS),description:'For create, a game; default small_garden. simple and voxel have small_garden and empty only'},
+  purpose:{type:'string',enum:[...PURPOSES],description:'For create, a film: a full film (default), a short clip, or stories cut into parts by themselves'},
+  video_sizes:{type:'array',minItems:1,maxItems:5,items:{type:'string',enum:[...VIDEO_SIZES]},description:'For create, a film or series: wide 16:9, tall 9:16, square 1:1, portrait 4:5, cinema 21:9. The first is the main size. Default wide; tall for a clip or stories'},
+  quality:{type:'string',enum:[...QUALITIES],description:'For create, a film or series; default fullhd'},
+  part_seconds:{type:'integer',enum:[...PARTS],description:'For create, stories: length of each part; default 15'},
+  film_look:{type:'string',maxLength:40,description:'For create, a film or series: a look id from film_looks'},
+  episode:{type:'string',minLength:1,maxLength:80,description:'For create, a series: name of the first episode; default Episode 1'},
+  moves:{type:'array',maxItems:3,items:{type:'string',enum:[...MOVES]},description:'Extra moves for a 2d place (set_play replaces the list)'},
   orientation:{type:'string',enum:[...SCREENS],description:'Phone screen while playing'},
   devices:{type:'array',minItems:1,maxItems:4,items:{type:'string',enum:[...DEVICES]},description:'Made for (replaces the list; at least one)'},
   on:{type:'boolean',description:'Game on or off'},
@@ -66,7 +81,7 @@ const list=<T extends string>(value:unknown,allowed:readonly T[],name:string)=>{
 
 function summary(doc:Doc,names:Map<string,string>){
  const p=doc.project,play=p.play??{},game=p.world?.game;
- return {space_id:p.id,title:p.title,look:p.world?.style?.base??null,size:p.world?.sizeTier??null,
+ return {space_id:p.id,title:p.title,...(KINDS.includes(p.kind)?{work_kind:p.kind}:{}),...(p.film&&p.kind!=='game'?{started_as:{purpose:p.film.purpose,video_sizes:p.film.sizes,quality:p.film.quality,film_look:p.film.look||null,...(p.film.partSeconds?{part_seconds:p.film.partSeconds}:{}),...(p.film.episode?{episode:p.film.episode}:{})}}:{}),look:p.world?.style?.base??null,size:p.world?.sizeTier??null,
   play:{view:play.view==='side'?'2d':'3d',moves:play.view==='side'?(play.moves??[]):[],orientation:play.orientation??null,devices:play.devices??[]},
   game:game?{on:true,teams:game.teams?.mode==='two'?'two':'none',friendly_fire:!!game.teams?.friendlyFire,match_minutes:(game.match?.durationSec??300)/60,players_to_start:game.match?.minPlayers??2,health:game.health?.max??100,back_in_seconds:game.respawn?.delaySec??3,score_to_win:game.score?.goal??null,made_in_studio:['counters','rules','hud'].filter(k=>Array.isArray(game[k])&&game[k].length)}:{on:false},
   agents:doc.agents.map(a=>({id:a.id,name:names.get(a.id)??a.id})),revision:doc.revision};
@@ -85,19 +100,39 @@ export async function workspaceGenvrTool(args:Record<string,unknown>,backend:Bac
 
  if(op==='list'){
   const rows=((await backend.request('GET','/api/genvr/projects'))?.projects??[]) as any[];
-  const spaces=rows.filter(r=>!r.lab).map(r=>({space_id:r.id,title:r.title,look:r.style,size:r.sizeTier,view:r.view==='side'?'2d':'3d',devices:r.devices,agents:r.agentCount}));
-  return {message:spaces.length?`${spaces.length} space${spaces.length===1?'':'s'} on this computer. They are private until published on GenVR.`:'No spaces yet. A space is made on the GenVR page (Create and open).',data:{spaces}};
+  if(args.work_kind!==undefined&&!KINDS.includes(args.work_kind as any))bad(`work_kind must be ${KINDS.join(', ')}`);
+  const spaces=rows.filter(r=>!r.lab&&(args.work_kind===undefined||(r.kind??'game')===args.work_kind)).map(r=>({space_id:r.id,title:r.title,work_kind:r.kind??'game',...(r.film?{film_look:r.film.look,seconds:r.film.seconds,episodes:r.film.episodes}:{}),edited:r.updatedAt??null,look:r.style,size:r.sizeTier,view:r.view==='side'?'2d':'3d',devices:r.devices,agents:r.agentCount}));
+  return {message:spaces.length?`${spaces.length} work${spaces.length===1?'':'s'} on this computer. They are private until published on GenVR.`:args.work_kind?`No ${args.work_kind} yet. Make one with create.`:'No work yet. A game, film or series is made with create or on the GenVR page (New).',data:{spaces}};
  }
  if(op==='create'){
   const title=typeof args.title==='string'?args.title.trim():'';if(!title||title.length>60)bad('title must be 1 to 60 characters');
-  const looks:Record<string,string>={simple:'blocky',realistic:'realistic',voxel:'voxel'},sizes:Record<string,string>={small:'small',medium:'medium',large:'large',huge:'huge',biggest:'max'};
-  const look=looks[String(args.look??'realistic')],size=sizes[String(args.size??'small')];if(!look)bad('look must be simple, realistic or voxel');if(!size)bad('size must be small, medium, large, huge or biggest');
-  if(args.view!==undefined&&args.view!=='3d'&&args.view!=='2d')bad('view must be 3d or 2d');
-  const orientation=args.orientation??'landscape';if(!SCREENS.includes(orientation as any))bad(`orientation must be ${SCREENS.join(', ')}`);
-  const devices=args.devices===undefined?[...DEVICES]:list(args.devices,DEVICES,'devices');if(!devices.length)bad('choose at least one device');
-  const made=await backend.request('POST','/api/genvr/projects',{title,look,view:args.view==='2d'?'side':'free',orientation,devices,size});
-  return {message:`${title} is made: a private space on this computer. It opens empty; it is built in the Studio.`,data:summary(await load(made.id),await new Map((await roster()).map(a=>[a.id,a.name])))};
+  const kind=args.work_kind??'game';if(!KINDS.includes(kind as any))bad(`work_kind must be ${KINDS.join(', ')}`);
+  const wrong=(kind==='game'?FILM_FIELDS:GAME_FIELDS).filter(k=>args[k]!==undefined);if(wrong.length)bad(`a ${kind} does not take: ${wrong.join(', ')}`);
+  const one=<T extends string|number>(value:unknown,allowed:readonly T[],name:string,standard:T):T=>{if(value===undefined)return standard;if(!allowed.includes(value as T))bad(`${name} must be ${allowed.join(', ')}`);return value as T;};
+  let spec:Record<string,unknown>;
+  if(kind==='game'){
+   const looks={simple:'blocky',realistic:'realistic',voxel:'voxel'} as const,sizes={small:'small',medium:'medium',large:'large',huge:'huge',biggest:'max'} as const;
+   const look=one(args.look,Object.keys(looks) as (keyof typeof looks)[],'look','realistic'),size=one(args.size,Object.keys(sizes) as (keyof typeof sizes)[],'size','small'),start=one(args.start_with,Object.keys(STARTS) as (keyof typeof STARTS)[],'start_with','small_garden');
+   if(look!=='realistic'&&start!=='small_garden'&&start!=='empty')bad(`${look} starts with small_garden or empty`);
+   const view=one(args.view,['3d','2d'] as const,'view','3d'),orientation=one(args.orientation,SCREENS,'orientation','landscape');
+   if(args.moves!==undefined&&view!=='2d')bad('extra moves are for a 2d place; set view 2d');
+   const moves=args.moves===undefined?[]:list(args.moves,MOVES,'moves'),devices=args.devices===undefined?[...DEVICES]:list(args.devices,DEVICES,'devices');if(!devices.length)bad('choose at least one device');
+   spec={kind,title,style:looks[look],starter:STARTS[start],sizeTier:sizes[size],play:{view:view==='2d'?'side':'free',moves,devices,orientation}};
+  }else{
+   if(kind==='series'&&(args.purpose!==undefined||args.part_seconds!==undefined))bad('purpose and part_seconds are for a film');
+   if(kind==='film'&&args.episode!==undefined)bad('episode is for a series');
+   const purpose=one(args.purpose,PURPOSES,'purpose','film');if(args.part_seconds!==undefined&&purpose!=='stories')bad('part_seconds is for stories');
+   // The order is kept: the first size is the main one.
+   const chosen=args.video_sizes??[purpose==='film'?'wide':'tall'];if(!Array.isArray(chosen)||!chosen.length||new Set(chosen).size!==chosen.length||chosen.some(v=>!VIDEO_SIZES.includes(v)))bad(`video_sizes must use each at most once: ${VIDEO_SIZES.join(', ')}`);
+   const quality=one(args.quality,QUALITIES,'quality','fullhd'),film_look=args.film_look??'';
+   if(film_look!==''&&!(((await backend.request('GET','/api/genvr/looks'))?.looks??[]) as {id:string}[]).some(l=>l.id===film_look))bad('film_look is not one of the ids in film_looks');
+   const episode=args.episode===undefined?'Episode 1':typeof args.episode==='string'?args.episode.trim():'';if(kind==='series'&&(!episode||episode.length>80))bad('episode must be 1 to 80 characters');
+   spec={kind,title,film:{purpose,sizes:chosen,quality,look:film_look,...(purpose==='stories'?{partSeconds:one(args.part_seconds,PARTS,'part_seconds',15)}:{}),...(kind==='series'?{episode}:{})}};
+  }
+  const made=await backend.request('POST','/api/genvr/projects',spec);
+  return {message:`${title} is made: a private ${kind} on this computer. It is built in the Studio.`,data:summary(await load(made.id),new Map((await roster()).map(a=>[a.id,a.name])))};
  }
+ if(op==='film_looks'){const looks=(await backend.request('GET','/api/genvr/looks'))?.looks??[];return {message:'Looks a film or series can start from (film_look in create).',data:{looks}};}
  if(op==='agents_available'){const agents=(await roster()).map(a=>({id:a.id,name:a.name}));return {message:'Agents that can be added to a place.',data:{agents}};}
  if(op==='market'){
   if(args.item_id!==undefined){

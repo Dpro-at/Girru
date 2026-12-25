@@ -27,7 +27,7 @@ This guide supplies instructions, not permissions or a live connection.
 6. Call `save_world_local`, reopen the same ID, and verify the saved result. Report what was tested.
 
 The local MCP saves `.genvr-world` files in its approved GENVR_WORLD_DIR. These are not Studio
-`.genvr-studio` snapshots or entries in the application's My spaces database. Never claim that
+`.genvr-studio` snapshots or entries in the application's My work list. Never claim that
 MCP edits appeared in the open Studio unless a host import and read-back actually proved it.
 Never overwrite an existing file without a recovery copy or the owner's explicit task scope.
 The MCP is stateful: do not share one current-world session between concurrent agents.

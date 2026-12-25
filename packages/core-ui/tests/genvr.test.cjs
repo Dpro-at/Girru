@@ -13,13 +13,11 @@ test('unprepared SDK returns unavailable without broadening arbitrary static fil
 });
 test('GV1: GenVR opens on its places and never opens the Studio by itself',()=>{
  const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),{GenVRPage}=require('../src/GenVRPage.tsx');
- const html=renderToStaticMarkup(React.createElement(GenVRPage,{client:{},active:false}));assert.match(html,/Loading your spaces/);assert.doesNotMatch(html,/<iframe/);assert.doesNotMatch(html,/Save &amp; close Studio|Local MCP ready/);
+ const html=renderToStaticMarkup(React.createElement(GenVRPage,{client:{},active:false}));assert.match(html,/Loading your work/);assert.doesNotMatch(html,/<iframe/);assert.doesNotMatch(html,/Save &amp; close Studio|Local MCP ready/);
  const H=require('../src/GenVRHome.tsx');
- const cards=renderToStaticMarkup(React.createElement(H.SpaceCards,{spaces:[{id:'a',title:'Lake garden',style:'realistic'}],onInside(){},onOpen(){},onNew(){}}));assert.match(cards,/Lake garden/);assert.match(cards,/New space/);assert.match(cards,/style-realistic\.webp/);
- const side=renderToStaticMarkup(React.createElement(H.GenVRSidebar,{place:'spaces',onPlace(){},counts:{spaces:1,published:0}}));for(const t of ['My spaces','On GenVR','Market','Motion lab'])assert.match(side,new RegExp(t));
+ const side=renderToStaticMarkup(React.createElement(H.GenVRSidebar,{place:'spaces',onPlace(){},counts:{spaces:1,published:0}}));for(const t of ['My work','On GenVR','Market','Motion lab'])assert.match(side,new RegExp(t));
  const inner=renderToStaticMarkup(React.createElement(H.GenVRSidebar,{place:'spaces',onPlace(){},counts:{spaces:1,published:0},inside:{id:'a',title:'Lake garden',style:'voxel'},section:'basic'}));for(const t of ['Basic info','Pictures','How it is played','Game','Blocks','Avatars','Collaborators','Access and publishing','Where it is available'])assert.match(inner,new RegExp(t));
  const place=renderToStaticMarkup(React.createElement(H.SpaceInside,{space:{id:'a',title:'Lake garden',style:'voxel',sizeTier:'medium'},section:'basic',onOpen(){},onRename:async()=>{}}));assert.match(place,/Open in Studio/);assert.match(place,/Medium · 1 km × 1 km · up to 50 players/);assert.match(place,/Voxel/);
- const create=renderToStaticMarkup(React.createElement(H.CreateSpace,{first:true,onCreate(){}}));for(const t of ['Make your first space','My first space','Realistic','2D side view','TV with a controller','Either way','Biggest','8 km × 8 km · 100 players','Create and open'])assert.match(create,new RegExp(t));
 });
 
 test('space agent contracts reject duplicates, forged grants and invalid avatars',()=>{
@@ -157,4 +155,27 @@ test('film covers only serve pinned local WebP files from the active workspace',
  serve({method:'GET'},res,url);
  serve({method:'POST'},res,url);
  assert.deepEqual(replies,[404,404,405]);
+});
+
+test('GENVR-START-PAGE-01: one page for all work, one New menu, and every choice has its icon',()=>{
+ const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),W=require('../src/GenVRWork.tsx'),{FILM_LOOKS}=require('../src/genvr-looks.ts');
+ const show=(C,props)=>renderToStaticMarkup(React.createElement(C,props)),none={active:true,onInside(){},onOpen(){},onNew(){},onFile(){},onRename:async()=>{}};
+ const now=new Date().toISOString(),works=[{id:'a',title:'Lake garden',kind:'game',style:'realistic',updatedAt:now},{id:'b',title:'Rima',kind:'film',film:{look:'clay',seconds:54,episodes:0}},{id:'c',title:'Nora',kind:'series',film:{look:null,seconds:null,episodes:3}},{id:'d',title:'Old place',style:'voxel'}];
+ const page=show(W.MyWork,{...none,works});
+ for(const t of ['Lake garden','edited today','Rima','54 s','3 episodes','Films','Series','Games','Search my work','/create/looks/clay.webp','No look yet','Voxel'])assert.ok(page.includes(t),t);
+ assert.equal((page.match(/class="genvr-kind"/g)??[]).length,4);
+ const first=show(W.MyWork,{...none,works:[]});for(const t of ['What do you want to make?','Game','Film','Series','Open a saved file'])assert.ok(first.includes(t),t);assert.doesNotMatch(first,/type="search"/);
+ const game=show(W.NewGame,{onBack(){},onCreate(){}});for(const t of ['New game','My game','Small garden','Mountains','Empty land','Customize the world','Small, 500 m · 3D · all devices · Landscape','Create and open'])assert.ok(game.includes(t),t);
+ const film=show(W.NewFilm,{kind:'film',onBack(){},onCreate(){}});for(const t of ['What is it for?','Stories','Wide 16:9','Cinema 21:9','Main','Full HD','E-Learning',FILM_LOOKS[0][2]])assert.ok(film.includes(t),t);
+ const series=show(W.NewFilm,{kind:'series',onBack(){},onCreate(){}});for(const t of ['Series name','First episode','Episode 1'])assert.ok(series.includes(t),t);assert.doesNotMatch(series,/What is it for/);
+ // Every choice (chips, purposes, look groups, filters) carries an icon; quality is letters by nature (HD, Full HD, 4K).
+ for(const html of [page,first,game,film,series])for(const [button] of html.matchAll(/<button.*?<\/button>/g))assert.ok(/<svg|<img|genvr-shape/.test(button)||/>(HD|Full HD|4K)</.test(button),button);
+ assert.deepEqual(W.exampleParts(15),[15,15,15,9]);assert.deepEqual(W.exampleParts(60),[54]);
+ assert.equal(W.editedLine(null),null);assert.equal(W.editedLine(new Date(Date.now()-86400000).toISOString()),'edited yesterday');
+});
+test('film looks are the shipped covers, and the list keeps only known facts of a work',()=>{
+ const {FILM_LOOKS}=require('../src/genvr-looks.ts'),covers=require('../scripts/genvr-look-covers.cjs');
+ const names=JSON.stringify(covers);for(const [id] of FILM_LOOKS)assert.ok(names.includes(id),id);assert.equal(new Set(FILM_LOOKS.map(l=>l[0])).size,59);
+ const row=genvrResponse('/api/genvr/projects',200,{projects:[{id:'a',title:'A',kind:'film',updatedAt:'2026-12-25T10:00:00.000Z',film:{look:'<b>',seconds:-1,episodes:2,secret:'x'},document:'private'},{id:'b',title:'B',kind:'nonsense',updatedAt:'soon'}]}).projects;
+ assert.equal(row[0].kind,'film');assert.deepEqual(row[0].film,{look:null,seconds:null,episodes:2});assert.equal('document' in row[0],false);assert.equal(row[1].kind,'game');assert.equal(row[1].updatedAt,null);
 });

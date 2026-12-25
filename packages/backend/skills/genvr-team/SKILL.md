@@ -22,11 +22,14 @@ Test a small fictional change, save, reopen and read it back before claiming com
 Label unavailable or untested functions honestly. Do not publish, purchase, change accounts,
 install dependencies or send messages unless the user's task and existing permissions allow it.
 
-## Places in Girru (My spaces)
+## Works in Girru (My work)
 
-Each place in My spaces has its settings (how it is played, its game, the agents in it), one
+My work holds games, films and series. Each one has its settings (how it is played, its game, the agents in it), one
 Girru chat in its project, and an agent that answers in its Studio chat. With the `genvr_spaces`
-tool, when it is granted: `list` and `get` read places; `set_play`, `set_game`, `set_agents` and
+tool, when it is granted: `list` (all, or one `work_kind`) and `get` read works; `create` makes a
+game, a film or a series with the same choices as New game, New film and New series (world and
+starter for a game; purpose, one or more video sizes with the main one first, quality, look and
+story parts for a film; first episode for a series); `film_looks` lists the looks; `set_play`, `set_game`, `set_agents` and
 `rename` change settings; `set_answerer` chooses who answers in a place's chat; `chat` reads the
 place's chat (its latest lines and where it is in Girru Chat); `market` searches the market, which
 is the Studio's Items catalog. Building inside a place happens in the Studio while it is open:

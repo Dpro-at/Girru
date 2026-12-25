@@ -69,11 +69,11 @@ test('create makes a space with the create page defaults and checks every choice
  const calls=[];const doc={project:{id:'new-1',title:'Shop',world:{style:{base:'voxel'},sizeTier:'max'},play:{view:'free',orientation:'landscape',devices:['phone']}},revision:1,agents:[]};
  const backend={async request(method,path,body){calls.push({method,path,body});if(method==='POST')return {id:'new-1',revision:1};if(path==='/api/genvr/agents')return {agents:[]};return doc;}};
  const out=await callTool('genvr_spaces',{operation:'create',title:' Shop ',look:'voxel',size:'biggest'},{backend});
- assert.notEqual(out.isError,true);assert.deepEqual(calls[0],{method:'POST',path:'/api/genvr/projects',body:{title:'Shop',look:'voxel',view:'free',orientation:'landscape',devices:['phone','tablet','computer','tv'],size:'max'}});
+ assert.notEqual(out.isError,true);assert.deepEqual(calls[0],{method:'POST',path:'/api/genvr/projects',body:{kind:'game',title:'Shop',style:'voxel',starter:'small',sizeTier:'max',play:{view:'free',moves:[],devices:['phone','tablet','computer','tv'],orientation:'landscape'}}});
  assert.equal(out.structuredContent.space_id,'new-1');
  const simple=await callTool('genvr_spaces',{operation:'create',title:'A',look:'simple',view:'2d',devices:['tv','phone']},{backend});assert.notEqual(simple.isError,true);
- assert.deepEqual(calls.find((c,i)=>i>0&&c.method==='POST').body,{title:'A',look:'blocky',view:'side',orientation:'landscape',devices:['phone','tv'],size:'small'});
- for(const bad of [{title:''},{title:'x'.repeat(61)},{title:'A',look:'anime'},{title:'A',size:'tiny'},{title:'A',devices:[]},{title:'A',devices:['vr']},{title:'A',view:'top'},{title:'A',space_id:'x'}])assert.equal((await callTool('genvr_spaces',{operation:'create',...bad},{backend})).isError,true,JSON.stringify(bad));
+ assert.deepEqual(calls.find((c,i)=>i>0&&c.method==='POST').body,{kind:'game',title:'A',style:'blocky',starter:'small',sizeTier:'small',play:{view:'side',moves:[],devices:['phone','tv'],orientation:'landscape'}});
+ for(const bad of [{title:''},{title:'x'.repeat(61)},{title:'A',look:'anime'},{title:'A',size:'tiny'},{title:'A',devices:[]},{title:'A',devices:['vr']},{title:'A',view:'top'},{title:'A',space_id:'x'},{title:'A',work_kind:'song'},{title:'A',look:'voxel',start_with:'island'},{title:'A',moves:['dash']},{title:'A',purpose:'clip'}])assert.equal((await callTool('genvr_spaces',{operation:'create',...bad},{backend})).isError,true,JSON.stringify(bad));
 });
 
 test('set_answerer and chat use the place chat routes and explain a place never opened',async()=>{
@@ -87,4 +87,18 @@ test('set_answerer and chat use the place chat routes and explain a place never 
  assert.deepEqual(calls.at(-1),{method:'PUT',path:'/api/genvr/worlds/space-1/agent',body:{agentId:'sara'}});assert.deepEqual(who.structuredContent.answerer,{id:'sara',name:'Sara',model:'qwen'});
  const never=await callTool('genvr_spaces',{operation:'set_answerer',space_id:'never',agent_id:'sara'},{backend});assert.equal(never.isError,true);assert.match(never.content[0].text,/Open this place once in the Studio/);
  for(const args of [{operation:'set_answerer',space_id:'space-1'},{operation:'set_answerer',space_id:'space-1',agent_id:'../x'},{operation:'chat',space_id:'space-1',agent_id:'sara'}])assert.equal((await callTool('genvr_spaces',args,{backend})).isError,true,JSON.stringify(args));
+});
+
+test('create makes films and series with the New page choices, and list shows one kind',async()=>{
+ const calls=[];const doc={project:{id:'new-1',title:'Rima',kind:'film',film:{purpose:'stories',sizes:['tall','wide'],quality:'4k',look:'clay',partSeconds:30},world:{style:{base:'blocky'}},play:{}},revision:1,agents:[]};
+ const backend={async request(method,path,body){calls.push({method,path,body});if(method==='POST')return {id:'new-1',revision:1};if(path==='/api/genvr/agents')return {agents:[]};if(path==='/api/genvr/looks')return {looks:[{id:'clay',group:'cartoon',name:'Clay'}]};
+  if(path==='/api/genvr/projects')return {projects:[{id:'g',title:'Park',kind:'game'},{id:'f',title:'Rima',kind:'film',updatedAt:null,film:{look:'clay',seconds:54,episodes:0}}]};return doc;}};
+ const make=async args=>{calls.length=0;const out=await callTool('genvr_spaces',{operation:'create',...args},{backend});return {out,body:calls.find(c=>c.method==='POST')?.body};};
+ let r=await make({title:'Rima',work_kind:'film',purpose:'stories',video_sizes:['tall','wide'],quality:'4k',film_look:'clay',part_seconds:30});
+ assert.deepEqual(r.body,{kind:'film',title:'Rima',film:{purpose:'stories',sizes:['tall','wide'],quality:'4k',look:'clay',partSeconds:30}});assert.equal(r.out.structuredContent.work_kind,'film');assert.deepEqual(r.out.structuredContent.started_as.video_sizes,['tall','wide']);
+ r=await make({title:'Clip',work_kind:'film',purpose:'clip'});assert.deepEqual(r.body.film,{purpose:'clip',sizes:['tall'],quality:'fullhd',look:''});
+ r=await make({title:'Show',work_kind:'series',episode:'The bridge'});assert.deepEqual(r.body,{kind:'series',title:'Show',film:{purpose:'film',sizes:['wide'],quality:'fullhd',look:'',episode:'The bridge'}});
+ for(const bad of [{work_kind:'film',view:'2d'},{work_kind:'film',episode:'x'},{work_kind:'film',part_seconds:15},{work_kind:'film',purpose:'stories',part_seconds:20},{work_kind:'film',video_sizes:[]},{work_kind:'film',video_sizes:['tall','tall']},{work_kind:'film',film_look:'nope'},{work_kind:'series',purpose:'clip'},{work_kind:'series',episode:' '}]){const b=await make({title:'A',...bad});assert.equal(b.out.isError,true,JSON.stringify(bad));assert.equal(b.body,undefined);}
+ const films=await callTool('genvr_spaces',{operation:'list',work_kind:'film'},{backend});assert.deepEqual(films.structuredContent.spaces.map(s=>[s.space_id,s.film_look,s.seconds]),[['f','clay',54]]);
+ assert.deepEqual((await callTool('genvr_spaces',{operation:'film_looks'},{backend})).structuredContent.looks.map(l=>l.id),['clay']);
 });

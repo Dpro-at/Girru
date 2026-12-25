@@ -36,13 +36,25 @@ test('space membership and looks stay private and survive ordinary saves',async(
 });
 test('GV1 agents: a space is made like the create page, only with the create page choices and a verified SDK',async()=>{
  const post=payload=>app.inject({method:'POST',url:'/api/genvr/projects',headers:owner,payload});
- const good={title:' Agent shop ',look:'voxel',view:'side',orientation:'portrait',devices:['tv','phone'],size:'small'};
+ const good={kind:'game',title:' Agent shop ',style:'voxel',starter:'empty',sizeTier:'small',play:{view:'side',orientation:'portrait',moves:['dash'],devices:['phone','tv']}};
  assert.equal((await app.inject({method:'POST',url:'/api/genvr/projects',payload:good})).statusCode,401);
- for(const bad of [{...good,title:''},{...good,title:'x'.repeat(61)},{...good,look:'anime'},{...good,size:'tiny'},{...good,view:'top'},{...good,devices:[]},{...good,devices:['vr']},{...good,extra:1}])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
+ for(const bad of [{...good,kind:'song'},{title:'No kind'},[]])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
  const made=await post(good);
  if(made.statusCode===409){assert.equal(made.json().code,'genvr_unavailable');return;}
+ for(const bad of [{...good,title:''},{...good,title:'x'.repeat(121)},{...good,style:'anime'},{...good,sizeTier:'tiny'},{...good,starter:'island'},{...good,play:{...good.play,view:'top'}},{...good,play:{...good.play,devices:[]}},{...good,extra:1},{kind:'film',title:'A',film:{look:'no-such-look'}},{kind:'film',title:'A',film:{sizes:[]}}])assert.equal((await post(bad)).statusCode,400,JSON.stringify(bad));
  assert.equal(made.statusCode,200);const {id,revision}=made.json();assert.equal(revision,1);
  const saved=(await app.inject({url:'/api/genvr/projects/'+id,headers:owner})).json();
- assert.equal(saved.project.title,'Agent shop');assert.equal(saved.project.world.style.base,'voxel');assert.deepEqual(saved.project.play,{orientation:'portrait',view:'side',moves:[],devices:['phone','tv']});
+ assert.equal(saved.project.title,'Agent shop');assert.equal(saved.project.world.style.base,'voxel');assert.deepEqual(saved.project.play,{orientation:'portrait',view:'side',moves:['dash'],devices:['phone','tv']});
  assert.equal((await app.inject({url:'/api/genvr/projects/'+id,headers:other})).statusCode,404);
+});
+
+test('My work: every row has its kind, its film facts and when it was saved, newest first; older works get a kind',async()=>{
+ const put=(id,extra={},revision=0)=>app.inject({method:'PUT',url:'/api/genvr/projects/'+id,headers:other,payload:{project:{...project,id,...extra},revision}});
+ const list=async()=>(await app.inject({url:'/api/genvr/projects',headers:other})).json().projects;
+ for(const [id,extra] of [['w-game',{kind:'game'}],['w-film',{kind:'film',title:'Rima',film:{look:'clay'}}],['w-old',{title:'Island film',world:{style:{base:'blocky'},instances:[]}}],['w-old-game',{title:'Island film',world:{style:{base:'blocky'},instances:[{}]}}]])assert.equal((await put(id,extra)).statusCode,200);
+ db.prepare("UPDATE genvr_projects SET updated_at=NULL WHERE user_id='studio-other'").run();
+ assert.equal((await put('w-film',{kind:'series',title:'Rima',film:{look:'clay'},filmInfo:{look:'puppet',seconds:54,episodes:2}},1)).statusCode,200);
+ const rows=await list(),row=id=>rows.find(r=>r.id===id);
+ assert.equal(rows[0].id,'w-film');assert.equal(rows[0].kind,'series');assert.deepEqual(rows[0].film,{look:'puppet',seconds:54,episodes:2});assert.match(rows[0].updatedAt,/^\d{4}-.*Z$/);
+ assert.equal(row('w-game').kind,'game');assert.equal(row('w-game').updatedAt,null);assert.equal(row('w-old').kind,'film');assert.equal(row('w-old-game').kind,'game');
 });
