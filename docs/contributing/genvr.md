@@ -33,3 +33,11 @@ These pages need a GenVR runtime with `createWork`, first included in SDK 0.3.0-
 On first launch or upgrade, Girru downloads the GenVR film covers in the background. The existing Downloads page shows progress under Pictures. Open GenVR → My work → New → Film to see the previews. If the picker was open during installation, reopen it to refresh the cards. The pack contains 59 WebP thumbnails for preview.26. Editable film examples are separate.
 
 The Download Centre verifies the ZIP size and SHA-256 before extraction. The desktop bridge serves only known images from the active workspace and checks each digest against the packaged cover list. When replacing the pack, update the versioned URL, size, archive digest and per-image digests together. Use a new download ID for a new revision. Test a new workspace, an upgrade, pause, removal and offline reopening. A missing image falls back to the SDK's default card.
+
+## Tool grants after a GenVR update
+
+A GenVR update keeps the owner's choices for the bundled `genvr-local` tools: each agent keeps the tools it was given,
+and tools set to ask first still ask. Tools that are new in the version, and tools that only read before and may change
+something now, wait for the owner in Settings › MCP connections. This holds only for the recorded, hash-pinned launches
+in `bundled-genvr.ts`; add the new entry fingerprint there with every pin change. Every other MCP server still loses its
+grants when its launch changes.

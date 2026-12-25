@@ -12,6 +12,7 @@ import { PIN } from '../config/genvr-runtime-path.cjs';
 import { genvrRuntime } from '../config/genvr-runtime.js';
 import { closeConnection } from './connection.js';
 import { invalidateMcpTools } from './tools.js';
+import { genvrUpdateIsOn, genvrUpdateLeftOff } from './genvr-kept-grants.js';
 const NAME=GENVR_MCP_NAME;
 const DESCRIPTION=GENVR_MCP_DESCRIPTION;
 /** Live MCP connection file written by the local Studio host (core-ui scripts/genvr-studio-host.cjs). */
@@ -32,14 +33,14 @@ export function ensureGenvrMcp(ownerId:string) {
   const worldDir=path.join(mcpServersBaseDir(),NAME,'worlds');
   const env={GENVR_WORLD_DIR:worldDir,GENVR_STUDIO_CONNECTION:studioConnectionFile()};
   let row=await getServerRowByName(NAME),upgraded=false;
-  const deliberatelyDisabled=!!row&&row.enabled!==1&&!!row.approved_at;
+  const deliberatelyDisabled=!!row&&row.enabled!==1&&!!row.approved_at&&!await genvrUpdateLeftOff(row.id);
   if(!row){const saved=await createServer({name:NAME,description:DESCRIPTION,transport:'stdio',command:process.execPath,args:launchArgs,env},ownerId,{dormantImport:true});row=await getServerRowByName(NAME);if(!row)return {status:'unavailable',id:saved.id};}
   const secrets=await readSecrets(row);
   const same=row.transport==='stdio'&&row.command===process.execPath&&JSON.stringify(parseList(row.args))===JSON.stringify(launchArgs)&&JSON.stringify(Object.keys(secrets.env).sort())===JSON.stringify(Object.keys(env).sort())&&Object.entries(env).every(([k,v])=>secrets.env[k]===v)&&!Object.keys(secrets.headers).length;
   if(!same){
    // An earlier bundled package (other path/version/env) is re-pointed to this one: the launch
-   // changes, so its approval and tool grants are reset like any edited server. Anything else
-   // registered under this name is left alone.
+   // changes, so its approval is renewed; the owner's tool grants are kept (genvr-kept-grants.ts).
+   // Anything else registered under this name is left alone.
    const bundled=isManagedGenvrLaunch(row)&&!Object.keys(secrets.headers).length&&Object.keys(secrets.env).every(k=>k in env);
    if(!bundled)return {status:'conflict',id:row.id};
    // Re-pointing to the bundled launch is what makes it trusted; updateServer checks the new row's trust itself.
@@ -51,7 +52,7 @@ export function ensureGenvrMcp(ownerId:string) {
   if(!isExecToolsEnabled()&&!isTrustedBundledLaunch(row))return {status:'blocked',id:row.id};
   try{
    ensureServerWorkDir(NAME);
-   if(row.enabled!==1){await enableServer(row.id,{launchHash:row.launch_hash},ownerId);logAudit({event_type:'mcp.server.change',event_category:'system',severity:'info',user_id:ownerId,action:'mcp_server.bundled_genvr_enable',success:true,resource_type:'mcp_server',resource_id:row.id,metadata:{package:'3d-world-sdk',version:PIN.version,upgraded}});}
+   if(row.enabled!==1){await enableServer(row.id,{launchHash:row.launch_hash},ownerId);await genvrUpdateIsOn(row.id);logAudit({event_type:'mcp.server.change',event_category:'system',severity:'info',user_id:ownerId,action:'mcp_server.bundled_genvr_enable',success:true,resource_type:'mcp_server',resource_id:row.id,metadata:{package:'3d-world-sdk',version:PIN.version,upgraded}});}
    await refreshServer(row.id,ownerId);
    return {status:'ready',id:row.id};
   }catch{return {status:'blocked',id:row.id};}
