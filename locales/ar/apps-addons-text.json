@@ -1,0 +1,19 @@
+{
+  "notRunHere": "لا يعمل هنا",
+  "notOnComputer": "غير موجود على هذا الحاسوب",
+  "on": "مفعّل",
+  "off": "متوقف",
+  "unknown": "غير معروف",
+  "plugins_zero": "{count} إضافة",
+  "plugins_one": "{count} إضافة",
+  "plugins_two": "{count} إضافتان",
+  "plugins_few": "{count} إضافات",
+  "plugins_many": "{count} إضافة",
+  "plugins_other": "{count} إضافة",
+  "rules_zero": "{count} قاعدة",
+  "rules_one": "{count} قاعدة",
+  "rules_two": "{count} قاعدتان",
+  "rules_few": "{count} قواعد",
+  "rules_many": "{count} قاعدة",
+  "rules_other": "{count} قاعدة"
+}
