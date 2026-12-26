@@ -35,6 +35,7 @@ export const GENVR_ENTRY_HASHES: readonly string[] = Object.freeze([
   '3674179a576b7b772a0ad28e7680037cc27eb92c89a6513bb45e5f297ce53d5a', // preview.24
   '7738bb16a256d1f625739cf293c2f4b768b2f25d1f8a792657d921e54cae97a2', // preview.25
   '0eebc994b112014ff106bfbf53c7f186d8070572f30b674af4503776f9cfeadd', // preview.26
+  '94b7b2adb1072e66a3d873f39f0596db9c8d8d4e6f5a6a86f4f2392769d089de', // preview.27
 ]);
 export const GENVR_ENV_NAMES: readonly string[] = Object.freeze(['GENVR_STUDIO_CONNECTION', 'GENVR_WORLD_DIR']);
 

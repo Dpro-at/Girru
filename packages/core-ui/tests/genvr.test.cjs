@@ -68,7 +68,7 @@ test('local runtime availability has a minimal program-only contract',()=>{
  assert.equal(allowedRequest('GET',GENVR_RUNTIME),true);
  assert.equal(allowedGenVR('POST',GENVR_RUNTIME,{}),false);
  assert.equal(allowedGenVR('GET',GENVR_RUNTIME+'?owner=other'),false);
- assert.deepEqual(genvrResponse(GENVR_RUNTIME,200,{state:'installed',version:'0.3.0-preview.26',job:'private',account:'private'}),{state:'installed',version:'0.3.0-preview.26'});
+ assert.deepEqual(genvrResponse(GENVR_RUNTIME,200,{state:'installed',version:'0.3.0-preview.27',job:'private',account:'private'}),{state:'installed',version:'0.3.0-preview.27'});
  assert.deepEqual(genvrResponse(GENVR_RUNTIME,200,{state:'missing',version:null}),{state:'missing',version:null});
  assert.throws(()=>genvrResponse(GENVR_RUNTIME,200,{state:'installed',version:'invalid'}));
 });
@@ -195,7 +195,7 @@ test('GENVR-START-PAGE-01: one page for all work, one New menu, and every choice
 });
 test('film looks are the shipped covers, and the list keeps only known facts of a work',()=>{
  const {FILM_LOOKS}=require('../src/genvr-looks.ts'),covers=require('../scripts/genvr-look-covers.cjs');
- const names=JSON.stringify(covers);for(const [id] of FILM_LOOKS)assert.ok(names.includes(id),id);assert.equal(new Set(FILM_LOOKS.map(l=>l[0])).size,70);
+ const names=JSON.stringify(covers);for(const [id] of FILM_LOOKS)assert.ok(names.includes(id),id);assert.equal(new Set(FILM_LOOKS.map(l=>l[0])).size,59);
  const row=genvrResponse('/api/genvr/projects',200,{projects:[{id:'a',title:'A',kind:'film',updatedAt:'2026-12-25T10:00:00.000Z',film:{look:'<b>',seconds:-1,episodes:2,secret:'x'},document:'private'},{id:'b',title:'B',kind:'nonsense',updatedAt:'soon'}]}).projects;
  assert.equal(row[0].kind,'film');assert.deepEqual(row[0].film,{look:null,seconds:null,episodes:2});assert.equal('document' in row[0],false);assert.equal(row[1].kind,'game');assert.equal(row[1].updatedAt,null);
 });

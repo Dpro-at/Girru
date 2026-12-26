@@ -81,7 +81,7 @@ test('AV19: a 3D file uploaded in Settings waits for GenVR, gets its copy next t
   const info = JSON.parse(fs.readFileSync(path.join(up, 'avatar.json'), 'utf8'));
   fs.writeFileSync(path.join(up, 'avatar.json'), JSON.stringify({ ...info, fromSet: { id: 'midnight', name: 'Midnight', option: 'c6' } }));
   fs.writeFileSync(path.join(up, 'cover.png'), Buffer.from('png'));
-  assert.deepEqual(await lib.people(), [{ id: 'own-abcdef0123', name: 'Office me', body: m.id, picture: `data:image/png;base64,${Buffer.from('png').toString('base64')}`, set: { id: 'midnight', name: 'Midnight' } }]);
+  assert.deepEqual(await lib.people(), [{ id: 'own-abcdef0123', name: 'Office me', format: 'GLB', body: m.id, picture: `data:image/png;base64,${Buffer.from('png').toString('base64')}`, set: { id: 'midnight', name: 'Midnight' } }]);
   await assert.rejects(lib.put({ ...m, id: m.id.replace(/[a-f0-9]{64}/, 'b'.repeat(64)), avatar: 'own-0000000099' }, converted), /not in the library/);
 
   assert.equal(await lib.forget(m.id), true);
