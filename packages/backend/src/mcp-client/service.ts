@@ -30,7 +30,7 @@ import {
   parseList, serverView, serverViewStep, writeSecrets, type McpServerRow, type McpServerView,
 } from './store.js';
 import { invalidateMcpTools } from './tools.js';
-import { isGenvrUpdate, keepGenvrGrantsStep, restoreGenvrGrantsStep } from './genvr-kept-grants.js';
+import { genvrUpdateSettledStep, isGenvrUpdate, keepGenvrGrantsStep, restoreGenvrGrantsStep } from './genvr-kept-grants.js';
 import { grantedNamesWithPrefixStep, revokeMcpGrantsStep, toolFingerprint, type RevokedGrant } from './grant-binding.js';
 import { dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { forUpdate, isParam, nowText } from '../db/pg/dialect.js';
@@ -269,8 +269,11 @@ export async function enableServer(id: string, input: { launchHash?: unknown }, 
     execRequired(row);
     if (!row.launch_hash || input.launchHash !== row.launch_hash) throw launchApprovalError(row);
     // Conditional on the approved hash: a launch change meanwhile approves nothing.
-    await sql().read(run(`UPDATE mcp_servers SET enabled = 1, approved_launch_hash = launch_hash, approved_by = ?, approved_at = ${nowText(d)},
-                status = 'enabled', last_error = NULL, updated_at = ${nowText(d)} WHERE id = ? AND launch_hash = ?`, ownerId, id, row.launch_hash));
+    await sql().tx(() => (function* () {
+      yield* run(`UPDATE mcp_servers SET enabled = 1, approved_launch_hash = launch_hash, approved_by = ?, approved_at = ${nowText(d)},
+                status = 'enabled', last_error = NULL, updated_at = ${nowText(d)} WHERE id = ? AND launch_hash = ?`, ownerId, id, row.launch_hash);
+      yield* genvrUpdateSettledStep(id);
+    })());
   } else {
     checkServerUrl(row.url, row.allow_remote === 1);
     // Conditional on the checked URL: a target change meanwhile enables nothing.
@@ -284,7 +287,11 @@ export async function enableServer(id: string, input: { launchHash?: unknown }, 
 export async function disableServer(id: string): Promise<McpServerView> {
   const row = await getServerRow(id);
   if (!row) throw notFound();
-  await sql().read(run(`UPDATE mcp_servers SET enabled = 0, status = 'disabled', updated_at = ${nowText(sql().dialect)} WHERE id = ?`, id));
+  const d = sql().dialect;
+  await sql().tx(() => (function* () {
+    yield* run(`UPDATE mcp_servers SET enabled = 0, status = 'disabled', updated_at = ${nowText(d)} WHERE id = ?`, id);
+    yield* genvrUpdateSettledStep(id);
+  })());
   await closeConnection(id);
   invalidateMcpTools();
   return serverView((await getServerRow(id))!);
