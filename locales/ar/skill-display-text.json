@@ -1,0 +1,21 @@
+{
+  "untitled": "مهارة بلا عنوان",
+  "blockedSsh": "وُجدت هوية SSH. يُعرض مسارها وبصمتها العامة للاطلاع؛ يبقى المفتاح الخاص على هذا الحاسوب ولا يُستورد.",
+  "blockedNameTaken": "لدى Girru مهارة أخرى بهذا الاسم. لا تُستبدل من هنا؛ قارنهما في «المهارات».",
+  "blockedUnsupported": "إعداداتها بصيغة لا يستطيع Girru تشغيلها بعد، لذا لا يمكن إضافتها.",
+  "blockedOther": "لا يمكن إضافتها من هنا ({code}).",
+  "sourceWorkspace": "صُنعت في مساحة العمل هذه",
+  "sourceBundled": "تأتي مع Girru",
+  "sourceGenvr": "من GenVR",
+  "sourceCatalogue": "من كتالوج Girru",
+  "sourceClaude": "من Claude Code",
+  "sourceCodex": "من Codex",
+  "sourceShared": "من مهارات الوكلاء المشتركة",
+  "sourceProject": "من مجلد مشروع",
+  "sourceOtherGroup": "أماكن أخرى",
+  "sourceOtherLine": "من مكان آخر",
+  "appShared": "مهارات الوكلاء المشتركة",
+  "appProject": "مجلد مشروع",
+  "mainGuide": "الدليل الرئيسي",
+  "officialPlugins": "إضافات Claude Code الرسمية"
+}
