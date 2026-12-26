@@ -20,7 +20,7 @@ Items that contributors built and published in Girru Store.
 2. Open a pull request in this repository that adds one row to the table above:
 
    ```markdown
-   | [Your item](https://github.com/Dpro-at/girru-store/tree/main/<folder>/<id>) | App, MCP, Skill, Specialty, Setup or Avatar | One short sentence | [@your-github-name](https://github.com/your-github-name) |
+   | [Your item](https://github.com/Dpro-at/girru-store/tree/main/<folder>/<id>) | App, MCP, Skill, Specialty or Avatar | One short sentence | [@your-github-name](https://github.com/your-github-name) |
    ```
 
 3. Link the merged Store pull request in your pull request's description.
