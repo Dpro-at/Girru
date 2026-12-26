@@ -5,11 +5,11 @@ const { getDatabase, closeDatabase } = await import('../src/db/database.ts'); co
 db.prepare("INSERT INTO users(id,email,username,password_hash,role,status) VALUES('owner','o@example.invalid','owner','fixture','owner','active')").run();
 for (const id of ['one', 'two', 'gone']) db.prepare('INSERT INTO agents_config(id,name) VALUES(?,?)').run(id, id);
 const { sql } = await import('../src/repositories/sql-steps.ts');
-const { updateServer } = await import('../src/mcp-client/service.ts');
+const { updateServer, enableServer, disableServer } = await import('../src/mcp-client/service.ts');
 const { genvrLaunch, genvrMcpEntry, GENVR_ENTRY_HASHES, GENVR_MCP_DESCRIPTION } = await import('../src/mcp-client/bundled-genvr.ts');
 const { pinnedEntryArgs } = await import('../src/mcp-client/pinned-entry.ts');
 const { toolFingerprint, isMcpGrantBoundStep } = await import('../src/mcp-client/grant-binding.ts');
-const { restoreGenvrGrantsStep, genvrUpdateLeftOff, genvrUpdateIsOn } = await import('../src/mcp-client/genvr-kept-grants.ts');
+const { restoreGenvrGrantsStep, genvrUpdateLeftOff } = await import('../src/mcp-client/genvr-kept-grants.ts');
 const { getServerRow } = await import('../src/mcp-client/store.ts');
 test.after(() => { closeDatabase(); fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -61,10 +61,19 @@ test('an update that was cut off is not taken for the owner switching GenVR off'
   server(old); tools([['cast', 'x']]); grant('one', 'cast');
   assert.equal(await genvrUpdateLeftOff('s'), false);
   await move(genvrLaunch().args); assert.equal(await genvrUpdateLeftOff('s'), true);
-  await genvrUpdateIsOn('s'); assert.equal(await genvrUpdateLeftOff('s'), false);
+  await enableServer('s', { launchHash: (await getServerRow('s')).launch_hash }, 'owner'); assert.equal(await genvrUpdateLeftOff('s'), false);
   tools([['cast', 'x']]); await restore(); assert.deepEqual(granted(), ['one:cast'], 'the grants are still kept');
   server(old); db.prepare("UPDATE mcp_servers SET enabled=0 WHERE id='s'").run(); tools([['cast', 'x']]);
   await move(genvrLaunch().args); assert.equal(await genvrUpdateLeftOff('s'), false, 'the owner had switched it off');
+});
+
+test('switching GenVR off after a cut-off update stays the owner\'s decision', async () => {
+  server(old); tools([['cast', 'x']]); grant('one', 'cast'); await move(genvrLaunch().args);
+  await disableServer('s'); assert.equal(await genvrUpdateLeftOff('s'), false, 'switched off without ever being on again');
+  server(old); tools([['cast', 'x']]); grant('one', 'cast'); await move(genvrLaunch().args);
+  await enableServer('s', { launchHash: (await getServerRow('s')).launch_hash }, 'owner'); await disableServer('s');
+  assert.equal(await genvrUpdateLeftOff('s'), false, 'switched on, then off');
+  tools([['cast', 'x']]); await restore(); assert.deepEqual(granted(), ['one:cast'], 'the tool grants are still kept');
 });
 
 test('a launch that is not one of ours keeps nothing', async () => {

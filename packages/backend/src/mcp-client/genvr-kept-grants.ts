@@ -64,12 +64,13 @@ export function* keepGenvrGrantsStep(row: McpServerRow): Step<void> {
 export async function genvrUpdateLeftOff(serverId: string): Promise<boolean> {
   return (await sql().read(readKept(serverId)))?.on === true;
 }
-/** It is on again: from here on, switching it off is the owner's decision. */
-export function genvrUpdateIsOn(serverId: string): Promise<void> {
-  return sql().tx(() => (function* () {
-    const kept = yield* readKept(serverId);
-    if (kept?.on) yield* run('UPDATE app_settings SET value = ?, updated_at = ? WHERE key = ?', JSON.stringify({ ...kept, on: false }), Date.now(), KEY);
-  })());
+/**
+ * Joins the transaction of every switch on or off: from here on the server's state is a decision,
+ * never something an unfinished update left behind. The kept grants stay noted.
+ */
+export function* genvrUpdateSettledStep(serverId: string): Step<void> {
+  const kept = yield* readKept(serverId);
+  if (kept?.on) yield* run('UPDATE app_settings SET value = ?, updated_at = ? WHERE key = ?', JSON.stringify({ ...kept, on: false }), Date.now(), KEY);
 }
 
 /** After the tools of the new version are stored (joins that transaction). Uses the note once. */
