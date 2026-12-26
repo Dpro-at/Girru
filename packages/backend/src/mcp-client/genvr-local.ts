@@ -12,7 +12,7 @@ import { PIN } from '../config/genvr-runtime-path.cjs';
 import { genvrRuntime } from '../config/genvr-runtime.js';
 import { closeConnection } from './connection.js';
 import { invalidateMcpTools } from './tools.js';
-import { genvrUpdateIsOn, genvrUpdateLeftOff } from './genvr-kept-grants.js';
+import { genvrUpdateLeftOff } from './genvr-kept-grants.js';
 const NAME=GENVR_MCP_NAME;
 const DESCRIPTION=GENVR_MCP_DESCRIPTION;
 /** Live MCP connection file written by the local Studio host (core-ui scripts/genvr-studio-host.cjs). */
@@ -52,7 +52,7 @@ export function ensureGenvrMcp(ownerId:string) {
   if(!isExecToolsEnabled()&&!isTrustedBundledLaunch(row))return {status:'blocked',id:row.id};
   try{
    ensureServerWorkDir(NAME);
-   if(row.enabled!==1){await enableServer(row.id,{launchHash:row.launch_hash},ownerId);await genvrUpdateIsOn(row.id);logAudit({event_type:'mcp.server.change',event_category:'system',severity:'info',user_id:ownerId,action:'mcp_server.bundled_genvr_enable',success:true,resource_type:'mcp_server',resource_id:row.id,metadata:{package:'3d-world-sdk',version:PIN.version,upgraded}});}
+   if(row.enabled!==1){await enableServer(row.id,{launchHash:row.launch_hash},ownerId);logAudit({event_type:'mcp.server.change',event_category:'system',severity:'info',user_id:ownerId,action:'mcp_server.bundled_genvr_enable',success:true,resource_type:'mcp_server',resource_id:row.id,metadata:{package:'3d-world-sdk',version:PIN.version,upgraded}});}
    await refreshServer(row.id,ownerId);
    return {status:'ready',id:row.id};
   }catch{return {status:'blocked',id:row.id};}
