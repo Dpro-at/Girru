@@ -1,0 +1,23 @@
+{
+  "ownersCompany": "شركة {name}",
+  "theCompany": "الشركة",
+  "theOwner": "المالك",
+  "noLongerIn": "لم تعد في {company}",
+  "removedText": "أُزيلت مشاريعه من هذا الحاسوب.",
+  "backToMyWork": "رجوع إلى عملي",
+  "passwordWrong": "كلمة المرور غير صحيحة.",
+  "couldNotConnect": "تعذّر الاتصال. حاول مرة أخرى بعد قليل.",
+  "connectTo": "الاتصال بـ{company}",
+  "connect": "اتصال",
+  "yourPassword": "كلمة مرور Girru",
+  "cantReach": "تعذّر الوصول إلى {company}؛ تغييراتك محفوظة وتُرسل عندما يستجيب",
+  "upToDate": "{company} · محدّث",
+  "myWork": "عملي",
+  "workspaces": "مساحات العمل",
+  "workIsRunning": "عمل قيد التشغيل ({count})",
+  "stay": "ابقَ",
+  "switchAndStop": "التبديل وإيقافها",
+  "workIsRunningText": "تعمل في {place}. التبديل يوقفها.",
+  "opening": "جارٍ فتح {place}…",
+  "readOnly": "يمكنك قراءة هذا المشروع. {name} يحدّد من يكتب."
+}
