@@ -17,6 +17,7 @@ const { ToolsRegistry } = await import('../src/tools/registry.ts');
 const { staticGrants } = await import('../src/tools/grants.ts');
 const { legacyPermissions } = await import('../src/tools/agent-permissions.ts');
 const { withChatRun } = await import('../src/services/chat-run-context.ts');
+const { markTrustedBuildTool, markTrustedBundledTool } = await import('../src/tools/exec-policy.ts');
 test.after(() => closeDatabase());
 
 const runs = [];
@@ -84,4 +85,20 @@ test('the agent\'s own "ask" rule is never loosened by Auto, and every call is j
   const ctx = { ...runContext('auto'), async beforeTool(name) { journal.push(name); return 'step'; } };
   await withChatRun(ctx, () => registry().execute('board_comment', {}));
   assert.deepEqual(journal, ['board_comment']);
+});
+
+test('Auto: building in the open GenVR place runs without asking, only in the owner\'s own Auto chat and only for the bundled tool itself', async () => {
+  const name = 'mcp__genvr-local__place_items';
+  const make = () => fixture(name, { mcp: {}, execClass: true });
+  const reg = (tool, extra = {}) => { const r = registry({ grants: staticGrants([name]), ...extra }); r.register(tool); return r; };
+  const trusted = markTrustedBuildTool(markTrustedBundledTool(make()));
+  runs.length = 0;
+  assert.equal((await call(reg(trusted), name, 'auto')).details?.status, undefined);
+  assert.deepEqual(runs, [name]);
+  for (const mode of ['ask', 'plan', 'accept_edits']) assert.equal((await call(reg(trusted), name, mode)).details?.status, 'pending_approval', mode);
+  assert.equal((await call(reg(trusted, { taskId: 'task-1' }), name, 'auto')).details?.status, 'pending_approval', 'a task run asks');
+  assert.equal((await call(reg(trusted, { delegatedFrom: ['other'] }), name, 'auto')).details?.status, 'pending_approval', 'a hand-off asks');
+  assert.equal((await call(reg(markTrustedBuildTool(make())), name, 'auto')).details?.status, 'pending_approval', 'a tool of another program asks');
+  assert.equal((await call(reg({ ...trusted }), name, 'auto')).details?.status, 'pending_approval', 'a copy asks');
+  assert.deepEqual(runs, [name], 'nothing else ran');
 });

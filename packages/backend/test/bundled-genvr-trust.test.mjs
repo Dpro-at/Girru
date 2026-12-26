@@ -59,6 +59,23 @@ test('only marked bundled tools that read run without an approval', async () => 
   assert.equal(approvalCategory(markTrustedReadTool(tool('mcp__other__get_x'))), 'other', 'another program still asks');
 });
 
+test('reading and building in the open place need no question by default; the rest, and the owner\'s Ask first, still ask', async () => {
+  const { bundledToolKind, toolView } = await import('../src/mcp-client/store.ts');
+  const { GENVR_BUILD_TOOLS, GENVR_READ_TOOLS } = await import('../src/mcp-client/bundled-genvr.ts');
+  const row = (tool_name, more = {}) => ({ tool_name, registry_name: `mcp__genvr-local__${tool_name}`, annotations: null, input_schema: '{}', requires_approval: null, ...more });
+  for (const name of GENVR_READ_TOOLS) assert.equal(bundledToolKind(bundled, row(name)), 'read', name);
+  for (const name of GENVR_BUILD_TOOLS) assert.equal(bundledToolKind(bundled, row(name)), 'build', name);
+  for (const name of ['share_studio', 'genvr_link_start', 'genvr_join_world', 'genvr_disconnect', 'avatar_voice', 'user_avatar_library', 'avatar_studio', 'present_avatar', 'studio_action', 'film_cast', 'film_worlds', 'record_video', 'capture_photo', 'set_script', 'test_script', 'create_world', 'open_world_local', 'save_world_local', 'motion_lab'])
+    assert.equal(bundledToolKind(bundled, row(name)), null, `${name} asks`);
+  for (const name of ['search_catalog', 'place_items']) {
+    assert.equal(toolView(bundled, row(name)).requiresApproval, false);
+    assert.equal(bundledToolKind(bundled, row(name, { requires_approval: 1 })), null, 'Ask first wins');
+    assert.equal(toolView(bundled, row(name, { requires_approval: 1 })).requiresApproval, true);
+    assert.equal(bundledToolKind({ ...bundled, args: '[]' }, row(name)), null, 'another program with the same name still asks');
+    assert.equal(bundledToolKind(bundled, row(name, { annotations: '{"destructiveHint":true}' })), null);
+  }
+});
+
 test('migration recognises only managed entries and exact current or historical pinned loaders', async () => {
  const path=await import('node:path');
  const {isManagedGenvrLaunch,GENVR_PACKAGE_HASH,GENVR_ENTRY_HASHES}=await import('../src/mcp-client/bundled-genvr.ts');

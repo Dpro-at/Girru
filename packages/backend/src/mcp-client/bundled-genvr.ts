@@ -38,6 +38,25 @@ export const GENVR_ENTRY_HASHES: readonly string[] = Object.freeze([
   '94b7b2adb1072e66a3d873f39f0596db9c8d8d4e6f5a6a86f4f2392769d089de', // preview.27
   '1843dd63ab01f8bacfe959c19f6405df6310bea9588c57dddab80a58169589a6', // preview.28
 ]);
+/**
+ * What the bundled GenVR tools may do without a question (owner decision, 2026-12-27). Anything not
+ * listed here asks: publishing, sharing, accounts, voices, uploads, characters, films, recording,
+ * scripts, and creating or opening other worlds.
+ */
+/** Only reads. Listed by name because the pinned package does not mark all of them as read-only itself. */
+export const GENVR_READ_TOOLS: ReadonlySet<string> = new Set([
+  'get_world_summary', 'get_game', 'search_catalog', 'list_library', 'get_resource_controls', 'get_script_api',
+  'get_scripts', 'get_script_logs', 'list_capture_sessions', 'get_capture',
+]);
+/** Changes only the place that is open in the Studio, always as a step that Undo takes back. */
+export const GENVR_BUILD_TOOLS: ReadonlySet<string> = new Set([
+  'place_item', 'place_items', 'scatter_items', 'move_item', 'remove_items', 'set_item_look', 'name_items', 'group_items',
+  'ungroup_items', 'set_item_flags', 'settle_items', 'lock_items', 'set_resource_params', 'build_platforms', 'build_house',
+  'draw_wall', 'add_opening', 'draw_road', 'pave_area', 'add_water', 'draw_river', 'edit_river', 'remove_parts', 'set_sea',
+  'set_water_look', 'sculpt_terrain', 'paint_terrain', 'set_ground_heights', 'paint_ground_rule', 'cover_ground', 'make_world',
+  'fill_blocks', 'block_line', 'block_floor', 'dig_blocks', 'set_sky', 'set_weather', 'set_lights', 'set_spawn', 'set_style',
+  'set_game', 'set_rules', 'set_zone', 'set_travel', 'set_ride', 'set_agent_spots', 'change_building', 'set_story', 'world_history',
+]);
 export const GENVR_ENV_NAMES: readonly string[] = Object.freeze(['GENVR_STUDIO_CONNECTION', 'GENVR_WORLD_DIR']);
 
 /** The bundled GenVR MCP entry inside this app. */

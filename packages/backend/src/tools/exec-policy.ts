@@ -75,6 +75,14 @@ const trustedReadTools = new WeakSet<object>();
 export function markTrustedReadTool<T extends object>(tool: T): T { trustedReadTools.add(tool); return tool; }
 export function isTrustedReadTool(tool: object): boolean { return trustedReadTools.has(tool) && trustedBundledTools.has(tool); }
 
+/**
+ * GenVR's bundled tools that change only the place open in the Studio, as steps Undo takes back. The owner's own
+ * chat in "Auto" runs them without an approval; every other mode, channel, task and hand-off still asks.
+ */
+const trustedBuildTools = new WeakSet<object>();
+export function markTrustedBuildTool<T extends object>(tool: T): T { trustedBuildTools.add(tool); return tool; }
+export function isTrustedBuildTool(tool: object): boolean { return trustedBuildTools.has(tool) && trustedBundledTools.has(tool); }
+
 /** Like isToolAllowedByExecPolicy, but also honours the tool's own exec flag. */
 export function isToolObjectAllowedByExecPolicy(tool: { name: string; execClass?: boolean }): boolean {
   return !isToolExecClass(tool) || isExecToolsEnabled() || trustedBundledTools.has(tool);

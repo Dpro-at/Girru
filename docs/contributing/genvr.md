@@ -52,3 +52,17 @@ and tools set to ask first still ask. Tools that are new in the version, and too
 something now, wait for the owner in Settings › MCP connections. This holds only for the recorded, hash-pinned launches
 in `bundled-genvr.ts`; add the new entry fingerprint there with every pin change. Every other MCP server still loses its
 grants when its launch changes.
+
+## What GenVR tools may do without a question
+
+Nobody should have to open Settings before an agent can build. By default the tools of the bundled `genvr-local` server:
+
+- **read without asking** (`GENVR_READ_TOOLS`, plus every tool the package marks read-only);
+- **build in the place that is open in the Studio without asking** (`GENVR_BUILD_TOOLS`), but only in the owner's own chat in
+  Auto. Every change is a step that Undo takes back. The other chat modes, channels, tasks and hand-offs still ask;
+- **ask for everything else**: publishing, sharing, accounts, voices, uploads, characters, films, recording, scripts, and
+  creating or opening other worlds.
+
+"Ask first" in Settings › MCP connections wins for any tool. Both lists are in `bundled-genvr.ts` and apply only to the exact
+hash-pinned launch. Add a new tool there only after reading its code: a building tool must change nothing outside the open
+place and must be undoable.

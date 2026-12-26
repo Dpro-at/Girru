@@ -20,7 +20,7 @@ import { requiresReviewerApproval } from '../auth/verification/reviewer-quorum.j
 import { currentChatRun } from '../services/chat-run-context.js';
 import { modeFor, permissionCategory } from './agent-permissions.js';
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
-import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass, isTrustedReadTool } from './exec-policy.js';
+import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass, isTrustedBuildTool, isTrustedReadTool } from './exec-policy.js';
 import { channelToolCallRefusal, isToolAllowedInChannel } from './channel-policy.js';
 import { defaultGrants, grantCallRefusal, isToolGranted, type AgentToolGrants } from './grants.js';
 import { approvalCategory, consumeApprovalTicket, isConfinedChannelReply, requestApproval } from './approvals.js';
@@ -96,6 +96,8 @@ export function autoLifts(tool: Tool, category: string): boolean {
   if (AUTO_HARD_CATEGORIES.has(category) || AUTO_HARD_TOOLS.has(tool.name)) return false;
   // Handing work to the owner's own team agent is the heart of Auto; its run keeps its own rules and hard list.
   if (tool.name === 'team_delegate' && !tool.extensionId) return true;
+  // Building in the open GenVR place: only the bundled server's own tool objects, never a look-alike.
+  if (isTrustedBuildTool(tool)) return true;
   if (isToolExecClass(tool) || tool.extensionId || (tool as { mcp?: unknown }).mcp || tool.name.startsWith('mcp__')) return false;
   if (isWorkspaceControlTool(tool) || tool === computerTaskAcceptTool || tool === computerSyncApplyTool) return false;
   if (isTeamAdminTool(tool) && TEAM_ADMIN_WRITES.has(tool.name)) return false;
