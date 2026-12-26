@@ -11,10 +11,10 @@ const { execFileSync } = require('node:child_process');
 const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
 
 test('main passes MCP_SERVERS_DIR: one folder per workspace under the app folder, beside the data', () => {
-  // The other backend environment fields can appear in any order.
-  const extraEnv = main.match(/extraEnv:\s*\{(.*)\},\s*$/m);
+  // The object can span lines and contain nested spreads. Stop at the next sibling.
+  const extraEnv = main.match(/^([ \t]*)extraEnv:\s*\{([\s\S]*?)\},[ \t]*\r?\n(?=\1\S)/m);
   assert.ok(extraEnv, 'backend environment is supplied');
-  assert.match(extraEnv[1], /(?:^|,)\s*MCP_SERVERS_DIR:\s*mcpServersDir\(\)\s*(?:,|$)/);
+  assert.match(extraEnv[2], /(?:^|,)\s*MCP_SERVERS_DIR:\s*mcpServersDir\(\)\s*(?:,|$)/);
   assert.match(main, /const mcpServersDir = \(\) => path\.join\(settingsDir\(\), 'mcp-servers', path\.basename\(dataDir\(\)\)\);/);
 });
 
