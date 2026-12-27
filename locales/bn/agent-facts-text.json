@@ -1,0 +1,13 @@
+{
+  "browsing": "ব্রাউজ করা",
+  "goingOnline": "অনলাইনে যাওয়া",
+  "sending": "পাঠানো",
+  "deleting": "ডিলিট করা",
+  "installing": "ইনস্টল করা",
+  "spending": "টাকা খরচ করা",
+  "changingSettings": "সেটিংস বদলানো",
+  "couldNotRead": "পড়া যায়নি",
+  "never": "কখনো না: {list}",
+  "worksAlone": "নিজে নিজেই কাজ করে",
+  "asksBefore": "আগে জিজ্ঞেস করে: {list}"
+}
