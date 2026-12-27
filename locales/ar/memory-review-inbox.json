@@ -56,7 +56,7 @@
   "after": "بعد",
   "newLink": "رابط جديد",
   "knowledgeMap": "خريطة المعرفة · {ago}",
-  "foundIn": "وُجد في {length}",
+  "foundIn": "المصدر: {length}",
   "anApprovedLinkHelpsReplies": ". يساعد الرابط الموافق عليه الردود على ربط الأشخاص والمشاريع والقرارات.",
   "approveLink": "وافق على الرابط",
   "inGroup": " في {group}",
