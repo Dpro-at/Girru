@@ -24,7 +24,7 @@
   "answersWithM": "মডেল (⇧⌘M)",
   "answersWith2": "মডেল",
   "auto": "অটো",
-  "theLeadAgentPicksThe": "কাজের প্রতিটা অংশের জন্য মূল এজেন্ট সবচেয়ে ভালো মডেলটা বেছে নেয়",
+  "theLeadAgentPicksThe": "কাজের প্রতিটা অংশের জন্য লিড এজেন্ট সবচেয়ে ভালো মডেলটা বেছে নেয়",
   "eachAgentSOwn": "প্রতিটা এজেন্টের নিজেরটা",
   "whatIsSetOnEach": "প্রতিটা এজেন্টের পেজে যা সেট করা আছে",
   "thisComputer": "এই কম্পিউটার{span}",
