@@ -34,12 +34,12 @@
   "meeting2": "اجتماع · {value}",
   "fromBrowser": "من المتصفح ·",
   "workingNow": "يعمل الآن",
-  "approvalsWaitForYou_many": "{count} موافقة بانتظارك",
-  "approvalsWaitForYou_one": "{count} موافقة بانتظارك",
   "approvalsWaitForYou_zero": "{count} موافقة بانتظارك",
-  "approvalsWaitForYou_few": "{count} موافقات بانتظارك",
-  "approvalsWaitForYou_other": "{count} موافقة بانتظارك",
+  "approvalsWaitForYou_one": "{count} موافقة بانتظارك",
   "approvalsWaitForYou_two": "{count} موافقة بانتظارك",
+  "approvalsWaitForYou_few": "{count} موافقات بانتظارك",
+  "approvalsWaitForYou_many": "{count} موافقة بانتظارك",
+  "approvalsWaitForYou_other": "{count} موافقة بانتظارك",
   "waitingForYou": "{waiting} بانتظارك",
   "recents": "الأحدث",
   "projects": "المشاريع",
@@ -94,5 +94,7 @@
   "showSection": "إظهار {name}",
   "timeNow": "الآن",
   "timeMinutes": "{n} د",
-  "timeHours": "{n} س"
+  "timeHours": "{n} س",
+  "meetingReview": "قيد المراجعة",
+  "meetingActive": "جارٍ"
 }

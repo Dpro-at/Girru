@@ -74,7 +74,7 @@
   "andItsMessagesAreDeleted": "» وتُحذف رسائلها نهائيًا. ولإبعادها عن الطريق بدلًا من ذلك، أرشفها من الشريط الجانبي.",
   "catchingUp": "جارٍ المتابعة…",
   "thisChatIsWorkingIn": "هذه المحادثة تعمل في نافذة أخرى. ورسالتك تنتظر حتى تنتهي.",
-  "stoppedTheWaiting": "توقف. والانتظار",
+  "stoppedTheWaiting": "توقف العمل.",
   "hereUntilYouSend": "هنا حتى ترسل",
   "messageStays": "الرسالة تبقى",
   "messagesStay": "الرسائل تبقى",
@@ -328,5 +328,17 @@
   "runningSession": "جلسة · {title}",
   "runningReplyHere": "يرد هنا",
   "whatShouldWeBuildHere": "ماذا نبني هنا؟",
-  "askTheAgentToBuildHere": "اطلب من الوكيل أن يبني أو يغيّر أو ينقل أشياء في هذا المكان."
+  "askTheAgentToBuildHere": "اطلب من الوكيل أن يبني أو يغيّر أو ينقل أشياء في هذا المكان.",
+  "waitVerb_zero": "طلب",
+  "waitVerb_one": "طلب",
+  "waitVerb_two": "طلبان",
+  "waitVerb_few": "طلبات",
+  "waitVerb_many": "طلبًا",
+  "waitVerb_other": "طلب",
+  "queuedPronoun_zero": "الرسالة",
+  "queuedPronoun_one": "الرسالة",
+  "queuedPronoun_two": "الرسالتين",
+  "queuedPronoun_few": "الرسائل",
+  "queuedPronoun_many": "الرسائل",
+  "queuedPronoun_other": "الرسائل"
 }
