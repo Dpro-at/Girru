@@ -368,6 +368,8 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/hazem-nady" title="hazem-nady"><img src="https://avatars.githubusercontent.com/u/373291043?v=4&s=80" width="40" height="40" alt="hazem-nady"></a>
 <a href="https://github.com/mohaaraa099" title="mohaaraa099"><img src="https://avatars.githubusercontent.com/u/201125494?v=4&s=80" width="40" height="40" alt="mohaaraa099"></a>
 <a href="https://github.com/abdelhadi703" title="abdelhadi703"><img src="https://avatars.githubusercontent.com/u/207746824?v=4&s=80" width="40" height="40" alt="abdelhadi703"></a>
+<a href="https://github.com/ds1s1s1" title="ds1s1s1"><img src="https://avatars.githubusercontent.com/u/345260045?v=4&s=80" width="40" height="40" alt="ds1s1s1"></a>
+<a href="https://github.com/iam-kyuubi" title="iam-kyuubi"><img src="https://avatars.githubusercontent.com/u/109635764?v=4&s=80" width="40" height="40" alt="iam-kyuubi"></a>
 </p>
 <!-- contributors:end -->
 
