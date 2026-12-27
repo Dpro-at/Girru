@@ -58,7 +58,7 @@ Follow the Store's [README](https://github.com/Dpro-at/girru-store/blob/main/REA
 5. Commit the item and generated `index.json`, then open a pull request in **girru-store** explaining its behaviour, permissions, data use, compatibility, and validation.
 6. After the Store pull request is merged, open a pull request in this repository that adds one row for your item to [COMMUNITY.md](COMMUNITY.md), so your item and your name appear in the community list.
 
-Never edit `index.json` by hand. Use English in public item files, include no secrets or personal data, and keep one item per pull request. The Store currently accepts free pricing only; a bring-your-own-key item, where the owner pays an outside service directly with their own key, is listed as free and must say so in its description. Its contribution process requires automated security review and maintainer review before merging.
+Never edit `index.json` by hand. Use English in public item files, include no secrets or personal data, and keep one item per pull request. Set `pricing` to what the item really costs: `free`, or `free_plan`, `usage` (pay as you go) or `paid` with `"billedBy": "provider"` when its maker bills the user's own account. A bring-your-own-key service that charges for use is `usage`, not `free`. Billing through Girru is not open yet. The contribution process requires automated security review and maintainer review before merging.
 
 Girru reads the Store catalogue without requiring a new core release for every listing. Actual installation and use still depend on a compatible host, the item's package or runtime, and the owner's choices. See the [Store integration guide](docs/contributing/store-apps.md).
 
