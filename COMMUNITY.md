@@ -12,6 +12,7 @@ Items that contributors built and published in Girru Store.
 | Item | Kind | What it does | Built by |
 |---|---|---|---|
 | [AI/ML API](https://github.com/Dpro-at/girru-store/tree/main/mcp/aimlapi) | MCP | A remote MCP server for web search, document parsing, social and SEO data, and AI models, with usage billed pay-as-you-go to your own AI/ML API account. | [@afzalsag](https://github.com/afzalsag) |
+| [MartLLM](https://github.com/Dpro-at/girru-store/tree/main/mcp/martllm) | MCP | A remote MCP server for making and editing pictures, videos, music and speech with many models, with usage billed pay-as-you-go to your own MartLLM balance. | [@al-global-tech](https://github.com/al-global-tech) |
 <!-- COMMUNITY-ROWS:END -->
 
 ### Add your item to this list
