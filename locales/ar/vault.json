@@ -201,7 +201,7 @@
   "sHour": "ساعة واحدة",
   "sMinutes_zero": "{count} دقيقة",
   "sMinutes_one": "{count} دقيقة",
-  "sMinutes_two": "{count} دقيقة",
+  "sMinutes_two": "دقيقتان ({count})",
   "sMinutes_few": "{count} دقائق",
   "sMinutes_many": "{count} دقيقة",
   "sMinutes_other": "{count} دقيقة",
