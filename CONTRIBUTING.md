@@ -26,6 +26,7 @@ Write commit messages as one short sentence in the imperative that says what cha
 |---|---|
 | An installable app or extension package | [Girru Store](https://github.com/Dpro-at/girru-store): `apps/<id>/manifest.json` and `apps/<id>/package/` |
 | An MCP server listing | Girru Store: `mcp/<id>/manifest.json` |
+| A hosted model API or model router | Girru Store: `providers/<id>/manifest.json` with its logo files; follow the [provider guide](https://github.com/Dpro-at/girru-store/blob/main/docs/model-providers.md) |
 | A reusable written workflow (skill) | Content in this repository at `packages/backend/skills/<id>/SKILL.md`; the Store listing at `skills/<id>/manifest.json` in Girru Store |
 | An agent job or role (specialty) | Content in this repository: `packages/backend/src/services/company-specialties.ts` and `packages/backend/skills/professional-role-profiles.json`; the Store listing at `specialties/<id>/manifest.json` |
 | A working style (personality) | This repository: the personality library (see [personalities](docs/contributing/personalities.md)); owners can also create personal profiles in the app without a code change |

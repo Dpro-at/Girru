@@ -266,6 +266,14 @@ The planned Calendar app would connect schedules. Booking and rescheduling are n
 
 </details>
 
+### 🔌 Add your AI model or router to Girru
+
+Run a model API or a router? Add it yourself, no need to ask first: one file, your logo, no code. Follow the [provider guide](https://github.com/Dpro-at/girru-store/blob/main/docs/model-providers.md) and open a pull request in the [Girru Store](https://github.com/Dpro-at/girru-store). We review and sign every entry, then it appears in the Store inside Girru. Users sign in or add their own key, which stays in their Vault.
+
+Need something the guide does not cover? [Open an issue](https://github.com/Dpro-at/girru-store/issues/new?template=model-provider.yml).
+
+*Listed providers show in Girru from the next release.*
+
 ## 📡 Messaging and Phone Calls
 
 [Agent Connect](https://github.com/Dpro-at/agent-connect) bundles **33 messaging and webhook integrations**. Telegram and Discord have built-in transports; other providers need an optional local Python runtime. Most channels have not yet been tested with live accounts.
