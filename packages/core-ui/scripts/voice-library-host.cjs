@@ -75,7 +75,7 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
   return result;
  }
  async function chatCall(owner,input,legacy){
-  if(input&&['job','cancel'].includes(input.action)&&portable.has(input.id)){if(input.action==='cancel')return portable.cancel(owner,input.id);const j=portable.job(owner,input.id);return {id:j.id,status:j.status==='running'?'working':j.status,...(j.status==='done'?{audio:portable.audio(owner,input.id).data}:{})};}
+  if(input&&['job','cancel'].includes(input.action)&&portable.has(input.id)){if(input.action==='cancel')return portable.cancel(owner,input.id);const j=portable.job(owner,input.id);return {id:j.id,status:j.status==='running'?'working':j.status,...(j.status==='done'?{audio:portable.audio(owner,input.id).data}:{}),...(j.errorCode==='audio_limit'?{code:'voice_too_long'}:{})};}
   const state=await call(owner),m=state.models.find(m=>m.id===state.engineId);
   const voices=state.voices.filter(v=>v.authorization==='built-in'||v.authorization==='synthetic-design'||v.authorization==='publisher-demo'||v.consentAt).filter(v=>v.model===state.engineId||(state.engineId==='chatterbox-torch'&&v.model==='chatterbox-multilingual-v3'));
   if(!input)return {available:!!m?.compatible&&m.installed&&m.runtimeAvailable,voices,selectedVoiceId:state.selectedVoiceId,readAloud:state.readAloud,microphone:state.microphone,language:state.language,languages:m?.languages??[]};

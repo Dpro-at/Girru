@@ -4,6 +4,7 @@ const { existsSync } = require('node:fs');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const dialects = require('./voice-dialects.cjs');
+const { MAX_SPEECH_BYTES } = require('../src/chat-voice-contract.js');
 /** Reuses the installed GenVR worker and synthetic voice library; never downloads or changes either. */
 function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, blocked = () => false } = {}) {
  const directory = path.resolve(env.DPRO_GENVR_VOICES || path.join(os.homedir(), '.genvr/voices'));
@@ -28,7 +29,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
   if (input.action !== 'speak') {
    const j = jobs.get(input.id); if (!j || j.owner !== userId) return error('forbidden');
    if (input.action === 'cancel' && j.status === 'working') { j.status = 'cancelled'; j.finished = Date.now(); j.child?.kill('SIGTERM'); }
-   return { id:j.id, status:j.status, ...(j.status === 'done' ? {audio:j.audio} : {}) };
+   return { id:j.id, status:j.status, ...(j.status === 'done' ? {audio:j.audio} : {}), ...(j.status === 'failed' && j.code ? {code:j.code} : {}) };
   }
   if (!configured()) return error('voice_unavailable');
   if (busy) return error('voice_busy');
@@ -61,9 +62,9 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
     if (j.status === 'cancelled') return;
     const file = await fs.open(output,'r'); let audio;
     try {
-     const buffer=Buffer.alloc(2*1024*1024+1);let length=0;
+     const buffer=Buffer.alloc(MAX_SPEECH_BYTES+1);let length=0;
      while(length<buffer.length){const {bytesRead}=await file.read(buffer,length,buffer.length-length,null);if(!bytesRead)break;length+=bytesRead;}
-     if(length<44||length>2*1024*1024)throw Error('size');audio=buffer.subarray(0,length);
+     if(length>MAX_SPEECH_BYTES){j.code='voice_too_long';throw Error('size');}if(length<44)throw Error('size');audio=buffer.subarray(0,length);
     } finally {await file.close();}
     if (audio.toString('ascii',0,4) !== 'RIFF' || audio.toString('ascii',8,12) !== 'WAVE') throw Error('format');
     j.audio = audio.toString('base64'); j.status = 'done';
