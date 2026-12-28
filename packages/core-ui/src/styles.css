@@ -4650,6 +4650,8 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .chat-list-head:hover .chat-list-more, .chat-list-more:focus-visible { opacity:1; }
 .app-shell .chat-sidebar .chat-section-title { display:none; }
 .app-shell .chat-sidebar .chat-row { block-size:32px; border-radius:7px; font-size:13.5px; }
+/* The delete question takes two lines or more: its row grows, so its buttons stay off the next chat. */
+.app-shell .chat-sidebar .chat-row.confirm { block-size:auto; min-block-size:32px; }
 /* Type icon on the right, and none for a plain chat. */
 .app-shell .chat-sidebar .chat-row-type { order:9; margin-inline-start:auto; color:var(--text-3); }
 .app-shell .chat-sidebar .chat-row-type[aria-label="Chat"] { display:none; }
