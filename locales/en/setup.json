@@ -55,7 +55,7 @@
   "install": "Install",
   "hideModels": "Hide models",
   "chooseModel": "Choose model",
-  "transferNote": "In Computers on {computer}, approve the transfer. Then open Computers on this device and select Apply all.",
+  "transferNote": "In Computers on {computer}, approve the transfer. Keep Girru open there; your setup then comes over by itself.",
   "continue": "Continue",
   "ollamaOptional": "Local model · Optional",
   "checkNow": "Check now",

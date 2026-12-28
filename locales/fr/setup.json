@@ -55,7 +55,7 @@
   "install": "Installer",
   "hideModels": "Masquer les modèles",
   "chooseModel": "Choisir un modèle",
-  "transferNote": "Sur {computer}, approuvez le transfert dans « Ordinateurs ». Ouvrez ensuite « Ordinateurs » sur cet appareil et choisissez « Tout appliquer ».",
+  "transferNote": "Sur {computer}, approuvez le transfert dans « Ordinateurs ». Laissez Girru ouvert là-bas ; votre configuration arrive ensuite toute seule.",
   "continue": "Continuer",
   "ollamaOptional": "Modèle local · facultatif",
   "checkNow": "Vérifier maintenant",
