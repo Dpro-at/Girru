@@ -5,7 +5,7 @@ license: MIT
 compatibility: Provider-neutral instructions for Codex, Claude and Gemini; tools and access depend on the host.
 metadata:
   agent-player:
-    version: 1.4.0
+    version: 1.5.0
 ---
 
 # Social planning
@@ -50,7 +50,7 @@ Use the existing writing or design workflow if available, without assuming it is
 
 Review the complete channel view: copy, media, crop, text alternatives, links, tracking, tags, account and intended time. For time-sensitive claims, verify that the approved facts still hold at handoff. Include the full revision and assets in the review; approval of an idea is not approval of unseen final media.
 
-If publishing was requested and authorized, follow [Publishing and measurement](references/publishing-measurement.md). Otherwise hand off a ready-to-publish packet and state what still needs authorization or access. Do not call a local draft “scheduled” or a scheduler acceptance “published.” A connection error after submission requires status reconciliation before another attempt.
+If publishing was requested and authorized, use the social-publishing skill when it is available, otherwise follow [Publishing and measurement](references/publishing-measurement.md). Otherwise hand off a ready-to-publish packet and state what still needs authorization or access. Do not call a local draft “scheduled” or a scheduler acceptance “published.” A connection error after submission requires status reconciliation before another attempt.
 
 ## Learn from actual outcomes
 
