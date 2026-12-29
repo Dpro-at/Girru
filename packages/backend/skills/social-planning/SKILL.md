@@ -5,7 +5,7 @@ license: MIT
 compatibility: Provider-neutral instructions for Codex, Claude and Gemini; tools and access depend on the host.
 metadata:
   agent-player:
-    version: 1.3.0
+    version: 1.4.0
 ---
 
 # Social planning
@@ -39,6 +39,8 @@ Use statuses that match reality. Draft means editable material; in review means 
 ## Produce briefs that can be executed
 
 For each selected item, prepare the actual message, supported claims, asset specification, platform adaptation, accessibility text and CTA. Use [Production brief](assets/production-brief.md) for complex assets. Check current product names, prices, dates and offer conditions against approved sources. Never invent testimonials, customer outcomes, urgency, endorsements or usage rights.
+
+When an image or video names a program, app, service or social network, show its real icon next to the name, not a drawn substitute. Take the icon from the maintained icon source the host provides, or from the owner's official brand page. Keep its shape and colours, record source and licence, and store the file with the assets instead of loading it from the internet. The icon identifies the program; it must not suggest a partnership or endorsement.
 
 Inventory the assets before generation. Reuse suitable approved assets, respecting their license and scope. Specify which image or clip belongs in each slot and verify it meets the intended aspect and message. Do not assume every image search result is reusable. Distinguish a storyboard from a finished clip and a preview from an exported deliverable.
 

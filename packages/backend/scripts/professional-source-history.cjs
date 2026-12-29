@@ -11,7 +11,7 @@ const recorded=JSON.parse(fs.readFileSync(file,'utf8'));
 if(recorded.version!==1||!Array.isArray(recorded.releases)||recorded.releases.length<2||stable(recorded.releases.slice(0,2))!==stable(releases))throw Error('published release prefix changed');
 // Immutable registered release metadata digests extend the two git-pinned bootstraps.
 // Add a digest deliberately when approving a new release; never replace an existing digest.
-const pinnedDigests=['8c45c3e9109b04c04396dcf9ffb820650fb93e902f725d8d02c83999af3cbc5f'];
+const pinnedDigests=['8c45c3e9109b04c04396dcf9ffb820650fb93e902f725d8d02c83999af3cbc5f','25682b86a0fbd3c3e1cb9d70b33d3c0d4a59952902008378aeda2458ee7f95f4'];
 const currentPack=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'../skills/professional-workspace-settings.json'),'utf8'));
 const working=()=>({fingerprint:hash(currentPack),roles:currentPack.specialties.map(x=>({id:x.id,sourceKey:'professional-role-'+hash([x.name,x.department]).slice(0,24),contentHash:hash(content(x))}))});
 if(recorded.releases.length<2+pinnedDigests.length||recorded.releases.length>3+pinnedDigests.length)throw Error('unpinned release');

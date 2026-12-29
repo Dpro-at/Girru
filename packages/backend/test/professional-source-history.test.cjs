@@ -10,11 +10,11 @@ test('published source prefix tampering is refused by regeneration',()=>{
  const tampered=structuredClone(history);tampered.releases[0].roles[0].contentHash='0'.repeat(64);assert.throws(()=>generate(tampered,pack),/published release prefix changed/);
 });
 
-test('registered third-release removal, tampering and extra unpinned releases fail closed',()=>{
+test('registered release removal, tampering and extra unpinned releases fail closed',()=>{
  for(const edit of [h=>h.releases.pop(),h=>{h.releases[2].roles[0].contentHash='0'.repeat(64)},h=>{h.releases.push({...h.releases[2],fingerprint:'a'.repeat(64)},{...h.releases[2],fingerprint:'b'.repeat(64)})}]){const changed=structuredClone(history);edit(changed);assert.throws(()=>generate(changed,pack),/unpinned release/);}
 });
 
 test('working-release role tampering and fabricated seed baselines are refused',()=>{
- const future=structuredClone(pack);future.specialties[0].description+=' Future fixture.';const generated=generate(history,future);generated.releases[3].roles[0].contentHash='f'.repeat(64);assert.throws(()=>generate(generated,future),/unpinned release/);
+ const future=structuredClone(pack);future.specialties[0].description+=' Future fixture.';const generated=generate(history,future);generated.releases[4].roles[0].contentHash='f'.repeat(64);assert.throws(()=>generate(generated,future),/unpinned release/);
  const fabricated=structuredClone(history);fabricated.seeds[0].contentHashes.push('f'.repeat(64));assert.throws(()=>generate(fabricated,pack),/seed identity changed/);
 });
