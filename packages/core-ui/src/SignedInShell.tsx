@@ -315,7 +315,9 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [plannerRequest,setPlannerRequest]=useState<PlannerRequest|null>(null);
   const askPlanner=(r:Omit<PlannerRequest,'n'>)=>setPlannerRequest(o=>({...r,n:(o?.n??0)+1}));
   const openPlace=(place:string,id?:string)=>{if(place==='chat'&&id&&/^[0-9a-f-]{36}$/.test(id)&&chat){setPage('chat');void chat.open(id);}else if(place==='content-planner'&&id&&user.role==='owner'){askPlanner({post:id});setPage('content-planner');}else if(place==='settings')setPage('settings');else if(place==='downloads'){if(user.role==='owner'){setStoreRequest(r=>({updates:false,downloads:true,n:(r?.n??0)+1}));setPage('store');}}else if(place==='providers'||place.startsWith('providers:')){if(user.role==='owner'){setStoreRequest(r=>({updates:false,company:place.slice(10)||true as const,n:(r?.n??0)+1}));setPage('store');}}else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
-  useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string;id?:string}>).detail;if(typeof p?.place==='string')openPlace(p.place,typeof p.id==='string'?p.id:undefined);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
+  // The chat is ready only after the first draw, so the listener always asks the newest openPlace.
+  const openPlaceNow=useRef(openPlace);openPlaceNow.current=openPlace;
+  useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string;id?:string}>).detail;if(typeof p?.place==='string')openPlaceNow.current(p.place,typeof p.id==='string'?p.id:undefined);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
   const noticesOn=user.role!=='guest'&&mode==='live'&&!phone;
   const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);
   const openRuns=(place:RunsPlace,chat?:{id:string;title:string})=>{setRunsRequest(r=>({place,n:(r?.n??0)+1,...(chat?{chat}:{})}));setPage('runs');};

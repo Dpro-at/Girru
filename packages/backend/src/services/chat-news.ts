@@ -78,8 +78,10 @@ const postsPart = (ids: readonly string[]): string => ['```spec', JSON.stringify
 /** The chat the owner already has with the main agent (the one the sidebar opens); an own chat only when there is none yet. */
 async function ownerChat(userId: string, app: string, title: string): Promise<string> {
   const { chatAgents } = await import('./chat-agents.js');
-  const list = await listConversations(userId), own = appChatId(userId, app);
-  const main = (await chatAgents(userId, list.filter((c) => c.id !== own))).agents.find((a) => a.mark === 'main');
+  const own = appChatId(userId, app), lead = await sql().read(one<{ id: string }>('SELECT id FROM agents_config WHERE is_primary = 1'));
+  // A chat without a named agent is answered by the main agent, so it is a chat with them too.
+  const list = (await listConversations(userId)).filter((c) => c.id !== own).map((c) => c.agentId ? c : { ...c, agentId: lead?.id ?? null });
+  const main = (await chatAgents(userId, list)).agents.find((a) => a.mark === 'main');
   return main?.chat?.id ?? appChat(userId, app, title);
 }
 /** News of an installed app, among the other messages of the owner's chat with the main agent. */

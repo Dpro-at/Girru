@@ -221,8 +221,9 @@ test('only the reply to the owner\'s own message may set schedules', async () =>
 
 test('an app\'s news is one more message in the chat with the main agent, its posts a JSON render part', async () => {
   const { appNews } = await import(join(backendDir, 'src/services/chat-news.ts'));
+  db.prepare("UPDATE chat_sessions SET updated_at = '2099-01-01 00:00:00' WHERE id = ?").run(c.id);
   const { conversationId } = await appNews('content-planner', 'Content Planner', { userId: 'cb-owner', code: 'ready', posts: ['p1', 'p2'], count: 2, detail: 'Posts: p1, p2', key: 'posts' });
-  assert.equal(conversationId, c.id, 'the chat the owner already has, not a new one');
+  assert.equal(conversationId, c.id, 'the newest chat with the main agent, not a new one');
   const [m] = (await messages(conversationId)).slice(-1);
   assert.deepEqual(m.parts[0], { kind: 'news', from: 'content-planner', code: 'ready', count: 2 });
   assert.match(m.parts[1].text, /^```spec\n[\s\S]*"type":"PlannerPosts","props":\{"ids":\["p1","p2"\]\}[\s\S]*```$/);
