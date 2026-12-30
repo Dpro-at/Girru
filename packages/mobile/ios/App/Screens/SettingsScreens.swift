@@ -464,6 +464,7 @@ enum PhoneLook {
         ("fil", "Filipino", "Filipino"),
         ("fr", "Français", "French"),
         ("hi", "हिन्दी", "Hindi"),
+        ("id", "Bahasa Indonesia", "Indonesian"),
         ("it", "Italiano", "Italian"),
         ("ja", "日本語", "Japanese"),
         ("ko", "한국어", "Korean"),
