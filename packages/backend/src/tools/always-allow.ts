@@ -5,12 +5,13 @@
  * What cannot be taken back or opens more rights never gets it: sending to people, money, deleting for good,
  * installing, keys, permissions and connections, a command, a folder outside the project.
  */
+import { createHash } from 'node:crypto';
 import { all, one, run, sql } from '../repositories/sql-steps.js';
 import { currentMcpTool, currentMcpToolStep } from '../mcp-client/grant-binding.js';
 import { isMcpToolName } from '../mcp-client/config.js';
 import { approvalCategory } from './approvals.js';
 import { permissionCategory } from './agent-permissions.js';
-import { isToolExecClass, isTrustedBundledTool } from './exec-policy.js';
+import { isToolExecClass, isTrustedBuildTool, isTrustedReadTool } from './exec-policy.js';
 import type { Tool } from './types.js';
 
 const NEVER_CATEGORIES: ReadonlySet<string> = new Set(['message', 'delete', 'money', 'install']);
@@ -21,7 +22,7 @@ const NEVER_TOOLS: ReadonlySet<string> = new Set([
   'workspace_control_apply', 'team_control_apply', 'project_trust_apply', 'project_databases_apply', 'memory_scope_apply', 'memory_group_apply', 'memory_bridge_apply', 'project_sync_apply',
 ]);
 /** Actions of an otherwise fine tool that remove something. */
-const NEVER_ACTIONS: ReadonlySet<string> = new Set(['delete', 'merge', 'forget', 'remove']);
+const NEVER_ACTIONS = /(^|[_\W])(delete|remove|forget|merge|purge|erase|clear|reset|publish|send|pay|buy|purchase|transfer|install|uninstall)(?=$|[_\W])/i;
 
 /** Cannot be taken back, or opens more rights: never standing, and a plain "yes" in the chat is not enough for it. */
 export const isSensitive = (toolName: string, category: string | null): boolean => NEVER_TOOLS.has(toolName) || (!!category && NEVER_CATEGORIES.has(category));
@@ -30,23 +31,32 @@ export function canAlwaysAllow(tool: Tool | undefined, params: unknown): boolean
   if (!tool || NEVER_TOOLS.has(tool.name)) return false;
   const own = approvalCategory(tool), kind = permissionCategory(tool);
   if ((own && NEVER_CATEGORIES.has(own)) || (kind && NEVER_CATEGORIES.has(kind))) return false;
-  if (isToolExecClass(tool) && !isTrustedBundledTool(tool)) return false;
-  const action = params && typeof params === 'object' ? (params as { action?: unknown }).action : undefined;
-  return !(typeof action === 'string' && NEVER_ACTIONS.has(action));
+  // A connection's tool says little about what it can undo: only GenVR's own reading and building tools may stand.
+  if ((tool as { mcp?: unknown }).mcp || isMcpToolName(tool.name)) return isTrustedBuildTool(tool) || isTrustedReadTool(tool);
+  if (isToolExecClass(tool)) return false;
+  if (tool.extensionId && NEVER_ACTIONS.test(tool.name)) return false;
+  const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>;
+  return ![p.action, p.operation, p.op].some((a) => typeof a === 'string' && NEVER_ACTIONS.test(a));
 }
 
-export async function isAlwaysAllowed(agentId: string, toolName: string): Promise<boolean> {
+/** An app's tool as it was when the owner allowed it: another app under the same name, or a changed tool, asks again. */
+const appPrint = (tool: Tool): string | null => tool.extensionId
+  ? createHash('sha256').update(JSON.stringify([tool.extensionId, tool.name, tool.description, tool.input_schema, String(tool.execute)])).digest('hex') : null;
+
+export async function isAlwaysAllowed(agentId: string, tool: Tool): Promise<boolean> {
+  const toolName = tool.name;
   try {
     const row = await sql().read(one<{ fingerprint: string | null }>('SELECT fingerprint FROM agent_always_allowed WHERE agent_id = ? AND tool_name = ?', agentId, toolName));
     if (!row) return false;
-    if (!isMcpToolName(toolName)) return true;
+    if (!isMcpToolName(toolName)) return (row.fingerprint ?? null) === appPrint(tool);
     return !!row.fingerprint && (await currentMcpTool(toolName))?.fingerprint === row.fingerprint;
   } catch { return false; } // unreadable: ask
 }
 
-export async function allowAlways(agentId: string, toolName: string, by: string): Promise<void> {
+export async function allowAlways(agentId: string, tool: Tool, by: string): Promise<void> {
+  const toolName = tool.name;
   await sql().tx(function* () {
-    const print = isMcpToolName(toolName) ? (yield* currentMcpToolStep(toolName))?.fingerprint ?? null : null;
+    const print = isMcpToolName(toolName) ? (yield* currentMcpToolStep(toolName))?.fingerprint ?? null : appPrint(tool);
     yield* run('DELETE FROM agent_always_allowed WHERE agent_id = ? AND tool_name = ?', agentId, toolName);
     yield* run('INSERT INTO agent_always_allowed (agent_id, tool_name, fingerprint, allowed_by, allowed_at) VALUES (?, ?, ?, ?, ?)', agentId, toolName, print, by, new Date().toISOString());
   });

@@ -294,7 +294,7 @@ export class ToolsRegistry {
     // ALWAYS-ALLOW-01: the owner pressed "Always allow" for this agent and tool; it counts in the owner's own Auto chat only.
     let standing = false;
     if (category && !reviewerRequired && !usesSecret && !currentChatRun()?.reviewTools && this.context.agentId && ownerAutoTurn(this.context, chatMode) && canAlwaysAllow(tool, params)
-      && await isAlwaysAllowed(this.context.agentId, toolName)) { category = null; standing = true; }
+      && await isAlwaysAllowed(this.context.agentId, tool)) { category = null; standing = true; }
     if (outside === 'ask') { category = 'other'; standing = false; }
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;

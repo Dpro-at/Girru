@@ -319,7 +319,11 @@ GenVR from the start, also tools that arrive later, until the owner edits its
 tools (`mainAgentGrantsStep` in `grants.ts`). Having a tool never skips its
 approval. An approval can be answered with the button, by the owner writing only
 "approve" / "موافق" in that chat (`services/approve-by-word.ts`), or once and for
-all with "Always allow" where the kind may stand (`always-allow.ts`).
+all with "Always allow" where the kind may stand (`always-allow.ts`). One word
+answers one waiting request; "approve all" answers the others too, but each
+sensitive one is still answered on its own. A plain "yes" is never enough for a
+sensitive tool, a command or a connection. The tools an agent has only for being
+the primary one leave with that role.
 
 `team_list` marks an agent whose saved setting cannot run on this computer with
 `runsOn` (for example a Claude API model with no key, which falls back to the

@@ -67,7 +67,7 @@ const agent = (id) => db.prepare('SELECT description, version FROM agents_config
 const waiting = () => db.prepare("SELECT id FROM tool_approvals WHERE status = 'pending'").all();
 // A decision outside the chat starts a reply of its own: wait until the chat is free.
 const idle = async () => { for (let i = 0; i < 200; i++) { await new Promise((r) => setTimeout(r, 50)); if (i > 3 && !chatRuns.activeFor(c.id)) { script.length = 0; return; } } assert.fail('still busy'); };
-const askChange = async (description) => { script.push(uses('team_agent_update', { agentId: 'cb-writer', draft: { expectedVersion: agent('cb-writer').version, description } }), says('It waits for you.')); assert.equal((await send(`Describe Writer as ${description}`)).statusCode, 202); };
+const askChange = async (description) => { script.push(uses('team_agent_update', { agentId: 'cb-writer', draft: { expectedVersion: agent('cb-writer').version, description } }), says('It waits for you.')); assert.equal((await send(`Describe Writer as ${description}`)).statusCode, 202); await new Promise((r) => setTimeout(r, 3000)); /* time to read it */ };
 
 test('the main agent has the team tools by itself, asks once, and "موافق لو سمحت" runs it', async () => {
   await askChange('Writes posts');

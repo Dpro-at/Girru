@@ -52,6 +52,7 @@ function view<T extends { requestedAt: string; decidedAt: string | null; execute
   };
 }
 import { logAudit } from '../../services/audit-logger.js';
+import type { Tool } from '../../tools/types.js';
 import { allowAlways, canAlwaysAllow } from '../../tools/always-allow.js';
 import { approvalChanges } from '../../tools/approval-changes.js';
 
@@ -103,11 +104,12 @@ async function changesOf(r: { toolName: string; params: unknown; maskedFields: s
   return list.length ? { changes: list, changesComplete: complete } : {};
 }
 /** "Always allow" only for a request from the owner's own chat, of a kind that may stand (always-allow.ts). */
-async function mayStand(r: { id: string; toolName: string; agentId: string | null; params: unknown; runScope: { chat?: true; taskId?: string } | null; channel: string | null }): Promise<boolean> {
-  if (!r.agentId || r.channel || r.runScope?.chat !== true || r.runScope.taskId || r.params === null) return false;
-  if ((await sql().read(one<{ delegated_from: string | null }>('SELECT delegated_from FROM tool_approvals WHERE id = ?', r.id)))?.delegated_from) return false;
+async function mayStand(r: { id: string; toolName: string; agentId: string | null; params: unknown; runScope: { chat?: true; taskId?: string } | null; channel: string | null }): Promise<Tool | null> {
+  if (!r.agentId || r.channel || r.runScope?.chat !== true || r.runScope.taskId || r.params === null) return null;
+  if ((await sql().read(one<{ delegated_from: string | null }>('SELECT delegated_from FROM tool_approvals WHERE id = ?', r.id)))?.delegated_from) return null;
   const { createAgentToolsRegistry } = await import('../../tools/index.js');
-  return canAlwaysAllow((await createAgentToolsRegistry({ workspaceDir: process.cwd() })).get(r.toolName), r.params);
+  const tool = (await createAgentToolsRegistry({ workspaceDir: process.cwd() })).get(r.toolName);
+  return tool && canAlwaysAllow(tool, r.params) ? tool : null;
 }
 export async function approvalsRoutes(fastify: FastifyInstance) {
   const config = { access: 'owner' as const }; // read by the auth gate (route may only raise its level)
@@ -148,7 +150,7 @@ export async function approvalsRoutes(fastify: FastifyInstance) {
     if (!record) return reply.code(404).send({ error: 'Approval not found' });
     const factor=await sql().read(one<{enabled:number}>('SELECT enabled FROM verification_factors WHERE user_id=?',ownerId));
     reply.header('Cache-Control','no-store');
-    return { approval: {...view(record),verificationRequired:!!factor&&Number(factor.enabled)===1,canAlways:await mayStand(record),...await changesOf(record)} };
+    return { approval: {...view(record),verificationRequired:!!factor&&Number(factor.enabled)===1,canAlways:!!await mayStand(record),...await changesOf(record)} };
   });
 
   fastify.post<{ Params: { id: string }; Body: { paramsHash?: string;verificationReceipt?:string;always?:boolean } }>('/api/approvals/:id/approve', { config }, async (request, reply) => {
@@ -164,9 +166,10 @@ export async function approvalsRoutes(fastify: FastifyInstance) {
     try {
       const proof=body.verificationReceipt!==undefined?{receipt:body.verificationReceipt,context:await proofContext(request)}:undefined;
       const asked = body.always ? await getApprovalDetail(request.params.id) : null;
-      if (body.always && (!asked || !await mayStand(asked))) return reply.code(400).send({ code: 'always_not_possible' });
+      const standing = asked ? await mayStand(asked) : null;
+      if (body.always && !standing) return reply.code(400).send({ code: 'always_not_possible' });
       const { record, result } = await approveAndRun(request.params.id, ownerId, paramsHash,proof);
-      if (asked && !result.error) { await allowAlways(asked.agentId!, asked.toolName, ownerId); audit(request, ownerId, 'always_allow', record.id, true, { tool: record.toolName, agentId: record.agentId }); }
+      if (asked && standing && !result.error) { await allowAlways(asked.agentId!, standing, ownerId); audit(request, ownerId, 'always_allow', record.id, true, { tool: record.toolName, agentId: record.agentId }); }
       audit(request, ownerId, 'approve', record.id, record.status === 'executed', { tool: record.toolName, agentId: record.agentId, status: record.status });
       return { approval: view(record), result: { ok: !result.error, preview: record.resultPreview, error: record.error } };
     } catch (err: any) {

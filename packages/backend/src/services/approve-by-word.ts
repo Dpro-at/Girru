@@ -6,7 +6,7 @@
  */
 import { all, sql } from '../repositories/sql-steps.js';
 import { ApprovalStateError, ApprovalVerificationRequiredError, approveAndRun, getApprovalDetail } from '../tools/approvals.js';
-import { isSensitive } from '../tools/always-allow.js';
+import { canAlwaysAllow, isSensitive } from '../tools/always-allow.js';
 import { logAudit } from './audit-logger.js';
 
 /** clear = names the approval; soft = a yes, never enough for what is sensitive (always-allow.ts). */
@@ -34,6 +34,8 @@ type Said = { role: string; createdAt?: string; parts?: readonly { kind: string;
 const at = (x: unknown) => { const t = String(x ?? ''); return Date.parse(/T/.test(t) ? t : `${t.replace(' ', 'T')}Z`); };
 /** How many of the owner's messages back a request may be for the clear word: asked, a question about it, then "approve". */
 const CLEAR_BACK = 3;
+/** A request younger than this can not have been read before the word was sent. */
+const SEEN_MS = 2000;
 /**
  * The requests this word can mean: of this chat, already waiting, and recent. A plain yes answers only the last reply;
  * the word itself also one that the owner asked about first. A reply that ends with choice buttons is answered by the
@@ -46,32 +48,40 @@ export async function waitingRequests(userId: string, sessionId: string, word: A
   const from = at(mine.at(word.clear ? -Math.min(CLEAR_BACK, mine.length) : -1)?.createdAt);
   if (!Number.isFinite(from)) return [];
   const rows = await sql().read(all<Waiting & { requested_at: string }>("SELECT id, tool_name, category, requested_at FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status = 'pending' ORDER BY requested_at, id LIMIT 50", userId, sessionId));
-  // Stored times have whole seconds.
-  return rows.filter((r) => at(r.requested_at) >= Math.floor(from / 1000) * 1000);
+  // Stored times have whole seconds. One that arrived while the owner was writing was not seen: it keeps waiting.
+  return rows.filter((r) => at(r.requested_at) >= Math.floor(from / 1000) * 1000 && at(r.requested_at) <= Date.now() - SEEN_MS);
 }
 
 /** A request whose exact text is too long to have been read in the chat is answered with its own button. */
 const READABLE = 20_000;
 
 /**
- * Answers the waiting requests with the owner's word. Several of one kind are one answer; different kinds need "all".
+ * Answers the waiting request with the owner's word. When several wait the owner sees one at a time, so they need "all",
+ * and what is sensitive is then still answered one by one.
  * Returns a note for the agent about what the word did not answer ('' = everything was answered).
  */
 export async function approveByWord(userId: string, sessionId: string, word: ApproveWord, waiting: readonly Waiting[]): Promise<{ approved: number; note: string }> {
   const left: string[] = [];
   let approved = 0;
   const note = () => left.length ? `[Girru: the owner's word did not answer these waiting requests: ${left.join('; ')}. They still wait. Tell the owner in one short sentence what is needed; do not ask for them again.]` : '';
-  if (new Set(waiting.map((w) => w.tool_name)).size > 1 && !word.all) {
-    left.push(`${waiting.length} different requests wait, so one word is not clear enough (the owner may write "approve all" or press Allow on each)`);
+  if (waiting.length > 1 && !word.all) {
+    left.push(`${waiting.length} requests wait, so one word is not clear enough (the owner may write "approve all" or press Allow on each)`);
     return { approved, note: note() };
   }
+  const { createAgentToolsRegistry } = await import('../tools/index.js');
+  const tools = await createAgentToolsRegistry({ workspaceDir: process.cwd() });
   for (const w of waiting) {
-    // What is sensitive needs the word itself, not just a yes.
-    if (!word.clear && isSensitive(w.tool_name, w.category)) { left.push(`${w.tool_name} (${w.id}): needs the word "approve" / "موافق" or the Allow button`); continue; }
+    const sensitive = isSensitive(w.tool_name, w.category) || !canAlwaysAllow(tools.get(w.tool_name), {});
+    if (waiting.length > 1 && sensitive) { left.push(`${w.tool_name} (${w.id}): sensitive, so it is answered on its own: with Allow, or with the word once it is the only one waiting`); continue; }
+    // What is sensitive (also every command, connection and unknown tool) needs the word itself, not just a yes.
+    if (!word.clear && sensitive) { left.push(`${w.tool_name} (${w.id}): needs the word "approve" / "موافق" or the Allow button`); continue; }
     try {
       const detail = await getApprovalDetail(w.id);
       if (!detail || detail.status !== 'pending' || detail.sessionId !== sessionId || detail.userId !== userId) continue;
       if (detail.params === null || JSON.stringify(detail.params).length > READABLE) { left.push(`${w.tool_name} (${w.id}): too long to approve by word, the owner opens it and presses Allow`); continue; }
+      // The card shows what is hidden or cut, and has its own button for it.
+      if (detail.maskedFields.length) { left.push(`${w.tool_name} (${w.id}): part of it is hidden, the owner opens it and presses Allow`); continue; }
+      if (!word.clear && !canAlwaysAllow(tools.get(w.tool_name), detail.params)) { left.push(`${w.tool_name} (${w.id}): needs the word "approve" / "موافق" or the Allow button`); continue; }
       const { record } = await approveAndRun(w.id, userId, detail.paramsHash);
       approved++;
       logAudit({ event_type: 'data.update', event_category: 'data_modification', severity: 'warning', user_id: userId, resource_type: 'tool_approval', resource_id: w.id,

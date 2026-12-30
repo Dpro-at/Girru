@@ -1547,7 +1547,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     if (isStopMessage(text)) { const ok = run.steer(text, true); await silenceChat(run.sessionId); run.requestStop(); return ok ? { ok: true } : reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' }); }
     // APPROVE-BY-WORD-01: the word answers what already waits here; the running reply hears what happened.
     const word = (request as any).chatUserRole === 'owner' && !holdsForeignText(run.sessionId, text) ? approveWord(text) : null;
-    const waiting = word ? await listConversationMessages(run.sessionId).then((said) => waitingRequests(run.userId, run.sessionId, word, said)).catch(() => []) : [];
+    // While a reply runs a plain yes may mean something else, so only the word itself counts here.
+    const waiting = word?.clear ? await listConversationMessages(run.sessionId).then((said) => waitingRequests(run.userId, run.sessionId, word, said)).catch(() => []) : [];
     if (word && waiting.length) {
       if (!run.steer(text, true)) return reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' });
       const since = new Date(Date.now() - 1000).toISOString();
