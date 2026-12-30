@@ -113,6 +113,7 @@ export const DEFAULT_AGENT_TOOLS: readonly string[] = [
   'company_invite', 'company_invite_cancel', // TEAM-ACCESS-01: every call needs the owner's Allow; the link never enters the chat
   'girru_update_check', // APP-UPDATE-CHAT-01: read only, the newest Girru release and its notes
   'girru_update_install', // APP-UPDATE-CHAT-01: every call needs the owner's Allow; the installed app backs up, checks and reopens
+  'create_reminder', // AGENT-SCHEDULE-01: reminds only the person the agent works for, inside Girru
   'approvals_list', // APPROVAL-CALM-01: read-only; the calling agent's own waiting requests only, in plain words
   'storage_search',
   // BOARD-02: the agent's own board cards only (list, comment, move)
