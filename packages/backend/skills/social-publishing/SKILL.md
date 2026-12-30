@@ -26,13 +26,15 @@ A program may post only when all of this is true: the platform's own pages allow
 2. **Check the format.** Look up what this platform takes and whether it can schedule that format for that kind of account. Show the source and the day it was checked. If it is unknown, say so and look at the platform's own help page before promising anything.
 3. **Get the yes.** The owner approves this text, this file, this account and this time. A change to any of them cancels the yes. Approval of a film, an idea or a whole campaign is not approval of a post. You never approve.
 4. **Hand it over.** Give the exact text, the file, the account to post as, the day, time and time zone, and the page to open. One post at a time, in order of time.
-5. **Record what happened.** Scheduled needs the platform's own confirmation. Published needs the real link of the post. A click, an upload or a missing error message is neither.
+5. **Record what happened.** Scheduled needs the platform's own confirmation. Published needs the real link of the post, on the right account with the right text. A click, an upload or a missing error message is neither.
+
+If the platform asks who you are, refuses the post or asks whether a person is there, stop and say so. The owner signs in or finishes it by hand. A post that waits for a group moderator is not published until it is really visible.
 
 ## Never twice
 
 Before handing over, look for the same post on the same account: already published, already scheduled, or uncertain. If a result is uncertain, someone looks at the account first; do not offer the post again until that is settled. Removing a post from the plan does not remove it from the platform, and moving it in the plan does not move the platform's schedule. Say what the owner still has to change there.
 
-Do not send the same text to several accounts. Many platforms limit repeated posts across accounts. Write each one for its account and its readers, or leave it out.
+One film can serve several accounts: make one draft for each, in that account's own words and at its own free time. Do not send the same text to several accounts. Many platforms limit repeated posts across accounts. Write each one for its account and its readers, or leave it out.
 
 ## Each account keeps its own voice
 

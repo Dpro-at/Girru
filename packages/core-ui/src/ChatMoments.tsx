@@ -13,6 +13,7 @@ import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
 import { ChatStoreCard } from './ChatStoreCard';
+import { ChatPlannerCard } from './ChatPlannerCard';
 import { ChatVoiceSetupCard } from './ChatVoiceSetupCard';
 import type { ChoiceAsk, StoreSuggestion, VoiceSetupOffer, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
@@ -42,6 +43,8 @@ export type Moments = {
   onAnswer?: (text: string) => void;
   /** STORE-SUGGEST-01: open a Store item's page (owner only), where Get shows what it asks for. */
   onOpenStoreItem?: (id: string) => void;
+  /** Content Planner: open one of its posts (owner only); without it no post card shows. */
+  onOpenPlannerPost?: (id: string, edit?: boolean) => void;
   /** CHAT-STORE-01: the window's client, so a Store card installs in the chat (through the Store's own route). */
   storeClient?: SessionClient;
   /** CHAT-STORE-01: "Show all in the Store" — the Store's search with these words (owner only). */
@@ -666,6 +669,12 @@ export function StoreCards({ items, query = '' }: { items: readonly StoreSuggest
   const { onOpenStoreItem, storeClient, onSearchStore } = useContext(MomentsContext);
   if (!items.length || !storeClient) return null;
   return <ChatStoreCard client={storeClient} items={items} owner={!!onOpenStoreItem} onOpen={onOpenStoreItem} {...(query && onSearchStore ? { onShowAll: () => onSearchStore(query) } : {})}/>;
+}
+
+/** Content Planner (board P9): the posts this reply wrote, approved here by the owner's press. */
+export function PlannerPosts({ ids }: { ids: readonly string[] }) {
+  const { storeClient, onOpenPlannerPost } = useContext(MomentsContext);
+  return ids.length && storeClient && onOpenPlannerPost ? <ChatPlannerCard client={storeClient} ids={ids} onOpen={onOpenPlannerPost}/> : null;
 }
 
 /** CHAT-ORCH-01 (LW4): the sessions a reply started, each with its live state and Open. */

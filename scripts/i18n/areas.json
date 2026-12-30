@@ -283,10 +283,13 @@
   "packages/core-ui/src/trading-runtime-input.ts": "trading-runtime-input-text",
   "packages/core-ui/src/ComputerLook.tsx": "computer-look-text",
   "packages/core-ui/src/DownloadsPlace.tsx": "downloads",
+  "packages/core-ui/src/ChatPlannerCard.tsx": "content-planner",
+  "packages/core-ui/src/ContentPlannerMore.tsx": "content-planner",
   "packages/core-ui/src/ContentPlannerParts.tsx": "content-planner",
   "packages/core-ui/src/ContentPlannerPlaces.tsx": "content-planner",
   "packages/core-ui/src/ContentPlannerPost.tsx": "content-planner",
   "packages/core-ui/src/ContentPlannerWorkspace.tsx": "content-planner",
+  "packages/core-ui/src/content-planner-fail.ts": "content-planner",
   "packages/core-ui/src/content-planner-media.tsx": "content-planner",
   "packages/core-ui/src/StoreContentPlannerView.tsx": "store"
 }

@@ -17,3 +17,10 @@ test('Arabic and German carry every planner text of the English file',()=>{
  const read=l=>JSON.parse(fs.readFileSync(path.join(__dirname,`../../../locales/${l}/content-planner.json`),'utf8')),keys=o=>Object.entries(o).flatMap(([k,v])=>typeof v==='object'?keys(v).map(x=>k+'.'+x):[k.replace(/_(zero|one|two|few|many|other)$/,'')]);
  const en=new Set(keys(read('en')));for(const l of ['ar','de'])assert.deepEqual([...new Set(keys(read(l)))].sort(),[...en].sort(),l);
 });
+test('the page may ask an agent only for one text, and only for its own job',async()=>{
+ const {allowedRewrite,rewriteRoute,rewriteResponse}=await load(),at='/api/store/apps/content-planner/rewrite',v={agentId:'a',title:'t',body:'b',platform:'X',format:'text',limits:'',strategy:{}};
+ assert.equal(allowedRewrite('POST',at,v),true);assert.equal(allowedRewrite('GET',at+'/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b',undefined),true);
+ for(const [m,p,b] of [['GET',at,undefined],['POST',at,null],['POST',at,{...v,tools:['x']}],['GET',at+'/../x',undefined],['DELETE',at,undefined]])assert.equal(allowedRewrite(m,p,b),false,m+' '+p);
+ assert.equal(rewriteRoute('/api/store/apps/trading/rewrite'),false);
+ const job=at+'/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b';assert.deepEqual(rewriteResponse(job,200,{state:'done',title:'a',body:'b',note:'',secret:1}),{state:'done',title:'a',body:'b',note:''});
+});

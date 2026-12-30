@@ -15,6 +15,6 @@ test('registered release removal, tampering and extra unpinned releases fail clo
 });
 
 test('working-release role tampering and fabricated seed baselines are refused',()=>{
- const future=structuredClone(pack);future.specialties[0].description+=' Future fixture.';const generated=generate(history,future);generated.releases[5].roles[0].contentHash='f'.repeat(64);assert.throws(()=>generate(generated,future),/unpinned release/);
+ const future=structuredClone(pack);future.specialties[0].description+=' Future fixture.';const generated=generate(history,future);generated.releases[6].roles[0].contentHash='f'.repeat(64);assert.throws(()=>generate(generated,future),/unpinned release/);
  const fabricated=structuredClone(history);fabricated.seeds[0].contentHashes.push('f'.repeat(64));assert.throws(()=>generate(fabricated,pack),/seed identity changed/);
 });

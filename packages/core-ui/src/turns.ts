@@ -431,6 +431,19 @@ export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
   return out;
 }
 
+/** Content Planner (board P9): the posts an agent wrote or put in front of the owner in this reply, newest last. */
+const PLANNER_TOOLS = new Set(['planner_save_post', 'planner_ask_review']);
+export function turnPlannerPosts(parts: readonly Part[]): string[] {
+  const out: string[] = [];
+  for (const p of parts) if (p.kind === 'tools') for (const c of p.calls) {
+    if (!PLANNER_TOOLS.has(c.name) || c.isError || !c.output) continue;
+    // The answer may be cut for the chat, so only its start is read.
+    const id = /"post":\s*\{\s*"id":\s*"([A-Za-z0-9_-]{1,80})"/.exec(c.output)?.[1];
+    if (id) { const at = out.indexOf(id); if (at >= 0) out.splice(at, 1); out.push(id); }
+  }
+  return out;
+}
+
 /** CHAT-STORE-01: what the agent searched the Store for in its newest search that found something ("Show all in the Store"). */
 export function turnStoreQuery(parts: readonly Part[]): string {
   let q = '';

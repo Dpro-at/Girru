@@ -6,15 +6,24 @@ export type FormatInfo={works:Works;schedule:Works;limits:string;source:string;c
 export type Platform={id:string;name:string;url:string;composeUrl:string;allowsProgram:Works;ruleNote:string;ruleSource:string;formats:Record<Format,FormatInfo>;steps:string;checkedAt:string|null};
 export type Strategy=Partial<Record<'about'|'topics'|'language'|'tone'|'daily'|'times'|'hashtags'|'rules'|'lesson',string>>;
 export type AccountType='profile'|'page'|'group'|'channel';
-export type Account={id:string;platform:string;type:AccountType;name:string;handle:string;url:string;checkedAt:string|null;strategy:Strategy};
-export type Media={name:string;type:string;size:number;path:string};
-export type Post={id:string;account:string;title:string;body:string;format:Format;media:Media[];day:string|null;time:string|null;zone:string;status:Status;revision:number;approvedAt:string|null;link:string|null;publishedAt:string|null;problem:string;note:string;source:string;hasPoster:boolean};
+export type Account={id:string;platform:string;type:AccountType;name:string;handle:string;url:string;checkedAt:string|null;signedInAs:string;signedOut:boolean;paused:boolean;strategy:Strategy};
+export type Media={name:string;type:string;size:number;path:string;seconds:number|null;own:boolean;tidied:boolean};
+export type Post={id:string;account:string;title:string;body:string;format:Format;media:Media[];day:string|null;time:string|null;zone:string;status:Status;revision:number;approvedAt:string|null;link:string|null;publishedAt:string|null;problem:string;problemKind:''|'problem'|'unsure'|'stopped';linkCheck:''|'platform'|'you';linkCheckedAt:string|null;tidiedAt:string|null;topic:string;note:string;source:string;hasPoster:boolean};
 export type Twin={id:string;title:string;day:string|null;time:string|null;status:Status};
 export type Note={id:string;account:string|null;body:string;source:string;createdAt:string};
 export type View='day'|'week'|'month';
-export type PlannerState={platforms:Platform[];accounts:Account[];settings:{zone:string;view:View};notes:Note[];needs:number;importReady:boolean};
-export type Handoff={post:Post;account:Account;platform:Pick<Platform,'id'|'name'|'allowsProgram'|'ruleNote'|'steps'>;openUrl:string;canScheduleThere:Works;limits:string;files:{name:string;path:string;ready:boolean}[];twins:Twin[]};
-export type NeedItem={why:'problem'|'check'|'hand'|'review';post:Post};
+export type Settings={zone:string;view:View|'last';last:View;tidy:number;openIn:'girru'|'system'};
+export type PlannerState={platforms:Platform[];gonePlatforms:{id:string;name:string}[];accounts:Account[];settings:Settings;notes:Note[];needs:number;importReady:boolean};
+export type Handoff={post:Post;account:Account;platform:Pick<Platform,'id'|'name'|'allowsProgram'|'ruleNote'|'steps'>;openUrl:string;canCheckLink:boolean;canScheduleThere:Works;limits:string;files:{name:string;path:string;ready:boolean}[];twins:Twin[]};
+export type NeedItem={why:'signin'|'problem'|'check'|'hand'|'link'|'review';account:string;post:Post|null};
+/** `seen` and `match` publish; every other answer is told to the owner. */
+export type LinkLook={state:'match'|'seen'|'account_only'|'other_account'|'other_text'|'not_visible'|'not_possible';link:string;platform:string;author?:string;title?:string;post?:Post};
+export type Rewritten={title:string;body:string;note:string};
+/** What only Girru itself can do for the page: its Browser, its agents. */
+export type PlannerHost={openBrowser?:(url:string)=>void;openPlanner?:()=>void;agents?:()=>Promise<{id:string;name:string}[]>;rewrite?:(v:{agentId:string;title:string;body:string;platform:string;format:string;limits:string;strategy:Record<string,string>},live:()=>boolean)=>Promise<Rewritten>};
+/** Something outside asks for the planner: a post to open, or a film from the Film Studio. */
+export type PlannerRequest={n:number;post?:string;edit?:boolean;film?:{blob:Blob;name:string}};
+export type Filter={platform:string[];format:Format[];status:Status[]};
 export type PlannerClient={request:(r:{method:string;path:string;body?:unknown},signal?:AbortSignal)=>Promise<{status:number;body:unknown}>};
 export const FORMATS:readonly Format[]=['text','image','short-video','long-video','carousel','story','link'];
 export const STATUSES:readonly Status[]=['draft','needs_review','approved','scheduled','published','problem'];
@@ -47,4 +56,32 @@ export function handleOf(value:string):{handle:string;url:string}{
  if(!u||!/^https?:$/.test(u.protocol))return {handle:v,url:''};
  const parts=u.pathname.split('/').filter(Boolean),last=parts[parts.length-1]??'';
  return {handle:last.startsWith('@')?last:parts.length===1&&last?'@'+last:last,url:u.href};
+}
+export const EMPTY_FILTER:Filter={platform:[],format:[],status:[]};
+/** Topics are kept one per line; older ones were separated by commas. */
+export const topicList=(v='')=>[...new Set(v.split(/[\n,·;]+/).map(x=>x.trim()).filter(Boolean))];
+export const clock=(seconds:number)=>`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`;
+/** "1.4 GB" in the words of the language. */
+export const bytes=(n:number,lang:string)=>{const units=['megabyte','gigabyte'] as const,big=n>=1e9;return new Intl.NumberFormat(lang==='ar'?'ar-u-nu-latn':lang,{style:'unit',unit:units[big?1:0],unitDisplay:'short',maximumFractionDigits:1}).format(n/(big?1e9:1e6));};
+export const stamp=(iso:string,lang:string,timeZone:string,o:Intl.DateTimeFormatOptions={day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})=>new Intl.DateTimeFormat(lang==='ar'?'ar-u-nu-latn':lang,{hourCycle:'h23',...o,timeZone}).format(new Date(iso));
+const base64=(b:Blob)=>new Promise<string>((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).replace(/^[^,]*,/,''));r.onerror=()=>no(Error('unreadable'));r.readAsDataURL(b);});
+/** Sends one file to the app in pieces and gives back its id. The app checks what it really is. */
+export async function sendFile(api:PlannerApi,kind:'film'|'backup',file:Blob,name:string,progress:(part:number)=>void=()=>{},live:()=>boolean=()=>true):Promise<string>{
+ const {id,chunk}=await api.do<{id:string;chunk:number}>('upload-start',{kind,name:name.slice(-300)||'film',size:file.size});
+ try{for(let i=0,at=0;at<file.size;i++,at+=chunk){if(!live())throw new PlannerFailure('stopped','');await api.do('upload-part',{id,index:i,data:await base64(file.slice(at,at+chunk))});progress(Math.min(1,(at+chunk)/file.size));}return id;}
+ catch(e){void api.do('upload-drop',{id}).catch(()=>{});throw e;}
+}
+type Desktop={chooseMediaFiles?:()=>Promise<string[]>;revealFile?:(path:string)=>Promise<boolean>;mediaPath?:(file:File)=>string};
+export const desktop=():Desktop|undefined=>typeof window==='undefined'?undefined:(window as unknown as {dproApp?:Desktop}).dproApp;
+/** A dropped or chosen file is linked where Girru can see its place; otherwise the planner keeps its own copy. */
+export async function takeFiles(api:PlannerApi,files:File[],progress?:(part:number)=>void):Promise<string[]>{
+ const out:string[]=[];for(const f of files.slice(0,10)){let place='';try{place=desktop()?.mediaPath?.(f)??'';}catch{/* no place: copy it */}
+  out.push(place||(await api.do<{path:string}>('upload-film',{id:await sendFile(api,'film',f,f.name,progress)})).path);}
+ return out;
+}
+export function saveAs(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+export async function wholeBackup(api:PlannerApi):Promise<{blob:Blob;name:string}>{
+ type Part={id:string;part:number;parts:number;name:string;data:string};const out:BlobPart[]=[];let first:Part|null=null;
+ for(let i=0;i<(first?.parts??1);i++){const p:Part=await api.do<Part>('backup',first?{id:first.id,part:i}:{});first??=p;out.push(Uint8Array.from(atob(p.data),c=>c.charCodeAt(0)) as BlobPart);}
+ return {blob:new Blob(out,{type:'application/json'}),name:first!.name};
 }
