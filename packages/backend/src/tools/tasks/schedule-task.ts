@@ -1,7 +1,7 @@
 /**
  * AGENT-SCHEDULE-01: the agent keeps the owner's standing wishes ("every Thursday do …", "publish something every day"):
  * it makes a task that repeats, lists what repeats, and pauses, moves or stops one. Only in the owner's own Auto chat,
- * never from a run that a schedule started itself. Each run writes what happened back into this chat.
+ * and only in the reply to a message the owner wrote, never from work that started by itself. Each run writes what happened back into this chat.
  */
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
 import { currentChatRun } from '../../services/chat-run-context.js';
@@ -11,7 +11,6 @@ import { autoOwnerTurn } from '../board/board-suggest.js';
 const OPS = ['create', 'list', 'change', 'pause', 'resume', 'stop'];
 const ok = (text: string, details?: Record<string, unknown>): ToolResult => ({ content: [{ type: 'text', text }], ...(details ? { details } : {}) });
 const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text }], error: text });
-const own = (runId: string | undefined) => /^(?:cardsch|schedule|auto)-/.test(runId ?? '');
 
 async function agentNamed(name: string): Promise<string | undefined> {
   const rows = await sql().read(all<{ id: string; name: string }>('SELECT id, name FROM agents_config'));
@@ -36,7 +35,7 @@ export const scheduleTaskTool: Tool = {
     if (!OPS.includes(op)) return fail(`operation must be one of ${OPS.join(', ')}.`);
     const auto = await autoOwnerTurn(context);
     if (!auto) return fail('Not here: only in the owner\'s own chat in Auto. The owner sets schedules in Runs › Scheduled.');
-    if (op !== 'list' && own(currentChatRun()?.runId)) return fail('Not changed: only when the owner asks for it in the chat, never from a run that started by itself.');
+    if (op !== 'list' && currentChatRun()?.ownerTyped !== true) return fail('Not changed: only in the reply to a message the owner wrote, never from work that started by itself. Tell the owner; when they answer, you can set it.');
     const S = await import('../../services/scheduled-tasks.js');
     const { BoardError } = await import('../../services/task-board.js');
     try {

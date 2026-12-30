@@ -10,6 +10,8 @@ export interface ChatRunContext {
   reviewTools: boolean;
   /** RUNS-01: this reply's run id, so work it starts (hand-offs, coding apps, small helpers) shows as its sub-tasks. */
   runId?: string;
+  /** AGENT-SCHEDULE-01: the owner wrote this very message (the chat or their phone). Unset for every turn Girru or a tool started. */
+  ownerTyped?: true;
   /** NEEDS-ONE-01: the conversation this reply belongs to, so a memory question it raises can show in that chat. */
   conversationId?: string;
   chatMode?: ChatMode;
