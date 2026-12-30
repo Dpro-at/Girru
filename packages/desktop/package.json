@@ -119,8 +119,8 @@
     "@electron/asar": "4.3.1",
     "@electron/universal": "3.0.6",
     "glob": "14.0.7",
-    "minimatch": "11.0.10",
-    "tar": "8.0.5",
+    "minimatch": "11.0.31",
+    "tar": "8.2.3",
     "app-builder-lib": {
       "semver": "7.8.6",
       "tiny-async-pool": {
