@@ -12,7 +12,8 @@ import {changePasswordRateLimit} from '../rate-limit-config.js';
  *
  *   GET  /api/approvals?status=pending   list (masked parameter previews); optional &agentId=<id> keeps one agent's requests
  *   GET  /api/approvals/:id              full view: exact parameters (secrets masked) + paramsHash
- *   POST /api/approvals/:id/approve      { paramsHash } approve once: runs exactly those parameters
+ *   POST /api/approvals/:id/approve      { paramsHash, always? } approve once: runs exactly those parameters; always: true also lets
+ *                                        this agent use this tool in the owner's own chat without asking again (canAlways in the full view)
  *   POST /api/approvals/:id/deny         deny: it never runs
  *   POST /api/approvals/:id/request      { paramsHash, request } CH6 Change the task…: a waiting team_delegate's
  *                                        task only; returns the full view with the new paramsHash (the old one is refused)
@@ -51,6 +52,8 @@ function view<T extends { requestedAt: string; decidedAt: string | null; execute
   };
 }
 import { logAudit } from '../../services/audit-logger.js';
+import { allowAlways, canAlwaysAllow } from '../../tools/always-allow.js';
+import { approvalChanges } from '../../tools/approval-changes.js';
 
 const STATUSES = new Set(['pending', 'approved', 'denied', 'executed', 'failed', 'expired']);
 const ID = /^[0-9a-f-]{36}$/i;
@@ -93,6 +96,19 @@ function proofError(reply:FastifyReply,error:unknown){
  if(error instanceof VerificationChallengeLimitError)return reply.header('Retry-After','300').code(429).send({code:'rate_limited'});
  return reply.code(409).send({code:'verification_refused'});
 }
+/** Agent names with old and new values for a team request; masked values are never read out. */
+async function changesOf(r: { toolName: string; params: unknown; maskedFields: string[] }) {
+  if (r.maskedFields.length) return {};
+  const { list, complete } = await approvalChanges(r.toolName, r.params);
+  return list.length ? { changes: list, changesComplete: complete } : {};
+}
+/** "Always allow" only for a request from the owner's own chat, of a kind that may stand (always-allow.ts). */
+async function mayStand(r: { id: string; toolName: string; agentId: string | null; params: unknown; runScope: { chat?: true; taskId?: string } | null; channel: string | null }): Promise<boolean> {
+  if (!r.agentId || r.channel || r.runScope?.chat !== true || r.runScope.taskId || r.params === null) return false;
+  if ((await sql().read(one<{ delegated_from: string | null }>('SELECT delegated_from FROM tool_approvals WHERE id = ?', r.id)))?.delegated_from) return false;
+  const { createAgentToolsRegistry } = await import('../../tools/index.js');
+  return canAlwaysAllow((await createAgentToolsRegistry({ workspaceDir: process.cwd() })).get(r.toolName), r.params);
+}
 export async function approvalsRoutes(fastify: FastifyInstance) {
   const config = { access: 'owner' as const }; // read by the auth gate (route may only raise its level)
   for(const complete of [false,true]){
@@ -132,22 +148,25 @@ export async function approvalsRoutes(fastify: FastifyInstance) {
     if (!record) return reply.code(404).send({ error: 'Approval not found' });
     const factor=await sql().read(one<{enabled:number}>('SELECT enabled FROM verification_factors WHERE user_id=?',ownerId));
     reply.header('Cache-Control','no-store');
-    return { approval: {...view(record),verificationRequired:!!factor&&Number(factor.enabled)===1} };
+    return { approval: {...view(record),verificationRequired:!!factor&&Number(factor.enabled)===1,canAlways:await mayStand(record),...await changesOf(record)} };
   });
 
-  fastify.post<{ Params: { id: string }; Body: { paramsHash?: string;verificationReceipt?:string } }>('/api/approvals/:id/approve', { config }, async (request, reply) => {
+  fastify.post<{ Params: { id: string }; Body: { paramsHash?: string;verificationReceipt?:string;always?:boolean } }>('/api/approvals/:id/approve', { config }, async (request, reply) => {
     const ownerId = ownerOf(request, reply);
     if (ownerId === null) return reply;
     if (!ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid id' });
     const body=request.body;
-    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['paramsHash','verificationReceipt'].includes(key))||(Object.hasOwn(body,'verificationReceipt')&&(typeof body.verificationReceipt!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(body.verificationReceipt))))return reply.code(400).send({code:'verification_refused'});
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['paramsHash','verificationReceipt','always'].includes(key))||(Object.hasOwn(body,'always')&&body.always!==true)||(Object.hasOwn(body,'verificationReceipt')&&(typeof body.verificationReceipt!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(body.verificationReceipt))))return reply.code(400).send({code:'verification_refused'});
     const paramsHash = body.paramsHash;
     if (typeof paramsHash !== 'string' || !/^[0-9a-f]{64}$/.test(paramsHash)) {
       return reply.code(400).send({ error: 'paramsHash from GET /api/approvals/:id is required' });
     }
     try {
       const proof=body.verificationReceipt!==undefined?{receipt:body.verificationReceipt,context:await proofContext(request)}:undefined;
+      const asked = body.always ? await getApprovalDetail(request.params.id) : null;
+      if (body.always && (!asked || !await mayStand(asked))) return reply.code(400).send({ code: 'always_not_possible' });
       const { record, result } = await approveAndRun(request.params.id, ownerId, paramsHash,proof);
+      if (asked && !result.error) { await allowAlways(asked.agentId!, asked.toolName, ownerId); audit(request, ownerId, 'always_allow', record.id, true, { tool: record.toolName, agentId: record.agentId }); }
       audit(request, ownerId, 'approve', record.id, record.status === 'executed', { tool: record.toolName, agentId: record.agentId, status: record.status });
       return { approval: view(record), result: { ok: !result.error, preview: record.resultPreview, error: record.error } };
     } catch (err: any) {

@@ -24,6 +24,7 @@
  * approvals). `tool_load` itself only describes tools the agent already has.
  */
 
+import { DEFAULT_AGENT_TOOLS } from './grants.js';
 import type { ToolResult } from './types.js';
 import { checkToolArgs } from './validate-args.js';
 import { groupOf, shortLine, simpleDef, type ToolDef } from './tool-doors.js';
@@ -55,6 +56,9 @@ const LIMITS: Record<ModelTier, { loaded: number; perLoad: number; line: number 
   medium: { loaded: 8, perLoad: 6, line: 80 },
   large: { loaded: 24, perLoad: 10, line: 90 },
 };
+
+/** Above this many tools a small model's index describes only the everyday ones. */
+const SMALL_DESCRIBED = 60;
 
 export function tierOf(windowTokens: number): ModelTier {
   return windowTokens <= 16_384 ? 'small' : windowTokens <= 65_536 ? 'medium' : 'large';
@@ -119,8 +123,10 @@ export class OnDemandTools {
     if (this.allInFull) return '';
     const rest = this.listed();
     if (!rest.length) return '';
-    const lines = rest.map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
-    return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}`;
+    // The main agent has many more tools than its everyday ones: a small model reads those by name only, so the index stays short.
+    const named = this.tier === 'small' && rest.length > SMALL_DESCRIBED ? rest.filter((n) => !DEFAULT_AGENT_TOOLS.includes(n)) : [];
+    const lines = rest.filter((n) => !named.includes(n)).map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
+    return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}${named.length ? `\nAlso, by name: ${named.join(', ')}` : ''}`;
   }
 
   /** Mark tools as loaded (the oldest leaves when the tier's limit is reached). */

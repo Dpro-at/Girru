@@ -4697,6 +4697,21 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .app-shell .approval-other { background:var(--row-hover); color:var(--text); }
 .shell[data-theme="dark"] .app-shell .approval-main, .app-shell[data-theme="dark"] .approval-main { background:#E8EAED; color:#15171B; }
 .shell[data-theme="dark"] .app-shell .approval-other, .app-shell[data-theme="dark"] .approval-other { background:#2E3138; color:#E3E6EA; }
+.app-shell .approval-box-buttons { flex-wrap:wrap; }
+.app-shell .approval-box-buttons button > svg { margin-inline-end:6px; vertical-align:-2px; }
+.app-shell .approval-changes { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:10px; font-size:12.5px; }
+.app-shell .approval-changes[data-short] { max-block-size:220px; overflow:auto; }
+.app-shell .approval-changes li { display:flex; gap:10px; align-items:flex-start; }
+.app-shell .approval-changes li > div { min-inline-size:0; flex:1; }
+.app-shell .approval-changes b { font-weight:600; }
+.app-shell .approval-changes p { margin:2px 0 0; color:var(--text-2); white-space:pre-wrap; overflow-wrap:anywhere; }
+.app-shell .approval-changes[data-short] p { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+.app-shell .approval-changes p > span { color:var(--text-3); margin-inline-end:8px; }
+[dir=rtl] .app-shell .approval-changes p > svg, [dir=rtl].app-shell .approval-changes p > svg { transform:scaleX(-1); }
+.app-shell .approval-changes del { color:var(--text-3); }
+.app-shell .approval-changes ins { color:var(--text); text-decoration:none; }
+.app-shell .ag-always { margin-block-start:14px; }
+.app-shell .ag-always h4 { margin:0 0 4px; font-size:12.5px; font-weight:600; }
 .app-shell .approval-box-buttons button:disabled { opacity:.5; cursor:default; }
 .app-shell .approval-wait-dot { inline-size:6px; block-size:6px; border-radius:50%; background:var(--needs); flex:none; }
 /* The loud amber frame on asks and hand-offs goes; the dot and the dock keep the “needs you” signal. */

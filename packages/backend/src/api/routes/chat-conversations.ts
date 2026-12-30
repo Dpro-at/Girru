@@ -66,6 +66,7 @@ import { openSseStream } from '../../services/chat-sse.js';
 import { AUTO_MODEL } from '../../agent/execution/chat-turn.js';
 import { executeChatTurn } from '../../agent/public.js';
 import { addApprovalDecidedListener } from '../../tools/approvals.js';
+import { approveByWord, approveWord, waitingRequests } from '../../services/approve-by-word.js';
 import { delegationSteps, stopDelegations } from '../../tools/tasks/team.js';
 import { codingRunsFor, stopCodingRun, stopCodingRuns } from '../../services/coding-runs.js';
 import { getPref, setPref } from '../../repositories/user-prefs.js';
@@ -266,7 +267,7 @@ interface TurnStart { code: number; body: Record<string, unknown>; retryAfter?: 
  * Starts one turn of a saved conversation (checked input). Shared by POST runs and by the
  * continuation after the owner decides a waiting approval (CHAT-BUILD-01).
  */
-export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean>; ownModel?: boolean; /** Only the two doors where the owner's own message comes in set this. */ ownerTyped?: true }): Promise<TurnStart> {
+export async function startTurn(t: { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; fromPhone?: true; displayMessage?: string; model?: string; agentId?: string; images?: string[]; voice?: string; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean>; effectFence?:()=>Promise<boolean>; ownModel?: boolean; /** Only the two doors where the owner's own message comes in set this. */ ownerTyped?: true }): Promise<TurnStart> {
   // MEM-TRUST-01 Phase 0: the reply's times are measured from here (request accepted).
   const arrivedAt = Date.now();
   await ensureChatRecovery();
@@ -331,7 +332,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const journal = { run_id: b.runId, user_id: userId, session_id: c.id, agent_id: writer, started_at: Date.now() };
   const reviewTools = await needsRecoveryReview(c.id);
   // CHAT-BUILD-01: approvals decided since the previous turn began come back into the chat as data.
-  const approvedResults = reviewTools ? await recoveryApprovalResults(userId, c.id) : await approvalResultsSince(userId, c.id, prior.filter((m) => m.role === 'user').at(-1)?.createdAt).catch(() => '');
+  let approvedResults = reviewTools ? await recoveryApprovalResults(userId, c.id) : await approvalResultsSince(userId, c.id, prior.filter((m) => m.role === 'user').at(-1)?.createdAt).catch(() => '');
   const accept = async (): Promise<TurnStart | null> => {
     if (t.canStart && !await t.canStart()) return send(409, { code: 'group_paused' });
     // Marked as starting before the row exists, so a parallel request never takes it for a stale row.
@@ -360,6 +361,10 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (!b.runId.startsWith('auto-')) { autoChain.delete(c.id); autoHalted.delete(c.id); autoLastReminder.delete(c.id); autoStuck.delete(c.id); }
   // The owner writes: a chat they silenced speaks again, and the word "stop" silences it with everything it started.
   if (t.ownerTyped && t.role === 'owner' && !holdsForeignText(c.id, t.message)) { if (isStopMessage(t.message)) await silenceChat(c.id); else await setChatQuiet(c.id, false); }
+  // APPROVE-BY-WORD-01: "موافق" / "approve" written by the owner answers what waits here; it runs as this reply starts.
+  // Not a message that waited in the queue (written before the request), nor the phone's plain send (it approves only what it showed in full).
+  const word = t.ownerTyped && !t.fromPhone && !t.queuedKey && t.role === 'owner' && !holdsForeignText(c.id, t.message) ? approveWord(t.message) : null;
+  const answered = word ? await waitingRequests(userId, c.id, word, prior).catch(() => []) : [];
   // CHAT-GAPS-01: the message's images (already saved with this chat) are kept on it and go to the model.
   const images = (t.images ?? []).map((id) => readChatImage(c.id, id)).filter((x): x is NonNullable<typeof x> => !!x);
   // CHAT-VOICE-01: a voice message keeps its recording; its text is the message.
@@ -394,6 +399,13 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], hasSteers: () => chatRuns.get(b.runId)?.hasSteers() ?? false, notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
   if(t.effectFence){const beforeTool=runContext.beforeTool.bind(runContext);runContext.beforeTool=async(name,params)=>{if(!await t.effectFence!()){chatRuns.get(b.runId)?.requestStop('the computer task runner');throw Error('device_execution_fenced');}return beforeTool(name,params);};}
   if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
+  const since = prior.filter((m) => m.role === 'user').at(-1)?.createdAt;
+  const answerWaiting = async () => {
+    if (!word || !answered.length) return;
+    const out = await approveByWord(userId, c.id, word, answered);
+    if (out.approved) approvedResults = reviewTools ? await recoveryApprovalResults(userId, c.id) : await approvalResultsSince(userId, c.id, since).catch(() => '');
+    approvedResults = [approvedResults, out.approved ? '[The owner approved the waiting request with this message; it already ran. Say what was done from its result and go on.]' : '', out.note].filter(Boolean).join('\n');
+  };
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
@@ -426,7 +438,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       // MEM-CACHE-01: after the reply, the local model may rewrite a few quick summaries of older turns.
       void refreshSummaries({ sessionId: c.id, userId, turns }).catch(() => 0);
     },
-    execute: (runReply) => appMissing ? Promise.resolve(answerOnly(runReply, appUnavailableText(configured!.model, team.get(configured!.id) ?? configured!.id))) : withChatRun(runContext, () => executeChatTurn(runReply, {
+    execute: (runReply) => appMissing ? Promise.resolve(answerOnly(runReply, appUnavailableText(configured!.model, team.get(configured!.id) ?? configured!.id))) : answerWaiting().then(() => withChatRun(runContext, () => executeChatTurn(runReply, {
       targetResolved: true, agentId: resolvedReplyAgent, messages, stream: true, sessionId: c.id, userId, uiSet: 'chat',
       runId: b.runId, conversation: { turns }, handoff,
       ...(images.length ? { images: images.map((i) => ({ type: i.type, data: i.bytes.toString('base64'), name: i.name, file: i.file })) } : {}),
@@ -435,7 +447,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
       systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
-    })),
+    }))),
   });
   console.log('[ChatRuns] Run started', { runId: b.runId, history: messages.length });
   return send(202, { runId: b.runId, userMessage, secretsSaved: vaulted.saved.length });
@@ -1533,6 +1545,17 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const text = (await vaultSecretsInText(run.userId, run.sessionId, b.message.trim())).text;
     // "Stop" while it works ends the reply at once; the word itself comes back as the next message.
     if (isStopMessage(text)) { const ok = run.steer(text, true); await silenceChat(run.sessionId); run.requestStop(); return ok ? { ok: true } : reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' }); }
+    // APPROVE-BY-WORD-01: the word answers what already waits here; the running reply hears what happened.
+    const word = (request as any).chatUserRole === 'owner' && !holdsForeignText(run.sessionId, text) ? approveWord(text) : null;
+    const waiting = word ? await listConversationMessages(run.sessionId).then((said) => waitingRequests(run.userId, run.sessionId, word, said)).catch(() => []) : [];
+    if (word && waiting.length) {
+      if (!run.steer(text, true)) return reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' });
+      const since = new Date(Date.now() - 1000).toISOString();
+      const out = await approveByWord(run.userId, run.sessionId, word, waiting);
+      const results = out.approved ? await approvalResultsSince(run.userId, run.sessionId, since).catch(() => '') : '';
+      run.steer([results, out.note].filter(Boolean).join('\n') || 'The waiting request was already answered.');
+      return { ok: true };
+    }
     return run.steer(text, true) ? { ok: true } : reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' });
   });
 

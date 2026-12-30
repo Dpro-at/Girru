@@ -19,6 +19,7 @@ import {redactSelectedMemoryToolResult} from '../memory/encryption/tool-result.j
 import { requiresReviewerApproval } from '../auth/verification/reviewer-quorum.js';
 import { currentChatRun } from '../services/chat-run-context.js';
 import { modeFor, permissionCategory } from './agent-permissions.js';
+import { canAlwaysAllow, isAlwaysAllowed } from './always-allow.js';
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
 import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass, isTrustedBuildTool, isTrustedReadTool } from './exec-policy.js';
 import { channelToolCallRefusal, isToolAllowedInChannel } from './channel-policy.js';
@@ -290,7 +291,11 @@ export class ToolsRegistry {
     // AUTO-MODE-01: the owner's "Auto" already approved Girru's own work; the hard list, the agent's own "ask" rules,
     // human-review rules and saved secrets still ask.
     if (category && mode !== 'ask' && !reviewerRequired && !usesSecret && ownerAutoTurn(this.context, chatMode) && autoLifts(tool, category)) category = null;
-    if (outside === 'ask') category = 'other';
+    // ALWAYS-ALLOW-01: the owner pressed "Always allow" for this agent and tool; it counts in the owner's own Auto chat only.
+    let standing = false;
+    if (category && !reviewerRequired && !usesSecret && !currentChatRun()?.reviewTools && this.context.agentId && ownerAutoTurn(this.context, chatMode) && canAlwaysAllow(tool, params)
+      && await isAlwaysAllowed(this.context.agentId, toolName)) { category = null; standing = true; }
+    if (outside === 'ask') { category = 'other'; standing = false; }
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}
@@ -328,7 +333,7 @@ export class ToolsRegistry {
       const checkpoint = currentChatRun();
       const intent = checkpoint ? await checkpoint.beforeTool(toolName, params) : undefined;
       let executionContext:ToolExecutionContext={...this.context,actor:await actorFromToolContextAsync(this.context)};
-      if(isTeamAdminTool(tool))executionContext=await bindOwnerCommand(executionContext,toolName,approvalConsumed);
+      if(isTeamAdminTool(tool))executionContext=await bindOwnerCommand(executionContext,toolName,approvalConsumed||standing);
       if(isWorkspaceControlTool(tool)){if(!controlCapability)throw Error('control_approval_required');executionContext=await bindControlCommand(executionContext,controlCapability);}
       if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){if(!computerCapability)throw Error('computer_approval_required');executionContext=bindComputerApproval(executionContext,computerCapability);}
       // Apply existing control/device capabilities before dispatching selected memory storage.

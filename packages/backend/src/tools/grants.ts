@@ -14,6 +14,8 @@
  *    explicit owner grant (and the server exec gate).
  *  - Agents without a profile (created later, by any code path) get the
  *    minimal safe set DEFAULT_AGENT_TOOLS.
+ *  - The primary agent also gets every tool mainAgentTools() names, until the
+ *    owner edits its tools (MAIN-AGENT-RIGHTS-01).
  *  - A registry without an agent gets DEFAULT_AGENT_TOOLS too (fail closed).
  *  - A sub-agent (profile.parent_agent_id) and a delegated run (task spawned
  *    by another agent) only get the intersection with the parent's grants:
@@ -33,7 +35,7 @@ import { safeErrorFields } from '../services/safe-error-log.js';
 import { all, atomic, dialect, one, run, sql, sqliteSync, type Step } from '../repositories/sql-steps.js';
 import { forUpdate, nowText } from '../db/pg/dialect.js';
 import type { Tool, ToolResult } from './types.js';
-import { isToolExecClass } from './exec-policy.js';
+import { isToolExecClass, isTrustedBundledTool } from './exec-policy.js';
 import { isMcpToolName, NO_MCP_AGENTS, normalizeToolNameInput } from '../mcp-client/config.js';
 import { currentMcpToolStep, isMcpGrantBoundStep, writeMcpBindingsStep } from '../mcp-client/grant-binding.js';
 
@@ -353,8 +355,43 @@ export function loadAgentGrantsSync(agentId: string, available: Available, deleg
   return sqliteSync(loadAgentGrantsStep(agentId, available, delegatedFrom));
 }
 
+/** Never handed out by itself: an internal executor, the main agent's own reach (the owner sets it on its page), and `edit`,
+ *  which every project chat has anyway and which stays out of runs outside a chat. */
+const NOT_FOR_MAIN: ReadonlySet<string> = new Set(['workspace_control_apply', 'mind_reach_apply', 'edit']);
+/** The tools the main agent has from the start: Girru's own, the installed apps' and GenVR's bundled ones, and
+ *  handing work to its team (each agent works with its own rights). Other connections and
+ *  programs that run on the computer are still opened by the owner. Having a tool never skips its approval. */
+const mainAgentTools = (available: Available) => available.filter((t) => !NOT_FOR_MAIN.has(t.name)
+  && (isTrustedBundledTool(t) || (t.name === 'team_delegate' && !(t as { extensionId?: string }).extensionId) || (!isToolExecClass(t) && !isMcpToolName(t.name)))).map((t) => t.name);
+
+/**
+ * MAIN-AGENT-RIGHTS-01: the primary agent has all of these tools, also ones that arrive later
+ * (a new version, an installed app, GenVR). Once the owner changes its tools on the page ('owner'), nothing is added.
+ */
+function* mainAgentGrantsStep(agentId: string, profile: ProfileRow, available: Available): Step<void> {
+  if (profile.source === 'owner' || profile.source === 'legacy-pending' || profile.parent_agent_id || NO_MCP_AGENTS.has(agentId)) return;
+  if (Number((yield* one<{ is_primary: number }>('SELECT is_primary FROM agents_config WHERE id = ?', agentId))?.is_primary) !== 1) return;
+  const wanted = mainAgentTools(available);
+  const missing: string[] = [];
+  const have = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
+  for (const tool of wanted) if (!have.has(tool) || (isMcpToolName(tool) && !(yield* isMcpGrantBoundStep(agentId, tool)))) missing.push(tool);
+  if (!missing.length) return;
+  yield* atomic(function* () {
+    if (!(yield* agentExists(agentId, true)) || (yield* readProfile(agentId))?.source !== profile.source) return;
+    for (const tool of missing) {
+      const mcp = isMcpToolName(tool) ? yield* currentMcpToolStep(tool) : undefined;
+      if (isMcpToolName(tool) && !mcp) continue;
+      yield* run('INSERT INTO agent_tool_grants (agent_id, tool_name, scopes, granted_by) VALUES (?, ?, NULL, ?) ON CONFLICT (agent_id, tool_name) DO NOTHING', agentId, tool, 'system:main-agent');
+      if (!mcp) continue;
+      yield* run('DELETE FROM mcp_grant_bindings WHERE agent_id = ? AND tool_name = ?', agentId, tool);
+      yield* run('INSERT INTO mcp_grant_bindings (agent_id, tool_name, server_id, fingerprint, granted_by) VALUES (?, ?, ?, ?, ?)', agentId, tool, mcp.serverId, mcp.fingerprint, 'system:main-agent');
+    }
+  });
+}
+
 function* loadOwn(agentId: string, available: Available, seen: Set<string>): Step<AgentToolGrants> {
   const profile = yield* ensureGrantProfileStep(agentId, available);
+  if (profile) yield* mainAgentGrantsStep(agentId, profile, available);
   if (!profile) return { agentId, tools: new Map() }; // unknown agent: nothing
   const own = yield* readGrantRows(agentId);
   if (NO_MCP_AGENTS.has(agentId)) for (const name of [...own.keys()]) if (isMcpToolName(name)) own.delete(name);
@@ -382,6 +419,7 @@ export function getAgentGrantView(agentId: string, available: Available): Promis
   return sql().read((function* () {
     const profile = yield* ensureGrantProfileStep(agentId, available);
     if (!profile) return null;
+    yield* mainAgentGrantsStep(agentId, profile, available);
     const tools = yield* readGrantRows(agentId);
     return {
       agentId,
