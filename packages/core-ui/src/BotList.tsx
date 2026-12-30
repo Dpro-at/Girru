@@ -157,9 +157,9 @@ export function BotList({ controller, client, onOpen, onOpenAgent, onHire }: { c
   const head = <div className="chat-list-head bot-head">
     <span className="chat-list-title">{tr('bot-list.bots')}</span>
     {filter
-      ? <span className="bot-filter is-on"><button type="button" data-popover-anchor className="bot-filter-name" title={tr('bot-list.changeDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name={filter === NONE ? 'inbox' : departmentIcon(filterName)} size={12}/>{filterName}</button>
+      ? <span className="bot-filter is-on"><button type="button" data-popover-anchor className="bot-filter-name" title={tr('bot-list.changeDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name={filter === NONE ? 'inbox' : departmentIcon(filterName)} size={12}/><span>{filterName}</span></button>
           <button type="button" className="bot-filter-clear" aria-label={tr('bot-list.showAllDepartments')} title={tr('bot-list.showAllDepartments')} onClick={() => setFilter('')}><UiIcon name="close" size={10}/></button></span>
-      : <button type="button" data-popover-anchor className="bot-filter" aria-expanded={filterOpen} title={tr('bot-list.showOneDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name="filter" size={11}/>{tr('bot-list.allDepartments')}<UiIcon name="chevron-down" size={10}/></button>}
+      : <button type="button" data-popover-anchor className="bot-filter" aria-expanded={filterOpen} title={tr('bot-list.showOneDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name="filter" size={11}/><span>{tr('bot-list.allDepartments')}</span><UiIcon name="chevron-down" size={10}/></button>}
     <Popover open={filterOpen} onClose={() => setFilterOpen(false)} label={tr('bot-list.departments')}>
       <div className="bot-filter-menu" role="menu">
         <button type="button" role="menuitemradio" aria-checked={!filter} onClick={() => { setFilter(''); setFilterOpen(false); }}><UiIcon name="users" size={13}/><span>{tr('bot-list.allDepartments')}</span>{!filter && <UiIcon name="check" size={12}/>}</button>
