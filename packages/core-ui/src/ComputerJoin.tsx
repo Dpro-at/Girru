@@ -12,7 +12,7 @@ import { tr, trn, dateLocale } from './i18n';
 
 /** Adding a computer (DEVICES-PROJECT-01 B2, boards CP1, CP2, CP7, CP9c): plain words, matching device codes. */
 const root = '/api/computers/account';
-export type Status = {/** ACCOUNT-ONLINE-01: the Girru password; null with an older account service. */ password?: {set: boolean; needed: 'set' | 'unlock' | null; changedAt?: number | null} | null; /** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: unknown; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number}[]} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
+export type Status = {/** ACCOUNT-ONLINE-01: the Girru password; null with an older account service. */ password?: {set: boolean; needed: 'set' | 'unlock' | null; changedAt?: number | null} | null; /** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: {accountId?: string; deviceId?: string} | null; /** Your Girru ID and nickname as last read: known also while signed out or offline. */ person?: {publicId: string; nickname: string | null} | null; /** Why the computers part did not start (a code, never shown). */ startProblem?: string | null; /** Set here, not by the program: the last reconnect failed, or the sign-in ended. */ reconnect?: 'failed' | 'ended'; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number}[]} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
 
 /** Plain words for the account service's answers (one name per thing; never a code on screen). */
 export function computerAccountWords(code: string) {
@@ -54,19 +54,72 @@ export async function call(client: SessionClient, path: string, body?: unknown) 
 /** The Dpro account status, read every few seconds while shown. */
 /**
  * This computer was added before: after Girru restarts it reconnects by itself, no “Resume” button.
- * Once per link: linking Google in Settings › Account makes a new link while this window is open, and that one is tried too,
- * so the owner is never asked to sign in to Computers a second time.
+ * A failed try (no internet, a busy account) goes again after a pause; only a sign-in that really ended waits for the owner.
+ * The same call starts the computers part when the account is connected but it did not start.
+ * One shared record: several parts of the window read the account at once, and only one of them asks.
  */
-let resumeTriedFor: string | null = null;
-/** Set when that reconnect was refused (for example the account ended this computer's sign-in): the page then offers to sign in instead of waiting. */
-let resumeRefused = false;
+const RETRY_AFTER = 20_000, RETRY_MOST = 300_000;
+/** The sign-in itself is over: trying again cannot help, the owner signs in. */
+const SIGN_IN_ENDED = new Set(['account_sign_in_required', 'account_session_revoked', 'account_session_expired', 'account_session_replay', 'account_principal_binding_changed', 'account_registry_rollback', 'account_saved_binding_changed', 'account_local_verification_required', 'account_local_restore_review_required', 'account_local_link_required']);
+/** No desktop app behind this window (a browser): there is no account to show here. */
+const NO_DESKTOP = new Set(['account_desktop_required', 'account_local_desktop_required']);
+let lastTry: {key: string; at: number; busy: boolean; code: string | null; tries: number} | null = null;
+const needsReconnect = (s: Status) => !!s.configured && !!s.mapping && (!s.connected || s.view?.deviceStatus === 'approved' && s.active === false);
+/** `visit` is the sign-in to Girru itself: a new one is tried at once, also after an ended session. */
+const tryKey = (s: Status, visit = 0) => JSON.stringify([s.mapping, !!s.connected, visit]);
+const visitOf = (client: SessionClient) => client.getSnapshot?.().epoch ?? 0;
+/** Whether to ask again now (exported for tests). */
+export function shouldReconnect(s: Status, last: typeof lastTry, now: number, visit = 0) {
+  if (!needsReconnect(s)) return false;
+  if (last?.key !== tryKey(s, visit)) return !last?.busy;
+  return !last.busy && !SIGN_IN_ENDED.has(last.code ?? '') && now - last.at >= Math.min(RETRY_AFTER * 2 ** Math.max(0, last.tries - 1), RETRY_MOST);
+}
+async function reconnect(client: SessionClient, s: Status) {
+  const key = tryKey(s, visitOf(client)), before = lastTry?.key === key ? lastTry : null;
+  // While it tries again the last answer stays, so the page does not flicker between two messages.
+  const mine: NonNullable<typeof lastTry> = lastTry = {key, at: Date.now(), busy: true, code: before?.code ?? null, tries: (before?.tries ?? 0) + 1};
+  try { await call(client, root + '/resume', {}); mine.code = null; } catch (e) { mine.code = (e as Error).message || 'unknown'; } finally { mine.busy = false; mine.at = Date.now(); }
+}
+/** “Try again”: the next read asks at once instead of waiting for the pause. */
+export function retryAccountNow() { if (lastTry && !lastTry.busy) lastTry = null; window.dispatchEvent(new Event(ACCOUNT_RETRY)); }
+const ACCOUNT_RETRY = 'girru:account-retry';
+
 export function useAccountStatus(client: SessionClient, enabled = true) {
   // undefined while reading; null when this window cannot reach the account (a browser, or no desktop app).
   const [status, setStatus] = useState<Status | null | undefined>(undefined);
-  useEffect(() => { if (!enabled) return; let live = true; const load = async () => { try { let s = await call(client, root); if (s?.configured && !s.connected && s.mapping && resumeTriedFor !== JSON.stringify(s.mapping)) { resumeTriedFor = JSON.stringify(s.mapping); resumeRefused = false; try { await call(client, root + '/resume', {}); s = await call(client, root); } catch { resumeRefused = true; /* stays signed out; Computers offers to sign in */ } } if (s?.connected) { resumeRefused = false; /* a later drop (a newer sign-in, the account ended the session) reconnects once more */ resumeTriedFor = ''; } if (live) setStatus(s && resumeRefused && !s.connected ? {...s, resumeRefused: true} : s); } catch { if (live) setStatus(null); } }; void load(); const t = setInterval(() => void load(), 3000); return () => { live = false; clearInterval(t); }; }, [client, enabled]);
+  const readFor = useRef(client);
+  useEffect(() => {
+    if (readFor.current !== client) { readFor.current = client; setStatus(undefined); }
+    if (!enabled) return;
+    let live = true;
+    const load = async () => {
+      try {
+        let s: Status = await call(client, root);
+        if (s && !needsReconnect(s) && !lastTry?.busy) lastTry = null;
+        if (s && shouldReconnect(s, lastTry, Date.now(), visitOf(client))) { await reconnect(client, s); s = await call(client, root); }
+        const failed = s && !s.connected && lastTry?.key === tryKey(s, visitOf(client)) ? lastTry.code : null;
+        if (live) setStatus(failed ? {...s, reconnect: SIGN_IN_ENDED.has(failed) ? 'ended' : 'failed'} : s);
+      } catch (e) { /* One missed read keeps what was shown. */ if (live) setStatus(old => old ?? (NO_DESKTOP.has((e as Error).message) ? null : {reconnect: 'failed'})); }
+    };
+    void load();
+    const t = setInterval(() => void load(), 3000), now = () => void load();
+    window.addEventListener(ACCOUNT_RETRY, now);
+    return () => { live = false; clearInterval(t); window.removeEventListener(ACCOUNT_RETRY, now); };
+  }, [client, enabled]);
   return status;
 }
 
+/** Where this computer stands with its account: the one answer the Computers page is drawn from. */
+export type AccountPlace = 'reading' | 'connecting' | 'unreachable' | 'signed-out' | 'alone' | 'pending' | 'starting' | 'ready';
+export function accountPlace(status: Status | null | undefined, usable: boolean): AccountPlace {
+  if (status?.connected && status.view?.deviceStatus === 'pending') return 'pending';
+  if (usable) return 'ready';
+  if (status === undefined) return 'reading';
+  if (status?.reconnect === 'failed' && !status.connected) return 'unreachable';
+  if (!status?.configured || !status.mapping) return 'alone';
+  if (status.connected) return status.view?.deviceStatus === 'approved' ? 'starting' : 'alone';
+  return status.reconnect === 'ended' ? 'signed-out' : status.reconnect === 'failed' ? 'unreachable' : 'connecting';
+}
 
 /** NC2: the number a new computer shows; the owner picks it on the computer that allows it. */
 export function JoinNumber({n}: {n: number}) {

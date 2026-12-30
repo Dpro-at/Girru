@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import type {SessionClient} from './session';
 import {call, computerAccountWords} from './ComputerJoin';
 import {QrImage} from './PhonePairing';
@@ -45,14 +45,18 @@ export function peopleWords(code: string) {
 }
 
 /** Reads your ID, people and requests every few seconds while the Computers page is shown. */
-export function usePeople(client: SessionClient, active: boolean, ready: boolean) {
+export function usePeople(client: SessionClient, active: boolean, ready: boolean, accountId?: string) {
   const [state, setState] = useState<PeopleState | null>(null);
   const refresh = useCallback(async () => {
-    try {
-      const [me, list, requests, tasks] = await Promise.all([people(client, {action: 'me'}), people(client, {action: 'list'}), people(client, {action: 'requests'}), people(client, {action: 'tasks'}).catch(() => ({tasks: []}))]);
-      setState({me, people: list.people ?? [], blocked: list.blocked ?? [], incoming: requests.incoming ?? [], outgoing: requests.outgoing ?? [], tasks: tasks.tasks ?? []});
-    } catch { /* The account service is not reachable: keep what was shown. */ }
+    // Each part on its own: one that fails keeps what was shown and never hides your ID.
+    const read = (action: string) => people(client, {action}).catch(() => null), asked = scope.current;
+    const [me, list, requests, tasks] = await Promise.all([read('me'), read('list'), read('requests'), read('tasks')]);
+    if (asked !== scope.current) return;
+    setState(old => !me && !list && !requests && !tasks ? old : {me: me ?? old?.me ?? null, people: list ? list.people ?? [] : old?.people ?? [], blocked: list ? list.blocked ?? [] : old?.blocked ?? [], incoming: requests ? requests.incoming ?? [] : old?.incoming ?? [], outgoing: requests ? requests.outgoing ?? [] : old?.outgoing ?? [], tasks: tasks ? tasks.tasks ?? [] : old?.tasks ?? []});
   }, [client]);
+  // Another account: never show the people of the one before.
+  const scope = useRef({client, accountId});
+  if (scope.current.client !== client || accountId && scope.current.accountId !== accountId) { const other = scope.current.client !== client || !!scope.current.accountId; scope.current = {client, accountId}; if (other && state) setState(null); }
   useEffect(() => {
     if (!active || !ready) return;
     void refresh();
@@ -62,8 +66,8 @@ export function usePeople(client: SessionClient, active: boolean, ready: boolean
   return {state, refresh};
 }
 
-/** Board A: on your own computer's page only. */
-export function YouOnGirru({client, me, onAdd, onChanged, onSettings}: {client: SessionClient; me: Me; onAdd: () => void; onChanged: () => void; onSettings?: () => void}) {
+/** Board A: on your own computer's page only. Signed out or offline (`kept`) it still shows your ID to copy; changing and adding need the account. */
+export function YouOnGirru({client, me, kept, onAdd, onChanged, onSettings}: {client: SessionClient; me: Me; kept?: boolean; onAdd: () => void; onChanged: () => void; onSettings?: () => void}) {
   const [editing, setEditing] = useState<string | null>(null), [notice, setNotice] = useState(''), [copied, setCopied] = useState(false);
   const save = async () => {
     try { await people(client, {action: 'nickname', nickname: editing?.trim() ? editing.trim() : null}); setEditing(null); setNotice(''); onChanged(); }
@@ -71,14 +75,14 @@ export function YouOnGirru({client, me, onAdd, onChanged, onSettings}: {client: 
   };
   const copy = () => { void navigator.clipboard?.writeText(me.publicId).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {}); };
   return <section className="people-you" aria-label={tr('computer-people.youOnGirru')}>
-    <span className="people-you-head"><b>{tr('computer-people.youOnGirru')}</b><button type="button" onClick={onAdd} title={tr('computer-people.addAPersonN')}><UiIcon name="user-plus" size={14}/>{tr('computer-people.add')}</button></span>
+    <span className="people-you-head"><b>{tr('computer-people.youOnGirru')}</b>{!kept && <button type="button" onClick={onAdd} title={tr('computer-people.addAPersonN')}><UiIcon name="user-plus" size={14}/>{tr('computer-people.add')}</button>}</span>
     <span className="people-you-row"><small>{tr('computer-people.nickname')}</small>
-      {editing === null ? <><span className="people-id">{me.nickname ?? tr('computer-people.noneYet')}</span><button type="button" onClick={() => setEditing(me.nickname ?? '')}>{me.nickname ? tr('computer-people.change') : tr('computer-people.choose')}</button></>
+      {editing === null || kept ? <><span className="people-id">{me.nickname ?? tr('computer-people.noneYet')}</span>{!kept && <button type="button" onClick={() => setEditing(me.nickname ?? '')}>{me.nickname ? tr('computer-people.change') : tr('computer-people.choose')}</button>}</>
         : <><input autoFocus aria-label={tr('computer-people.nickname')} maxLength={24} value={editing} placeholder={tr('computer-people.lettersAndNumbers')} onChange={e => setEditing(e.target.value.toLowerCase())} onKeyDown={e => { if (e.key === 'Enter') void save(); else if (e.key === 'Escape') setEditing(null); }}/><button type="button" className="primary" onClick={() => void save()}>{tr('computer-people.save')}</button></>}
     </span>
     <span className="people-you-row"><small>{tr('computer-people.yourId')}</small><span className="people-id">{me.publicId}</span><button type="button" onClick={copy} title={tr('computer-people.copyYourId')}><UiIcon name="copy" size={13}/>{copied ? tr('computer-people.copied') : tr('computer-people.copy')}</button></span>
     <small className="fine-print">{tr('computer-people.giveEitherOneToA')}</small>
-    {me.confirmed === false && <ConfirmThisComputer client={client} twoFactor={!!me.twoFactor} onDone={onChanged} onSettings={onSettings}/>}
+    {!kept && me.confirmed === false && <ConfirmThisComputer client={client} twoFactor={!!me.twoFactor} onDone={onChanged} onSettings={onSettings}/>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </section>;
 }
