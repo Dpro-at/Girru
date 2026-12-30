@@ -384,6 +384,8 @@ function fromVaultPage(event) {
   if (!runtime || !appOrigin || !mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return false;
   try { return appOrigin.startsWith('http://127.0.0.1:') && new URL(event.senderFrame.url).origin === appOrigin; } catch { return false; }
 }
+// A page of a Girru on another computer never learns where a file lives here.
+ipcMain.on('dpro:own-page', event => { event.returnValue = fromVaultPage(event); });
 ipcMain.handle('dpro:vault-touch-id', event => fromVaultPage(event) ? { available: vaultQuick().available(), saved: vaultQuick().has() } : { available: false, saved: false });
 ipcMain.handle('dpro:vault-touch-id-save', (event, key) => fromVaultPage(event) ? vaultQuick().save(key) : false);
 ipcMain.handle('dpro:vault-touch-id-forget', event => fromVaultPage(event) ? vaultQuick().forget() : false);

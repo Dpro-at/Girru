@@ -32,6 +32,12 @@ test('the answer is a proposal only its owner can read, and a failure says so',a
  const down=await startRewrite('owner-a',post,{answer:async()=>{throw Error('secret detail');}});const j=await wait('owner-a',down);assert.equal(j.code,'model_unavailable');assert.doesNotMatch(j.error,/secret/);
  await assert.rejects(()=>startRewrite('owner-a',{...post,agentId:'nobody'}),e=>e.status===404);
 });
+test('a key never reaches the model, wherever it was written',async()=>{
+ const key='sk-'+'proj-'+'a1B2c3D4'.repeat(5);let seen='';
+ const strategy=Object.fromEntries(['about','topics','language','tone','hashtags','rules','lesson'].map(k=>[k,`Note ${k} ${key}`]));
+ const id=await startRewrite('owner-d',{...post,title:`T ${key}`,body:`B ${key}`,platform:`X ${key}`.slice(0,80),limits:`L ${key}`,strategy},{answer:async(_t,prompt)=>{seen=prompt;return '<text>x</text>';}});
+ await wait('owner-d',id);assert.ok(seen.includes('Note rules'));assert.ok(!seen.includes(key));
+});
 test('three at a time for one owner',async()=>{
  const free=[];const slow=()=>new Promise(r=>free.push(()=>r('<text>x</text>')));
  const ids=[];for(let i=0;i<3;i++)ids.push(await startRewrite('owner-c',post,{answer:slow}));
