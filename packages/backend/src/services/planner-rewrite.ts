@@ -48,8 +48,9 @@ export async function startRewrite(ownerId:string,value:unknown,deps:{answer?:ty
  const input=rewriteInput(value),now=Date.now();for(const [k,j] of jobs)if(now-j.at>JOB_MS)jobs.delete(k);
  if([...jobs.values()].filter(j=>j.owner===ownerId&&!j.done&&!j.error).length>=3)refuse(429,'busy','Three texts are already being written. Wait for one to finish.');
  const target=await sql().read(one<Target>('SELECT id, name, model, provider, temperature, max_tokens FROM agents_config WHERE id = ?',input.agentId));if(!target)refuse(404,'not_found','This agent is not here any more.');
- // A key that slipped into a post never reaches a model.
- const safe={...input,title:redactImportText(input.title).text,body:redactImportText(input.body).text},id=randomUUID(),job:Job={owner:ownerId,at:now};jobs.set(id,job);
+ // A key that slipped into a post or into the style of its account never reaches a model.
+ const clean=(v:string)=>redactImportText(v).text,strategy=Object.fromEntries(Object.entries(input.strategy).map(([k,v])=>[k,clean(v)]));
+ const safe:RewriteInput={...input,title:clean(input.title),body:clean(input.body),platform:clean(input.platform),format:clean(input.format),limits:clean(input.limits),strategy},id=randomUUID(),job:Job={owner:ownerId,at:now};jobs.set(id,job);
  void (async()=>{const parsed=rewriteAnswer(String(await (deps.answer??agentAnswer)(target!,rewritePrompt(safe),AbortSignal.timeout(CALL_MS+10_000))??''));if(!parsed)refuse(502,'bad_answer','The agent did not answer with a post. Try again.');job.done=parsed!;})()
   .catch(e=>{job.error=e instanceof AskAgentError?{code:e.code,message:e.message}:{code:'model_unavailable',message:'The agent could not answer. Try again.'};});
  return id;

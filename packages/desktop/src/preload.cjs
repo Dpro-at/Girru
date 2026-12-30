@@ -59,8 +59,9 @@ contextBridge.exposeInMainWorld('dproApp', {
       return () => ipcRenderer.removeListener('dpro:nabu-state', listener);
     },
   },
-  // Where a file the person dropped here lives, so it can be linked instead of copied. Empty for anything else.
-  mediaPath: file => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
+  // Where a file the person dropped here lives, so it can be linked instead of copied. Only for the page of this
+  // computer's own Girru (the app checks the page); a page from another computer gets nothing and uploads a copy.
+  mediaPath: file => { try { return ipcRenderer.sendSync('dpro:own-page') !== true ? '' : webUtils.getPathForFile(file); } catch { return ''; } },
   chooseMediaFiles: () => ipcRenderer.invoke('dpro:choose-media-files'),
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
   // VAULT-01: Touch ID for the Vault (macOS only; the app checks the page) and a sign when the computer sleeps.
