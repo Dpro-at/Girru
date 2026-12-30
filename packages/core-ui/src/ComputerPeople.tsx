@@ -67,9 +67,30 @@ export function usePeople(client: SessionClient, active: boolean, ready: boolean
 }
 
 /** Board A: on your own computer's page only. Signed out or offline (`kept`) it still shows your ID to copy; changing and adding need the account. */
-export function YouOnGirru({client, me, kept, onAdd, onChanged, onSettings}: {client: SessionClient; me: Me; kept?: boolean; onAdd: () => void; onChanged: () => void; onSettings?: () => void}) {
+const NICKNAME = /^[a-z0-9][a-z0-9.-]{1,22}[a-z0-9]$/;
+export type NicknameState = 'same' | 'invalid' | 'checking' | 'free' | 'taken' | 'unknown';
+/** The same rule as the account service: 3–24 letters, numbers, dots or dashes, never shaped like an ID. */
+export const nicknameOk = (name: string) => NICKNAME.test(name) && !name.startsWith('gr-') && !/[.-]{2}/.test(name);
+/** While typing: is this nickname free? Saving still decides, the account service keeps each name once. */
+function useNicknameState(client: SessionClient, name: string | null, mine: string | null): NicknameState {
+  const [state, setState] = useState<NicknameState>('same'), known = useRef(new Map<string, NicknameState>());
+  const text = name?.trim() ?? '';
+  useEffect(() => {
+    if (!text || text === mine) { setState('same'); return; }
+    if (!nicknameOk(text)) { setState('invalid'); return; }
+    const before = known.current.get(text); if (before) { setState(before); return; }
+    setState('checking'); let live = true;
+    const t = setTimeout(() => { void people(client, {action: 'find', query: text}).then(r => { const s: NicknameState = r.found ? 'taken' : 'free'; known.current.set(text, s); if (live) setState(s); }).catch(() => { if (live) setState('unknown'); }); }, 500);
+    return () => { live = false; clearTimeout(t); };
+  }, [client, text, mine]);
+  return state;
+}
+
+export function YouOnGirru({client, me, kept, passwordFirst, onAdd, onChanged, onSettings}: {client: SessionClient; me: Me; kept?: boolean; /** The Girru password row below already says how to confirm this computer. */ passwordFirst?: boolean; onAdd: () => void; onChanged: () => void; onSettings?: () => void}) {
   const [editing, setEditing] = useState<string | null>(null), [notice, setNotice] = useState(''), [copied, setCopied] = useState(false);
+  const typed = useNicknameState(client, editing, me.nickname);
   const save = async () => {
+    if (typed === 'taken' || typed === 'invalid') return;
     try { await people(client, {action: 'nickname', nickname: editing?.trim() ? editing.trim() : null}); setEditing(null); setNotice(''); onChanged(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); }
   };
@@ -78,11 +99,12 @@ export function YouOnGirru({client, me, kept, onAdd, onChanged, onSettings}: {cl
     <span className="people-you-head"><b>{tr('computer-people.youOnGirru')}</b>{!kept && <button type="button" onClick={onAdd} title={tr('computer-people.addAPersonN')}><UiIcon name="user-plus" size={14}/>{tr('computer-people.add')}</button>}</span>
     <span className="people-you-row"><small>{tr('computer-people.nickname')}</small>
       {editing === null || kept ? <><span className="people-id">{me.nickname ?? tr('computer-people.noneYet')}</span>{!kept && <button type="button" onClick={() => setEditing(me.nickname ?? '')}>{me.nickname ? tr('computer-people.change') : tr('computer-people.choose')}</button>}</>
-        : <><input autoFocus aria-label={tr('computer-people.nickname')} maxLength={24} value={editing} placeholder={tr('computer-people.lettersAndNumbers')} onChange={e => setEditing(e.target.value.toLowerCase())} onKeyDown={e => { if (e.key === 'Enter') void save(); else if (e.key === 'Escape') setEditing(null); }}/><button type="button" className="primary" onClick={() => void save()}>{tr('computer-people.save')}</button></>}
+        : <><input autoFocus aria-label={tr('computer-people.nickname')} maxLength={24} value={editing} placeholder={tr('computer-people.lettersAndNumbers')} onChange={e => setEditing(e.target.value.toLowerCase())} onKeyDown={e => { if (e.key === 'Enter') void save(); else if (e.key === 'Escape') setEditing(null); }}/><button type="button" className="primary" disabled={typed === 'taken' || typed === 'invalid'} onClick={() => void save()}>{tr('computer-people.save')}</button></>}
     </span>
+    {editing !== null && !kept && typed !== 'same' && typed !== 'unknown' && <span className="people-you-row"><small/><span role="status" className="fine-print people-nickname-state"><UiIcon name={typed === 'free' ? 'check' : typed === 'checking' ? 'clock' : 'alert'} size={13}/> {typed === 'free' ? tr('computer-people.nicknameFree') : typed === 'checking' ? tr('computer-people.nicknameChecking') : typed === 'taken' ? tr('computer-people.nicknameTaken') : tr('computer-people.nicknameInvalid')}</span></span>}
     <span className="people-you-row"><small>{tr('computer-people.yourId')}</small><span className="people-id">{me.publicId}</span><button type="button" onClick={copy} title={tr('computer-people.copyYourId')}><UiIcon name="copy" size={13}/>{copied ? tr('computer-people.copied') : tr('computer-people.copy')}</button></span>
     <small className="fine-print">{tr('computer-people.giveEitherOneToA')}</small>
-    {!kept && me.confirmed === false && <ConfirmThisComputer client={client} twoFactor={!!me.twoFactor} onDone={onChanged} onSettings={onSettings}/>}
+    {!kept && !passwordFirst && me.confirmed === false && <ConfirmThisComputer client={client} twoFactor={!!me.twoFactor} onDone={onChanged} onSettings={onSettings}/>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </section>;
 }
@@ -92,6 +114,9 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
   const [query, setQuery] = useState(''), [found, setFound] = useState<{person: Person; linked: boolean; waiting: boolean} | null>(null);
   const [notice, setNotice] = useState(''), [sentId, setSentId] = useState(''), [busy, setBusy] = useState(false);
   const sent = outgoing.find(r => r.linkId === sentId);
+  // Answered only once the request was on the list and left it, not while the list is still being read.
+  const listed = useRef(''); if (sent) listed.current = sentId;
+  const answered = !!sentId && !sent && listed.current === sentId;
   const find = async () => {
     if (!query.trim()) return;
     setBusy(true); setNotice(''); setFound(null);
@@ -104,14 +129,14 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
     try { const r = await people(client, {action: 'request', publicId: found.person.publicId}); setSentId(r.linkId); onChanged(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
-  return <Sheet title={tr('computer-people.addAPerson')} onClose={onClose} actions={<button type="button" onClick={onClose}>{sent ? tr('computer-people.done') : tr('computer-people.cancel')}</button>}>
+  return <Sheet title={tr('computer-people.addAPerson')} onClose={onClose} actions={<button type="button" onClick={onClose}>{sentId ? tr('computer-people.done') : tr('computer-people.cancel')}</button>}>
     {!sentId && <span className="people-find"><input autoFocus aria-label={tr('computer-people.nicknameOrId')} placeholder={tr('computer-people.nicknameOrIdGr')} maxLength={40} value={query} onChange={e => { setQuery(e.target.value); setFound(null); }} onKeyDown={e => { if (e.key === 'Enter') void find(); }}/><button type="button" className={found ? undefined : 'primary'} disabled={busy || !query.trim()} onClick={() => void find()}>{tr('computer-people.find')}</button></span>}
     {found && <span className="people-person"><Avatar person name={personName(found.person)} size={28}/><span><b>{personName(found.person)}</b><small>{found.person.publicId}</small></span>
-      {found.linked ? <span className="people-pill">{tr('computer-people.alreadyAdded')}</span> : sentId ? <span className="people-pill warn">{trn('computer-people.waitingFor', { personName: personName(found.person) })}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>{tr('computer-people.add')}</button>}
+      {found.linked ? <span className="people-pill">{tr('computer-people.alreadyAdded')}</span> : answered ? null : sentId ? <span className="people-pill warn">{trn('computer-people.waitingFor', { personName: personName(found.person) })}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>{tr('computer-people.add')}</button>}
     </span>}
     {sent && found && <><div className="people-code" aria-label={tr('computer-people.code')}>{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
       <p className="fine-print">{trn('computer-people.readThisCodeToCall', { personName: personName(found.person) })}</p></>}
-    {sentId && !sent && <p role="status" className="fine-print">{tr('computer-people.done2')} {found ? personName(found.person) : tr('computer-people.thePerson')} {tr('computer-people.answeredLookUnderPeople')}</p>}
+    {answered && <p role="status" className="fine-print">{tr('computer-people.done2')} {found ? personName(found.person) : tr('computer-people.thePerson')} {tr('computer-people.answeredLookUnderPeople')}</p>}
     {!found && !sentId && <p className="fine-print">{tr('computer-people.typeThePersonSNickname')}</p>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </Sheet>;

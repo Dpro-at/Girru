@@ -9,6 +9,7 @@ import {ComputerTaskTiming} from './ComputerTaskTiming';
 import {ContextMenu, useMenu, type MenuItem} from './desktop-ui';
 import {computerIcon, computerName, useComputerLook, type ComputerIconKey} from './ComputerLook';
 import {AddThisComputer, ComputerJoinRequests, accountPlace, retryAccountNow, useAccountStatus, TrustCompare, call, computerAccountWords, type Status} from './ComputerJoin';
+import {PasswordRow, passwordStep} from './PasswordGate';
 import {ACCOUNT_MOVE, ContinuityRequests, SameSetupArrived} from './ComputerStart';
 import {AllowTask, TakesNewTasks} from './ComputerTaskRules';
 import {ComputerWorksOn, ProjectCopyAsks} from './ComputerWorksOn';
@@ -24,6 +25,12 @@ const WAITING = new Set(['waiting_approval', 'blocked']);
 type Place = 'all' | 'online' | 'offline';
 let lastPlace: Place = 'all';
 const WORKING = new Set(['queued', 'scheduled', 'accepted', 'running', 'cancel_requested']);
+type Sent = Pick<ComputerAttempt, 'state' | 'sourceDevice' | 'targetDevice'>;
+/** A task this computer sent that waits on the other one: its sender sees where it stands and can stop it. */
+export const sentAndWaiting = (a: Sent, selfId: string | undefined) => !!selfId && a.sourceDevice === selfId && a.targetDevice !== selfId && WAITING.has(a.state);
+/** “Working on” of the selected computer: running, finished, and the ones you sent that still wait there. */
+export const workingOn = <T extends Sent>(attempts: T[], selfId: string | undefined, selected: string): T[] =>
+  attempts.filter(a => a.targetDevice === selected && (sentAndWaiting(a, selfId) || WORKING.has(a.state) || a.state === 'completed' || a.state === 'cancelled' || a.state === 'unknown')).slice(0, 30);
 
 /**
  * Computers (DEVICES-PROJECT-01, board CP3): a footer section with its own sidebar.
@@ -54,6 +61,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => { const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f' && searchRef.current?.offsetParent) { e.preventDefault(); searchRef.current.focus(); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, []);
   const [notice, setNotice] = useState('');
+  // What just happened is said once; the list below shows how things stand.
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(''), 12_000); return () => clearTimeout(t); }, [notice]);
   // Narrow window: the panel starts closed and opens as a layer (window-size.ts, computers.css).
   const [inspector, setInspector] = useState(() => !isNarrowWindow());
   useOnNarrowWindow(useCallback(() => setInspector(false), []));
@@ -119,7 +128,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const isSelf = !!self && selected === self.id;
   const waitingFrom = (id: string) => attempts.filter(a => self && a.targetDevice === self.id && a.sourceDevice === id && WAITING.has(a.state));
   const needs = isSelf ? attempts.filter(a => self && a.targetDevice === self.id && (WAITING.has(a.state) || (a.runWaiting ?? 0) > 0)) : waitingFrom(selected);
-  const working = attempts.filter(a => a.targetDevice === selected && (WORKING.has(a.state) || a.state === 'completed' || a.state === 'cancelled' || a.state === 'unknown')).slice(0, 30);
+  const sentAndWaits = (a: ComputerAttempt) => sentAndWaiting(a, self?.id);
+  const working = workingOn(attempts, self?.id, selected);
   const usable = !!view && (view.testOnly || !!view.configured);
   const showOwn = () => setSelected(self?.id ?? '');
 
@@ -198,7 +208,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     <UiIcon name={a.state === 'completed' ? 'check' : WAITING.has(a.state) ? 'inbox' : 'play'} size={15}/>
     <span className="computer-task-text"><b>{(a as {title?: string}).title || (sentHere(a) ? '' : a.detail?.split('\n')[0]?.slice(0, 120)) || tr('computers-section.task')}</b>
       {/* CP16 B: the computer that sent a task says where it went; the one that ran it says who sent it. */}
-      <small>{a.state === 'completed' ? tr('computers-section.done') : a.state === 'running' && /^Waits for your OK/.test(a.detail ?? '') ? tr('computers-section.waitsForYourOkThere') : a.state === 'unknown' && sentHere(a) ? tr('computers-section.didNotFinishOn', { targetName: String(a.targetName) }) : a.statusLabel} · {sentHere(a) ? tr('computers-section.sentFromHereTo', { targetName: String(a.targetName) }) : tr('computers-section.fromName', { name: String(a.sourceName) })}</small>
+      <small>{a.state === 'completed' ? tr('computers-section.done') : a.state === 'waiting_approval' && sentHere(a) || a.state === 'running' && /^Waits for your OK/.test(a.detail ?? '') ? tr('computers-section.waitsForYourOkThere') : a.state === 'unknown' && sentHere(a) ? tr('computers-section.didNotFinishOn', { targetName: String(a.targetName) }) : a.statusLabel} · {sentHere(a) ? tr('computers-section.sentFromHereTo', { targetName: String(a.targetName) }) : tr('computers-section.fromName', { name: String(a.sourceName) })}</small>
       {a.state === 'blocked' && a.detail && <small className="cp-warn">{a.detail.split('\n')[0].slice(0, 200)}</small>}
       {sentHere(a) && a.state === 'completed' && a.detail && <TaskAnswer text={a.detail} where={a.targetName}/>}
       {sentHere(a) && a.state === 'unknown' && a.detail && !a.detail.startsWith('girru-device-sealed:') && <small className="cp-warn">{a.detail.split('\n')[0].slice(0, 200)}</small>}</span>
@@ -277,7 +287,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
       {notice && <p role="status" className="fine-print">{notice}</p>}
       <ForgetNotice/>
       <ProjectCopyAsks client={client}/>
-      {isSelf && me && <YouOnGirru client={client} me={me} kept={!peopleOn} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
+      {isSelf && me && <YouOnGirru client={client} me={me} kept={!peopleOn} passwordFirst={passwordStep(account) === 'enter' || passwordStep(account) === 'choose-elsewhere'} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
+      {isSelf && <PasswordRow client={client} status={account}/>}
       {isSelf && newerElsewhere && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{tr('computers-section.updateGirruOnThisComputer')}</b><small>{trn('computers-section.hasANewerGirruUntil', { label: newerElsewhere.label, appVersion: newerElsewhere.appVersion })}</small></span>{onUpdates && <span className="computer-task-actions"><button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button></span>}</div>}
       {!isSelf && device && older(device.publicKey) && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{trn('computers-section.hasAnotherGirruVersion', { nameOf: nameOf(device.id, device.name) })}</b><small>{tr('computers-section.itCanStillBeSeen')}</small></span></div>}
       {!isSelf && checking && checking.deviceId === selected && <div className="computer-task" role="group"><TrustCompare client={client} item={checking}
@@ -285,11 +296,11 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
         onTrusted={() => setChecking(null)}
         extra={<><button type="button" className="danger-text" onClick={() => { forgetComputerLater(client, {id: checking.deviceId, name: nameOf(checking.deviceId, checking.label), publicKey: device?.publicKey}); setChecking(null); setSelected(self?.id ?? ''); }}>{tr('computers-section.removeItFromYourAccount')}</button><button type="button" onClick={() => setChecking(null)}>{tr('computers-section.close')}</button></>}/></div>}
       <section aria-label={tr('computers-section.needsYou')}><p className="section-label">{tr('computers-section.needsYou')}</p>{isSelf && <ComputerJoinRequests client={client} status={account}/>}{isSelf && ACCOUNT_MOVE && <ContinuityRequests client={client} status={account}/>}{isSelf && ACCOUNT_MOVE && <SameSetupArrived client={client} status={account}/>}{isSelf && <TrustRequests client={client} status={account}/>}{isSelf && <PeopleRequests client={client} incoming={incoming} onChanged={() => void refreshPeople()}/>}{isSelf && <IncomingPersonTasks client={client} tasks={ppl?.tasks ?? []} onChanged={() => void refreshPeople()} onOpenChat={onOpenChat}/>}{needs.length > 0 ? <div className="computer-list" role="list">
-        {needs.map(a => (a.runWaiting ?? 0) > 0 && !WAITING.has(a.state) ? row(a, <><span className="fine-print">{tr('computers-section.aCommandWaitsForYour')}</span>{a.sessionId && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}</>) : row(a, <>{a.state === 'blocked' ? null : a.approvalId ? <AllowTask client={client} approvalId={a.approvalId} sourceName={nameOf(a.sourceDevice, a.sourceName)} onDone={setNotice} onApprovals={onApprovals}/> : <button type="button" onClick={onApprovals}>{tr('computers-section.openApprovals')}</button>}{a.state === 'blocked' ? <TryAgain client={client} taskId={a.taskId} onDone={setNotice}/> : <ComputerTaskTiming client={client} taskId={a.taskId} onPrepared={onApprovals}/>}</>))}
+        {needs.map(a => (a.runWaiting ?? 0) > 0 && !WAITING.has(a.state) ? row(a, <><span className="fine-print">{tr('computers-section.aCommandWaitsForYour')}</span>{a.sessionId && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}</>) : row(a, <>{a.state === 'blocked' ? null : a.approvalId ? <AllowTask client={client} approvalId={a.approvalId} sourceName={nameOf(a.sourceDevice, a.sourceName)} onDone={setNotice} onApprovals={onApprovals}/> : <button type="button" onClick={onApprovals}>{tr('computers-section.openApprovals')}</button>}{a.state === 'blocked' ? <><TryAgain client={client} taskId={a.taskId} onDone={setNotice}/><button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button></> : <ComputerTaskTiming client={client} taskId={a.taskId} onPrepared={onApprovals}/>}</>))}
       </div> : !(isSelf && ((account?.pairing?.addedWithCode?.length ?? 0) > 0 || (account?.pairing?.requests?.length ?? 0) > 0 || incoming.length > 0 || personTasksWaiting > 0)) && <p className="fine-print">{tr('computers-section.nothingWaitsForYou')}</p>}</section>
       <section aria-label={tr('computers-section.workingOn')}><p className="section-label">{tr('computers-section.workingOn')}</p>
         {working.length ? <div className="computer-list" role="list">
-          {working.map(a => row(a, <>{a.sessionId && !sentHere(a) && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}{WORKING.has(a.state) && a.state !== 'cancel_requested' && <button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button>}</>))}
+          {working.map(a => row(a, <>{a.sessionId && !sentHere(a) && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}{(WORKING.has(a.state) || sentAndWaits(a)) && a.state !== 'cancel_requested' && <button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button>}</>))}
         </div> : <p className="fine-print">{tr('computers-section.nothingRightNow')}{!isSelf && device && device.state !== 'available' && device.state !== 'busy' ? tr('computers-section.tasksYouSendWaitOn') : ''}</p>}
       </section>
       {/* CP3b: only this computer in the account. */}

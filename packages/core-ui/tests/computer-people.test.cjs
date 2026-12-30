@@ -41,3 +41,16 @@ test('a failed reconnect goes again after a longer and longer pause; an ended si
  const on={configured:true,mapping,connected:true,view:{deviceStatus:'approved'}};
  assert.equal(go({...on,active:false},null,0),true);assert.equal(go({...on,active:true},null,0),false);assert.equal(go({...on,active:false,view:{deviceStatus:'pending'}},null,0),false);
  assert.equal(go({configured:true,mapping:null,connected:false},null,0),false);});
+test('a nickname is checked with the same rule as the account service while it is typed',()=>{
+ for(const ok of ['sara.dev','abc','a-b.c9','x'.repeat(24)])assert.equal(P.nicknameOk(ok),true,ok);
+ for(const no of ['ab','x'.repeat(25),'gr-sara','sara..dev','-sara','sara.','sa ra','Sara'])assert.equal(P.nicknameOk(no),false,no);});
+test('one hint at a time: while the password row says what is left, the card does not ask to confirm',()=>{const me={publicId:'GR-7K2D-9QF4',nickname:null,confirmed:false,twoFactor:false};
+ assert.doesNotMatch(renderToStaticMarkup(React.createElement(P.YouOnGirru,{client,passwordFirst:true,onAdd(){},onChanged(){},me})),/Not confirmed/);});
+test('a task you sent shows on the other computer while it waits there, and never as your own work',()=>{const S=require('../src/ComputersSection.tsx');
+ const t=(state,sourceDevice,targetDevice)=>({state,sourceDevice,targetDevice});
+ for(const state of ['waiting_approval','blocked'])assert.equal(S.workingOn([t(state,'me','other')],'me','other').length,1,state);
+ assert.equal(S.workingOn([t('blocked','other','me')],'me','me').length,0,'a task sent to me waits in Needs you');
+ assert.equal(S.workingOn([t('blocked','me','other')],'me','me').length,0);assert.equal(S.sentAndWaiting(t('running','me','other'),'me'),false);
+ assert.equal(S.workingOn([t('running','other','me')],'me','me').length,1);});
+test('a folder that cannot be used says why; other refusals stay general',async()=>{const C=await import('../src/computer-contract.js'),path='/api/computers/works-on/folder',code=c=>C.computerResponse(path,409,{code:c}).code;
+ assert.equal(code('computer_project_folder_missing'),'computer_project_folder_missing');assert.equal(code('computer_project_folder_invalid'),'computer_project_folder_invalid');assert.equal(code('computer_secret_detail'),'computer_request_refused');});
