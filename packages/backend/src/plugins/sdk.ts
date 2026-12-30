@@ -164,11 +164,12 @@ export interface ExtensionApi {
     }): Promise<import('../services/notification-service.js').PublicNotice>;
 
     /**
-     * AGENT-SCHEDULE-01: a message from the main agent in this app's own fixed chat with the person (made on first use).
-     * No model runs. `code` names what happened; `posts` are ids the app's chat card shows; `detail` is read by the model only.
+     * AGENT-SCHEDULE-01: a message from the main agent among the others in the person's chat with it.
+     * `quiet: true`: not written now (they wrote "stop" there, or a reply runs); tell it later.
+     * No model runs. `code` names what happened; `posts` are ids the message shows as cards (a JSON render part); `detail` is read by the model only.
      * Same `key` = the newest message is replaced while nobody answered it.
      */
-    chatNews(news: { userId: string; code: string; text?: string; title?: string; posts?: string[]; count?: number; total?: number; detail?: string; key?: string }): Promise<{ conversationId: string }>;
+    chatNews(news: { userId: string; code: string; text?: string; title?: string; posts?: string[]; count?: number; total?: number; detail?: string; key?: string }): Promise<{ conversationId: string; quiet?: true }>;
 
     /** Change or take away one of this app's own cards. */
     updateCard(userId: string, id: string, change: { title?: string; body?: string; progress?: { value: number | null; label?: string }; withdraw?: boolean }): Promise<import('../services/notification-service.js').PublicNotice>;

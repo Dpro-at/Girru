@@ -694,7 +694,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     // CHAT-TIDY-01: the JSON render's AudioPlayer plays a file from this chat's folder (owner only, never by itself).
     ...(owner && client && s.activeId ? { renderAudio: (file: string, title: string) => <ChatAudio client={client} chatId={s.activeId!} file={file} title={title}/> } : {}),
     // GIF-01: the GifCard part, drawn through Girru's own server by its GIPHY id.
-    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}) };
+    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}),
+    // Content Planner posts are a JSON render part of the message, like the ones above.
+    ...(owner && client ? { renderPosts: (ids: readonly string[]) => <PlannerPosts ids={ids}/> } : {}) };
   useEffect(()=>{panes?.clearReply();},[panes,s.activeId]);
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
@@ -1212,7 +1214,7 @@ function AssistantTurn({ turn, company, problem, last, onRetry, writer, writerDe
         {projectAsk && projectCard?.(projectAsk)}
         {proposals}
         {recovery}
-        <TurnFooter text={answerText || (isNews(turn) ? '' : turn.content)} ms={isNews(turn) ? null : turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
+        <TurnFooter text={isNews(turn) ? answerText.replace(/```spec\n[\s\S]*?\n```/g, '').trim() : answerText || turn.content} ms={isNews(turn) ? null : turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
           onAgain={last && turn.status === 'complete' && !isNews(turn) ? onRetry : undefined}/>
         {recall && <RecallPanel c={recall} turnKey={turn.key} onWrongPlace={onWrongPlace}/>}
       </>}

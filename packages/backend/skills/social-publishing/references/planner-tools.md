@@ -37,7 +37,7 @@ No tool approves or sends a post. If a tool answers that a post needs the owner'
 - "This" means the post the owner has open: `onScreen` in `planner_overview`. If it is empty and more than one fits, ask which.
 - "When is this account free?": take a few times from `planner_free_times` and offer them with `ask_choice`, so the owner clicks one.
 - Moving a post takes the approval back. The card shows the time before and Undo; say in one sentence that it needs the yes again.
-- While you prepare several posts, call `planner_progress` after each one. Ask for review as soon as a post is finished. The owner gets one card for all of them, and the news again in the chat "Content Planner", where they may answer; do not send your own reminder about it.
+- While you prepare several posts, call `planner_progress` after each one. Ask for review as soon as a post is finished. The owner gets one card for all of them, and the news as one more message in their chat with the main agent, where they may answer; do not send your own reminder about it.
 - "Every day", "every Thursday" and the like: make it a repeating task with `schedule_task` in Girru's own chat, with everything the run needs in the instructions. What each run did is written back into that chat. A lasting rule about how an account speaks belongs in its strategy.
 - A paused account takes no handover. Do not switch it back on yourself.
 - A finished film becomes one draft for each account: check for a double, read each account's strategy, take its next free time, then save.

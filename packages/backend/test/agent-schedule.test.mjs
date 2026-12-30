@@ -219,11 +219,14 @@ test('only the reply to the owner\'s own message may set schedules', async () =>
   assert.equal(db.prepare('SELECT COUNT(*) n FROM card_schedules').get().n, before + 1);
 });
 
-test('an app\'s news goes only into its own chat, in a shape that is checked', async () => {
+test('an app\'s news is one more message in the chat with the main agent, its posts a JSON render part', async () => {
   const { appNews } = await import(join(backendDir, 'src/services/chat-news.ts'));
   const { conversationId } = await appNews('content-planner', 'Content Planner', { userId: 'cb-owner', code: 'ready', posts: ['p1', 'p2'], count: 2, detail: 'Posts: p1, p2', key: 'posts' });
+  assert.equal(conversationId, c.id, 'the chat the owner already has, not a new one');
   const [m] = (await messages(conversationId)).slice(-1);
-  assert.deepEqual(m.parts, [{ kind: 'news', from: 'content-planner', code: 'ready', posts: ['p1', 'p2'], count: 2 }]);
+  assert.deepEqual(m.parts[0], { kind: 'news', from: 'content-planner', code: 'ready', count: 2 });
+  assert.match(m.parts[1].text, /^```spec\n[\s\S]*"type":"PlannerPosts","props":\{"ids":\["p1","p2"\]\}[\s\S]*```$/);
+  assert.doesNotMatch(m.content, /spec/, 'the model reads the ids, not the drawing');
   assert.match(historyTurns(await messages(conversationId)).at(-1).content, /Posts: p1, p2/);
   for (const bad of [{ code: 'No Such' }, { posts: ['../x'] }, { count: -1 }, { userId: 'ghost' }, { text: 5 }]) await assert.rejects(appNews('content-planner', 'x', { userId: 'cb-owner', code: 'ready', ...bad }));
 });
@@ -255,7 +258,8 @@ test('"stop" in words silences the chat until the owner writes again, also after
   globalThis.fetch = async (...a) => { if (!steered) { steered = true; steered = await call('cb-owner', 'POST', `/api/chat/runs/${runId}/steer`, { message: 'stop' }); } return real(...a); };
   await call('cb-owner', 'POST', `/api/chat/conversations/${c.id}/runs`, { runId, message: 'work' }); await ended(runId); globalThis.fetch = real; script.length = 0;
   assert.equal((await messages()).find((m) => m.runId === runId && m.role === 'assistant').status, 'stopped'); assert.equal(await isChatQuiet(c.id), true);
-  // An app's news waits in its own silenced chat.
+  // An app's news waits in the silenced chat; it is written once the owner writes again.
+  await write('hi again', says('Hi.'));
   const { conversationId } = await appNews('content-planner', 'Content Planner', { userId: 'cb-owner', code: 'ready', posts: ['p1'] });
   db.prepare('UPDATE chat_sessions SET quiet = 1 WHERE id = ?').run(conversationId); const n = (await messages(conversationId)).length;
   assert.deepEqual(await appNews('content-planner', 'Content Planner', { userId: 'cb-owner', code: 'posted', posts: ['p1'] }), { conversationId, quiet: true });
