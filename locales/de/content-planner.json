@@ -362,5 +362,14 @@
   "makeDrafts_one": "{count} Entwurf anlegen",
   "makeDrafts_other": "{count} Entwürfe anlegen",
   "notRewritten_one": "{count} Entwurf behielt deinen Text, weil der Agent nicht geantwortet hat.",
-  "notRewritten_other": "{count} Entwürfe behielten deinen Text, weil der Agent nicht geantwortet hat."
+  "notRewritten_other": "{count} Entwürfe behielten deinen Text, weil der Agent nicht geantwortet hat.",
+  "approveFor": "Für {name} freigeben",
+  "skip": "Überspringen",
+  "isSignedOutOn": "{name} ist bei {platform} abgemeldet.",
+  "filmIsNotThere": "Die Filmdatei ist nicht mehr da.",
+  "yourTurnByHand": "Sie sind dran: von Hand veröffentlichen",
+  "postedAndLookedAt": "Veröffentlicht. Der Link wurde geöffnet und geprüft.",
+  "yesOpensNext": "Ihr Ja öffnet den nächsten",
+  "postOf": "Beitrag {n} von {all}",
+  "lookThroughThem": "Durchsehen"
 }

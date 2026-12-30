@@ -213,5 +213,18 @@
   "restoredFiles_one": "Datei",
   "restoredFiles_other": "Dateien",
   "noModelSet": "kein Modell eingerichtet",
-  "modelUnavailable": "das Modell ist nicht verfügbar"
+  "modelUnavailable": "das Modell ist nicht verfügbar",
+  "newsPostsReady_one": "{count} Beitrag wartet auf Sie",
+  "newsPostsReady_other": "{count} Beiträge warten auf Sie",
+  "newsPostsWorking": "{count} von {total} Beiträgen sind fertig",
+  "newsPostsOut_one": "Veröffentlicht",
+  "newsPostsOut_other": "{count} Beiträge sind veröffentlicht",
+  "newsTimeToPost": "Zeit zum Veröffentlichen",
+  "newsPostsNeedYou": "Das braucht Sie",
+  "newsReminder": "Erinnerung: {title}",
+  "newsTaskDone": "„{title}“ ist erledigt",
+  "newsTaskNeedsYou": "„{title}“ braucht Sie",
+  "newsTaskStopped": "„{title}“ wurde angehalten",
+  "newsTaskFailed": "„{title}“ wurde nicht fertig",
+  "newsOpenItsChat": "Chat dazu öffnen"
 }

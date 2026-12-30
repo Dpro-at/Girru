@@ -43,7 +43,7 @@ export class Posters{
   this.#busy=false;}
 }
 /** The film or picture of a post. `play` lets it play here; without it, it is only a picture. */
-export function Film({post,posters,api,play=false,className=''}:{post:Post;posters:Posters;api:PlannerApi;play?:boolean;className?:string}){
+export function Film({post,posters,api,play=false,className='',onSize,onMissing}:{post:Post;posters:Posters;api:PlannerApi;play?:boolean;className?:string;onSize?:(w:number,h:number)=>void;onMissing?:()=>void}){
  const [,redraw]=useState(0),[src,setSrc]=useState(''),[state,setState]=useState<'idle'|'loading'|'failed'>('idle'),box=useRef<HTMLDivElement>(null),alive=useRef(true),media=post.media[0],key=posters.key(post);
  useEffect(()=>posters.subscribe(()=>redraw(n=>n+1)),[posters]);
  useEffect(()=>{if(!media||!box.current)return;const o=new IntersectionObserver(e=>{if(e.some(x=>x.isIntersecting)){posters.want(post);o.disconnect();}},{rootMargin:'200px'});o.observe(box.current);return()=>o.disconnect();},[key]);
@@ -54,11 +54,21 @@ export function Film({post,posters,api,play=false,className=''}:{post:Post;poste
  const seconds=posters.seconds(post);
  if(media.tidied)return <div ref={box} className={`cplan-film ${className}`} data-empty title={tr('content-planner.filmCopyTidied')}><UiIcon name="archive" size={20}/></div>;
  const poster=posters.get(post),video=media.type.startsWith('video/');
- const start=async()=>{if(state==='loading')return;setState('loading');try{const b=await loadFile(api,post.id,0,()=>alive.current);if(alive.current){setSrc(URL.createObjectURL(b));setState('idle');}}catch{if(alive.current)setState('failed');}};
+ const start=async()=>{if(state==='loading')return;setState('loading');try{const b=await loadFile(api,post.id,0,()=>alive.current);if(alive.current){setSrc(URL.createObjectURL(b));setState('idle');}}catch{if(alive.current){setState('failed');onMissing?.();}}};
  return <div ref={box} className={`cplan-film ${className}`} data-empty={!poster||undefined}>
-  {src?<video src={src} controls autoPlay playsInline/>:<>{poster?<img src={poster} alt="" draggable={false}/>:<UiIcon name={video?'film':'image'} size={20}/>}
+  {src?<video src={src} controls autoPlay playsInline onLoadedMetadata={e=>onSize?.(e.currentTarget.videoWidth,e.currentTarget.videoHeight)}/>:<>{poster?<img src={poster} alt="" draggable={false}/>:<UiIcon name={video?'film':'image'} size={20}/>}
   {video&&play&&<button type="button" className="cplan-play" disabled={state==='loading'} aria-label={tr('content-planner.playFilm')} title={state==='failed'?tr('content-planner.filmNotFound'):tr('content-planner.playFilm')} onClick={e=>{e.stopPropagation();void start();}}><UiIcon name={state==='loading'?'hourglass':state==='failed'?'alert':'play'} size={16}/></button>}
   {video&&seconds!==null&&<span className="cplan-length">{clock(seconds)}</span>}
   {post.media.length>1&&<span className="cplan-count">{post.media.length}</span>}</>}
  </div>;
+}
+/** All pictures of one post in a row; a click shows one large. */
+export function Pictures({post,api}:{post:Post;api:PlannerApi}){
+ const [urls,setUrls]=useState<Record<number,string>>({}),[large,setLarge]=useState<number|null>(null),box=useRef<HTMLDivElement>(null),dialog=useRef<HTMLDialogElement>(null),key=post.media.map(m=>m.path+m.size).join();
+ useEffect(()=>{const el=box.current;if(!el)return;let live=true;const made:string[]=[];
+  const o=new IntersectionObserver(async e=>{if(!e.some(x=>x.isIntersecting))return;o.disconnect();for(let i=0;i<post.media.length&&live;i++){if(post.media[i].tidied||post.media[i].type.startsWith('video/'))continue;try{const url=URL.createObjectURL(await loadFile(api,post.id,i,()=>live));made.push(url);if(live)setUrls(u=>({...u,[i]:url}));}catch{/* its icon stays */}}},{rootMargin:'200px'});
+  o.observe(el);return()=>{live=false;o.disconnect();setUrls({});for(const u of made)URL.revokeObjectURL(u);};},[key]);
+ useEffect(()=>{if(large!==null&&!dialog.current?.open)dialog.current?.showModal();},[large]);
+ return <div ref={box} className="cplan-pictures">{post.media.map((m,i)=><button key={i} type="button" disabled={!urls[i]} title={m.name} aria-label={m.name} onClick={()=>setLarge(i)}>{urls[i]?<img src={urls[i]} alt="" draggable={false}/>:<UiIcon name={m.type.startsWith('video/')?'film':'image'} size={20}/>}</button>)}
+  {large!==null&&<dialog ref={dialog} className="cplan-large" aria-label={post.media[large].name} onClose={()=>setLarge(null)} onClick={()=>dialog.current?.close()}><img src={urls[large]} alt={post.media[large].name}/></dialog>}</div>;
 }

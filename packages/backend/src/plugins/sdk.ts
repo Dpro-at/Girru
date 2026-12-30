@@ -163,6 +163,13 @@ export interface ExtensionApi {
       payload?: import('../services/notification-service.js').NoticePayload;
     }): Promise<import('../services/notification-service.js').PublicNotice>;
 
+    /**
+     * AGENT-SCHEDULE-01: a message from the main agent in this app's own fixed chat with the person (made on first use).
+     * No model runs. `code` names what happened; `posts` are ids the app's chat card shows; `detail` is read by the model only.
+     * Same `key` = the newest message is replaced while nobody answered it.
+     */
+    chatNews(news: { userId: string; code: string; text?: string; title?: string; posts?: string[]; count?: number; total?: number; detail?: string; key?: string }): Promise<{ conversationId: string }>;
+
     /** Change or take away one of this app's own cards. */
     updateCard(userId: string, id: string, change: { title?: string; body?: string; progress?: { value: number | null; label?: string }; withdraw?: boolean }): Promise<import('../services/notification-service.js').PublicNotice>;
 
@@ -196,6 +203,10 @@ export interface ExtensionApi {
  * Create Extension SDK API instance
  * SECURITY: extensionDir parameter added for path validation (H-04)
  */
+/** The app's own name from its manifest, for the chat it writes news into. */
+function appName(dir: string): string | null {
+  try { const name = JSON.parse(readNonDatabaseFileSync(extensionResourcePath(dir, 'agentplayer.plugin.json'), 'utf-8') as string).name; return typeof name === 'string' && name.trim() ? name.trim().slice(0, 80) : null; } catch { return null; }
+}
 export function createExtensionApi(
   extensionId: string,
   fastify: FastifyInstance,
@@ -700,6 +711,11 @@ export function createExtensionApi(
       async card(card) {
         const { createNotice } = await import('../services/notification-service.js');
         return createNotice({ ...card, source: `app:${extensionId}` }, 'app');
+      },
+
+      async chatNews(news) {
+        const { appNews } = await import('../services/chat-news.js');
+        return appNews(extensionId, appName(extensionDir) ?? extensionId, news);
       },
 
       async updateCard(userId, id, change) {

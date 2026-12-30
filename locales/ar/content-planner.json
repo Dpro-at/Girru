@@ -426,5 +426,14 @@
   "notRewritten_two": "مسودتان ({count}) بقيت بنصك، لأن الوكيل لم يجب.",
   "notRewritten_few": "{count} مسودات بقيت بنصك، لأن الوكيل لم يجب.",
   "notRewritten_many": "{count} مسودة بقيت بنصك، لأن الوكيل لم يجب.",
-  "notRewritten_other": "{count} مسودة بقيت بنصك، لأن الوكيل لم يجب."
+  "notRewritten_other": "{count} مسودة بقيت بنصك، لأن الوكيل لم يجب.",
+  "approveFor": "موافقة لـ {name}",
+  "skip": "تخطَّ",
+  "isSignedOutOn": "حساب {name} مسجَّل الخروج في {platform}.",
+  "filmIsNotThere": "ملف الفيديو لم يعد موجودًا.",
+  "yourTurnByHand": "دورك الآن: انشره بيدك",
+  "postedAndLookedAt": "نُشر. فُتح الرابط وتم التأكد منه.",
+  "yesOpensNext": "موافقتك تفتح التالي",
+  "postOf": "المنشور {n} من {all}",
+  "lookThroughThem": "مرّ عليها"
 }

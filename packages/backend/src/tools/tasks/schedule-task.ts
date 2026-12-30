@@ -8,7 +8,7 @@ import { currentChatRun } from '../../services/chat-run-context.js';
 import { all, sql } from '../../repositories/sql-steps.js';
 import { autoOwnerTurn } from '../board/board-suggest.js';
 
-const OPS = ['create', 'list', 'change', 'pause', 'resume', 'stop'];
+const OPS = ['create', 'list', 'change', 'pause', 'resume', 'stop', 'quiet'];
 const ok = (text: string, details?: Record<string, unknown>): ToolResult => ({ content: [{ type: 'text', text }], ...(details ? { details } : {}) });
 const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text }], error: text });
 
@@ -19,7 +19,7 @@ async function agentNamed(name: string): Promise<string | undefined> {
 
 export const scheduleTaskTool: Tool = {
   name: 'schedule_task',
-  description: 'Remember and do something again and again for the owner: "every Thursday at 9 do this", "publish something every day". create makes a task on the board that an agent does at each time; what it did is written back into this chat. list shows everything that repeats, reminders too; change (another time), pause, resume and stop take an id from list. Use it only when the owner asked for it. To only remind the owner use create_reminder; for a rule about how agents work use rule_suggest. Work runs while Girru is open on this computer, with the same approvals as always.',
+  description: 'quiet: the owner tells you in this chat to stop or to leave them alone; nothing more is written or started here until they write again. Remember and do something again and again for the owner: "every Thursday at 9 do this", "publish something every day". create makes a task on the board that an agent does at each time; what it did is written back into this chat. list shows everything that repeats, reminders too; change (another time), pause, resume and stop take an id from list. Use it only when the owner asked for it. To only remind the owner use create_reminder; for a rule about how agents work use rule_suggest. Work runs while Girru is open on this computer, with the same approvals as always.',
   selfOnly: true,
   input_schema: { type: 'object', properties: {
     operation: { type: 'string', enum: OPS },
@@ -35,7 +35,7 @@ export const scheduleTaskTool: Tool = {
     if (!OPS.includes(op)) return fail(`operation must be one of ${OPS.join(', ')}.`);
     const auto = await autoOwnerTurn(context);
     if (!auto) return fail('Not here: only in the owner\'s own chat in Auto. The owner sets schedules in Runs › Scheduled.');
-    if (op !== 'list' && currentChatRun()?.ownerTyped !== true) return fail('Not changed: only in the reply to a message the owner wrote, never from work that started by itself. Tell the owner; when they answer, you can set it.');
+    if (op !== 'list' && currentChatRun()?.ownerTyped?.() !== true) return fail('Not changed: only in the reply to a message the owner wrote, never from work that started by itself. Tell the owner; when they answer, you can set it.');
     const S = await import('../../services/scheduled-tasks.js');
     const { BoardError } = await import('../../services/task-board.js');
     try {
@@ -48,6 +48,10 @@ export const scheduleTaskTool: Tool = {
         if (typeof p.agent === 'string' && p.agent.trim() && !(agentId = await agentNamed(p.agent))) return fail(`Not set: no team agent named "${p.agent}".`);
         const made = await S.scheduleTask(auto.ownerId, { instructions: p.instructions, every: p.every, at: p.at, ...(p.weekday !== undefined ? { weekday: p.weekday } : {}), ...(agentId ? { agentId } : {}) }, auto.conversationId);
         return ok(`Set: ${S.whenText(made.schedule.every, made.schedule.at, made.schedule.weekday)}. Next: ${new Date(made.schedule.nextRun).toLocaleString('sv-SE').slice(0, 16)}. Id task:${made.cardId}. What each run did is written into this chat. It runs while Girru is open.`, { cardId: made.cardId, boardId: made.boardId });
+      }
+      if (op === 'quiet') {
+        await (await import('../../services/chat-quiet.js')).setChatQuiet(auto.conversationId, true);
+        return ok('Quiet: after this reply nothing more is written or started in this chat until the owner writes again. Repeating tasks of this chat wait too; reminders still come. Say so in one short sentence and stop working.');
       }
       if (typeof p.id !== 'string') return fail('id is required (take it from list).');
       if (op === 'change' && p.every === undefined && p.at === undefined && p.weekday === undefined) return fail('change needs every, at or weekday.');

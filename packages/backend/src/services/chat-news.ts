@@ -6,6 +6,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { orderedId } from '../repositories/ordered-id.js';
 import { all, one, run, sql, type Step } from '../repositories/sql-steps.js';
+import { isChatQuiet } from './chat-quiet.js';
 import { createConversationStep, findConversation, type TurnPart } from '../repositories/chat-conversations.js';
 
 export type NewsPart = Extract<TurnPart, { kind: 'news' }>;
@@ -63,4 +64,19 @@ export async function appChat(userId: string, app: string, title: string): Promi
     yield* createConversationStep(userId, { title, agentId: agent }, id);
   });
   return id;
+}
+
+const CODE = /^[a-z][a-z0-9_-]{0,39}$/, POST = /^[A-Za-z0-9_-]{1,80}$/;
+/** News of an installed app, only ever into that app's own chat with that person. */
+export async function appNews(app: string, title: string, n: { userId: string; code: string; text?: string; title?: string; posts?: string[]; count?: number; total?: number; detail?: string; key?: string }): Promise<{ conversationId: string; quiet?: true }> {
+  const whole = (v: unknown) => v === undefined || (Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) <= 100_000);
+  if (typeof n?.userId !== 'string' || !CODE.test(String(n.code)) || !whole(n.count) || !whole(n.total)
+    || (n.posts !== undefined && (!Array.isArray(n.posts) || n.posts.length > 60 || n.posts.some((id) => typeof id !== 'string' || !POST.test(id))))
+    || [n.text, n.title, n.detail, n.key].some((v) => v !== undefined && typeof v !== 'string')) throw new Error('chat_news_invalid');
+  if (!await sql().read(one('SELECT id FROM users WHERE id = ?', n.userId))) throw new Error('chat_news_no_person');
+  const conversationId = await appChat(n.userId, app, title);
+  // The owner wrote "stop" there: nothing is written; the app keeps its news and tells it when they write again.
+  if (await isChatQuiet(conversationId)) return { conversationId, quiet: true };
+  await postNews({ userId: n.userId, conversationId, part: { from: app, code: n.code, ...(n.title ? { title: n.title.slice(0, 200) } : {}), ...(n.posts?.length ? { posts: n.posts } : {}), ...(n.count !== undefined ? { count: n.count } : {}), ...(n.total !== undefined ? { total: n.total } : {}) }, text: n.text ?? '', ...(n.detail ? { detail: n.detail } : {}), ...(n.key ? { key: `${app}:${n.key}` } : {}) });
+  return { conversationId };
 }

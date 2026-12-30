@@ -13,7 +13,7 @@ import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
 import { ChatStoreCard } from './ChatStoreCard';
-import { ChatPlannerCard } from './ChatPlannerCard';
+import { ChatPlannerCard, useTellPlannerCards } from './ChatPlannerCard';
 import { ChatVoiceSetupCard } from './ChatVoiceSetupCard';
 import type { ChoiceAsk, StoreSuggestion, VoiceSetupOffer, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
@@ -674,6 +674,7 @@ export function StoreCards({ items, query = '' }: { items: readonly StoreSuggest
 /** Content Planner (board P9): the posts this reply wrote, approved here by the owner's press. */
 export function PlannerPosts({ ids }: { ids: readonly string[] }) {
   const { storeClient, onOpenPlannerPost } = useContext(MomentsContext);
+  useTellPlannerCards();
   return ids.length && storeClient && onOpenPlannerPost ? <ChatPlannerCard client={storeClient} ids={ids} onOpen={onOpenPlannerPost}/> : null;
 }
 

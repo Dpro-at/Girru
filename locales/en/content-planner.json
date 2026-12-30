@@ -362,5 +362,14 @@
   "makeDrafts_one": "Make {count} draft",
   "makeDrafts_other": "Make {count} drafts",
   "notRewritten_one": "{count} draft kept your own text, because the agent did not answer.",
-  "notRewritten_other": "{count} drafts kept your own text, because the agent did not answer."
+  "notRewritten_other": "{count} drafts kept your own text, because the agent did not answer.",
+  "approveFor": "Approve for {name}",
+  "skip": "Skip",
+  "isSignedOutOn": "{name} is signed out on {platform}.",
+  "filmIsNotThere": "The film file is not there any more.",
+  "yourTurnByHand": "Your turn: post it by hand",
+  "postedAndLookedAt": "Posted. The link was opened and checked.",
+  "yesOpensNext": "Your yes opens the next one",
+  "postOf": "Post {n} of {all}",
+  "lookThroughThem": "Look through them"
 }

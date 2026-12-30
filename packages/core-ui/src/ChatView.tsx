@@ -315,6 +315,8 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   };
 
   const lastUser = [...s.turns].reverse().find(t => t.role === 'user');
+  // News Girru wrote is not an answer: a question above it stays open.
+  const lastReplyAt = s.turns.length - 1 - Math.max(0, [...s.turns].reverse().findIndex(t => !isNews(t)));
   const agentName = s.agents.find(a => a.id === (meetingMeta ? s.replyAgent || s.agentId : s.agentId))?.name;
   const who = whoAnswers(s.model, s.models);
   const activeConv = s.conversations.find(c => c.id === s.activeId);
@@ -790,9 +792,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
           ? <AutoLine key={t.key} turn={t}/>
           : t.role === 'user'
           ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
-          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} /* One reply per run: the saved copy takes the live one's place without closing what is open in it. */ key={t.runId ? `reply:${t.runId}` : t.key} turn={t} company={companyModel(t.model ?? (t.status === 'running' || isCompanyCode(t.code) ? answering : ''), s.models)} problem={client && owner && i === s.turns.length - 1 && isCompanyCode(t.code) ? retry => <CompanyProblemCard client={client} code={t.code as ProviderCode} company={companyParts(t.model ?? '')?.company ?? companyOf.id} name={companyModel(t.model ?? '', s.models)?.name ?? companyOf.name} phone={phone} onOther={otherModel} onRetry={retry} waiting={companyReady}/> : undefined} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
-            projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
-            offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
+          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} /* One reply per run: the saved copy takes the live one's place without closing what is open in it. */ key={t.runId ? `reply:${t.runId}` : t.key} turn={t} company={companyModel(t.model ?? (t.status === 'running' || isCompanyCode(t.code) ? answering : ''), s.models)} problem={client && owner && i === lastReplyAt && isCompanyCode(t.code) ? retry => <CompanyProblemCard client={client} code={t.code as ProviderCode} company={companyParts(t.model ?? '')?.company ?? companyOf.id} name={companyModel(t.model ?? '', s.models)?.name ?? companyOf.name} phone={phone} onOther={otherModel} onRetry={retry} waiting={companyReady}/> : undefined} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === lastReplyAt} onRetry={lastUser && !isNews(t) ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
+            projectCard={owner && i === lastReplyAt ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
+            offerCard={owner && client && i === lastReplyAt ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
             onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onOpenCard={owner ? onOpenCard : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
@@ -1210,8 +1212,8 @@ function AssistantTurn({ turn, company, problem, last, onRetry, writer, writerDe
         {projectAsk && projectCard?.(projectAsk)}
         {proposals}
         {recovery}
-        <TurnFooter text={answerText || turn.content} ms={turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
-          onAgain={last && turn.status === 'complete' ? onRetry : undefined}/>
+        <TurnFooter text={answerText || (isNews(turn) ? '' : turn.content)} ms={isNews(turn) ? null : turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
+          onAgain={last && turn.status === 'complete' && !isNews(turn) ? onRetry : undefined}/>
         {recall && <RecallPanel c={recall} turnKey={turn.key} onWrongPlace={onWrongPlace}/>}
       </>}
   </article>;
@@ -1350,11 +1352,28 @@ function useQuiet(turn: Turn, live: boolean): [boolean, number] {
   return [quiet, since];
 }
 
+/** News Girru wrote itself: what happened, in the owner's language; the run behind it is one click away. */
+const isNews = (t: Turn) => t.parts[0]?.kind === 'news';
+const NEWS_ICON: Record<string, UiIconName> = { ready: 'eye', working: 'hourglass', posted: 'check', needs: 'alert', due: 'clock', done: 'check', stopped: 'close', failed: 'alert' };
+function newsText(p: Extract<Part, { kind: 'news' }>): string {
+  const title = p.title ?? '', count = p.count ?? 0;
+  if (p.from === 'content-planner') return p.code === 'ready' ? tr('chat-moments.newsPostsReady', { count }) : p.code === 'working' ? tr('chat-moments.newsPostsWorking', { count, total: p.total ?? count }) : p.code === 'posted' ? tr('chat-moments.newsPostsOut', { count }) : p.code === 'due' ? tr('chat-moments.newsTimeToPost') : tr('chat-moments.newsPostsNeedYou');
+  if (p.from === 'reminder') return tr('chat-moments.newsReminder', { title });
+  if (p.from === 'schedule') return p.code === 'done' ? tr('chat-moments.newsTaskDone', { title }) : p.code === 'needs' ? tr('chat-moments.newsTaskNeedsYou', { title }) : p.code === 'stopped' ? tr('chat-moments.newsTaskStopped', { title }) : tr('chat-moments.newsTaskFailed', { title });
+  return title;
+}
+function NewsLine({ part }: { part: Extract<Part, { kind: 'news' }> }) {
+  const text = newsText(part), warn = part.code === 'needs' || part.code === 'failed';
+  return text ? <p className="chat-news" data-warn={warn || undefined}><UiIcon name={part.from === 'reminder' ? 'clock' : NEWS_ICON[part.code] ?? 'info'} size={14}/><b dir="auto">{text}</b>
+    {part.chatId && <button type="button" className="chat-store-btn" onClick={() => window.dispatchEvent(new CustomEvent('girru:open-place', { detail: { place: 'chat', id: part.chatId } }))}><UiIcon name="message" size={12}/>{tr('chat-moments.newsOpenItsChat')}</button>}</p> : null;
+}
+
 function PartView({ part, live = false, last = false }: { part: Part; live?: boolean; last?: boolean }) {
   if (part.kind === 'text') return part.text ? <div className="chat-prose turn-text md-host"><Markdown text={meetingSummaryText(part.text) ?? part.text}/></div> : null;
   if (part.kind === 'reasoning') return part.text.trim() ? <Thinking part={part} live={live && last && part.endedAt === undefined}/> : null;
   if (part.kind === 'steer') return <SteerLine part={part}/>;
   if (part.kind === 'notice') return <NoticeCard part={part}/>;
+  if (part.kind === 'news') return <NewsLine part={part}/>;
   // AVATAR-MAKE-01: pictures the agent shows, read from the chat like the owner's own, each with its name under it.
   if (part.kind === 'images') return part.images.length ? <div className="user-images reply-images">{part.images.map(img => <figure key={img.id}><ChatImage id={img.id} name={img.name}/><figcaption dir="auto">{img.name}</figcaption></figure>)}</div> : null;
   if (part.kind === 'voice') return null;

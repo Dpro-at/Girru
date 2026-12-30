@@ -213,5 +213,18 @@
   "restoredFiles_one": "file is",
   "restoredFiles_other": "files are",
   "noModelSet": "no model is set",
-  "modelUnavailable": "its model is not available"
+  "modelUnavailable": "its model is not available",
+  "newsPostsReady_one": "{count} post waits for you",
+  "newsPostsReady_other": "{count} posts wait for you",
+  "newsPostsWorking": "{count} of {total} posts are ready",
+  "newsPostsOut_one": "Posted",
+  "newsPostsOut_other": "{count} posts are out",
+  "newsTimeToPost": "Time to post",
+  "newsPostsNeedYou": "This needs you",
+  "newsReminder": "Reminder: {title}",
+  "newsTaskDone": "“{title}” is done",
+  "newsTaskNeedsYou": "“{title}” needs you",
+  "newsTaskStopped": "“{title}” was stopped",
+  "newsTaskFailed": "“{title}” did not finish",
+  "newsOpenItsChat": "Open its chat"
 }

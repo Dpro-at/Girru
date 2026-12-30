@@ -144,7 +144,7 @@ test('New project shows only the folder; the project\'s settings keep name, desc
   const editPart = body.slice(body.indexOf('{id && <>'));
   for (const s of ['<span>Name</span>', '<span>Description</span>', 'Departments', 'Who may read it', '<span>Folders', '<span>Variables']) assert.ok(editPart.includes(s), s);
   assert.match(body, /controller\.proposeProject\(\{ folder: main \}\)/, 'a new project is the folder\'s proposal');
-  assert.match(src('ChatView.tsx'), /projectCard=\{owner && i === s\.turns\.length - 1 \? \(a => <ProjectProposalCard controller=\{controller\} ask=\{a\}\/>\) : undefined\}/);
+  assert.match(src('ChatView.tsx'), /projectCard=\{owner && i === lastReplyAt \? \(a => <ProjectProposalCard controller=\{controller\} ask=\{a\}\/>\) : undefined\}/);
 });
 
 test('the built-in skill tells agents when and how to propose a project', () => {

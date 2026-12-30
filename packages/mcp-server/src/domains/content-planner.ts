@@ -10,6 +10,7 @@ const OPS:Record<string,[string,string[],string[]]>={
  save_post:['planner_save_post',['id','revision','account','title','body','format','files','day','time','zone','topic','note','source'],[]],
  check_double:['planner_check_double',['account','id','body','files'],['account']],
  ask_review:['planner_ask_review',['id'],['id']],
+ progress:['planner_progress',['done','total'],['done','total']],
  handoff:['planner_handoff',['id'],['id']],
  record_result:['planner_record_result',['id','revision','result','link','detail'],['id','revision','result']],
  history:['planner_history',['id'],['id']],
@@ -25,6 +26,7 @@ const PROPERTIES:Record<string,Record<string,unknown>>={
  id:S(64,'Id of the post, account, platform or note. With save_*: only to change one.'),account:S(64,'Account id from overview.'),platform:S(64,'Platform id from overview.'),
  from:S(10,'YYYY-MM-DD.'),to:S(10,'YYYY-MM-DD.'),days:{type:'integer',minimum:1,maximum:92},limit:{type:'integer',minimum:1,maximum:100},search:S(200),unplanned:{type:'boolean',description:'calendar: only posts without a day.'},
  accounts:L('calendar: only these account ids.'),platforms:L('calendar: only these platform ids.'),statuses:L('calendar: only these states.',STATES),formats:L('calendar: only these formats.',FORMATS),
+ done:{type:'integer',minimum:0,maximum:500,description:'progress: how many posts are ready so far.'},total:{type:'integer',minimum:1,maximum:500,description:'progress: how many you prepare now.'},
  revision:{type:'integer',minimum:1,description:'save_post: the revision you read. record_result: the one handoff gave.'},title:S(300),body:S(65000,'The whole text of the post, or the note.'),format:{type:'string',enum:FORMATS},
  files:{type:'array',maxItems:10,items:{type:'string',maxLength:4096},description:'Full paths of pictures or films on this computer. They are linked, not copied.'},
  day:S(10,'YYYY-MM-DD.'),time:S(5,'HH:MM in the time zone.'),zone:S(64,'For example Europe/Vienna.'),topic:S(200),note:S(8000,'For the owner; never posted.'),source:S(2000),
@@ -37,7 +39,7 @@ const PROPERTIES:Record<string,Record<string,unknown>>={
 };
 export const CONTENT_PLANNER_TOOL={
  name:'content_planner',title:'Content Planner',
- description:'Owner-session only. The Content Planner app of Girru: social posts, accounts and platforms on this computer. Start with overview (accounts with their own strategy, platforms with what they can do, notes, what waits). Read: calendar, free_times, history (id), check_double (before writing). Change, only on the owner’s instruction: save_post (a draft for one account; give id and revision to change it), ask_review, save_account, save_platform, save_note, remove (kind, id; restore brings it back; nothing changes on the platform). handoff gives an APPROVED post for posting by hand; record_result writes down what really happened. No operation approves, sends or schedules a post: the owner approves in Girru, and changing a post takes the approval back. Never mix the voice or facts of two accounts. If a result is not certain, record unsure and do not post again.',
+ description:'Owner-session only. The Content Planner app of Girru: social posts, accounts and platforms on this computer. Start with overview (accounts with their own strategy, platforms with what they can do, notes, what waits). Read: calendar, free_times, history (id), check_double (before writing). Change, only on the owner’s instruction: save_post (a draft for one account; give id and revision to change it), ask_review, progress (done, total: one quiet card for the owner while you prepare several posts), save_account, save_platform, save_note, remove (kind, id; restore brings it back; nothing changes on the platform). handoff gives an APPROVED post for posting by hand; record_result writes down what really happened. No operation approves, sends or schedules a post: the owner approves in Girru, and changing a post takes the approval back. Never mix the voice or facts of two accounts. If a result is not certain, record unsure and do not post again.',
  inputSchema:{type:'object',properties:{operation:{type:'string',enum:Object.keys(OPS)},...PROPERTIES},required:['operation'],additionalProperties:false},
 } as const;
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);

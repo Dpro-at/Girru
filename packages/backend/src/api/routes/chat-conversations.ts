@@ -61,7 +61,7 @@ import { ProjectPathError, gitChanges, gitFileDiff, listFolder, readFolderFile, 
 import { MAX_AUDIO_BYTES, STT_LANGUAGES, SttError, languageFromWriting, sttSetup, transcribe, type SttLanguage } from '../../services/local-stt.js';
 import { QueuedTurnChangedError, acceptChatRun, approvalResultsSince, recoverChatRuns, recoverStaleRun, needsRecoveryReview, journalContext, finishChatRun, recoveryApprovalResults } from '../../repositories/chat-recovery.js';
 import { withChatRun, type ChatRunContext } from '../../services/chat-run-context.js';
-import { chatRuns, MAX_RUNNING_PER_USER, type RunEvent } from '../../services/chat-runs.js';
+import { chatRuns, holdsForeignText, MAX_RUNNING_PER_USER, type RunEvent } from '../../services/chat-runs.js';
 import { openSseStream } from '../../services/chat-sse.js';
 import { AUTO_MODEL } from '../../agent/execution/chat-turn.js';
 import { executeChatTurn } from '../../agent/public.js';
@@ -82,6 +82,7 @@ import { chatProgress, conversationCards, createChatCard, replyPlan } from '../.
 import { BoardError } from '../../services/task-board.js';
 import { addCardChat, cardContinueMessage } from '../../services/task-page.js';
 import { runDueCardSchedules, type CardRunOptions } from '../../services/card-schedules.js';
+import { isChatQuiet, isStopMessage, setChatQuiet } from '../../services/chat-quiet.js';
 import { isNewsRun, newsForModel, postNews } from '../../services/chat-news.js';
 import { notify as notifyOwner } from '../../services/notification-service.js';
 import { ChatMemoryError, conversationMemories, rememberFromChat } from '../../services/chat-memory.js';
@@ -357,6 +358,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (refused) return refused;
   // AUTO-CONTINUE-01: a turn the owner started (not an automatic continuation) starts a fresh count and lifts a Stop.
   if (!b.runId.startsWith('auto-')) { autoChain.delete(c.id); autoHalted.delete(c.id); autoLastReminder.delete(c.id); autoStuck.delete(c.id); }
+  // The owner writes: a chat they silenced speaks again, and the word "stop" silences it with everything it started.
+  if (t.ownerTyped && t.role === 'owner' && !holdsForeignText(c.id, t.message)) { if (isStopMessage(t.message)) await silenceChat(c.id); else await setChatQuiet(c.id, false); }
   // CHAT-GAPS-01: the message's images (already saved with this chat) are kept on it and go to the model.
   const images = (t.images ?? []).map((id) => readChatImage(c.id, id)).filter((x): x is NonNullable<typeof x> => !!x);
   // CHAT-VOICE-01: a voice message keeps its recording; its text is the message.
@@ -383,7 +386,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const state = checkpointFolder ? await snapshotState(checkpointFolder).catch(() => 'blocked' as const) : null;
   const before = state === 'blocked' ? null : state;
   starting.delete(b.runId);
-  const runContext: ChatRunContext = { runId: b.runId, conversationId: c.id, ...(t.ownerTyped && t.role === 'owner' ? { ownerTyped: true as const } : {}), ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
+  const runContext: ChatRunContext = { runId: b.runId, conversationId: c.id, ...(t.ownerTyped && t.role === 'owner' && !holdsForeignText(c.id, t.message) ? { ownerTyped: () => chatRuns.get(b.runId)?.onlyOwner === true } : {}), ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
     chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
@@ -459,7 +462,7 @@ export async function sendScheduled(userId: string, sessionId: string, message: 
   await ensureChatRecovery();
   const c = await findConversation(userId, sessionId);
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', userId);
-  if (!c || c.archived || !user || user.status !== 'active' || user.role !== 'owner' || chatRuns.activeFor(c.id)) return false;
+  if (!c || c.archived || !user || user.status !== 'active' || user.role !== 'owner' || chatRuns.activeFor(c.id) || await isChatQuiet(c.id)) return false;
   try { await assertMeetingWriter(userId,c.id,c.agentId); } catch(error) { if(error instanceof MeetingError)return false; throw error; }
   let report;try{report=await admitReportRun(userId,sessionId,runKey.slice(0,128),true);}catch{return false;}
   if(report&&isBoardReport(report.row)){try{await captureBoardReport(userId,report.row.id,runKey.slice(0,128),true);return true;}catch{await finishReportRun(userId,sessionId,runKey.slice(0,128),'failed').catch(()=>null);return false;}}
@@ -681,6 +684,7 @@ const lastReply = (messages: readonly ConversationMessage[]) => [...messages].re
 /** The one gate every automatic start in a chat passes (continue, wake): nothing waits for the owner there — no queued
  *  message, no approval pending or decided-but-not-run, no question with buttons in the last reply. False = leave it. */
 async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice = true): Promise<boolean> {
+  if (await isChatQuiet(c.id)) return false;
   if (c.queued?.length) return false;
   if (await q.one("SELECT id FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status IN ('pending','approved') LIMIT 1", userId, c.id)) return false;
   if (!checkChoice) return true;
@@ -689,6 +693,11 @@ async function nothingWaitsForOwner(userId: string, c: Conversation, checkChoice
   return !(last?.parts ?? []).some((p) => p.kind === 'tools' && p.calls.some(waitsOnOwner));
 }
 /** True while something in that chat waits for the owner's answer. */
+/** "Stop" in words: the running reply, its helpers and coding apps end; nothing starts or writes here until the owner writes again. */
+async function silenceChat(conversationId: string): Promise<number> {
+  await setChatQuiet(conversationId, true); haltAutoContinue(conversationId);
+  return stopDelegations(conversationId) + stopCodingRuns(conversationId);
+}
 export async function waitsForOwner(userId: string, conversationId: string): Promise<boolean> { const c = await findConversation(userId, conversationId); return !!c && !await nothingWaitsForOwner(userId, c); }
 export async function continueOpenPlan(userId: string, role: string, conversationId: string, runId: string, status: string): Promise<TurnStart | null> {
   if (status !== 'complete' || role !== 'owner' || autoHalted.has(conversationId)) return null;
@@ -737,7 +746,7 @@ export async function runCardFromChat(ownerId: string, originId: string, cardId:
   if (!card) return { ok: false, reason: 'no such card on the owner\'s boards' };
   // A card's own chat never starts further cards (no chains of card runs); a stopped chat starts nothing.
   if (cardRunOrigin.has(originId) || await q.one('SELECT card_id FROM board_card_chats WHERE conversation_id = ? LIMIT 1', originId)) return { ok: false, reason: 'a card run cannot start another card' };
-  if (autoHalted.has(originId)) return { ok: false, reason: 'the owner stopped this chat' };
+  if (autoHalted.has(originId) || await isChatQuiet(originId)) return { ok: false, reason: 'the owner stopped this chat' };
   if (pendingCardRuns.has(cardId) || [...cardRunOrigin.values()].some((v) => v.cardId === cardId)) return { ok: false, reason: 'this card is already running' };
   // The same limit as cards started by themselves, counting runs being started now.
   if ([...cardRunOrigin.keys()].filter((chat) => chatRuns.activeFor(chat)).length + pendingCardRuns.size >= CARD_AUTOSTART_MAX) return { ok: false, reason: `at most ${CARD_AUTOSTART_MAX} cards run at once; wait for one to finish` };
@@ -805,7 +814,7 @@ export async function wakeParentChat(userId: string, role: string, conversationI
   if (!c || !parentId || chatRuns.activeFor(c.id)) return null;
   cardRunOrigin.delete(conversationId);
   const p = await findConversation(userId, parentId);
-  if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id) || p.queued?.length) return null;
+  if (!p || (p.mode ?? 'auto') !== 'auto' || autoHalted.has(p.id) || p.queued?.length || await isChatQuiet(p.id)) return null;
   // Ids only: titles are written by agents and never go into an automatic turn's text.
   const how = status === 'complete' ? 'finished' : 'stopped with an error';
   const note = card
@@ -1038,6 +1047,8 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     if (b.projectId !== undefined && await folderFixed(caller(request), request.params.id!, b.projectId)) return reply.code(409).send({ code: 'folder_fixed', error: 'This chat already worked in its folder. Continue in another folder starts a new chat there.' });
     if (b.queued !== undefined && new Set(b.queued.map((item: { key: string }) => item.key)).size !== b.queued.length) return bad(reply, 'queued keys must be unique');
     const c = await patchConversation(caller(request), request.params.id!, { title: cleanTitle(b.title), pinned: b.pinned, projectId: b.projectId, model: b.model, archived: b.archived, mode: b.mode, thinking: b.thinking, queued: b.queued === undefined ? undefined : await queuedSafe(caller(request), request.params.id!, b.queued) });
+    // "Stop" written while it works does not wait in the line behind the work it should end.
+    if (c && (request as any).chatUserRole === 'owner' && b.queued?.some((x: { text: string }) => isStopMessage(x.text))) { await silenceChat(c.id); chatRuns.activeFor(c.id)?.requestStop(); }
     return c ? { conversation: c } : notFound(reply);
   });
 
@@ -1520,7 +1531,9 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const b: any = request.body;
     if (!b || typeof b !== 'object' || Object.keys(b).some((k) => k !== 'message') || typeof b.message !== 'string' || !b.message.trim() || b.message.length > 4000) return bad(reply, 'Body must be { message } (1-4000 characters)');
     const text = (await vaultSecretsInText(run.userId, run.sessionId, b.message.trim())).text;
-    return run.steer(text) ? { ok: true } : reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' });
+    // "Stop" while it works ends the reply at once; the word itself comes back as the next message.
+    if (isStopMessage(text)) { const ok = run.steer(text, true); await silenceChat(run.sessionId); run.requestStop(); return ok ? { ok: true } : reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' }); }
+    return run.steer(text, true) ? { ok: true } : reply.code(409).send({ error: 'The reply has ended', code: 'run_ended' });
   });
 
   fastify.post('/api/chat/runs/:runId/stop', async (request: Req, reply) => {
