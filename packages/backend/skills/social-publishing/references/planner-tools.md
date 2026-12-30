@@ -24,6 +24,9 @@ No tool approves or sends a post. If a tool answers that a post needs the owner'
 - `planner_save_post` names posts that look the same. Look at them before you go on.
 - Files are linked by their full path, not copied. If a file is missing, tell the owner; do not swap in another one.
 - Record `unsure` when you do not know. It protects against a second post. Record `stopped` when the platform refused, and `signed_out` when it asks who the owner is.
+- Give `planner_record_result` the `revision` that `planner_handoff` gave you. An older one is refused, because the text or the account changed since.
+- Record `scheduled` only when you saw the post in the platform's own queue, and write where, with day and time. After `unsure` only the owner says that it is not out.
+- `planner_handoff` waits until the owner confirmed who is signed in, and it is refused for a post that is already scheduled or may be out. Taking an approval back in Girru does not remove anything on the platform.
 - In a Girru chat the owner sees each post you save as a card with Approve, Edit and Not now. Do not repeat the whole text below it, and never say a post is approved because you asked.
 - A paused account takes no handover. Do not switch it back on yourself.
 - A finished film becomes one draft for each account: check for a double, read each account's strategy, take its next free time, then save.
