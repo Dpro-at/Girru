@@ -2,6 +2,7 @@ import type React from 'react';
 import {COMPUTER_JOINED_EVENT} from './JoinBring';
 import {useEffect, useRef, useState} from 'react';
 import type {SessionClient} from './session';
+import {GoogleMark} from './GoogleMark';
 import {Sheet} from './desktop-ui';
 import {QrImage} from './PhonePairing';
 import {UiIcon} from './ui-icons';
@@ -214,12 +215,12 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
     {/* Mohamed, 2026-11-11: never ask for a name here; the computer registers with its own name (renamed later in Computers). */}
     {needsLink ? <>
       {link.ready ? <><p>{tr('computer-join.googleConfirmedItIsYou')}</p><GoogleLinkConfirm link={link} label={tr('computer-join.addThisComputer')}/></>
-        : <button type="button" className="primary" disabled={link.busy || status?.desktopAvailable === false} onClick={() => void link.start()}>{link.busy ? tr('computer-join.waitingForGoogle') : tr('computer-join.continueWithGoogle')}</button>}
+        : <button type="button" className="primary google-button" disabled={link.busy || status?.desktopAvailable === false} onClick={() => void link.start()}><GoogleMark/>{link.busy ? tr('computer-join.waitingForGoogle') : tr('computer-join.continueWithGoogle')}</button>}
       {link.started && <button type="button" className="link-button" onClick={link.cancel}>{tr('computer-join.cancel')}</button>}
       {link.notice && !link.ready && <p role="status">{link.notice}</p>}
     </> : linkedAt && !status?.mapping && !flow ? <p role="status">{tr('computer-join.googleIsLinkedAddingThis')}</p>
     : verify ? <div className="computer-join-code"><label className="phone-field"><span>{tr('computer-join.codeFromYourAuthenticatorApp')}</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void finish(current.current, {...verify, code: code.trim()})}>{tr('computer-join.continue')}</button></div>
-      : <button type="button" className="primary" disabled={busy || !!flow || status === null || status?.desktopAvailable === false} onClick={() => void start()}>{flow ? tr('computer-join.waitingForGoogle') : tr('computer-join.continueWithGoogle')}</button>}
+      : <button type="button" className="primary google-button" disabled={busy || !!flow || status === null || status?.desktopAvailable === false} onClick={() => void start()}><GoogleMark/>{flow ? tr('computer-join.waitingForGoogle') : tr('computer-join.continueWithGoogle')}</button>}
     {(status === null || status?.desktopAvailable === false) && <p role="status">{tr('computer-join.openTheGirruAppOn')}</p>}
     {flow && <button type="button" className="link-button" onClick={() => { void call(client, root + '/flow/cancel', {flowId: flow.flowId, clientNonce: flow.clientNonce}).catch(() => {}); setFlow(null); }}>{tr('computer-join.cancel')}</button>}
     {notice && <p role="status">{notice}</p>}{unlock}

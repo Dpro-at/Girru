@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {isNarrowWindow, useOnNarrowWindow} from './window-size';
 import {createPortal} from 'react-dom';
+import {GoogleMark} from './GoogleMark';
 import type {SessionClient} from './session';
 import type {ComputerAttempt} from './computer-contract.js';
 import {COMPUTERS_CHANGED, useComputerOverview, computerStateLabel} from './ComputerDevices';
@@ -260,13 +261,11 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
         <UiIcon name={state.icon} size={18}/>
         <span className="computer-task-text"><b>{state.title}</b><small>{state.text}</small></span>
         <span className="computer-task-actions">
-          {stand === 'signed-out' && <button type="button" className="primary" onClick={() => setLinking(true)}>{tr('computers-section.signInAgain')}</button>}
-          {stand === 'alone' && <button type="button" onClick={() => setLinking(true)}>{tr('computers-section.linkThisComputer')}</button>}
+          {stand === 'signed-out' && <button type="button" className="primary google-button" onClick={() => setLinking(true)}><GoogleMark/>{tr('computers-section.signInAgain')}</button>}
+          {stand === 'alone' && <button type="button" className="google-button" onClick={() => setLinking(true)}><GoogleMark/>{tr('computers-section.linkThisComputer')}</button>}
           {canTry && <button type="button" onClick={tryAgain}>{tr('computers-section.tryAgain')}</button>}
-          {/* Any other refusal: signing in again always helps, so it is always offered. */}
-          {stand === 'unreachable' && <button type="button" onClick={() => setLinking(true)}>{tr('computers-section.signInAgain')}</button>}
-          {/* Recovery lives there, for a computer the account no longer accepts. */}
-          {(stand === 'signed-out' || stand === 'starting' && choose) && <button type="button" className={choose ? 'primary' : undefined} onClick={onAccount}>{tr('computers-section.settingsAccount')}</button>}
+          {/* Recovery lives there, for a computer the account no longer accepts. No connection is not a sign-in problem: Google is never asked for then. */}
+          {(stand === 'signed-out' || stand === 'unreachable' || stand === 'starting' && choose) && <button type="button" className={choose ? 'primary' : undefined} onClick={onAccount}>{tr('computers-section.settingsAccount')}</button>}
         </span>
       </div>}
     </div>;
