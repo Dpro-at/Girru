@@ -1,3 +1,4 @@
+import {getTranslator} from '../../i18n/index.js';
 import {storeHostApp,storeHostStatus,retireStoreHostApp} from '../../services/store-host-apps.js';
 import {q} from '../../repositories/sql-steps.js';
 import type {FastifyInstance} from 'fastify';
@@ -88,7 +89,7 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
  });
  app.get('/api/store/apps/content-planner/rewrite/:job',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;reply.header('Cache-Control','no-store');
-  return rewriteJob(request.authUser!.id,(request.params as {job:string}).job)??reply.code(404).send({code:'not_found',error:'Ask again.'});
+  return rewriteJob(request.authUser!.id,(request.params as {job:string}).job)??reply.code(404).send({code:'not_found',error:getTranslator('en')('server.notFound')});
  });
  app.get('/api/store',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;
