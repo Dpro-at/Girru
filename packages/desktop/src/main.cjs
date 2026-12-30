@@ -375,6 +375,8 @@ ipcMain.handle('dpro:choose-project-folders', async (event, options) => {
   if (origin !== appOrigin || !appOrigin.startsWith('http://127.0.0.1:')) return [];
   return folderPicker.choose(mainWindow, { multiple: options?.multiple !== false });
 });
+// Content Planner: the person picks the pictures or films of a post in the system chooser.
+ipcMain.handle('dpro:choose-media-files', event => fromVaultPage(event) ? folderPicker.chooseMedia(mainWindow) : []);
 // VAULT-01: Touch ID for the Vault (macOS) and locking it when the computer sleeps or locks.
 let vaultQuickNow = null;
 const vaultQuick = () => (vaultQuickNow ??= require('./vault-quick.cjs').createVaultQuick({ root: path.join(settingsDir(), 'vault-quick'), safeStorage: electron.safeStorage, systemPreferences: electron.systemPreferences }));

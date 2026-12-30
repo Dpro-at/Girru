@@ -1,0 +1,26 @@
+# Content Planner tools
+
+These tools exist when the Content Planner app is installed in Girru and the owner lets the agent use it. Without them, work with the calendar the owner already has.
+
+| Need | Tool |
+| --- | --- |
+| Accounts, voices, platforms, notes, what waits | `planner_overview` (read it first) |
+| Find or list posts | `planner_calendar` |
+| Open times of an account | `planner_free_times` |
+| Write or change a post | `planner_save_post` |
+| Ask the owner to look | `planner_ask_review` |
+| Text, file, account and page for an approved post | `planner_handoff` |
+| Scheduled, published, problem or unsure | `planner_record_result` |
+| Who changed or approved what | `planner_history` |
+| Add an account, page, group or channel and its strategy | `planner_save_account` |
+| Add a platform or correct what it can do | `planner_save_platform` |
+| Keep an idea | `planner_save_note` |
+| Take something off the planner or bring it back | `planner_remove` |
+
+No tool approves or sends a post. If a tool answers that a post needs the owner's yes, ask for review and stop there.
+
+- Send the `revision` you read when you change a post. If it is refused, read the post again and keep the other person's change.
+- `planner_save_post` names posts that look the same. Look at them before you go on.
+- Files are linked by their full path, not copied. If a file is missing, tell the owner; do not swap in another one.
+- Record `unsure` when you do not know. It protects against a second post.
+- A finished film sent to the planner starts as a draft.

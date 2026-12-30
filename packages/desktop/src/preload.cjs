@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('dproApp', {
       return () => ipcRenderer.removeListener('dpro:nabu-state', listener);
     },
   },
+  chooseMediaFiles: () => ipcRenderer.invoke('dpro:choose-media-files'),
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
   // VAULT-01: Touch ID for the Vault (macOS only; the app checks the page) and a sign when the computer sleeps.
   vault: {
