@@ -469,6 +469,7 @@ enum PhoneLook {
         ("ko", "한국어", "Korean"),
         ("ms", "Bahasa Melayu", "Malay"),
         ("pt-BR", "Português (Brasil)", "Portuguese (Brazil)"),
+        ("ru", "Русский", "Russian"),
         ("sw", "Kiswahili", "Swahili"),
         ("th", "ไทย", "Thai"),
         ("tr", "Türkçe", "Turkish"),
