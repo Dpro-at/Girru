@@ -5027,13 +5027,13 @@ html[data-desktop] .legal-consent { -webkit-app-region:no-drag; }
 .chat-planner-title { font-size:15px; }
 .chat-planner-post :is(header,footer), .chat-planner-info, .chat-planner-info span, .chat-planner-fact, .chat-planner-warn, .chat-planner-foot { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .chat-planner-info span { gap:5px; }
-.chat-planner-post header > span:last-child, .chat-planner-accounts button > span { margin-inline-start:auto; }
+.chat-planner-post header > span:last-child, .chat-planner-accounts button > span:last-child { margin-inline-start:auto; }
 .chat-planner-post :is(small,header bdi,header > span,footer > span), .chat-planner-accounts :is(bdi,span), .chat-planner-foot > span { font-size:12px; color:var(--muted); }
 .chat-planner-post footer { margin-block-start:auto; }
 .chat-planner-accounts { display:grid; gap:2px; margin-inline:-8px; }
-.chat-planner-accounts button { display:flex; align-items:center; gap:8px; padding:7px 8px; border:0; border-radius:8px; background:none; color:var(--text); font:inherit; font-size:13px; text-align:start; cursor:pointer; }
-.chat-planner-accounts button:hover { background:color-mix(in srgb,var(--text) 5%,transparent); }
-.chat-planner-accounts button[aria-pressed=true] { background:color-mix(in srgb,var(--text) 10%,transparent); }
+.chat-planner-card .chat-planner-post .chat-planner-accounts button { display:flex; align-items:center; gap:8px; padding:7px 8px; border:0; border-radius:8px; background:none; color:var(--text); font:inherit; font-size:13px; text-align:start; cursor:pointer; }
+.chat-planner-card .chat-planner-post .chat-planner-accounts button:hover { background:color-mix(in srgb,var(--text) 5%,transparent); }
+.chat-planner-card .chat-planner-post .chat-planner-accounts button[aria-pressed=true] { background:color-mix(in srgb,var(--text) 10%,transparent); }
 .chat-planner-post p { margin:0; font-size:13px; }
 .chat-planner-text { white-space:pre-wrap; overflow-wrap:anywhere; max-block-size:190px; overflow:auto; }
 .chat-planner-fact s { color:var(--muted); }
