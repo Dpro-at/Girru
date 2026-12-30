@@ -111,6 +111,8 @@ async function studioHost(ticket){
  if(!ticket)return options;
  // A16: for the owner the Avatar Voice tab is a picker of Girru's voice library; making and copying voices stay in Settings › Voice.
  options.voiceSettings=()=>send({operation:'open-voice-settings'});
+ // One finished film for the Content Planner; the owner picks the accounts there and nothing is sent.
+ options.sendFilm=(blob,name)=>send({operation:'send-film',blob,name});
  options.recordings=filmRecordings(token,ticket);
  const listeners=new Set(),changed=()=>{for(const l of listeners)try{l();}catch{}};
  options.userLibrary={scope:'dpro-owner',storage:{

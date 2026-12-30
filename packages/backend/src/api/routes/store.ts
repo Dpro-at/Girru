@@ -12,6 +12,8 @@ import {codeRuntimeStatus} from '../../services/code-runtime.js';
 import {genvrRuntimeStatus} from '../../services/genvr-runtime.js';
 import {addPrivateApp} from '../../services/private-apps.js';
 import {requestRestart} from '../restart-request.js';
+import {startRewrite,rewriteJob} from '../../services/planner-rewrite.js';
+import {AskAgentError} from '../../memory/ask-agent.js';
 
 import {
   AvatarSetError, avatarSetJob, listAvatarSets, previewAvatarSet, readAvatarSet, readAvatarSetPicture, startAvatarSetInstall,
@@ -77,6 +79,16 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   await q.run("INSERT INTO extension_configs(extension_id,enabled,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(extension_id) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP",id,value.enabled?1:0);
   if(!value.enabled){if(id==='call-center')await (await import('../../services/call-center-runtime.js')).stopCallCenterRuntime();retireStoreHostApp(id);if(id==='call-center')(await import('../../services/call-center-runtime.js')).retireCallCenterRuntime();}
   return {ok:true,enabled:value.enabled,restart:restart()?'auto':'manual'};
+ });
+ app.post('/api/store/apps/content-planner/rewrite',{config:{access:'owner'},bodyLimit:120_000},async(request,reply)=>{
+  if(!guard(request,reply))return;reply.header('Cache-Control','no-store');
+  if(!(await storeHostStatus('content-planner')).enabled)return reply.code(409).send({code:'app_not_ready'});
+  try{return {jobId:await startRewrite(request.authUser!.id,request.body)};}
+  catch(e){if(e instanceof AskAgentError)return reply.code(e.status).send({code:e.code,error:e.message});throw e;}
+ });
+ app.get('/api/store/apps/content-planner/rewrite/:job',{config:{access:'owner'}},async(request,reply)=>{
+  if(!guard(request,reply))return;reply.header('Cache-Control','no-store');
+  return rewriteJob(request.authUser!.id,(request.params as {job:string}).job)??reply.code(404).send({code:'not_found',error:'Ask again.'});
  });
  app.get('/api/store',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;

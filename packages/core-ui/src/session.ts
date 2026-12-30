@@ -1,6 +1,6 @@
 import { MIND_REACH_PATH, allowedMePrefs, mePrefsResponse, mindReachView } from './me-prefs-contract.js';
 import {marketingRoute,allowedMarketing,marketingResponse} from './marketing-contract.js';
-import {plannerRoute,allowedPlanner,plannerResponse} from './content-planner-contract.js';
+import {plannerRoute,allowedPlanner,plannerResponse,rewriteRoute,allowedRewrite,rewriteResponse} from './content-planner-contract.js';
 import {parseLegalPolicy,type LegalAcceptance} from './legal-policy-contract.js';
 import type {LegalConsentState} from './LegalConsent';
 import {googleAuthRoute,allowedGoogleAuth,googleAuthResponse} from './google-auth-contract.js';
@@ -144,6 +144,7 @@ function user(value: unknown): User {
 export function allowedRequest(method: string, path: string, body?: unknown): boolean {
   if(marketingRoute(path))return allowedMarketing(method,path,body);
   if(plannerRoute(path))return allowedPlanner(method,path,body);
+  if(rewriteRoute(path))return allowedRewrite(method,path,body);
   if(googleAuthRoute(path))return allowedGoogleAuth(method,path,body);
   if(computerRoute(path))return allowedComputer(method,path,body);
   if(path===VOICE_LIBRARY_PATH)return allowedVoiceLibrary(method,path,body);
@@ -272,6 +273,7 @@ function safeResponse(path: string, response: WireResponse): WireResponse {
 function projectResponse(path: string, response: WireResponse): WireResponse {
   if(marketingRoute(path))return {status:response.status,body:marketingResponse(path,response.status,response.body)};
   if(plannerRoute(path))return {status:response.status,body:plannerResponse(response.status,response.body)};
+  if(rewriteRoute(path))return {status:response.status,body:rewriteResponse(path,response.status,response.body)};
   if(path===VOICE_LIBRARY_PATH)return {status:response.status,body:voiceLibraryResponse(response.status,response.body)};
   if(gifRoute(path))return {status:response.status,body:gifResponse(path,response.status,response.body)};
   if(path===BROWSER_APP_PATH)return {status:response.status,body:browserAppResponse(response.status,response.body)};
@@ -731,7 +733,7 @@ export class SessionClient {
     } catch { if (epoch === this.#state.epoch) this.#reset('live', 'signed-out', 'unavailable'); return false; }
   }
   request = async (request: Request, signal?: AbortSignal): Promise<WireResponse> => {
-    if((marketingRoute(request.path)||plannerRoute(request.path))&&this.#state.user?.role!=='owner')throw new SessionFailure('blocked');
+    if((marketingRoute(request.path)||plannerRoute(request.path)||rewriteRoute(request.path))&&this.#state.user?.role!=='owner')throw new SessionFailure('blocked');
     if (!this.#token || this.#state.phase !== 'authenticated') throw new SessionFailure('blocked');
     // The public adapter transport cannot call login/logout or add arbitrary request fields.
     if (googleAuthRoute(request.path)&&!request.path.startsWith('/api/auth/google/link') || request.path === '/api/setup/status' || request.path === OWNER_SETUP_PATH || request.path === '/api/chat' || request.path === '/api/auth/login' || request.path === '/api/auth/logout' || Object.keys(request).some(k => !['method', 'path', 'body'].includes(k))) throw new SessionFailure('blocked');
