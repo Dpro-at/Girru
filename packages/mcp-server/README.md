@@ -37,6 +37,7 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `trading_practice` | Local paper trading practice | `read`, `start`, `order`, `step`, `stop`, `end` |
 | `workspace_apps` | Workspace applications | `list`, `store`, `read`, `add`, `disable`, `found`, `look`, `preview`, `import`, `channels`, `accounts`, `addons`, `catalogue` |
 | `workspace_store` | Store | `mine`, `home`, `search`, `app`, `updates`, `install`, `add_private`, `uninstall`, `setups`, `setup` (`add_setup` and `remove_setup` are refused: the owner adds and removes a Setup in the app) |
+| `content_planner` | Content Planner (the Store app must be added): social posts, accounts and platforms on this computer; needs a Content Planner version with the coding-app route. No operation approves or sends a post | `overview`, `calendar`, `free_times`, `save_post`, `check_double`, `ask_review`, `handoff`, `record_result`, `history`, `save_account`, `save_platform`, `save_note`, `remove` |
 | `agents` | Agents and team organization | `list`, `read`, `permissions`, `departments`, `rename_department`, `set_department`, `org`, `sub_agents`, `sub_agent_work`, `set_reports_to`, `add_sub_agent`, `files`, `file`, `write_file`, `chart`, `set_chart`, `setup_tools`, `suggest_team`, `propose_hire` |
 | `chats` | Chats (the chat sidebar) | `messages`, `send`, `list`, `projects`, `rename`, `pin`, `archive`, `move`, `set_mode`, `set_thinking`, `variables`, `status`, `pull_request`, `panel`, `set_panel`, `reply_as_voice` |
 | `workspace_approvals` | Approvals (read only) | `waiting`, `history`, `permissions`, `rules`, `coverage` |
@@ -224,7 +225,8 @@ Backend settings (environment of the backend): `SMALL_AGENT_MODEL` (default
 ## Setup
 
 1. Girru backend running locally. Ollama and the configured local model are required only for small-helper delegation, not ordinary workspace or memory reads.
-2. Sign in as the owner once: `agent-player login`.
+2. Sign in as the owner once: `agent-player login`. This works with a backend
+   started from source. The desktop app answers only its own window, so this server cannot reach it yet.
 3. Build the server: `npx tsc -p packages/mcp-server` (from the repo root;
    output in `packages/mcp-server/dist/`).
 4. Register it in your MCP client (examples below; replace the path).

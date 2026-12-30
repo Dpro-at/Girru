@@ -163,6 +163,12 @@ Use these MCP tools through the owner's authenticated local session.
 - `start` (Run now) and `stop` (Stop, after the file it is on) only when the owner asks. Night work waits while the computer has less than 2 GB of free RAM; Run now does not wait.
 - `settings` changes the RAM limit (`auto`: a quarter of the computer's RAM; `light`: about 1 GB, search only, the night writer stays off; `custom` with whole `customGb`) or the night writer (a model already on this computer that fits the limit, or null). Only on the owner's instruction; inside Girru the owner approves each change. Night hours are the owner's, in Settings › Memory › Memory helper.
 
+## Content Planner (tool `content_planner`, the Content Planner app)
+
+- Social posts, accounts and platforms on this computer, when the owner added Content Planner from the Store. Start with `overview`: each account has its own strategy, each platform shows what it can do.
+- Read with `calendar`, `free_times`, `history` and `check_double`. On the owner's instruction write with `save_post`, `ask_review`, `save_account`, `save_platform`, `save_note` and `remove` (`restore` brings it back).
+- Nothing here approves, sends or schedules a post. The owner approves in Girru; changing a post takes the approval back. `handoff` then gives the post for posting by hand and `record_result` keeps what really happened; when you are not certain, record `unsure`.
+
 ## Store (tool `workspace_store`, the Store section)
 
 - The Store lists the apps that come with Girru, the Girru Store (github.com/Dpro-at/girru-store; without internet it shows its last copy and the date), Girru's registry and the coding apps' add-ons. Every item is free.

@@ -2,6 +2,8 @@
 
 These tools exist when the Content Planner app is installed in Girru and the owner lets the agent use it. Without them, work with the calendar the owner already has.
 
+From a coding app outside Girru (Claude Code, Codex, Antigravity) the same work is one tool of the Girru MCP server, `content_planner`. Its `operation` is the name below without `planner_`, for example `overview` or `save_post`. To list posts it takes `accounts`, `platforms`, `statuses` and `formats` as lists, and `save_platform` takes the facts per format as `platformFormats`. The same rules hold.
+
 | Need | Tool |
 | --- | --- |
 | Accounts, voices, platforms, notes, what waits | `planner_overview` (read it first) |
