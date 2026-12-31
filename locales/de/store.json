@@ -260,5 +260,12 @@
   "factNewerVersion": "Neuere Version",
   "factUpdated": "Aktualisiert",
   "factLanguages": "Sprachen",
-  "factPrice": "Preis"
+  "factPrice": "Preis",
+  "plannerCouldNotBeTurnedOn": "Content Planner ließ sich nicht einschalten.",
+  "plannerIsUnavailable": "Content Planner ist nicht verfügbar",
+  "readingPlanner": "Content Planner wird geöffnet…",
+  "getPlanner": "Content Planner hinzufügen",
+  "plannerIsTurnedOff": "Content Planner ist ausgeschaltet",
+  "turnOnPlanner": "Content Planner einschalten",
+  "plannerInOneSentence": "Plane Beiträge für alle deine Konten auf diesem Computer. Du gibst jeden frei und postest ihn selbst."
 }

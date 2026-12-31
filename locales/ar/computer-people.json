@@ -23,7 +23,7 @@
   "alreadyAdded": "مضاف بالفعل",
   "waitingFor": "في انتظار {personName}",
   "code": "الرمز",
-  "readThisCodeToCall": "اقرأ هذا الرمز لـ {personName} (في مكالمة أو محادثة). يتغيّر كل 90 ثانية. ترتبطان عندما يظهر الرمز نفسه لدى هذا الشخص ويضغط «نعم».",
+  "readThisCodeToCall": "اقرأ هذا الرمز لـ {personName} (في مكالمة أو محادثة). يتغيّر كل 90 ثانية. ترتبطان عندما يظهر الرمز نفسه لدى هذا الشخص ويضغط «الرمز نفسه، أضف».",
   "done2": "تم:",
   "answeredLookUnderPeople": "أجاب. انظر في «الأشخاص».",
   "thePerson": "الشخص",
@@ -92,7 +92,7 @@
   "isAdded": "أُضيف {personName}.",
   "notAdded": "لم يُضف.",
   "canNoLongerFindYou": "لم يعد بإمكان {personName} العثور عليك.",
-  "waitsForTheirOk": "تنتظر موافقة {name}",
+  "waitsForTheirOk": "لم يُجب {name} بعد",
   "runningOnTheirComputer": "تُنفَّذ على حاسوب {name}",
   "taskDone": "تمت",
   "theySaidNo": "رفض {name} المهمة",
@@ -102,5 +102,7 @@
   "answerReady": "الإجابة جاهزة: راجعها، ثم أرسلها",
   "doneAnswerSent": "تمت · أُرسلت الإجابة",
   "youSaidNo": "رفضت المهمة",
-  "didNotFinishTheyWereTold": "لم تكتمل · أُبلغ الطرف الآخر"
+  "didNotFinishTheyWereTold": "لم تكتمل · أُبلغ الطرف الآخر",
+  "nicknameFree": "هذا الاسم متوفر.",
+  "nicknameChecking": "جارٍ التحقق…"
 }

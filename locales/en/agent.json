@@ -622,5 +622,7 @@
   "avatarSizeHint": "Drag to resize · double-click for full size",
   "avatarFullSize": "Avatar full size",
   "builtInOrigin": "built into Girru",
-  "extensionOrigin": "set by the extension"
+  "extensionOrigin": "set by the extension",
+  "alwaysAllowedInYourChat": "Always allowed in your chat",
+  "askMeAgain": "Ask me again"
 }

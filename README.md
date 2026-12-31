@@ -378,6 +378,12 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/abdelhadi703" title="abdelhadi703"><img src="https://avatars.githubusercontent.com/u/207746824?v=4&s=80" width="40" height="40" alt="abdelhadi703"></a>
 <a href="https://github.com/ds1s1s1" title="ds1s1s1"><img src="https://avatars.githubusercontent.com/u/345260045?v=4&s=80" width="40" height="40" alt="ds1s1s1"></a>
 <a href="https://github.com/iam-kyuubi" title="iam-kyuubi"><img src="https://avatars.githubusercontent.com/u/109635764?v=4&s=80" width="40" height="40" alt="iam-kyuubi"></a>
+<a href="https://github.com/al-global-tech" title="al-global-tech"><img src="https://avatars.githubusercontent.com/u/155616440?v=4&s=80" width="40" height="40" alt="al-global-tech"></a>
+<a href="https://github.com/runshouse" title="runshouse"><img src="https://avatars.githubusercontent.com/u/23641679?v=4&s=80" width="40" height="40" alt="runshouse"></a>
+<a href="https://github.com/mo0skoza" title="mo0skoza"><img src="https://avatars.githubusercontent.com/u/158818931?v=4&s=80" width="40" height="40" alt="mo0skoza"></a>
+<a href="https://github.com/saaranshgarg1" title="saaranshgarg1"><img src="https://avatars.githubusercontent.com/u/68538240?v=4&s=80" width="40" height="40" alt="saaranshgarg1"></a>
+<a href="https://github.com/rogervokma-stack" title="rogervokma-stack"><img src="https://avatars.githubusercontent.com/u/275432938?v=4&s=80" width="40" height="40" alt="rogervokma-stack"></a>
+<a href="https://github.com/hmphu" title="hmphu"><img src="https://avatars.githubusercontent.com/u/2835749?v=4&s=80" width="40" height="40" alt="hmphu"></a>
 </p>
 <!-- contributors:end -->
 

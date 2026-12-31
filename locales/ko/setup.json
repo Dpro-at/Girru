@@ -55,7 +55,7 @@
   "install": "설치",
   "hideModels": "모델 숨기기",
   "chooseModel": "모델 선택",
-  "transferNote": "{computer}의 Computers에서 전송을 승인하세요. 그런 다음 이 기기에서 Computers를 열고 Apply all을 선택하세요.",
+  "transferNote": "{computer}의 Computers에서 전송을 승인하세요. 그곳에서 Girru를 열어 두면 설정이 자동으로 옮겨집니다.",
   "continue": "계속",
   "ollamaOptional": "로컬 모델 · 선택 사항",
   "checkNow": "지금 확인",
