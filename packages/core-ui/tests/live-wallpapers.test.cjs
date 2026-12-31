@@ -95,3 +95,15 @@ test('preview off: no file, no player page, no small person and no weather quest
  assert.deepEqual(await codes(),[200,200,200]);assert.equal(asked,1);fs.rmSync(path.join(dir,'wallpapers','.on'));
  assert.deepEqual(await codes(),[404,404,404]);assert.equal(asked,1);fs.writeFileSync(path.join(dir,'wallpapers','.on'),'');assert.deepEqual(await codes(),[200,200,200]);
 });
+test('sign-out takes the wallpaper from the desktop, a late answer cannot bring it back, and off asks nothing',async t=>{
+ require('./load.cjs');const {wallpapersFor}=require('../src/wallpapers.ts');t.mock.timers.enable({apis:['setInterval']});
+ const set=[],had=Object.getOwnPropertyDescriptor(globalThis,'window');Object.defineProperty(globalThis,'window',{configurable:true,value:{dproApp:{wallpaper:{set:async v=>{set.push(v&&v.id);return null;},state:async()=>null,onState:()=>()=>{}}}}});t.after(()=>{if(had)Object.defineProperty(globalThis,'window',had);else delete globalThis.window;});
+ const value=enabled=>({wallpapers:enabled?[{id:'a-room',name:'R',by:'',settings:[],features:[],cover:false}]:[],worlds:[],state:{available:true,enabled,on:enabled?'a-room':null,settings:{}}}),tick=()=>new Promise(r=>setImmediate(r));
+ let asked=0,answer=async()=>({status:200,body:value(true)});const c=wallpapersFor({request:()=>{asked++;return answer();}});
+ let end=c.watch();await tick();assert.deepEqual(set,['a-room']);
+ let late;answer=()=>new Promise(r=>{late=r;});t.mock.timers.tick(8000);assert.equal(asked,2);end();assert.deepEqual(set,['a-room',null]);assert.equal(c.getSnapshot().value,null);
+ late({status:200,body:value(true)});await tick();await c.load();t.mock.timers.tick(80000);assert.deepEqual(set,['a-room',null]);assert.equal(asked,2);
+ answer=async()=>({status:200,body:value(true)});end=c.watch();await tick();assert.deepEqual(set,['a-room',null,'a-room'],'the same owner signs in again');end();
+ answer=async()=>({status:200,body:value(false)});end=c.watch();await tick();const before=asked;t.mock.timers.tick(80000);assert.equal(asked,before,'off asks nothing');
+ answer=async()=>({status:200,body:value(true)});await c.enable(true);const on=asked;t.mock.timers.tick(8000);assert.equal(asked,on+1,'on asks again');end();
+});

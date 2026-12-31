@@ -8,6 +8,8 @@ import type { NewWallpaperSpec, WallpaperSettings, WallpaperStep, WallpaperView,
 export type DesktopWallpaper = { supported: boolean; showing: string | null; paused: boolean; battery: boolean };
 type Bridge = { set: (value: { id: string; options: Record<string, unknown> } | null) => Promise<DesktopWallpaper | null>; state: () => Promise<DesktopWallpaper | null>; onState: (fn: (s: DesktopWallpaper) => void) => () => void };
 const bridge = (): Bridge | undefined => typeof window === 'undefined' ? undefined : (window as unknown as { dproApp?: { wallpaper?: Bridge } }).dproApp?.wallpaper;
+/** Nobody who may have a wallpaper is signed in here: nothing runs on the desktop. */
+export function clearDesktopWallpaper() { void bridge()?.set(null).catch(() => {}); }
 export type WallpapersState = Readonly<{ value: WallpapersValue | null; failed: boolean; problem: string; desktop: DesktopWallpaper | null }>;
 
 /** Live Wallpapers: a change shows at once and is saved; the desktop follows the saved choice, also when an agent changed it. */
@@ -16,6 +18,7 @@ export class WallpapersController {
   #listeners = new Set<() => void>();
   #seq = 0;
   #sent = '';
+  #stopped = false;
   constructor(private client: SessionClient) {}
   subscribe = (l: () => void) => { this.#listeners.add(l); return () => { this.#listeners.delete(l); }; };
   getSnapshot = () => this.#state;
@@ -25,13 +28,14 @@ export class WallpapersController {
     void this.#desktop();
   }
   async #desktop() {
-    const b = bridge(), v = this.#state.value; if (!b || !v) return;
+    const b = bridge(), v = this.#state.value; if (!b || !v || this.#stopped) return;
     const { on, settings } = v.state, show = on ? { id: on, options: { ...wallpaperOptions(wallpaperSettings(settings[on])), ...(v.wallpapers.find(w => w.id === on)?.version ? { copy: v.wallpapers.find(w => w.id === on)!.version } : {}) } } : null, key = JSON.stringify(show);
     if (key === this.#sent) return;
     this.#sent = key;
     try { this.#publish({ desktop: await b.set(show) }); } catch { this.#sent = ''; }
   }
   async load() {
+    if (this.#stopped) return;
     const seq = ++this.#seq;
     try {
       const r = await this.client.request({ method: 'GET', path: WALLPAPERS_PATH } as never);
@@ -96,12 +100,19 @@ export class WallpapersController {
       return true;
     } catch { this.#publish({ problem: tr('wallpapers.notSaved') }); return false; }
   }
-  /** Reads the choice now and then, so what an agent changed also reaches the desktop. */
+  /** The person signed out: their world leaves the desktop, and a late answer cannot bring it back. */
+  #stop() {
+    this.#stopped = true; this.#seq++; this.#sent = '';
+    this.#publish({ value: null, failed: false, problem: '', desktop: null });
+    clearDesktopWallpaper();
+  }
+  /** Reads the choice now and then, so what an agent changed also reaches the desktop; asks nothing while the preview is off. */
   watch() {
+    this.#stopped = false;
     void this.load();
-    const b = bridge(), timer = setInterval(() => { if (this.#state.value && !this.#state.value.state.available) return; if (b || !document.hidden) void this.load(); }, 8000), off = b?.onState(desktop => this.#publish({ desktop }));
+    const b = bridge(), timer = setInterval(() => { if (this.#state.value && !this.#state.value.state.enabled) return; if (b || !document.hidden) void this.load(); }, 8000), off = b?.onState(desktop => this.#publish({ desktop }));
     void b?.state().then(desktop => { if (desktop) this.#publish({ desktop }); }, () => {});
-    return () => { clearInterval(timer); off?.(); };
+    return () => { clearInterval(timer); off?.(); this.#stop(); };
   }
 }
 const shared = new WeakMap<SessionClient, WallpapersController>();
@@ -109,8 +120,10 @@ export function wallpapersFor(client: SessionClient) { let c = shared.get(client
 export function useWallpapers(client: SessionClient) { const c = wallpapersFor(client), s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot); return [s, c] as const; }
 /** Live wallpapers show anywhere in Girru only when this computer can run them and the owner switched the preview on. */
 export function useWallpapersOn(client: SessionClient) { const [{ value }] = useWallpapers(client); return !!value?.state.enabled; }
-/** Mounted once in the window of a signed-in owner. */
-export function useWallpaperWatch(client: SessionClient, enabled: boolean) { useEffect(() => enabled ? wallpapersFor(client).watch() : undefined, [client, enabled]); }
+/** Mounted once in the window of the signed-in person; only the owner has wallpapers, for anyone else the desktop is cleared. */
+export function useWallpaperWatch(client: SessionClient, enabled: boolean) { useEffect(() => { if (enabled) return wallpapersFor(client).watch(); clearDesktopWallpaper(); }, [client, enabled]); }
+/** The sign-in page after a reload or an ended session: the window still runs, so it is cleared here too. */
+export function useNoWallpaper(signedOut: boolean) { useEffect(() => { if (signedOut) clearDesktopWallpaper(); }, [signedOut]); }
 
 /** GenVR was fetched for a new wallpaper and Girru started again: open New live wallpaper once. */
 export function useWallpaperResume(client: SessionClient, on: boolean, open: () => void) {
