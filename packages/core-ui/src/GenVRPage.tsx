@@ -116,13 +116,14 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   const storage=liveSession(client);
   const openWorld=async(world:Place)=>{
    const key=world.projectId+'\u0000'+world.name;if(opened.current===key)return;opened.current=key;
-   try{const r=await client.request({method:'POST',path:`/api/genvr/worlds/${world.projectId}/open`,body:{name:world.name}} as never);if(disposed)return;const b=r.body as {folder?:string;path?:string;conversationId?:string|null;answerer?:Answerer|null};
+   try{const r=await client.request({method:'POST',path:`/api/genvr/worlds/${world.projectId}/open`,body:{name:world.name}} as never);if(disposed||opened.current!==key)return;const b=r.body as {folder?:string;path?:string;conversationId?:string|null;answerer?:Answerer|null};
     if(r.status!==200||typeof b?.folder!=='string')throw Error();shown.current={folder:b.folder,answerer:b.answerer?.id??''};setFolder(b.folder);setFolderPath(b.path??'');setConversation(b.conversationId??'');setAnswerer(b.answerer??null);
     // GV1e: the Studio chat is this place's Girru chat: its earlier lines come with what the chat shows.
     let history:{role:'user'|'assistant';text:string}[]=[];try{const h=await client.request({method:'GET',path:`/api/genvr/worlds/${world.projectId}/history`} as never);if(h.status===200)history=(h.body as {messages:{role:'user'|'assistant';text:string}[]}).messages;}catch{/* the chat starts empty */}
-    if(disposed)return;showChat({folder:b.folder,answerer:b.answerer??null,history});
+    if(disposed||opened.current!==key)return;showChat({folder:b.folder,answerer:b.answerer??null,history});
+    if(world.kind==='live')return;
     try{const [saved,roster]=await Promise.all([client.request({method:'GET',path:`${GENVR_PATH}/${world.projectId}`} as never),client.request({method:'GET',path:GENVR_AGENTS} as never)]);if(!disposed&&saved.status===200&&roster.status===200){const names=new Map((roster.body as {agents:{id:string;name:string}[]}).agents.map(a=>[a.id,a.name]));const members=(saved.body as {agents:{id:string}[]}).agents.map(a=>({id:a.id,name:names.get(a.id)??a.id}));setTeam(members);if(members.length)showChat({folder:b.folder,answerer:b.answerer??null,team:members.map(a=>a.name)});}}catch{/* the list stays empty */}}
-   catch{if(!disposed){opened.current='';setChatNote(tr('genvr.worldFolderNotPrepared'));}}
+   catch{if(!disposed&&opened.current===key){opened.current='';setChatNote(tr('genvr.worldFolderNotPrepared'));}}
   };
   const refreshHistory=async()=>{const w=place.current;if(!w||disposed)return;try{const h=await client.request({method:'GET',path:`/api/genvr/worlds/${w.projectId}/history`} as never);if(!disposed&&h.status===200)showChat({folder:shown.current.folder,answerer:null,history:(h.body as {messages:{role:'user'|'assistant';text:string}[]}).messages});}catch{/* the panel keeps what it shows */}};
   const chatRun=async(id:string,text:string)=>{
@@ -152,7 +153,18 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
    const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',live:openingLive.current,theme:frame.current?.closest('.shell')?.getAttribute('data-theme'),projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(savedFile.current!==undefined?{importFile:savedFile.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
    if(openingLive.current&&data.operation==='live-old'){setPhase('live-old');return;}
-   if(openingLive.current&&data.operation==='live-change'){if(typeof data.value?.name==='string')setLiveTitle(data.value.name.slice(0,80));return;}
+   if(openingLive.current&&data.operation==='live-change'){
+    const v=data.value;
+    if(typeof v?.name!=='string')return;
+    const name=v.name.slice(0,80);
+    setLiveTitle(name);
+    if(owner&&v.saved===true&&typeof v.id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.id)){
+     const world={projectId:'live-'+v.id,name,tab:'live',look:String(v.kit),kind:'live'};
+     if(place.current?.projectId!==world.projectId)setConversation('');
+     place.current=world;setWorld(world);void openWorld(world);
+    }
+    return;
+   }
    if(openingLive.current&&['live-list','live-write','live-read','live-manage'].includes(data.operation)&&/^\d{1,10}$/.test(data.id)){
     try{const value=await storage(data.operation,data.value);if(!disposed)send({id:data.id,response:true,ok:true,value})}
     catch(e){const code=e instanceof Error?e.message:'';send({id:data.id,response:true,ok:false,liveError:code==='live_409'?'live_conflict':code==='live_capacity'?code:code==='live_size'?'Live kit exceeds 16 MB.':'live_error'})}

@@ -1,0 +1,26 @@
+---
+name: genvr-live-maker
+description: Choose, edit and verify Live broadcast kits in a connected local Studio. Prepare OBS with owner approval.
+version: "1.1.0"
+author: "Mohamed Alarade"
+---
+
+# Live production
+
+Ask at most one question if a choice matters. For “make me a Minecraft stream”, start with Block Valley (voxel), wide for desktop, tall for mobile. Pick podcast for a guest interview or code for a developer walkthrough. Use the user's language. Never invent channel names or activity.
+
+Use list_studio_sessions to find liveKits. Ask the person to open New → Live if absent. Use the actual place_id and session_id in studio_action with one operation at a time. Wait for get_capture and the rendered preview after opening. Keep all existing approval prompts. Use these operations in order as needed.
+
+- live_list accepts search, group and shape (wide or tall). live_mine lists saved records. live_open takes one kit or saved id. Return to My work before switching. live_manage takes id, action rename (include name), duplicate, remove or restore. Keep the removed id for undo.
+- live_create starts a separate design. Example {"kind":"live_create","kit":"voxel","name":"Block night","shape":"wide","platforms":{}}. Wait for the saved id.
+- live_text takes field, language en or ar, and text. Write both languages separately. Keep live within 10 characters, Question within 42, other copy within 22. Example {"kind":"live_text","field":"title","language":"en","text":"Building a village"}.
+- live_platforms replaces platforms with an object of youtube, twitch, kick, facebook, instagram or tiktok names, max 40 each.
+- live_style changes may include mode, lang, alignment, ink (#rrggbb), typeSize (0–60), hideCamera, hideTicker, shape (Auto, Round, Portrait, Wide), hidden (chat, goal), tool (cue or key plus digit, extra, chapter, input, auto), divider (5–95 in lab or game-dev) and hostTime (HH:MM for ramadan). Use live_text for badge, timer, lists and counter labels where offered.
+- live_source takes slot program, camera, guest or backdrop and picture sample, robot, classic, human, anime-boy, blocky, anime, voxel or realistic. Never request files, addresses or real device captures.
+- live_scene uses the available scene (Starting, Live, Game, Host, Guest, Break, Ending, Privacy). live_event previews event follow, question, poll, goal, subscribe, tip or clear locally. live_film uses action pause, resume or replay. live_undo with redo true reapplies. Only change on-air output when asked.
+- live_view inspects sample imagery only. Read the actual picture, improve type and placement and run live_check for overlap, length and contrast. Recheck wide and tall. Review art-backed text visually. Report errors and what really changed.
+- live_obs action status first. For not_installed or closed ask the person to open OBS on this computer. For server_off use Tools → WebSocket Server Settings → Enable WebSocket server → Enable Authentication → Apply → OK. If still off check Apply, port conflicts and Safe Mode. Never use no_password. The server may answer on the LAN. For needs_password or wrong_password use Show Connect Info then paste only in Girru's Connect OBS field. Never read OBS files or request secrets in chat. If pasted into chat advise rotating in OBS.
+- Only when connected, ask_apply or ask_remove requests personal approval of this version. cover is safe at any time. For look_not_loading report the missing browser request and stop before recording. Verify receipt before saying ready. Hand off Connect, credentials, window, camera, microphone, recording, unmute, uncover, Go live and End stream to the person. If unavailable, explain the missing integration.
+
+Good example — preview the village title, shorten clipped text and ask the person to approve the version. Bad example — claiming a preview is broadcasting, inventing follows or asking for a password in chat.
+Use live_chat with text up to 70 characters for a local sample only. For default typography send live_style changes with ink "", typeSize 0 and alignment center.

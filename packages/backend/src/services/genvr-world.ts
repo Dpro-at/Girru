@@ -74,6 +74,11 @@ async function worldRow(userId: string, projectId: string) {
   return q.one<WorldRow>('SELECT folder,chat_project_id,agent_id,chat_conversation_id FROM genvr_worlds WHERE user_id=? AND project_id=?', userId, projectId);
 }
 async function worldTitle(userId: string, projectId: string) {
+  if (/^live-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) {
+    const row = await q.one<{ name: string }>('SELECT name FROM genvr_live WHERE user_id=? AND id=? AND removed IS NULL', userId, projectId.slice(5));
+    if (!row) throw new WorldError(404, 'not_found');
+    return row.name;
+  }
   return (await q.one<{ title: string }>('SELECT title FROM genvr_projects WHERE user_id=? AND id=?', userId, projectId).catch(() => undefined))?.title;
 }
 
