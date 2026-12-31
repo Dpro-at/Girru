@@ -12,7 +12,7 @@ process.env.AGENT_PLAYER_DATA_DIR = path.join(root, 'data');
 process.env.DATABASE_PATH = path.join(root, 'data/db.sqlite');
 process.env.JWT_SECRET = randomBytes(64).toString('hex');
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('hex');
-const { startGenvrInstall, removeGenvrRuntime, genvrRuntimeStatus } = await import('../src/services/genvr-runtime.ts');
+const { cancelGenvrInstall, startGenvrInstall, removeGenvrRuntime, genvrRuntimeStatus } = await import('../src/services/genvr-runtime.ts');
 const { installedGenvrRuntime } = await import('../src/config/genvr-runtime-path.cjs');
 const { runtimeUrlAllowed } = await import('../src/services/store-repo.ts');
 test.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
@@ -114,4 +114,15 @@ test('package metadata retains the 64 KiB bound with descriptor-based reads',asy
   const f=fixture('metadata-'+size,files),job=await done(await startGenvrInstall(f.options));
   assert.equal(job.ok,ok);assert.equal(!!installedGenvrRuntime(f.options.root,f.options.pin),ok);
  }
+});
+
+test('a download can be cancelled; nothing stays and the next try works', async () => {
+  const f = fixture('cancelled'); let begun; const started = new Promise(resolve => { begun = resolve; });
+  const slow = async (_url, { signal }) => ({ ok: true, status: 200, body: (async function* () { yield f.bytes.subarray(0, 13); begun(); await new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('aborted')))); })() });
+  const run = await startGenvrInstall({ ...f.options, fetch: slow }); await started;
+  assert.equal(cancelGenvrInstall('another'), false); assert.equal(cancelGenvrInstall(run.job.id), true);
+  const job = await done(run); assert.equal(job.ok, false); assert.match(job.message, /Cancelled/);
+  assert.equal(cancelGenvrInstall(run.job.id), false);
+  assert.deepEqual(fs.readdirSync(path.join(f.options.root, 'genvr')).filter(n => n.startsWith('.')), []);
+  assert.equal((await done(await startGenvrInstall(f.options))).ok, true);
 });

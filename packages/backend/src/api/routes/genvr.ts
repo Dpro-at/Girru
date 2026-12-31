@@ -10,14 +10,10 @@ import { listRuns } from '../../services/runs.js';
 import { firstRunState } from '../../onboarding/first-run.js';
 import { repositories } from '../../repositories/index.js';
 import { q, sql, one, run, type Step } from '../../repositories/sql-steps.js';
-import fs from 'node:fs';
-import path from 'node:path';
-import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
-import { genvrRuntime } from '../../config/genvr-runtime.js';
+import { GENVR_DOCUMENT_BYTES, insertWork, workMaker } from '../../services/genvr-work.js';
 const KINDS=['game','film','series'],ROOMS=['mixed','cool','cute','scary','nature','world'],SHAPES=['round','rectangle','hexagon','pentagon','twins','corner','tower','mix'];
 const validTeam=(team:unknown):team is {id:string;avatar:number}[]=>Array.isArray(team)&&team.length<=200&&new Set(team.map(a=>a?.id)).size===team.length&&team.every(a=>object(a)&&Object.keys(a).sort().join(',')==='avatar,id'&&id(a.id)&&Number.isInteger(a.avatar)&&a.avatar>=0&&a.avatar<8);
-const MAX=64*1024*1024,PEOPLE=200;
+const MAX=GENVR_DOCUMENT_BYTES,PEOPLE=200;
 const lead=(a:{id:string;role?:string|null})=>a.id==='main-agent'||a.role==='main'||a.role==='manager';
 const id=(value:unknown):value is string=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value);
 const object=(value:unknown):value is Record<string,any>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -53,18 +49,7 @@ export async function genvrRoutes(app:FastifyInstance,options:{marketFetch?:type
   return {agents:[...agents].sort((a,b)=>rank(a)-rank(b)).slice(0,PEOPLE).sort((a,b)=>a.id<b.id?-1:1).map(a=>({id:a.id,name:a.name,avatar:chosen.get(a.id)??0,...(a.department?{department:a.department.slice(0,64)}:{}),lead:lead(a),working:working.has(a.id),chosen:chosen.has(a.id)}))};
  }catch(e){return error(reply,e);}});
  app.get<{Params:{id:string}}>('/api/genvr/projects/:id',async(request,reply)=>{try{const owner=user(request);if(!id(request.params.id))throw new TypeError();if(q.dialect!=='sqlite')return reply.code(409).send({code:'unsupported_store'});const row=await q.one<{document:string;revision:number}>('SELECT document,revision FROM genvr_projects WHERE user_id=? AND id=?',owner,request.params.id);return row?{project:JSON.parse(row.document),revision:row.revision,agents:await team(owner,request.params.id)}:reply.code(404).send({code:'not_found'});}catch(e){return error(reply,e);}});
- // The work maker and the film looks are read from the verified runtime and checked against its manifest.
- const workMaker=async():Promise<{createWork:(input:unknown,sources?:unknown[])=>any;FILM_LOOKS:{id:string;group:string;name:string}[]}|null>=>{
-  const runtime=genvrRuntime();if(!runtime)return null;
-  const file=path.join(runtime.packageDir,'dist','studio-project.js'),expected=(runtime.manifest.files as Record<string,string>)['dist/studio-project.js'];
-  if(!expected||createHash('sha256').update(fs.readFileSync(file)).digest('hex')!==expected)return null;
-  const sdk=await import(pathToFileURL(file).href);return typeof sdk.createWork==='function'&&Array.isArray(sdk.FILM_LOOKS)?sdk:null;
- };
- function* insert(owner:string,project:Record<string,any>):Step<void>{
-  const document=JSON.stringify(project);if(Buffer.byteLength(document)>MAX||!id(project.id))throw new TypeError();
-  const count=yield* one<{total:number}>('SELECT COUNT(*) AS total FROM genvr_projects WHERE user_id=?',owner);if((count?.total??0)>=1000)throw new TypeError();
-  yield* run('INSERT INTO genvr_projects(user_id,id,title,document,revision,updated_at) VALUES(?,?,?,?,1,?)',owner,project.id,project.title,document,new Date().toISOString());
- }
+ const insert=insertWork;
  // The building of the company (boards D1 to D5): made once with a desk for every agent; the Studio lets it grow with them.
  const companyMaker=async()=>{const sdk=await workMaker() as {createCompany?:(wish:unknown)=>Record<string,any>;companyPicture?:(project:unknown)=>Record<string,any>|null}|null;return sdk&&typeof sdk.createCompany==='function'&&typeof sdk.companyPicture==='function'?sdk as Required<typeof sdk>:null;};
  const companyPlace=(owner:string)=>q.one<{id:string;title:string;revision:number}>("SELECT id,title,revision FROM genvr_projects WHERE user_id=? AND json_type(document,'$.company') IS NOT NULL ORDER BY rowid LIMIT 1",owner);

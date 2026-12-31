@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { q } from '../repositories/sql-steps.js';
+import { wallpaperChat } from './wallpaper-worlds.js';
 import { createConversation, createProject, findConversation, findProject, listConversationMessages, patchProject } from '../repositories/chat-conversations.js';
 
 export class WorldError extends Error {
@@ -129,6 +130,7 @@ export async function openWorld(userId: string, projectId: string, name: string)
     conversationId = (await createConversation(userId, { title: `${title} · Studio`.slice(0, 120), projectId: chatProjectId, agentId: agent?.id ?? null })).id;
     await q.run('UPDATE genvr_worlds SET chat_conversation_id=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND project_id=?', conversationId, userId, projectId);
   }
+  await wallpaperChat(userId, projectId, conversationId).catch(() => undefined);
   return { folder: shownFolder(row.folder), path: row.folder, chatProjectId, conversationId, answerer: agent ? answererOf(agent) : null };
 }
 

@@ -219,6 +219,11 @@ test('source boundary: only injected session transport may network; no browser s
       assert.deepEqual(source.match(/https:\/\/[^']+/g), ['https://girru.dev/app']);
       source = source.replace(/https:\/\/[^']+/g, 'app-page');
     }
+    if (name === 'wallpapers-contract.js') {
+      // Live Wallpapers: the credit page of the weather service (a user-opened link, never a transport target).
+      assert.deepEqual(source.match(/https:\/\/[^']+/g), ['https://www.met.no/en']);
+      source = source.replace(/https:\/\/[^']+/g, 'weather-credit');
+    }
     if (name === 'genvr-contract.js') {
       // GV1b: the GenVR page where the owner publishes a place (a user-opened link, never a transport target).
       assert.deepEqual(source.match(/https:\/\/[^']+/g), ['https://genvr.net']);

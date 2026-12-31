@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { GenVRSidebar, PublishedCards, SpaceInside, type GenVRPlace, type SpaceRow, type WorkKind } from './GenVRHome';
-import { MyWork, NewFilm, NewGame, type CreateSpec } from './GenVRWork';
+import { GenVRSidebar, PublishedCards, SpaceInside, type GenVRPlace, type SpaceRow, type WorkFilter, type WorkKind } from './GenVRHome';
+import { MyWork, NewFilm, NewGame, NewWallpaper, type CreateSpec, type WorkTab } from './GenVRWork';
+import { WallFull, useWall } from './LiveWallpapers';
+import { GetGenVR } from './WallpaperMake';
+import { WALLPAPER_CITIES, WALLPAPER_STEPS, wallpaperChange, wallpaperCity, wallpaperDepth, wallpaperView } from './wallpapers-contract.js';
+import type { NewWallpaperSpec, WallpaperSettings, WallpaperStep, WallpaperWorld } from './wallpapers-contract.js';
 import { UiIcon } from './ui-icons';
 import { PlaceSection, type SpaceStore } from './GenVRSections';
 import { WhoButton, type Who } from './ChatComposerControls';
@@ -27,17 +31,21 @@ type Project=SpaceRow;
 /** GENVR-WORLD-01 (board W1): the open world as the Studio tells it, who answers there, and its folder. */
 type Place={projectId:string;name:string;tab:string;look:string;kind:string};
 type Answerer={id:string;name:string;detail:string;color:string};
-const TABS=['build','items','avatar','filming','lab'];
+const TABS=['build','items','avatar','filming','lab','wallpaper'];
+/** What the Studio's Live wallpaper tab shows of the saved settings; the pictures' words are its own. */
+const tabState=(s:WallpaperSettings,w?:WallpaperWorld)=>({settings:{real:s.real,city:s.city,time:s.time,weather:s.weather,agents:s.agents,me:s.me},cities:Object.keys(WALLPAPER_CITIES),here:wallpaperCity({...s,city:null}),places:w?.places??[]});
 const placeOf=(value:unknown):Place|null=>{const c=value as Record<string,unknown>|null;return c&&typeof c==='object'&&genvrId(c.projectId)&&typeof c.name==='string'&&c.name.length<=200&&TABS.includes(c.tab as string)&&typeof c.look==='string'&&c.look.length<=40&&typeof c.kind==='string'&&c.kind.length<=40?{projectId:c.projectId as string,name:c.name,tab:c.tab as string,look:c.look,kind:c.kind}:null;};
 type MarketItem={manifest:{id:string}};
-export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,onDownloads,onAgentChat,request}:{client:SessionClient;/** An agent clicked in a place: their own chat. */onAgentChat?:(agentId:string)=>void;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The Studio's People and Animals ask for more characters: the Store's downloads. */onDownloads?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
+export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,onDownloads,onAgentChat,request,installed=true,wallpapers,onWallpaperStep}:{client:SessionClient;/** The person opened a step under a wallpaper; its chat stands beside it. */onWallpaperStep?:(step:WallpaperStep)=>void;/** GenVR is on this computer. Without it My work still opens, and ready wallpapers run. */installed?:boolean;/** Live Wallpapers from the tray or ⌘K: My work on its tab; create = go on with a new one. */wallpapers?:{n:number;create?:boolean}|null;/** An agent clicked in a place: their own chat. */onAgentChat?:(agentId:string)=>void;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The Studio's People and Animals ask for more characters: the Store's downloads. */onDownloads?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null,wallpaper?:boolean)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
  /* GV1: the section's place in the sidebar, the space we are inside (its settings), and the create page. */
- const [genvrPlace,setGenvrPlace]=useState<GenVRPlace>('spaces'),[insideId,setInsideId]=useState(''),[section,setSection]=useState('basic'),[creating,setCreating]=useState<WorkKind|null>(null);
+ const [genvrPlace,setGenvrPlace]=useState<GenVRPlace>('spaces'),[insideId,setInsideId]=useState(''),[section,setSection]=useState('basic'),[creating,setCreating]=useState<WorkTab|null>(null),[filter,setFilter]=useState<'all'|WorkTab>('all');
+ // Get GenVR stands in front of what needs it.
+ const [getting,setGetting]=useState<{wallpaper:boolean}|null>(null),[starting,setStarting]=useState(false);
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined),savedFile=useRef<string|undefined>(undefined),workFile=useRef<HTMLInputElement>(null);
  const frame=useRef<HTMLIFrameElement>(null),revisions=useRef(new Map<string,number>()),opening=useRef<string | undefined>(undefined);
  const selection=useRef<SpaceAgent[]|undefined>(undefined);
  const [mcp,setMcp]=useState(tr('genvr.mcpPreparing'));
- useEffect(()=>{if(!active)return;if(client.getSnapshot().user?.role!=='owner'){setMcp(tr('genvr.mcpManagedByOwner'));return;}let disposed=false;void client.request({method:'POST',path:'/api/genvr/mcp/bootstrap',body:{}} as never).then(result=>{if(disposed)return;const state=(result.body as {status?:string})?.status;setMcp(result.status!==200?tr('genvr.mcpCouldNotBePrepared'):state==='ready'?tr('genvr.mcpReady'):state==='blocked'?tr('genvr.mcpBlocked'):state==='disabled'?tr('genvr.mcpDisabled'):state==='conflict'?tr('genvr.mcpNeedsReview'):tr('genvr.mcpUnavailable'));}).catch(()=>{if(!disposed)setMcp(tr('genvr.mcpCouldNotBePrepared'));});return()=>{disposed=true;};},[client,active]);
+ useEffect(()=>{if(!active||!installed)return;if(client.getSnapshot().user?.role!=='owner'){setMcp(tr('genvr.mcpManagedByOwner'));return;}let disposed=false;void client.request({method:'POST',path:'/api/genvr/mcp/bootstrap',body:{}} as never).then(result=>{if(disposed)return;const state=(result.body as {status?:string})?.status;setMcp(result.status!==200?tr('genvr.mcpCouldNotBePrepared'):state==='ready'?tr('genvr.mcpReady'):state==='blocked'?tr('genvr.mcpBlocked'):state==='disabled'?tr('genvr.mcpDisabled'):state==='conflict'?tr('genvr.mcpNeedsReview'):tr('genvr.mcpUnavailable'));}).catch(()=>{if(!disposed)setMcp(tr('genvr.mcpCouldNotBePrepared'));});return()=>{disposed=true;};},[client,active,installed]);
  const [channel,setChannel]=useState(''),[phase,setPhase]=useState('idle'),[notice,setNotice]=useState(''),[stuck,setStuck]=useState(false);
  const leaveTo=useRef<GenVRPlace|null>(null);
  const [projects,setProjects]=useState<Project[]>([]),[listing,setListing]=useState('loading'),[query,setQuery]=useState(''),[retry,setRetry]=useState(0);
@@ -51,11 +59,11 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
  const owner=client.getSnapshot?.().user?.role==='owner';
  // The company's building (D3): made once by itself, also for people who already use Girru; its card shows it as it stands.
  const [company,setCompany]=useState<BuildingPicture|null>(null),asked=useRef(false),built=projects.find(p=>p.company);
- useEffect(()=>{if(!owner||!active||channel||listing!=='ready')return;let on=true;
+ useEffect(()=>{if(!owner||!installed||!active||channel||listing!=='ready')return;let on=true;
   if(built){void companyPicture(client).then(p=>{if(on&&p)setCompany(p);});return()=>{on=false;};}
   if(asked.current)return;asked.current=true;
   void client.request({method:'POST',path:COMPANY_PATH,body:{}} as never).then(r=>{if(r.status===200)setRetry(n=>n+1);},()=>{});
- },[client,owner,active,channel,listing,built?.id,built?.updatedAt]);
+ },[client,owner,installed,active,channel,listing,built?.id,built?.updatedAt]);
  // GenVR Studio's My character › Change: the Settings avatar window, answered with the picked library avatar.
  const [choosing,setChoosing]=useState<{id:string;name:string;current:string|null}|null>(null);
  // Languages that the voice engines on this computer speak: a new film can have a voice in them.
@@ -82,16 +90,24 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   try{const r=await client.request({method:'PUT',path:`/api/genvr/worlds/${world.projectId}/agent`,body:{agentId}} as never);const next=(r.body as {answerer?:Answerer})?.answerer;if(r.status!==200||!next)throw Error();shown.current.answerer=next.id;setAnswerer(next);showChat({folder,answerer:next});setChatNote('');}
   catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
+ const shelf=useWall(client,active&&owner,id=>open(id)),wall=owner&&client.getSnapshot().mode==='live'?shelf:null;
  const besideChat=active&&!!channel&&beside&&conversation?conversation:null;
  const besideRef=useRef<string|null>(null);besideRef.current=besideChat;
- useEffect(()=>{onWorldChat?.(besideChat);},[besideChat,onWorldChat]);
+ const wallId=wall?.value?.worlds.find(w=>w.id===(world?.projectId??opening.current))?.id,besideWall=!!channel&&!!wallId;
+ // An ordinary world of the owner: the Studio's Live wallpaper tab offers to make it one.
+ const openId=world?.projectId??opening.current,openRow=projects.find(p=>p.id===openId),plainWorld=!!wall&&!wallId&&!openingLab.current&&(openRow?(openRow.kind??'game')==='game'&&!openRow.company:createSpec.current?.kind==='game');
+ // The Studio of a wallpaper has Use it in its own bar: it hears what runs, and its choices are saved here.
+ const canRun=!!wall?.canDesktop,wallNow=useMemo(()=>wallId?{running:canRun&&wall?.running===wallId,movement:wall!.settingsOf(wallId).view,depth:wall!.settingsOf(wallId).depth,frame:wall!.settingsOf(wallId).frame,steps:wall!.value?.worlds.find(w=>w.id===wallId)?.steps,...tabState(wall!.settingsOf(wallId),wall!.value?.worlds.find(w=>w.id===wallId)),...(canRun?{}:{unavailable:tr('wallpapers.onlyInTheMacApp')})}:plainWorld?{running:false,made:false}:null,[wallId,plainWorld,canRun,wall?.running,wall?.state?.settings,wall?.value?.worlds]); // eslint-disable-line react-hooks/exhaustive-deps
+ const wallRef=useRef({wall,id:wallId,now:wallNow});wallRef.current={wall,id:wallId,now:wallNow};
+ useEffect(()=>{if(phase==='ready'&&wallNow)sendRef.current({operation:'wallpaper-state',wallpaper:wallNow});},[phase,wallNow]);
+ useEffect(()=>{onWorldChat?.(besideChat,besideWall);},[besideChat,besideWall,onWorldChat]);
  useEffect(()=>()=>onWorldChat?.(null),[onWorldChat]);
  useEffect(()=>{if(!channel)setBeside(false);},[channel]);
- const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),onVoiceSettingsRef=useRef(onVoiceSettings),onDownloadsRef=useRef(onDownloads),onAgentChatRef=useRef(onAgentChat),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;onVoiceSettingsRef.current=onVoiceSettings;onDownloadsRef.current=onDownloads;onAgentChatRef.current=onAgentChat;folderPathRef.current=folderPath;
+ const conversationRef=useRef(''),onOpenChatRef=useRef(onOpenChat),onVoiceSettingsRef=useRef(onVoiceSettings),onDownloadsRef=useRef(onDownloads),onAgentChatRef=useRef(onAgentChat),onWallpaperStepRef=useRef(onWallpaperStep),folderPathRef=useRef(''),chatRuns=useRef(new Map<string,AbortController>());conversationRef.current=conversation;onOpenChatRef.current=onOpenChat;onVoiceSettingsRef.current=onVoiceSettings;onDownloadsRef.current=onDownloads;onAgentChatRef.current=onAgentChat;onWallpaperStepRef.current=onWallpaperStep;folderPathRef.current=folderPath;
  const [published,setPublished]=useState<Publication[]>([]);
  useEffect(()=>{if(!active||channel||client.getSnapshot().user?.role!=='owner')return;let disposed=false;void client.request({method:'GET',path:'/api/connections/genvr/publications'} as never).then(r=>{if(!disposed&&r.status===200)setPublished((r.body as {publications:Publication[]}).publications);}).catch(()=>{});return()=>{disposed=true;};},[client,active,channel,retry]);
  // GV1: with no space, the create page shows (the Studio no longer opens by itself).
- function open(id?:string,create?:CreateSpec,asLab=false,placeItem?:string){chatInfo.current={};createSpec.current=create;savedFile.current=undefined;openingLab.current=asLab;placing.current=id?placeItem:undefined;setFolderPath('');setConversation('');setTeam([]);selection.current=undefined;opening.current=id;place.current=null;opened.current='';shown.current={folder:'',answerer:''};setWorld(null);setAnswerer(null);setFolder('');setChatNote('');setNotice('');setStuck(false);leaveTo.current=null;setPhase('loading');setChannel(crypto.randomUUID());}
+ function open(id?:string,create?:CreateSpec,asLab=false,placeItem?:string){if(!installed){setGetting({wallpaper:false});return;}chatInfo.current={};createSpec.current=create;savedFile.current=undefined;openingLab.current=asLab;placing.current=id?placeItem:undefined;setFolderPath('');setConversation('');setTeam([]);selection.current=undefined;opening.current=id;place.current=null;opened.current='';shown.current={folder:'',answerer:''};setWorld(null);setAnswerer(null);setFolder('');setChatNote('');setNotice('');setStuck(false);leaveTo.current=null;setPhase('loading');setChannel(crypto.randomUUID());}
  useEffect(()=>{
   if(!channel)return;let disposed=false;
   const send=(value:Record<string,unknown>)=>frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,...value},window.location.origin);sendRef.current=send;
@@ -132,7 +148,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   };
   const receive=async(event:MessageEvent)=>{
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
-   const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(savedFile.current!==undefined?{importFile:savedFile.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
+   const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(wallRef.current.now?{wallpaper:wallRef.current.now}:{}),...(createSpec.current?{create:createSpec.current}:{}),...(savedFile.current!==undefined?{importFile:savedFile.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
    if(data.operation==='unavailable'){setPhase('unavailable');return;}
    if(data.operation==='import-failed'){savedFile.current=undefined;setChannel('');setPhase('idle');setStuck(false);setNotice(tr('genvr.fileNotOpened'));return;}
    if(data.operation==='home'){const to=leaveTo.current;leaveTo.current=null;setChannel('');setPhase('idle');setStuck(false);setNotice('');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));return;}
@@ -147,6 +163,15 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
    if(data.operation==='open-agent-chat'){if(owner&&typeof data.agentId==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(data.agentId))onAgentChatRef.current?.(data.agentId);return;}
    if(data.operation==='open-chat'){const id=conversationRef.current;if(id)onOpenChatRef.current?.(id);return;}
    if(data.operation==='choose-avatar'&&typeof data.id==='string'&&/^\d{1,10}$/.test(data.id)){if(!owner){send({id:data.id,response:true,ok:true,value:null});return;}const v=data.value as {name?:unknown;current?:unknown}|undefined;setChoosing({id:data.id,current:typeof v?.current==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(v.current)?v.current:null,name:typeof v?.name==='string'&&v.name!=='My avatar'?v.name.slice(0,80):(client.getSnapshot().user?.name??tr('genvr.you'))});return;}
+   if(typeof data.id==='string'&&/^\d{1,10}$/.test(data.id)&&['wallpaper-use','wallpaper-update','wallpaper-stop','wallpaper-step','wallpaper-set','wallpaper-make'].includes(data.operation)){
+    const {wall:w,id}=wallRef.current,v=data.value as {position?:unknown;target?:unknown;fov?:unknown;movement?:unknown;depth?:unknown;frame?:unknown;picture?:unknown;step?:unknown}|undefined,view={position:v?.position,target:v?.target,fov:v?.fov};let ok=false;
+    if(data.operation==='wallpaper-make'){const it=place.current?.projectId;ok=!!w&&!id&&!!it&&await w.c.make(it);if(!disposed)send({id:data.id,response:true,ok:true,value:ok?null:tr('wallpapers.notSaved')});return;}
+    if(data.operation==='wallpaper-set'){const change=wallpaperChange(data.value);ok=!!w&&!!id&&!!change&&await w.c.set(id,change);if(!disposed)send({id:data.id,response:true,ok:true,value:ok?null:tr('wallpapers.notSaved')});return;}
+    if(data.operation==='wallpaper-step'){const step=WALLPAPER_STEPS.find(s=>s===v?.step);ok=!!w&&!!id&&!!step&&await w.c.step(id,step);if(ok&&step&&conversationRef.current)onWallpaperStepRef.current?.(step);if(!disposed)send({id:data.id,response:true,ok:true,value:ok?null:tr('wallpapers.notSaved')});return;}
+    if(w&&id){if(data.operation==='wallpaper-stop')ok=await w.c.use(null);else if(!w.canDesktop)ok=false;else if(data.operation==='wallpaper-update')ok=await w.c.useWorld(id,{});
+     else if(wallpaperView(view)&&(v?.movement==='still'||v?.movement==='turns'||v?.movement==='follows'))ok=await w.c.useWorld(id,{view,...(typeof v.picture==='string'?{picture:v.picture}:{}),settings:{view:v.movement,...(wallpaperDepth(v.depth)?{depth:v.depth}:{}),...(typeof v.frame==='boolean'?{frame:v.frame}:{})}});}
+    if(!disposed)send({id:data.id,response:true,ok:true,value:ok?null:tr(w&&!w.canDesktop?'wallpapers.onlyInTheMacApp':'wallpapers.notSaved')});return;
+   }
    if(data.operation==='choose-answerer'){if(owner&&place.current){void loadAgents();setPicking(true);}return;}
    if(typeof data.id!=='string'||!/^\d{1,10}$/.test(data.id))return;
    try{
@@ -216,6 +241,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
  },[active,channel,genvrPlace,marketChannel,loadMarket]);
  // GV1e: Open in Studio from Girru Chat.
  useEffect(()=>{if(request&&genvrId(request.placeId)){setInsideId('');setCreating(null);open(request.placeId);}},[request?.n]);
+ useEffect(()=>{if(!wallpapers)return;setInsideId('');setCreating(null);setGetting(null);setFilter('wallpaper');if(channel){leaveTo.current='spaces';close();}else{setGenvrPlace('spaces');if(wallpapers.create)startNew('wallpaper');}},[wallpapers?.n]);
  /** X and the sidebar always leave: a Studio that is not open yet has nothing to save. */
  /** A 3D file chosen in the avatar window opened from GenVR: into the library (Yours, 3D), then GenVR uses it. */
  const addModel=(f:File)=>{
@@ -230,32 +256,38 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   }catch(e){setNotice(e instanceof Error?e.message:tr('genvr.modelNotAdded'));}finally{setAddingModel(false);}})();
  };
  const answerAvatar=(value:string|null)=>{if(choosing)sendRef.current({id:choosing.id,response:true,ok:true,value});setChoosing(null);};
+ const newWallpaper=async(spec:NewWallpaperSpec)=>{if(!wall||starting)return;setStarting(true);const made=await wall.c.create(spec);setStarting(false);if(made){setCreating(null);setFilter('wallpaper');setRetry(n=>n+1);open(made.id);}};
+ const startNew=(kind:WorkTab)=>{setNotice('');if(!installed)setGetting({wallpaper:kind==='wallpaper'});else setCreating(kind);};
  const drop=()=>{const to=leaveTo.current;leaveTo.current=null;setStuck(false);setNotice('');setChannel('');setPhase('idle');setGenvrPlace(p=>to??(p==='lab'?'spaces':p));};
  const close=()=>{if(phase!=='ready'){drop();return;}setNotice('');setStuck(false);frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,operation:'close'},window.location.origin);};
  const create=(spec:CreateSpec)=>{setCreating(null);open(undefined,spec);};
- const goPlace=(p:GenVRPlace)=>{setInsideId('');setCreating(null);if(channel&&p!=='lab'){leaveTo.current=p;close();return;}setGenvrPlace(p);if(p==='lab')open(lab?.id,undefined,true);};
+ const goPlace=(p:GenVRPlace)=>{setInsideId('');setCreating(null);setGetting(null);if(!installed&&p!=='spaces'){setGenvrPlace('spaces');setGetting({wallpaper:false});return;}if(channel&&p!=='lab'){leaveTo.current=p;close();return;}setGenvrPlace(p);if(p==='lab')open(lab?.id,undefined,true);};
+ const goKind=(kind:WorkFilter)=>{setFilter(kind);goPlace('spaces');};
  const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??tr('genvr.studio');
  const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??tr('genvr.mainAgent')}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">{tr('genvr.noAgentYet')}</span>):null;
- const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length,published:published.length}} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
+ const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length,published:published.length}} filter={filter} kinds={wall?['film','series','game','wallpaper']:['film','series','game']} onKind={goKind} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
  return <div className="genvr-page">{sidebarSlot&&active?createPortal(nav,sidebarSlot):null}
  {choosing&&createPortal(<AvatarGallery client={client} agentName={choosing.name} current={choosing.current} busy={addingModel?tr('genvr.addingModel'):''} initialSide="3d" onNotice={say} onSetDone={r=>{say(r.text);answerAvatar(r.libraryId);}} onPick={x=>{if(x.type!=='3d'){say(tr('genvr.worldsNeed3d'));return;}answerAvatar(x.body?`builtin:${x.body}`:x.id);}} onOwnFile={()=>{if(!addingModel)modelFile.current?.click();}} onClose={()=>answerAvatar(null)}/>,document.querySelector('.shell')??document.body)}
  {toast&&createPortal(<Notice toast={toast} onUndo={()=>{toast.then?.();setToast(null);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>,document.querySelector('.shell')??document.body)}
  <input ref={modelFile} type="file" accept=".glb,.vrm,model/gltf-binary" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)addModel(f);}}/>
  <input ref={workFile} type="file" accept=".genvr-studio,.genvr-world,.json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void openFile(f);}}/>
- {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>:null}
+ {/* A wallpaper has no second bar: the Studio shows its name and Use it. */}{channel&&!besideWall?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>:null}
  {mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
  {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}
+ {wall&&active&&<WallFull wall={wall}/>}
  {!channel?<section className="genvr-library" aria-label="GenVR">
  {listing==='loading'?<p role="status">{tr('genvr.loadingYourSpaces')}</p>:listing==='error'?<div role="alert"><p>{tr('genvr.yourSpacesCouldNotBe')}</p><button type="button" onClick={()=>setRetry(value=>value+1)}>{tr('genvr.tryAgain')}</button></div>
   :genvrPlace==='published'?<PublishedCards published={published}/>
   :genvrPlace==='market'?<div className="genvr-market-stage">{marketState==='unavailable'&&<p role="alert">{tr('genvr.theMarketCouldNotBe')}</p>}<iframe key={marketChannel} ref={marketFrame} title={tr('genvr.genvrMarket')} className="genvr-frame" src={`/genvr/market.html#${marketChannel}`} sandbox="allow-scripts allow-same-origin"/>
    {adding&&<div className="genvr-menu genvr-market-add" role="menu" aria-label={tr('genvr.addToAPlace')}>{spaces.length?spaces.map(sp=><button key={sp.id} type="button" role="menuitem" onClick={()=>{const item=adding;setAdding('');open(sp.id,undefined,false,item);}}>{sp.title}</button>):<p className="fine-print">{tr('genvr.makeASpaceFirstIn')}</p>}<button type="button" onClick={()=>setAdding('')}>{tr('genvr.cancel')}</button></div>}</div>
   :genvrPlace==='lab'?<p role="status">{tr('genvr.openingTheMotionLab')}</p>
+  :getting?<GetGenVR client={client} forWallpaper={getting.wallpaper} onBack={()=>setGetting(null)}/>
   :inside?<SpaceInside key={inside.id} space={inside} section={section} onOpen={()=>open(inside.id)} onRename={title=>rename(inside.id,title)}>{store&&section!=='basic'?<PlaceSection key={section} section={section} store={store} published={published.some(p=>p.title===inside.title)} onChanged={patch=>setProjects(list=>list.map(p=>p.id===inside.id?{...p,...patch}:p))}/>:null}</SpaceInside>
+  :creating==='wallpaper'?<NewWallpaper works={projects} papers={new Set(wall?.value?.worlds.map(w=>w.id))} busy={starting} problem={wall?.problem??''} onBack={()=>setCreating(null)} onCreate={spec=>void newWallpaper(spec)}/>
   :creating==='game'?<NewGame onBack={()=>setCreating(null)} onCreate={create}/>
   :creating?<NewFilm voices={spoken} works={projects} key={creating} kind={creating} onBack={()=>setCreating(null)} onCreate={create}/>
-  :<MyWork works={spaces} company={company} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={kind=>{setNotice('');setCreating(kind);}} onFile={()=>workFile.current?.click()} onRename={rename}/>}
+  :<MyWork works={spaces} wall={wall} filter={filter} onFilter={setFilter} company={company} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>open(id)} onNew={startNew} onFile={()=>{if(installed)workFile.current?.click();else setGetting({wallpaper:false});}} onRename={rename}/>}
  </section>:<>{phase==='loading'&&<p role="status">{tr('genvr.openingGenvrStudio')}</p>}{phase==='slow'&&<p role="status">{tr('genvr.theStudioIsTakingLong')}</p>}{phase==='unavailable'&&<p role="alert">{tr('genvr.genvrIsUnavailableInThis')}</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label={tr('genvr.whoAnswersHere')}>{who}</div>:null}<iframe key={channel} ref={frame} title={tr('genvr.genvrStudio')} className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock" allow="fullscreen"/>
  </div>
 </>}

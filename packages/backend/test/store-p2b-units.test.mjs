@@ -117,6 +117,13 @@ test('tools on demand: the memory verbs and tool_load in full, the rest as a sho
   assert.match(ok.content.at(-1).text, /Ignored arguments web_fetch does not take: page/);
 });
 
+test('tools on demand: a short name finds the one tool of a connected server, never a guess between two', async () => {
+  const mcp = (name) => ({ name, description: 'Places a picture', input_schema: { type: 'object', properties: {} } });
+  const names = async (...more) => { const t = new OD.OnDemandTools([...ALL, ...more.map(mcp)], 'medium'); return [t, await t.execute('tool_load', { names: ['place_picture'] }, async () => {})]; };
+  const [t, one] = await names('mcp__genvr-local__place_picture'); assert.deepEqual(one.data.loaded, ['mcp__genvr-local__place_picture']);
+  let ran = false; await t.execute('place_picture', {}, async () => { ran = true; }); assert.equal(ran, false, 'the short name itself is never run');
+  assert.equal((await names('mcp__a__place_picture', 'mcp__b__place_picture'))[1].error, 'unknown_tool'); assert.equal((await names('mcp__a__replace_picture'))[1].error, 'unknown_tool');
+});
 test('tools on demand, small model: simpler verbs, no admin tools in the index, few loaded at a time', async () => {
   const t = new OD.OnDemandTools(ALL, 'small');
   const save = t.definitions().find((d) => d.name === 'memory_save');

@@ -39,7 +39,7 @@ export const MEMORY_VERB_TOOLS = ['memory_search', 'memory_save', 'memory_edit',
  * owner's plain words in that place ("Legal can leave"). Behind tool_load a model often answers in words
  * instead of calling them, so when granted they are always sent in full, after the memory verbs.
  */
-export const PLACE_TOOLS = ['meeting_attendance'] as const;
+export const PLACE_TOOLS = ['meeting_attendance', 'wallpaper_step', 'wallpaper_places', 'wallpaper_picture_make', 'wallpaper_pictures'] as const;
 /** M44 live finding: asking the owner with buttons is always at hand (without tool_load), so a question is never left in text. */
 export const ASK_TOOLS = ['ask_choice', 'store_suggest'] as const;
 /** CHAT-TIDY-01 live finding (2026-12-13): behind tool_load the agent skipped its plan, so the step card never showed; the plan tool is always at hand too. */
@@ -136,6 +136,13 @@ export class OnDemandTools {
     return added;
   }
 
+  /** A guide often names a tool of a connected server without its server: "x" is `mcp__server__x`, when only one offered tool ends so. */
+  private whole(name: string): string {
+    if (this.byName.has(name)) return name;
+    const found = this.order.filter((n) => n.startsWith('mcp__') && n.endsWith(`__${name}`));
+    return found.length === 1 ? found[0]! : name;
+  }
+
   /** Similar names, for a call to a tool the agent does not have. */
   private similar(name: string): string[] {
     const g = groupOf(name);
@@ -155,7 +162,7 @@ export class OnDemandTools {
     if (name === TOOL_LOAD) {
       const checked = checkToolArgs(this.loadDef().input_schema, rawArgs);
       if (!checked.ok) return text(`Error: ${checked.error}. Send names (a list of tool names) or group.`, 'invalid_arguments');
-      const asked = [...((checked.args.names as string[] | undefined) ?? [])];
+      const asked = ((checked.args.names as string[] | undefined) ?? []).map((n) => this.whole(n));
       if (typeof checked.args.group === 'string') asked.push(...this.order.filter((n) => groupOf(n) === checked.args.group && !this.always().includes(n)).slice(0, this.limits.perLoad));
       const unknown = asked.filter((n) => !this.byName.has(n));
       const added = this.load(asked.filter((n) => this.byName.has(n)).slice(0, this.limits.perLoad));

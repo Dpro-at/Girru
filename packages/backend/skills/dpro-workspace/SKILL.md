@@ -76,6 +76,16 @@ Use these MCP tools through the owner's authenticated local session.
 - The chats MCP tool's `panel` / `set_panel` read and change the Details panel layout for the owner (the same in every chat): `order` (top first), `folded`, `hidden` (lists of `places` = the Rules and Memory rows, `place`, `team`, `results`, `mcp`, `memory`). A hidden part comes back with the panel's Arrange the panel menu or `set_panel` `hidden: []`. Change it only on the owner's explicit instruction.
 - Reading messages, deleting a chat and the owner's sidebar layout (which sections show, their order) are not available to agents.
 
+## Live wallpapers (tool `live_wallpaper`, GenVR › My work › Wallpapers)
+
+- Rooms and worlds that run on the desktop, behind the windows of the Mac. They never show on a page of Girru. On the desktop they are only for watching.
+- `read` first: it lists the wallpapers on this computer, which one runs, which settings each one has and what it can do (`features`). Use only the settings it lists. `worlds` are the ones the owner makes in GenVR; `ready: false` was never used on the desktop.
+- `use`, `stop` and `set` only when the owner asks. For a fixed time of day or weather set `real` to false first. `view` is `still`, `turns` or `follows` (the owner's figure, `me`). While it is `still`, `depth` `pointer` lets the room shift a little with the pointer and `frame` true puts a frame around it that one agent climbs over (not for painted rooms).
+- `create` only when the owner asks for a new wallpaper: `title`, `style` and `size` make a new, empty GenVR world; `title` and `from` (the id of an own game) make a copy, and that game stays as it is. It needs GenVR on this computer. `settings` may already say who lives there (`agents`, `me`) and what is outside (`real`, or `real: false` with `time: built` for the light it was built with). Build in it with the GenVR tools and the skill `live-wallpaper-maker`. `use_world` puts a copy of the saved world on the desktop; a later change shows only after `use_world` again.
+- `make` with `world` (the id of an own game) turns that game itself into a live wallpaper: no copy, nothing in it changes, it moves from Games to Live wallpapers. Only when the owner asks; use `create` with `from` when the game should stay a game. The owner has the same in the Studio tab Live wallpaper, with every setting of the wallpaper.
+- `step` opens a step of the row under an open wallpaper world (`plan`, `build`, `movement`, `agents`, `ready`); `read` shows `steps.now` and `steps.done` of each world. It is only a mark. In the chat beside the wallpaper the agent uses its own tool `wallpaper_step`.
+- It shows while Girru is open. It rests on battery. Only the Mac app can run it for now.
+
 ## Footer (tool `workspace_footer`)
 
 - The footer shows the sections the owner chose. Hidden sections stay in the command box (⌘K), and each section keeps its ⌘ number. Settings always stays.
