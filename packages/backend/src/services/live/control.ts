@@ -2,10 +2,11 @@ import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Obs} from './obs.js';
 import {applyScenes,type SceneBook} from './scene-plan.js';
+import {Devices,PROBE,type Slot} from './devices.js';
 import {makePages,scenes,type Page,type Sources,type Work} from './program.js';
 const source=z.string().uuid().optional();
 export const command=z.discriminatedUnion('action',[
- z.strictObject({action:z.literal('status')}),
+ z.strictObject({action:z.literal('status'),choosing:z.literal(true).optional()}),
  z.strictObject({action:z.literal('connect'),password:z.string().min(1).max(256).optional()}),
  z.strictObject({action:z.literal('apply'),id:z.string().uuid(),revision:z.number().int().positive(),screen:source,camera:source,mic:source}),
  z.strictObject({action:z.literal('agent_scene'),id:z.string().uuid(),scene:z.enum(['Starting','Live','Guest','Break','Ending'])}),
@@ -44,8 +45,10 @@ export class LiveControl {
  private busy=false;
  private remembered=true;
  private confirmation?:{id:string;until:number;intent:string;version:string;scene:string};
+ private devices:Devices;
  constructor(private host:Host){
-  host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[]});
+  this.devices=new Devices(host.peer,()=>this.book,b=>host.keep(b));
+  host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[];this.devices.forget()});
   host.peer.on('status',(type,d)=>{
    if(type==='StreamStateChanged'){
     if(d.outputActive&&!this.onAir)this.resetClock(Date.now());
@@ -61,14 +64,17 @@ export class LiveControl {
  /** What is known now, without touching OBS. */
  now(){return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted}}
  private status(){
+  // Own OBS sources first, then the computer's devices. A chosen device shows as the device, not as Girru's source.
+  const chosen=Object.fromEntries(Object.entries(this.sources).map(([slot,uuid])=>[slot,this.devices.chosen(uuid)??uuid]));
   return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,
-   selected:this.sources,sources:this.inputs.map(i=>({id:i.inputUuid,name:i.inputName.slice(0,120),slot:this.slot(i)}))};
+   selected:chosen,looking:this.state==='connected'&&!this.devices.ready,
+   sources:[...this.inputs.map(i=>({id:i.inputUuid,name:i.inputName.slice(0,120),slot:this.slot(i)})),...this.devices.list()]};
  }
  private slot(i:Input){
   const k=i.inputKind;
   if(/audio_input|input_capture_audio|coreaudio_input|pulse_input|alsa_input/.test(k))return 'mic';
-  if(/av_capture|dshow_input|v4l2_input|video_capture|camera/.test(k))return 'camera';
-  if(/screen_capture|window_capture|game_capture|xcomposite|pipewire/.test(k))return 'screen';
+  if(/avcapture|av_capture|dshow_input|v4l2_input|video_capture|camera/.test(k))return 'camera';
+  if(/screen_capture|display_capture|monitor_capture|window_capture|game_capture|xcomposite|pipewire/.test(k))return 'screen';
   return '';
  }
  private async scene(kind:string){
@@ -77,7 +83,10 @@ export class LiveControl {
   await this.host.peer.call('SetCurrentProgramScene',{sceneUuid});
  }
  async run(c:Command){
-  if(c.action==='status')return this.status();
+  if(c.action==='status'){
+   if(c.choosing&&this.state==='connected'&&!this.busy)this.devices.look();
+   return this.status();
+  }
   if(this.busy)throw Error('busy');
   this.busy=true;
   const {peer}=this.host;
@@ -96,10 +105,12 @@ export class LiveControl {
     try{
      if(c.password)try{this.host.save(password);this.remembered=true}catch{this.remembered=false}
      if(!this.book.length)this.book=await this.host.book();
+     // Leftover empty inputs of an earlier run that ended while choosing.
+     if(this.book.some(e=>e.kind===PROBE))await this.devices.done();
      const listing=await peer.call('GetSceneList');
      this.current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid)?.kind||'';
      if(this.book.some(e=>!listing.scenes.some((s:{sceneUuid:string})=>s.sceneUuid===e.sceneUuid)))this.applied='';
-     this.inputs=(await peer.call('GetInputList')).inputs.filter((i:Input)=>i.inputUuid&&this.slot(i));
+     this.inputs=(await peer.call('GetInputList')).inputs.filter((i:Input)=>i.inputUuid&&!i.inputName.startsWith('Girru · ')&&this.slot(i));
      const stream=await peer.call('GetStreamStatus'),record=await peer.call('GetRecordStatus');
      this.onAir=stream.outputActive===true;
      this.recording=record.outputActive===true;
@@ -118,16 +129,16 @@ export class LiveControl {
     if(!current||current.kind==='Privacy'||current.retired)throw Error('choose_scene');
     await this.scene(c.scene);
    }else if(c.action==='apply'){
-    const sources:Sources={};
-    for(const slot of ['screen','camera','mic'] as const){
-     if(!c[slot])continue;
-     if(!this.inputs.some(i=>i.inputUuid===c[slot]&&this.slot(i)===slot))throw Error('source_missing');
-     sources[slot]=c[slot];
-    }
+    await this.devices.settled();
+    const picks=(['screen','camera','mic'] as Slot[]).flatMap(slot=>c[slot]?[[slot,c[slot]!] as const]:[]);
+    for(const [slot,id] of picks)if(!this.devices.has(id,slot)&&!this.inputs.some(i=>i.inputUuid===id&&this.slot(i)===slot))throw Error('source_missing');
     const work=await this.host.work(c.id,c.revision);
     const video=await peer.call('GetVideoSettings');
     const wide=work.design.mode==='wide';
     if(video.baseWidth!==(wide?1920:1080)||video.baseHeight!==(wide?1080:1920))throw Error('canvas_size');
+    const sources:Sources={},before=this.sources;
+    try{for(const [slot,id] of picks)sources[slot]=this.devices.has(id,slot)?await this.devices.make(id):id}
+    catch{await this.devices.only(Object.values(before));throw Error('source_missing')}
     const muted=sources.mic?(await peer.call('GetInputMute',{inputUuid:sources.mic})).inputMuted===true:true;
     const pages=await this.host.pages(work,sources);
     for(const page of pages.values())page.view.startedAt=this.startedAt;
@@ -135,9 +146,10 @@ export class LiveControl {
     try{
      await applyScenes(peer,this.book,pages,sources,b=>this.host.keep(b));
     }
-    catch(e){for(const p of pages.values())p.close();await this.host.keep(this.book);throw e}
+    catch(e){for(const p of pages.values())p.close();await this.devices.only(Object.values(before));await this.host.keep(this.book);throw e}
     for(const p of this.pages.values())p.close();
     this.pages=pages;this.sources=sources;this.muted=muted;
+    await this.devices.only(Object.values(sources));await this.devices.tidy();await this.devices.done();
     this.applied=c.id+'@'+c.revision;
     this.confirmation=undefined;
     await this.host.keep(this.book);
@@ -164,12 +176,13 @@ export class LiveControl {
     if(!check||check.id!==c.confirmation||check.intent!==c.intent||check.version!==this.applied||check.scene!==this.current||Date.now()>check.until)throw Error('confirm_again');
     if(c.intent==='remove'){
      if(this.onAir||this.recording)throw Error('output_active');
+     await this.devices.done();
      for(const entry of [...this.book]){
       await peer.call('RemoveScene',{sceneUuid:entry.sceneUuid});
       this.book=this.book.filter(e=>e!==entry);await this.host.keep(this.book);
      }
      for(const p of this.pages.values())p.close();
-     this.pages.clear();this.applied='';this.current='';this.sources={};
+     this.pages.clear();this.applied='';this.current='';this.sources={};this.devices.removed();
     }else{
      if(c.intent==='start'&&(!this.current||this.onAir))throw Error('choose_scene');
      await peer.call(c.intent==='start'?'StartStream':'StopStream');

@@ -5547,3 +5547,5 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .icon-pick [role=option]{width:100%;padding:8px 10px;border:0;border-radius:7px;background:transparent}
 .icon-pick [role=option]:is(:hover,:focus-visible,[aria-selected=true]){background:var(--subtle)}
 .icon-pick [role=option]>svg:last-child:not(:first-child){margin-inline-start:auto}
+.genvr-obs label:has(>small){flex-wrap:wrap}.genvr-obs label>small{flex-basis:100%;margin-top:-6px;opacity:.75}
+.genvr-obs .icon-pick{min-width:0;max-width:62%}

@@ -7,7 +7,7 @@ type Peer=Pick<Obs,'call'>;
 type Slot='screen'|'camera';
 type Placement={sourceUuid:string;sceneItemId:number;box:NonNullable<Overlay['camera']>};
 type Entry={sceneUuid:string;inputUuid?:string;kind:string;slots:Partial<Record<Slot,Placement>>;retired?:boolean};
-type Feed={screen?:string;camera?:string};
+type Feed={screen?:string;camera?:string;mic?:string};
 export type SceneBook=Entry[];
 export interface ScenePage {
  url:string;
@@ -58,6 +58,8 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
     await peer.call('SetSceneItemTransform',{sceneUuid,sceneItemId,sceneItemTransform:transform(box,1)});
     entry.slots[slot]={sourceUuid,sceneItemId,box};
    }
+   // OBS mixes only sources of the scene on air: the microphone belongs to every scene but the cover.
+   if(!page.view.privacy&&feeds.mic)await peer.call('CreateSceneItem',{sceneUuid,sourceUuid:feeds.mic,sceneItemEnabled:true});
    step='browser';
    const {inputUuid}=await peer.call('CreateInput',{sceneUuid,inputName:'Girru · '+sceneUuid,inputKind:'browser_source',inputSettings:{url:page.url,width:page.view.width,height:page.view.height,shutdown:false}});
    if(!inputUuid)throw Error('missing browser UUID');
