@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {EventEmitter} from 'node:events';
 
 const digest=(s:string)=>createHash('sha256').update(s).digest('base64');
-const allowed=['GetSceneList','GetVideoSettings','GetStreamStatus','GetRecordStatus','GetInputList','CreateScene','RemoveScene','CreateInput','CreateSceneItem','SetSceneItemTransform','SetCurrentProgramScene','SetInputMute','GetInputMute','StartRecord','StopRecord'] as const;
+const allowed=['GetSceneList','GetVideoSettings','GetStreamStatus','GetRecordStatus','GetInputList','CreateScene','RemoveScene','CreateInput','SetInputSettings','CreateSceneItem','SetSceneItemTransform','SetCurrentProgramScene','SetInputMute','GetInputMute','StartRecord','StopRecord'] as const;
 // Internal transport only. No raw request endpoint or access to service or input settings.
 export class Obs extends EventEmitter {
  private socket?:WebSocket;
@@ -32,7 +32,7 @@ export class Obs extends EventEmitter {
        challenged=true;
        const authentication=digest(digest(password+a.salt)+a.challenge);
        password='';
-       ws.send(JSON.stringify({op:1,d:{rpcVersion:1,authentication,eventSubscriptions:4|64|128}}));
+       ws.send(JSON.stringify({op:1,d:{rpcVersion:1,authentication,eventSubscriptions:4|8|64|128}}));
       }else if(op===2&&challenged&&!this.ready){
        clearTimeout(timer);this.ready=true;resolve();
       }else if(this.ready&&op===7)this.pending.get(d.requestId)?.(d);
