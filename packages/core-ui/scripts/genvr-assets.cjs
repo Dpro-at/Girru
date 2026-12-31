@@ -39,6 +39,20 @@ function createGenVRAssets(root,studioToken=()=>null,options={}){
    if(shell){const token=studioToken();data=Buffer.from('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GenVR Studio</title>'+(token&&/^[a-f0-9]{64}$/.test(token)?'<meta name="genvr-studio-token" content="'+token+'">':'')+'<link rel="stylesheet" href="/genvr/dist/studio.css"><body>'+(pathname==='/genvr/avatar.html'?'<div id="avatar" style="position:fixed;inset:0"></div><script type="module" src="/genvr/avatar-host.js"></script>':pathname==='/genvr/market.html'?'<div id="market"></div><script type="module" src="/genvr/market-host.js"></script>':'<div id="studio"></div><script type="module" src="/genvr/host.js"></script>')+'</body></html>');res.setHeader('Content-Security-Policy',CSP);res.setHeader('X-Frame-Options','SAMEORIGIN');}
    else if(host)data=fs.readFileSync(path.join(__dirname,pathname==='/genvr/avatar-host.js'?'genvr-avatar-host.js':pathname==='/genvr/market-host.js'?'genvr-market-host.js':'genvr-host.js'));
    else{if(!packageDir||name.split('/').some(part=>!part||part==='..'||part==='.')||name.includes('\\'))throw Error();const base=packageDir;const file=path.resolve(base,name);if(!file.startsWith(base+path.sep)||fs.realpathSync(file)!==file)throw Error();data=readAsset(file);if(crypto.createHash('sha256').update(data).digest('hex')!==manifest.files[name])throw Error();}
+   // The sandbox has an opaque origin. Serve its verified script inline under a single digest
+   // so that no cross-site subresource has to pass the application's same-origin gate.
+   if(pathname==='/live/frame.html'){
+    const scriptName='dist/studio-assets/live/frame.js',file=path.resolve(packageDir,scriptName);
+    if(fs.realpathSync(file)!==file)throw Error();
+    const bytes=readAsset(file);
+    if(crypto.createHash('sha256').update(bytes).digest('hex')!==manifest.files[scriptName])throw Error();
+    const source=bytes.toString('utf8').replace(/\r\n?/g,'\n');
+    if(/<\/script/i.test(source))throw Error();
+    const digest=crypto.createHash('sha256').update(source).digest('base64');
+    const policy="default-src 'none'; script-src 'sha256-"+digest+"'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
+    data=Buffer.from(data.toString('utf8').replace("script-src 'self'","script-src 'sha256-"+digest+"'").replace('<script src="frame.js"></script>',()=>'<script>'+source+'</script>'));
+    res.setHeader('Content-Security-Policy',policy+"; frame-ancestors 'self'");
+   }
    res.writeHead(200,{'Content-Type':shell?'text/html; charset=utf-8':host?'text/javascript; charset=utf-8':types[path.extname(name)]??'application/octet-stream','Content-Length':data.length});res.end(req.method==='HEAD'?undefined:data);
   }catch{res.writeHead(503,{'Content-Type':'text/plain'});res.end('GenVR is not available. Open its page in the Girru Store.');}return true;
  };

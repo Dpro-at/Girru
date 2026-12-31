@@ -21,10 +21,26 @@ test('Live storage is private, revision checked and included in a database snaps
  assert.equal((await act('duplicate',2)).json().name,'Mine copy');
  assert.equal((await act('remove',2)).statusCode,200);assert.equal((await app.inject({headers:owner,url})).statusCode,404);
  assert.equal((await act('restore',3)).json().revision,4);
+ assert.equal((await act('remove',2)).statusCode,409);
+ assert.equal((await act('rename',2)).statusCode,409);
+ assert.equal((await app.inject({method:'POST',url,headers:owner,payload:{action:'rename',revision:4}})).statusCode,400);
+ record.design.texts.en.title='Changed';
+ assert.equal((await put(4)).json().name,'Mine');
  record.design.camera='outside';assert.equal((await put(4)).statusCode,400);
- const big='data:image/png;base64,'+'A'.repeat(6000000);Object.assign(record.design,{camera:big,guest:big,program:big});assert.equal((await put(4)).statusCode,413);
+ const big='data:image/png;base64,'+'A'.repeat(6000000);Object.assign(record.design,{camera:big,guest:big,program:big});assert.equal((await put(5)).json().code,'live_size');
  const file=path.join(root,'snapshot.db');await db.backup(file);
  const {default:Sqlite}=await import('better-sqlite3');const copy=new Sqlite(file);
  assert.equal(copy.prepare('SELECT count(*) n FROM genvr_live').get().n,2);
- copy.prepare('DELETE FROM users WHERE id=?').run('studio-owner');assert.equal(copy.prepare('SELECT count(*) n FROM genvr_live').get().n,0);copy.close()
+ copy.prepare('DELETE FROM users WHERE id=?').run('studio-owner');assert.equal(copy.prepare('SELECT count(*) n FROM genvr_live').get().n,0);copy.close();
+ const create=()=>{const key=crypto.randomUUID();return app.inject({method:'PUT',url:base+'/'+key,headers:owner,payload:{revision:0,record:{...record,id:key}}})};
+ Object.assign(record.design,{camera:'',guest:'',program:''});
+ const next=(await create()).json();assert.equal(next.name,'Changed');
+ record.design.texts.en.title='Again';
+ const change=await app.inject({method:'PUT',url:base+'/'+next.id,headers:owner,payload:{revision:1,record:{...record,id:next.id}}});
+ assert.equal(change.json().name,'Again');
+ for(let i=3;i<200;i++)assert.equal((await create()).statusCode,200);
+ assert.equal((await create()).json().code,'live_capacity');
+ assert.equal((await act('remove',5)).statusCode,200);
+ assert.equal((await create()).statusCode,200);
+ assert.equal((await act('restore',6)).json().code,'live_capacity')
 });

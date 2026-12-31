@@ -207,3 +207,15 @@ test('GENVR-AGENT-VIEW-01: an agent clicked in a place opens their chat, and a p
  assert.match(page,/allow-pointer-lock" allow="fullscreen"/);
  assert.match(read('../../desktop/src/main.cjs'),/requestingOrigin === appOrigin && \([^)]*'fullscreen'\)/);
 });
+test('Live request contract restricts paths, methods, revisions and list fields',()=>{
+ const id='aa87ae00-791a-45b7-9542-5217e57979ee',base='/api/genvr/live',path=base+'/'+id;
+ assert.ok(allowedGenVR('GET',base));assert.ok(allowedGenVR('GET',path));
+ assert.ok(allowedGenVR('PUT',path,{record:{id,design:{}},revision:0}));
+ assert.ok(allowedGenVR('POST',path,{revision:1,action:'restore'}));
+ assert.ok(!allowedGenVR('POST',path,{revision:0,action:'start'}));
+ assert.ok(!allowedGenVR('GET',base+'/../other'));
+ assert.ok(!allowedGenVR('DELETE',path));assert.ok(!allowedGenVR('POST',path,{revision:-1,action:'remove'}));
+ const item={id,revision:1,name:'Test',kit:'voxel',mode:'wide',platforms:['youtube'],updated:1};
+ assert.deepEqual(genvrResponse(base,200,{items:[{...item,design:{}}]}),{items:[item]});
+ assert.throws(()=>genvrResponse(base,200,{items:[{...item,kit:'../escape'}]}));
+});

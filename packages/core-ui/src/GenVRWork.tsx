@@ -22,8 +22,8 @@ export type CreateSpec =
   | {kind: 'game'; title: string; style: string; starter: string; sizeTier: string; play: {view: 'free' | 'side'; moves: string[]; devices: string[]; orientation: 'landscape' | 'portrait' | 'any'}}
   | {kind: 'film' | 'series'; title: string; film: FilmStart; /** A new, empty world. */ world?: {style: string; sizeTier: string}; /** Copies of these games, the first one opens. */ worlds?: string[]};
 
-const kindName = (kind: WorkKind) => kind === 'film' ? tr('genvr.kindFilm') : kind === 'series' ? tr('genvr.kindSeries') : tr('genvr.kindGame');
-const newName = (kind: WorkKind) => kind === 'film' ? tr('genvr.newFilm') : kind === 'series' ? tr('genvr.newSeries') : tr('genvr.newGame');
+const kindName = (kind: WorkKind) => kind==='live'?tr('genvr.kindLive'): kind === 'film' ? tr('genvr.kindFilm') : kind === 'series' ? tr('genvr.kindSeries') : tr('genvr.kindGame');
+const newName = (kind: WorkKind) => kind==='live'?tr('genvr.newLive'): kind === 'film' ? tr('genvr.newFilm') : kind === 'series' ? tr('genvr.newSeries') : tr('genvr.newGame');
 
 /** "edited today", or the day; null for works saved before the time was kept. */
 export function editedLine(updatedAt: string | null | undefined, now = new Date()): string | null {
@@ -38,6 +38,7 @@ export function lengthText(seconds: number): string {
   return !h ? tr('genvr.minutes', {n: minutes}) : m ? tr('genvr.hoursMinutes', {h, m}) : tr('genvr.hours', {n: h});
 }
 export function workLine(w: SpaceRow): string {
+  if(w.live)return [w.live.kit,editedLine(w.updatedAt)].filter(Boolean).join(' · ');
   const film = w.film, long = film?.seconds ? lengthText(film.seconds) : null;
   const more = w.kind === 'series' && film?.episodes ? tr('genvr.episodes', {count: film.episodes}) : w.kind === 'film' && long ? long : editedLine(w.updatedAt);
   return [(w.kind ?? 'game') === 'game' && w.view === 'side' ? tr('genvr.view2dSide') : null, workLook(w), more].filter(Boolean).join(' · ');
@@ -52,10 +53,11 @@ const NEW_MENU: {kind: WorkKind; name: () => string; hint: () => string}[] = [
   {kind: 'game', name: () => tr('genvr.kindGame'), hint: () => tr('genvr.gameHint')},
   {kind: 'film', name: () => tr('genvr.kindFilm'), hint: () => tr('genvr.filmHint')},
   {kind: 'series', name: () => tr('genvr.kindSeries'), hint: () => tr('genvr.seriesHint')},
+  {kind:'live',name:()=>tr('genvr.kindLive'),hint:()=>tr('genvr.liveHint')},
 ];
 
 /** G1, G3 and G9: all work with its kind on every card. */
-export function MyWork({works, company, active, onInside, onOpen, onNew, onFile, onRename}: {works: SpaceRow[]; /** The company's building as it stands now, for its card. */ company?: BuildingPicture | null; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkKind) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
+export function MyWork({works, company, active, onInside, onOpen, onNew, onFile, onRename,onManage}: {onManage?:(w:SpaceRow,action:'duplicate'|'remove')=>void;works: SpaceRow[]; /** The company's building as it stands now, for its card. */ company?: BuildingPicture | null; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkKind) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
   const [filter, setFilter] = useState<'all' | WorkKind>('all'), [find, setFind] = useState(''), [naming, setNaming] = useState(''), [notice, setNotice] = useState('');
   const menu = useMenu(), search = useRef<HTMLInputElement>(null), sending = useRef(''), waiting = useRef(0);
   // One click shows the settings, two open the Studio: the first click waits a moment for the second. The keyboard (detail 0) does not wait.
@@ -73,7 +75,7 @@ export function MyWork({works, company, active, onInside, onOpen, onNew, onFile,
   const start = <div className="genvr-first">
     <h2>{tr('genvr.whatDoYouWant')}</h2>
     <div className="genvr-first-row">{NEW_MENU.map(n => <button key={n.kind} type="button" className="genvr-first-card" onClick={() => onNew(n.kind)}>
-      <Cover src={n.kind === 'game' ? realistic : lookCover(n.kind === 'film' ? 'cinematic-hero' : 'anime-adventure')} icon={KIND_ICON[n.kind]}/>
+      <Cover src={n.kind==='live'?'/live/voxel/wide.webp':n.kind === 'game' ? realistic : lookCover(n.kind === 'film' ? 'cinematic-hero' : 'anime-adventure')} icon={KIND_ICON[n.kind]}/>
       <b><UiIcon name={KIND_ICON[n.kind]} size={17}/>{n.name()}</b><small>{n.hint()}</small></button>)}</div>
     <button type="button" className="link-button genvr-with-icon" onClick={onFile}><UiIcon name="folder" size={14}/>{tr('genvr.openASavedFile')}</button>
   </div>;
@@ -82,7 +84,12 @@ export function MyWork({works, company, active, onInside, onOpen, onNew, onFile,
   // The company comes first (D3).
   const shown = [...works].sort((a, b) => Number(!!b.company) - Number(!!a.company)).filter(w => (filter === 'all' || (w.kind ?? 'game') === filter) && (!words || w.title.toLowerCase().includes(words)));
   const newItems: MenuItem[] = [...NEW_MENU.map(n => ({label: n.name(), hint: n.hint(), icon: KIND_ICON[n.kind], run: () => onNew(n.kind)})), 'sep', {label: tr('genvr.openASavedFile'), icon: 'folder', run: onFile}];
-  const items = (w: SpaceRow): MenuItem[] => [
+  const items = (w: SpaceRow): MenuItem[] => w.live?[
+   {label:tr('genvr.openInStudio'),icon:'play',run:()=>onOpen(w.id)},
+   {label:tr('genvr.rename'),icon:'pencil',run:()=>{sending.current='';setNaming(w.id)}},
+   {label:tr('genvr.liveDuplicate'),icon:'copy',run:()=>onManage?.(w,'duplicate')},'sep',
+   {label:tr('genvr.liveRemove'),icon:'trash',danger:true,run:()=>onManage?.(w,'remove')}
+  ]:[
     {label: tr('genvr.openInStudio'), icon: 'play', run: () => onOpen(w.id)},
     {label: tr('genvr.placeSettings'), icon: 'gear', run: () => onInside(w.id)},
     {label: tr('genvr.rename'), icon: 'pencil', run: () => { sending.current = ''; setNaming(w.id); }}];
@@ -98,18 +105,18 @@ export function MyWork({works, company, active, onInside, onOpen, onNew, onFile,
   };
   return <div className="genvr-work">
     <div className="genvr-bar">
-      <Segments label={tr('genvr.show')} value={filter} onChange={setFilter} options={[{id: 'all', name: tr('genvr.all'), icon: 'layers'}, {id: 'film', name: tr('genvr.films'), icon: 'film'}, {id: 'series', name: tr('genvr.seriesMany'), icon: 'series'}, {id: 'game', name: tr('genvr.games'), icon: 'game'}]}/>
+      <Segments label={tr('genvr.show')} value={filter} onChange={setFilter} options={[{id: 'all', name: tr('genvr.all'), icon: 'layers'}, {id: 'film', name: tr('genvr.films'), icon: 'film'}, {id: 'series', name: tr('genvr.seriesMany'), icon: 'series'}, {id: 'game', name: tr('genvr.games'), icon: 'game'},{id:'live',name:tr('genvr.kindLive'),icon:'device-tv'}]}/>
       <label className="dk-search genvr-find"><UiIcon name="search" size={13}/><input ref={search} type="search" value={find} placeholder={tr('genvr.searchMyWork')} aria-label={tr('genvr.searchMyWork')} onChange={e => setFind(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && find) { e.stopPropagation(); setFind(''); } }}/></label>
       {filter === 'all' ? <button type="button" className="primary genvr-with-icon" aria-haspopup="menu" onClick={e => menu.at(e, newItems)}><UiIcon name="plus" size={14}/>{tr('genvr.new')}<UiIcon name="chevron-down" size={12}/></button>
         : <button type="button" className="primary genvr-with-icon" onClick={() => onNew(filter)}><UiIcon name="plus" size={14}/>{newName(filter)}</button>}
     </div>
     {notice && <p role="alert" className="fine-print">{notice}</p>}
     {shown.length ? <div className="genvr-cards" role="list" aria-label={tr('genvr.myWork')}>{shown.map(w => { const kind = w.kind ?? 'game';
-      const inside = <><span className="genvr-pic">{w.company && company ? <BuildingImage picture={company} label=""/> : <Cover src={workCover(w)} icon={KIND_ICON[kind]}/>}<span className="genvr-kind"><UiIcon name={w.company ? 'building' : KIND_ICON[kind]} size={13}/>{w.company ? tr('genvr.company') : kindName(kind)}</span></span></>;
+      const inside = <><span className="genvr-pic">{w.company && company ? <BuildingImage picture={company} label=""/> : <Cover src={w.live?'/live/'+w.live.kit+'/'+w.live.mode+'.webp':workCover(w)} icon={KIND_ICON[kind]}/>}{w.live&&<span className="genvr-live-badges">{w.live.platforms.slice(0,3).map(key=><img key={key} alt={key} src={'/live/'+key+'.svg'}/>)}{w.live.platforms.length>3&&<b>+{w.live.platforms.length-3}</b>}</span>}<span className="genvr-kind"><UiIcon name={w.company ? 'building' : KIND_ICON[kind]} size={13}/>{w.company ? tr('genvr.company') : kindName(kind)}</span></span></>;
       return <div key={w.id} role="listitem">{naming === w.id
-        ? <div className="genvr-card">{inside}<input className="genvr-rename" autoFocus defaultValue={w.title} maxLength={120} aria-label={tr('genvr.name')} onFocus={e => e.target.select()} onBlur={e => void rename(w, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(w, e.currentTarget.value); if (e.key === 'Escape') { e.stopPropagation(); sending.current = w.id; setNaming(''); } }}/><small>{workLine(w)}</small></div>
-        : <button type="button" className="genvr-card" title={tr(w.company ? 'genvr.clickToEnter' : 'genvr.clickToSeeItsSettings')} onClick={e => w.company ? onOpen(w.id) : pick(w.id, e.detail)} onDoubleClick={w.company ? undefined : () => { clearTimeout(waiting.current); onOpen(w.id); }} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(w))} onKeyDown={e => cardKey(e, w)}>{inside}<b>{w.title}</b><small>{w.company && company ? tr('genvr.companyLine', {agents: tr('genvr.agentCount', {count: company.agents}), floors: tr('genvr.floorCount', {count: company.floors})}) : workLine(w)}</small></button>}</div>; })}</div>
-      : <div className="dk-empty"><p>{words ? tr('genvr.nothingFound') : filter === 'film' ? tr('genvr.noFilmsYet') : filter === 'series' ? tr('genvr.noSeriesYet') : tr('genvr.noGamesYet')}</p></div>}
+        ? <div className="genvr-card">{inside}<input className="genvr-rename" autoFocus defaultValue={w.title} maxLength={w.live?80:120} aria-label={tr('genvr.name')} onFocus={e => e.target.select()} onBlur={e => void rename(w, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(w, e.currentTarget.value); if (e.key === 'Escape') { e.stopPropagation(); sending.current = w.id; setNaming(''); } }}/><small>{workLine(w)}</small></div>
+        : <button type="button" className="genvr-card" title={tr(w.live?'genvr.openInStudio':w.company ? 'genvr.clickToEnter' : 'genvr.clickToSeeItsSettings')} onClick={e => w.company||w.live ? onOpen(w.id) : pick(w.id, e.detail)} onDoubleClick={w.company||w.live ? undefined : () => { clearTimeout(waiting.current); onOpen(w.id); }} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(w))} onKeyDown={e => cardKey(e, w)}>{inside}<b>{w.title}</b><small>{w.company && company ? tr('genvr.companyLine', {agents: tr('genvr.agentCount', {count: company.agents}), floors: tr('genvr.floorCount', {count: company.floors})}) : workLine(w)}</small></button>}</div>; })}</div>
+      : <div className="dk-empty"><p>{words ? tr('genvr.nothingFound') : filter==='live'?tr('genvr.liveEmpty'):filter === 'film' ? tr('genvr.noFilmsYet') : filter === 'series' ? tr('genvr.noSeriesYet') : tr('genvr.noGamesYet')}</p></div>}
     {works.every(w => w.company) && start}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
   </div>;

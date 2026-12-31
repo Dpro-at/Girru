@@ -14,8 +14,8 @@ const manage=z.strictObject({revision,action:z.enum(['rename','duplicate','remov
 type Row={id:string;name:string;kit:string;design:string;revision:number;renamed:number;removed:number|null};
 function missing():never{throw new ScopeError(404,'Not found')}
 function error(reply:any,e:unknown){
- const status=e instanceof ScopeError?e.status:e instanceof z.ZodError?400:e instanceof Error&&e.message==='conflict'?409:e instanceof Error&&e.message==='limit'?413:500;
- return reply.code(status).send({code:'live_'+status});
+ const status=e instanceof ScopeError?e.status:e instanceof z.ZodError?400:e instanceof Error&&e.message==='conflict'?409:e instanceof Error&&['limit','capacity'].includes(e.message)?413:500;
+ return reply.code(status).send({code:status===413?(e instanceof Error&&e.message==='capacity'?'live_capacity':'live_size'):'live_'+status});
 }
 export async function registerLive(app:FastifyInstance){
  if(q.dialect!=='sqlite')return;
@@ -29,12 +29,13 @@ export async function registerLive(app:FastifyInstance){
  return {items:rows.map((r:any)=>({...r,platforms:Object.keys(JSON.parse(r.platforms||'{}'))}))}
  }catch(e){return error(reply,e)}});
  app.get<{Params:{id:string}}>(path+'/:id',async(req,reply)=>{try{
- const row=await q.one<Row>('SELECT id,name,kit,revision,design FROM genvr_live WHERE user_id=? AND id=? AND removed IS NULL',owner(req),req.params.id);
+ const row=await q.one<Row>('SELECT id,name,kit,revision,renamed,design FROM genvr_live WHERE user_id=? AND id=? AND removed IS NULL',owner(req),req.params.id);
  if(!row)missing();return {...row,design:JSON.parse(row.design)}
  }catch(e){return error(reply,e)}});
- app.route<{Params:{id:string}}>({method:['PUT','POST'],url:path+'/:id',bodyLimit:limit+1024,handler:async(req,reply)=>{try{
+ app.route<{Params:{id:string}}>({method:['PUT','POST'],url:path+'/:id',bodyLimit:limit+1024,errorHandler:(err,req,reply)=>{if((err as Error & {statusCode?:number}).statusCode===413)return reply.code(413).send({code:'live_size'});return reply.send(err)},handler:async(req,reply)=>{try{
  const uid=owner(req),id=z.string().uuid().parse(req.params.id),now=Date.now();
  const input=req.method==='PUT'?update.parse(req.body):manage.parse(req.body);
+ if('action'in input&&input.action==='rename'&&!input.name)return reply.code(400).send({code:'live_400'});
  if('record'in input&&(input.record.id!==id||!looks.includes(input.record.kit)))return reply.code(400).send({code:'live_400'});
  return await sql().tx(function*():Step<{id:string;revision:number;name:string}>{
  const old=yield*one<Row>('SELECT * FROM genvr_live WHERE user_id=? AND id=?',uid,id);
@@ -49,11 +50,13 @@ export async function registerLive(app:FastifyInstance){
  let name=old?.name||('record'in input?input.record.name:'');
  if(action==='rename'){if(!('name'in input&&input.name))throw Error('conflict');name=input.name}
  if(action==='duplicate')name=name.slice(0,75)+' copy';
- if(old&&!old.renamed&&action==='write')name=d.texts[d.lang].title?.trim()||name;
+ if(!old?.renamed&&action==='write')name=d.texts[d.lang].title?.trim()||name;
  if(Buffer.byteLength(JSON.stringify({id,kit,name,design:d}))>limit)throw Error('limit');
+ if(!old||action==='duplicate'||action==='restore'){
+ const count=yield*one<{n:number}>('SELECT COUNT(*) AS n FROM genvr_live WHERE user_id=? AND removed IS NULL',uid);
+ if((count?.n||0)>=200)throw Error('capacity');
+ }
  if(!old||action==='duplicate'){
- const count=yield*one<{n:number}>('SELECT COUNT(*) AS n FROM genvr_live WHERE user_id=?',uid);
- if((count?.n||0)>=200)throw Error('limit');
  const key=old?randomUUID():id;
  yield*run('INSERT INTO genvr_live(user_id,id,name,kit,design,revision,renamed,created,updated) VALUES(?,?,?,?,?,1,?,?,?)',uid,key,name,kit,design,old?1:0,now,now);
  return {id:key,name,revision:1}

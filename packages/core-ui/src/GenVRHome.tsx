@@ -15,8 +15,8 @@ import { tr } from './i18n';
  * (My work, On GenVR, Market, Motion lab); a card of My work (GenVRWork.tsx) opens the place
  * with its settings sections in the sidebar.
  */
-export type WorkKind = 'game' | 'film' | 'series';
-export interface SpaceRow {id: string; title: string; kind?: WorkKind; updatedAt?: string | null; film?: {look?: string | null; seconds?: number | null; episodes?: number | null}; agentCount?: number; /** The company's own building. */ company?: {floors: number}; style?: string | null; sizeTier?: string | null; view?: string | null; orientation?: string | null; devices?: string[]; lab?: boolean}
+export type WorkKind = 'live' | 'game' | 'film' | 'series';
+export interface SpaceRow {live?:import("./genvr-live").LiveInfo;id: string; title: string; kind?: WorkKind; updatedAt?: string | null; film?: {look?: string | null; seconds?: number | null; episodes?: number | null}; agentCount?: number; /** The company's own building. */ company?: {floors: number}; style?: string | null; sizeTier?: string | null; view?: string | null; orientation?: string | null; devices?: string[]; lab?: boolean}
 export type GenVRPlace = 'spaces' | 'published' | 'market' | 'lab';
 
 /** later: the package cannot make this look yet (its own create page shows it as coming). */
@@ -68,7 +68,7 @@ export const playLine = (r: SpaceRow) => [r.view === 'side' ? tr('genvr.view2dSi
 
 export const Glyph = ({d, size = 14}: {d: string; size?: number}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d}/></svg>;
 
-export const KIND_ICON: Record<WorkKind, UiIconName> = {game: 'game', film: 'film', series: 'series'};
+export const KIND_ICON: Record<WorkKind, UiIconName> = {game: 'game', film: 'film', series: 'series',live:'device-tv'};
 export const lookCover = (id: string) => `/create/looks/${id}.webp`;
 /** A picture that becomes its kind's icon when it is not on this computer (film covers come with Downloads). */
 export function Cover({src, icon, className, size = 28}: {src: string | null; icon: UiIconName; className?: string; size?: number}) {

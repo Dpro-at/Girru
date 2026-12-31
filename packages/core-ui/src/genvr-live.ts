@@ -1,0 +1,35 @@
+import type {SessionClient} from './session';
+import type {SpaceRow} from './GenVRHome';
+
+export const livePath='/api/genvr/live';
+export type Management='rename'|'remove'|'restore'|'duplicate';
+export type LiveInfo={id:string;name:string;kit:string;revision:number;mode:'wide'|'tall';platforms:string[];updated:number};
+export function liveRow(item:LiveInfo):SpaceRow{
+ return {kind:'live',id:item.id,title:item.name,updatedAt:new Date(item.updated).toISOString(),live:item}
+}
+export async function liveRequest(client:SessionClient,method:'GET'|'POST'|'PUT',id='',body?:unknown){
+ if(id&&!/^[a-f0-9-]{36}$/i.test(id))throw Error('live_400');
+ const result=await client.request({method,path:livePath+(id?'/'+id:''),...(body?{body}:{})} as never);
+ if(result.status!==200)throw Error((result.body as {code?:string})?.code||'live_error');
+ return result.body as LiveInfo & {items:LiveInfo[];design:unknown;renamed:number};
+}
+export function liveSession(client:SessionClient){
+ const revisions=new Map<string,number>();
+ return async(operation:string,value:any)=>{
+  if(operation==='live-list'){
+   const {items}=await liveRequest(client,'GET');
+   for(const row of items)if(!revisions.has(row.id))revisions.set(row.id,row.revision);
+   return items.map(({id,name,kit})=>({id,name,kit}));
+  }
+  if(operation==='live-read'){
+   const {id,name,kit,revision,design,renamed}=await liveRequest(client,'GET',value);
+   revisions.set(id,revision);return {id,name,kit,design,renamed:!!renamed}
+  }
+  const id=value.id,revision=revisions.get(id)??0;
+  if(operation!=='live-write'&&operation!=='live-manage')throw Error('live_400');
+  const result=operation==='live-write'?await liveRequest(client,'PUT',id,{revision,record:value}):
+   await liveRequest(client,'POST',id,{revision,action:value.action,...(value.name?{name:value.name}:{})});
+  revisions.set(result.id,result.revision);
+  return result
+ }
+}

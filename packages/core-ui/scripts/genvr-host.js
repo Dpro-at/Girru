@@ -7,18 +7,24 @@ function request(operation,value){const id=String(++sequence);return new Promise
 window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
  const data=event.data;
- if(data.response){const work=pending.get(data.id);if(!work)return;pending.delete(data.id);clearTimeout(work.timer);data.ok?work.resolve(data.value):work.reject(Error(data.conflict?'This project changed elsewhere. Export your edits before reopening it.':'Studio storage is unavailable. Keep this project open and retry saving.'));}
+ if(data.response){const work=pending.get(data.id);if(!work)return;pending.delete(data.id);clearTimeout(work.timer);data.ok?work.resolve(data.value):work.reject(Error(data.liveError|| (data.conflict?'This project changed elsewhere. Export your edits before reopening it.':'Studio storage is unavailable. Keep this project open and retry saving.')));return;}
  if(data.operation==='start'&&!studio){
   try{
    if(typeof data.storageNamespace!=='string'||!data.storageNamespace)throw Error();
    await isolateBrowserCache(data.storageNamespace);
    const sdk=await import('/genvr/dist/studio.js');mountStudio=sdk.mountStudio;
+   if(data.live&&!sdk.liveHostVersion){send({operation:'live-old'});return;}
+   if(data.live)document.documentElement.dataset.theme=data.theme==='dark'?'dark':'light';
+   const live=data.live?{openLive:data.live===true?true:{id:data.live},liveHost:{change:value=>send({operation:'live-change',value})},liveStorage:{
+    list:()=>request('live-list'),read:id=>request('live-read',id),write:record=>request('live-write',record),
+    remove:id=>request('live-manage',{id,action:'remove'}),manage:(id,action,name)=>request('live-manage',{id,action,name})
+   }}:{};
    // Girru's New pages made the choices; the package makes the work, Girru saves it, the Studio opens on it.
    let projectId=data.projectId;if(data.create)projectId=await createFromSpec(data.create);
    if(typeof data.importFile==='string'){try{projectId=await importFile(data.importFile);}catch{send({operation:'import-failed'});return;}}
    const host=await studioHost(typeof data.privateLibrary==='string'&&/^[a-f0-9]{64}$/.test(data.privateLibrary)?data.privateLibrary:null);
    // A space opens as it is: the example film is only for the Studio opened without a space (Mohamed, 2026-11-12).
-   studio=mountStudio(document.getElementById('studio'),{showCreateFlow:!projectId && !data.lab,filmLookExamples:false,filmExample:typeof projectId==='string'||data.lab===true?false:'/film-examples/island-languages.genvrfilm',forceWebGL:true,
+   studio=mountStudio(document.getElementById('studio'),{...live,showCreateFlow:!data.live&&!projectId && !data.lab,filmLookExamples:false,filmExample:typeof projectId==='string'||data.lab===true?false:'/film-examples/island-languages.genvrfilm',forceWebGL:true,
     // Girru keeps the place list: My projects (after saving) goes back to it; Motion lab opens the lab itself.
     onHome:()=>send({operation:'home'}),desktopLayout:true,...(typeof data.placeItem==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.placeItem)&&typeof projectId==='string'?{placeItem:data.placeItem}:{}),...(data.lab===true&&typeof projectId!=='string'?{openLab:true}:{}),initialProjectId:projectId,...host,...(data.chat===true?hostChat():{}),agents:id=>request('agents',id),onAgentChat:agentId=>send({operation:'open-agent-chat',agentId}),catalog:{list:()=>request('catalog-list'),asset:id=>request('catalog-asset',id)},storage:{list:()=>request('list'),read:id=>request('read',id),write:project=>request('write',project)}});
    send({operation:'mounted',...(data.chat===true&&studio?.chatBeside===true?{chatBeside:true}:{})});

@@ -46,9 +46,9 @@ function worldResponse(path,status,body){
 }
 const marketId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)&&!value.includes('..');
 export function genvrMarket(path){if(path==='/api/genvr/market')return true;const match=/^\/api\/genvr\/market(?:\?after=([A-Za-z0-9._-]+)|\/items\/([A-Za-z0-9._-]+))$/.exec(path);return !!match&&marketId(match[1]??match[2]);}
-export function genvrRoute(path){return path===GENVR_RUNTIME||companyRoute(path)||worldRoute(path)||GENVR_TEAM.test(path)||path===STUDIO_TICKET_PATH||path==='/api/genvr/mcp/bootstrap'||genvrMarket(path)||path===GENVR_AGENTS||path===GENVR_PATH||path.startsWith(GENVR_PATH+'/')&&genvrId(path.slice(GENVR_PATH.length+1));}
-export function allowedGenVR(method,path,body){if(!genvrRoute(path))return false;if(path===GENVR_RUNTIME)return method==='GET'&&body===undefined;if(companyRoute(path))return method==='GET'?body===undefined:method==='POST'&&path===GENVR_COMPANY&&record(body)&&Object.entries(body).every(([k,v])=>k==='rooms'&&ROOM_KINDS.includes(v)||k==='shape'&&BUILDING_SHAPES.includes(v));if(worldRoute(path))return allowedWorld(method,path,body);if(GENVR_TEAM.test(path))return method==='GET'&&body===undefined;if(path===STUDIO_TICKET_PATH)return method==='POST'&&record(body)&&Object.keys(body).length===0;if(path==='/api/genvr/mcp/bootstrap')return method==='POST'&&record(body)&&Object.keys(body).length===0;if(method==='GET')return body===undefined;if(method!=='PUT'||genvrMarket(path)||(path===GENVR_PATH||path===GENVR_AGENTS)||!record(body)||!['project,revision','agents,project,revision'].includes(Object.keys(body).sort().join(','))||(body.agents!==undefined&&!validGenVRTeam(body.agents)))return false;return Number.isSafeInteger(body.revision)&&body.revision>=0&&body.revision<Number.MAX_SAFE_INTEGER&&validStudioProject(body.project)&&body.project.id===path.slice(GENVR_PATH.length+1)&&JSON.stringify(body.project).length<=GENVR_BYTES;}
-export function genvrResponse(path,status,body){
+export function genvrRoute(path){return livePath(path)||path===GENVR_RUNTIME||companyRoute(path)||worldRoute(path)||GENVR_TEAM.test(path)||path===STUDIO_TICKET_PATH||path==='/api/genvr/mcp/bootstrap'||genvrMarket(path)||path===GENVR_AGENTS||path===GENVR_PATH||path.startsWith(GENVR_PATH+'/')&&genvrId(path.slice(GENVR_PATH.length+1));}
+export function allowedGenVR(method,path,body){if(livePath(path))return liveAllowed(method,path,body);if(!genvrRoute(path))return false;if(path===GENVR_RUNTIME)return method==='GET'&&body===undefined;if(companyRoute(path))return method==='GET'?body===undefined:method==='POST'&&path===GENVR_COMPANY&&record(body)&&Object.entries(body).every(([k,v])=>k==='rooms'&&ROOM_KINDS.includes(v)||k==='shape'&&BUILDING_SHAPES.includes(v));if(worldRoute(path))return allowedWorld(method,path,body);if(GENVR_TEAM.test(path))return method==='GET'&&body===undefined;if(path===STUDIO_TICKET_PATH)return method==='POST'&&record(body)&&Object.keys(body).length===0;if(path==='/api/genvr/mcp/bootstrap')return method==='POST'&&record(body)&&Object.keys(body).length===0;if(method==='GET')return body===undefined;if(method!=='PUT'||genvrMarket(path)||(path===GENVR_PATH||path===GENVR_AGENTS)||!record(body)||!['project,revision','agents,project,revision'].includes(Object.keys(body).sort().join(','))||(body.agents!==undefined&&!validGenVRTeam(body.agents)))return false;return Number.isSafeInteger(body.revision)&&body.revision>=0&&body.revision<Number.MAX_SAFE_INTEGER&&validStudioProject(body.project)&&body.project.id===path.slice(GENVR_PATH.length+1)&&JSON.stringify(body.project).length<=GENVR_BYTES;}
+export function genvrResponse(path,status,body){if(livePath(path))return liveResponse(path,status,body);
  if(!genvrRoute(path))throw Error('protocol');
  if(worldRoute(path))return worldResponse(path,status,body);
  if(status!==200)return record(body)&&['not_found','conflict','invalid_input','unsupported_store','unavailable','market_unavailable','genvr_unavailable','forbidden'].includes(body.code)?{code:body.code}:null;
@@ -80,3 +80,34 @@ export function genvrResponse(path,status,body){
 
 /** GV1b Access and publishing: the GenVR page where the owner publishes a place (a user-opened link, never a transport target). */
 export const GENVR_PUBLISH_PAGE='https://genvr.net';
+
+const liveId=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
+const liveBase='/api/genvr/live';
+const livePath=p=>p===liveBase||p.startsWith(liveBase+'/')&&liveId(p.slice(liveBase.length+1));
+const liveRevision=v=>Number.isSafeInteger(v)&&v>=0;
+function liveAllowed(method,path,body){
+ if(method==='GET')return body===undefined;
+ if(path===liveBase||!record(body)||!liveRevision(body.revision))return false;
+ if(method==='PUT')return record(body.record)&&body.record.id===path.slice(liveBase.length+1)&&record(body.record.design)&&Object.keys(body).length===2&&JSON.stringify(body).length<=16778240;
+ return method==='POST'&&['remove','duplicate','restore','rename'].includes(body.action)&&Object.keys(body).every(k=>['revision','name','action'].includes(k))&&(body.action!=='rename'||typeof body.name==='string'&&body.name.trim()&&body.name.length<=80);
+}
+function liveResponse(path,status,body){
+ if(!record(body))throw Error('protocol');
+ if(status!==200)return {code:['live_400','live_404','live_409','live_capacity','live_size'].includes(body.code)?body.code:'live_error'};
+ function summary(row){
+  if(!record(row)||!liveId(row.id)||typeof row.name!=='string'||row.name.length>80||!liveRevision(row.revision))throw Error('protocol');
+  return {id:row.id,name:row.name,revision:row.revision};
+ }
+ const look=row=>{if(typeof row.kit!=='string'||!/^[a-z0-9-]{1,48}$/.test(row.kit))throw Error('protocol');return row.kit};
+ if(path===liveBase){
+  if(!Array.isArray(body.items)||body.items.length>200)throw Error('protocol');
+  return {items:body.items.map(row=>{
+   if(!Array.isArray(row.platforms)||!row.platforms.every(p=>['youtube','twitch','instagram','facebook','kick','tiktok'].includes(p))||!['wide','tall'].includes(row.mode)||!Number.isFinite(row.updated))throw Error('protocol');
+   return {...summary(row),kit:look(row),updated:row.updated,mode:row.mode,platforms:row.platforms}
+  })};
+ }
+ const result=summary(body);
+ if(!('design' in body))return result;
+ if(!record(body.design)||body.id!==path.slice(liveBase.length+1))throw Error('protocol');
+ return {...result,kit:look(body),design:body.design,renamed:body.renamed===1?1:0};
+}

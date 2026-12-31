@@ -5499,3 +5499,9 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .first-run-setup:has(>.setup-building)>.setup-orb{display:none}
 @media(max-height:900px){.setup-building-view .building-image{aspect-ratio:16/10}.setup-building [role=radio] img{aspect-ratio:2/1}.setup-building{gap:10px}.setup-building-rooms{margin-block-end:12px}}
 .genvr-pic>img{display:block}
+
+.genvr-first-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.genvr-live-badges{position:absolute;inset-inline-end:8px;bottom:8px;display:flex;align-items:center;gap:4px}
+.genvr-live-badges img,.genvr-live-badges b{width:22px;height:22px;padding:4px;border-radius:6px;background:white;color:#16161a;font-size:11px}
+.genvr-live-badges img[alt=youtube]{color:#e62424}
+@container(max-width:850px){.genvr-work .genvr-bar{flex-wrap:wrap}}
