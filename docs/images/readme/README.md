@@ -17,3 +17,7 @@ Vendored from https://thesvg.org/icons/{slug}/default.svg (theSVG registry). App
 ## Application screenshots
 
 `avatar-picker.png` is an actual screenshot of the Girru desktop app (Settings › Avatar, avatar picker) taken from a local build with a test workspace. The avatars shown are Girru's own artwork.
+
+## App and Setup covers
+
+`apps/*-light.webp`, `apps/*-dark.webp` and `setups/*.webp` are original Dpro artwork, distributed under the repository MIT licence. The README shows the light or dark version to match the reader's theme.
