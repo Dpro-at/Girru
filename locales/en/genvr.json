@@ -175,7 +175,6 @@
   "placeOnGenvr": "On GenVR",
   "placeMarket": "Market",
   "placeMotionLab": "Motion lab",
-  "liveStudio": "Live Studio",
   "mcpPreparing": "Preparing local MCP…",
   "mcpManagedByOwner": "Local MCP setup is managed by the workspace owner.",
   "mcpReady": "Local MCP ready · choose tools for each agent in its MCP tab.",
