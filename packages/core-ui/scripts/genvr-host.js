@@ -15,7 +15,7 @@ window.addEventListener('message',async event=>{
    const sdk=await import('/genvr/dist/studio.js');mountStudio=sdk.mountStudio;
    if(data.live&&!sdk.liveHostVersion){send({operation:'live-old'});return;}
    if(data.live)document.documentElement.dataset.theme=data.theme==='dark'?'dark':'light';
-   const live=data.live?{openLive:data.live===true?true:{id:data.live},liveHost:{obsControl:data.obsControl===true,locale:data.locale==='ar'?'ar':'en',askLook:value=>send({operation:'live-draft',value}),register:fn=>{liveCommand=fn},obs:action=>request('live-obs',action),change:value=>send({operation:'live-change',value})},liveStorage:{
+   const live=data.live?{openLive:data.live!==true?{id:data.live}:typeof data.liveKit==='string'&&/^[a-z0-9-]{1,48}$/.test(data.liveKit)?{kit:data.liveKit}:true,liveHost:{obsControl:data.obsControl===true,locale:data.locale==='ar'?'ar':'en',askLook:value=>send({operation:'live-draft',value}),register:fn=>{liveCommand=fn},obs:action=>request('live-obs',action),change:value=>send({operation:'live-change',value})},liveStorage:{
     list:()=>request('live-list'),read:id=>request('live-read',id),write:record=>request('live-write',record),
     remove:id=>request('live-manage',{id,action:'remove'}),manage:(id,action,name)=>request('live-manage',{id,action,name})
    }}:{};

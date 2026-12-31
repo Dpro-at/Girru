@@ -4,7 +4,7 @@ import {PreferenceGroup,PreferenceRow} from './Preferences';
 import {useWallpapers} from './wallpapers';
 import {tr} from './i18n';
 
-/** Settings › General: Live wallpapers is a preview, off until the owner switches it on. Only a Mac has this group. */
+/** Settings › General: Live wallpapers is a preview the owner can switch off. Only a Mac has this group. */
 export function LiveWallpaperSettings({client}:{client:SessionClient}){
  const [{value,problem},c]=useWallpapers(client);
  useEffect(()=>{void c.load();},[c]);

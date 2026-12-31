@@ -3,6 +3,8 @@
   "newLive": "New Live",
   "liveHint": "A look for your stream",
   "liveEmpty": "No Live designs yet",
+  "liveStart": "Start with a look",
+  "liveSeeAll": "See all looks",
   "liveDuplicate": "Duplicate",
   "liveRemove": "Remove",
   "liveRemoved": "Live removed",

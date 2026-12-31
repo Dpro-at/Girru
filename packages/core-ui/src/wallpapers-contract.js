@@ -2,7 +2,7 @@
 // (application-server.cjs). Owner only. The backend copy of the rules is api/routes/wallpapers.ts.
 //   GET /api/wallpapers → { wallpapers: Wallpaper[], worlds: WallpaperWorld[], state: WallpaperState }
 //   PUT /api/wallpapers { on?, id? + settings?, resume? } → the same answer; { enabled } alone switches the preview on or off
-//   state.available: this computer can run them (a Mac); state.enabled: the owner switched the preview on
+//   state.available: this computer can run them (a Mac); state.enabled: the owner has not switched the preview off
 //   POST /api/wallpapers/worlds { title, style, sizeTier }, { title, style, room } (an empty white room, metres inside) or { title, from }, settings? → { world }: New live wallpaper,
 //     an empty world in GenVR or a copy of an own world (from = its id)
 //   POST /api/wallpapers/worlds { world } → { world }: an own world itself becomes a live wallpaper (no copy)

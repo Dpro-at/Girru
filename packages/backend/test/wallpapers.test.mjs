@@ -43,7 +43,9 @@ const { WALLPAPER_CITIES } = await import(join(backendDir, '../core-ui/src/wallp
 const { dataPath } = await import(join(backendDir, 'src/config/data-root.ts'));
 const add = (id, value) => { mkdirSync(join(dataPath('wallpapers'), id), { recursive: true }); writeFileSync(join(dataPath('wallpapers'), id, 'wallpaper.json'), typeof value === 'string' ? value : JSON.stringify(value)); };
 
-test('a preview: off at first, everything waits for the switch, off again clears the desktop, and only a Mac has it', async () => {
+test('a preview: shown at first with nothing running, off closes everything and clears the desktop, and only a Mac has it', async () => {
+  assert.deepEqual((await call('GET', 'wp-owner')).json(), { wallpapers: [], worlds: [], state: { available: true, enabled: true, on: null, settings: {} } });
+  assert.equal((await call('PUT', 'wp-owner', { enabled: false })).statusCode, 200);
   const off = { wallpapers: [], worlds: [], state: { available: true, enabled: false, on: null, settings: {} } };
   assert.deepEqual((await call('GET', 'wp-owner')).json(), off);
   for (const body of [{ on: 'a-room' }, { id: 'a-room', settings: { cat: false } }, { resume: true }]) { const r = await call('PUT', 'wp-owner', body); assert.equal(r.statusCode, 409); assert.equal(r.json().code, 'preview_off'); }

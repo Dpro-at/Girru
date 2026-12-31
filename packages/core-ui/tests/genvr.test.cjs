@@ -184,6 +184,9 @@ test('GENVR-START-PAGE-01: one page for all work, one New menu, and every choice
  for(const t of ['Lake garden','edited today','Rima','54 s','3 episodes','Films','Series','Games','Search my work','/create/looks/clay.webp','No look yet','Voxel'])assert.ok(page.includes(t),t);
  assert.equal((page.match(/class="genvr-kind"/g)??[]).length,4);
  const first=show(W.MyWork,{...none,works:[]});for(const t of ['What do you want to make?','Game','Film','Series','Open a saved file'])assert.ok(first.includes(t),t);assert.doesNotMatch(first,/type="search"/);
+ // Live offers some looks and all of them, before and after the first design, and not while searching elsewhere.
+ for(const list of [[],works]){const live=show(W.MyWork,{...none,works:list,filter:'live'});for(const t of ['Start with a look','See all looks','Block Valley','/live/lofi/wide.webp'])assert.ok(live.includes(t),t);assert.ok(!live.includes('What do you want to make?'));}
+ assert.ok(!page.includes('Start with a look'));
  // Live wallpapers are a tab here: a world that is one shows once, as a wallpaper.
  const wall={entries:[{id:'a',name:'Lake garden',by:'Me',paper:null,world:{id:'a',title:'Lake garden',what:'world',style:'realistic',updatedAt:now,ready:false}}],pick:null,running:null,problem:'',failed:false,value:{},menu:{menu:null,at(){},close(){}},items:()=>[]};
  assert.ok(!page.includes('Wallpapers'));const all=show(W.MyWork,{...none,works,wall}),tab=show(W.MyWork,{...none,works,wall,filter:'wallpaper'});
