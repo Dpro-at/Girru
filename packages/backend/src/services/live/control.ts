@@ -38,7 +38,7 @@ export type Host={
 type Everywhere={uuid:string;name:string;mic:boolean;desktop:boolean;on:boolean};
 type Input={inputUuid:string;inputName:string;inputKind:string};
 /** What viewers can see of a saved look; which scene the editor shows is not part of it. */
-const seal=(design:Work['design'])=>createHash('sha256').update(JSON.stringify({...design,scene:undefined})).digest('hex');
+const seal=({kit,design}:Work)=>createHash('sha256').update(JSON.stringify({...design,scene:undefined,kit})).digest('hex');
 export class LiveControl {
  private state='closed';
  private pages=new Map<string,Page>();
@@ -219,7 +219,7 @@ export class LiveControl {
   if(!id||!this.host.latest||this.busy)return {};
   const revision=await this.host.latest(id);
   if(!revision||revision===Number(rev))return {};
-  if(revision!==this.newest.revision)this.newest={revision,seal:seal((await this.host.work(id,revision)).design)};
+  if(revision!==this.newest.revision)this.newest={revision,seal:seal(await this.host.work(id,revision))};
   return this.newest.seal===this.sealed?{}:{newer:revision};
  }
  private async act(c:Command){
@@ -286,7 +286,7 @@ export class LiveControl {
     const video=await peer.call('GetVideoSettings'),wide=work.design.mode==='wide';
     if(video.baseWidth!==(wide?1920:1080)||video.baseHeight!==(wide?1080:1920))throw Error('canvas_size');
     await this.place(work,this.sources);
-    this.applied=c.id+'@'+c.revision;this.sealed=seal(work.design);this.confirmation=undefined;
+    this.applied=c.id+'@'+c.revision;this.sealed=seal(work);this.confirmation=undefined;
    }else if(c.action==='apply'){
     await this.devices.settled();
     const picks:[Slot,string][]=[...[...new Set(c.screens??[])].map(id=>['screen',id] as [Slot,string]),...(['camera','mic'] as const).flatMap(slot=>c[slot]?[[slot,c[slot]!] as [Slot,string]]:[])];
@@ -320,7 +320,7 @@ export class LiveControl {
     catch(e){await this.devices.only(used(before));await this.host.keep(this.book);throw e}
     this.sources=sources;this.muted=muted;this.sound=sound;this.soundOn=soundOn;
     await this.devices.only(used(sources));await this.devices.tidy();await this.devices.done();
-    this.applied=c.id+'@'+c.revision;this.sealed=seal(work.design);
+    this.applied=c.id+'@'+c.revision;this.sealed=seal(work);
     this.confirmation=undefined;
     await this.host.keep(this.book);
    }else if(c.action==='scene')await this.scene(c.scene);

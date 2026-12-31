@@ -44,7 +44,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  },[open,editing,id,client,refresh]);
  const [gate,guard]=useState<'unlock'|'setup'|null>(null),[other,change]=useState(false),touch=useTouchId();
  const typing=!report.saved||other||report.state==='wrong_password';
- const running=useRef(false);
+ const running=useRef(false),reading=useRef<Promise<unknown>|undefined>(undefined);
  function panel(){show(true);if(!dialog.current?.open)dialog.current?.showModal()}
  /** The password is typed once: a kept one connects by itself, a locked Vault is opened first. */
  async function start(){
@@ -66,9 +66,13 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
   if(!connected)await call({action:'connect'});else await call({action:'status'});
  }
  async function call(body:Request){
-  if(running.current){if(body.action!=='status')warn(tr('genvr.obsFail'));return}
-  running.current=true;
   const poll=body.action==='status';
+  // A press never gets lost because the page is just reading the state.
+  if(!poll&&reading.current)await reading.current;
+  if(running.current){if(!poll)warn(tr('genvr.obsFail'));return}
+  running.current=true;
+  let read=()=>{};
+  if(poll)reading.current=new Promise<void>(done=>{read=done});
   if(!poll){wait(true);warn('')}
   try{
    const r=await client.request({method:'POST',path:'/api/genvr/obs',body} as never);
@@ -79,7 +83,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
      warn(tr('genvr.obsRevision'));
      return;
     }
-    if(!poll)warn(reason==='stream_unsure'?tr('genvr.obsUnsure'):reason==='sound_not_covered'?tr('genvr.obsSoundLeft'):reason==='stream_not_started'?tr('genvr.obsNotStarted'):reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):tr('genvr.obsFail'));
+    if(!poll)warn(reason==='stream_unsure'?tr('genvr.obsUnsure'):reason==='sound_not_covered'?tr('genvr.obsSoundLeft'):reason==='stream_not_started'?tr('genvr.obsNotStarted'):reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):reason==='choose_scene'&&covered?tr('genvr.obsCovered'):tr('genvr.obsFail'));
     return;
    }
    const next=r.body as Report;
@@ -90,7 +94,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
    if(body.action==='operator'&&body.button==='cover')onScene('Privacy');
    return next;
   }catch{warn(tr('genvr.obsFail'))}
-  finally{running.current=false;if(!poll)wait(false)}
+  finally{running.current=false;if(poll){reading.current=undefined;read()}else wait(false)}
  }
  useEffect(()=>{
   if(!open&&!connected)return;
@@ -105,12 +109,12 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
    if(action==='status'){const r=await call({action});if(!r)throw Error();return {state:r.state,applied:!!r.applied,onAir:r.onAir,covered:r.scene==='Privacy',recording:r.recording,microphone:r.selected?.mic?(r.muted?'closed':'open'):'none',newLook:!!r.newer,otherSounds:r.others?.filter(o=>o.on).length??0,screens:(r.selected?.screens??[]).map((s,i)=>({place:i+1,name:(d=>d?.type==='display'?d.name:`${d?.type==='window'?'window':'source'} ${i+1}`)(r.sources.find(x=>x.id===s)),shown:!!r.selected?.shown?.includes(s)})),simulation:!!demo}}
    if(typeof action==='string'&&/^show:[1-6](,[1-6])?$/.test(action)){
     const screens=action.slice(5).split(',').map(n=>report.selected?.screens?.[Number(n)-1]);
-    if(!id||screens.some(s=>!s)||!await call({action:'agent_show',id,screens}))throw Error();
+    if(!id||screens.some(s=>!s)||!await call({action:'agent_show',id,screens}))throw Error(covered?'covered':'');
     return {requested:true};
    }
    if(typeof action==='string'&&/^program:(Starting|Live|Guest|Break|Ending)$/.test(action)){
     const scene=action.slice(8);
-    if(!id||!await call({action:'agent_scene',scene,id}))throw Error();
+    if(!id||!await call({action:'agent_scene',scene,id}))throw Error(covered?'covered':'');
     onScene(scene);
     return {requested:true};
    }

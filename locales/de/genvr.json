@@ -424,6 +424,7 @@
   "obsMicNone": "Kein Mikrofon gewählt",
   "obsHeard": "Offen und zu hören",
   "obsSoundOff": "Aus",
+  "obsCovered": "Der Stream ist verdeckt. Decke ihn hier zuerst auf.",
   "obsOldLook": "Du hast den Look geändert. Zuschauer sehen noch den alten.",
   "obsNewLook": "Neuen Look zeigen",
   "obsOthers": "In OBS selbst eingestellter Ton",

@@ -168,24 +168,25 @@ test('controlling OBS is marked as a preview outside the Mac',async()=>{
 
 test('a look changed after it went into OBS is said, and one press shows it with the same screens and sounds, also on air',async()=>{
  const peer=new Fresh();peer.lists.device=[{itemName:'Test camera',itemValue:'cam'}];const {c}=make(peer),id=randomUUID();
- let saved={revision:1,design:{mode:'wide',scene:'Live',ink:''}};
+ let saved={revision:1,kit:'podcast',design:{mode:'wide',scene:'Live',ink:''}};
  c.host.latest=async()=>saved.revision;c.host.work=async(_i,r)=>{if(r!==saved.revision)throw Error('version_changed');return structuredClone(saved)};
  await c.run({action:'connect'});const r=await look(c),of=n=>r.sources.find(s=>s.name===n).id;
  const first=await c.run({action:'apply',id,revision:1,screens:[of('32G2WG8')],camera:of('Test camera'),mic:of('AirPods')});assert.equal(first.newer,undefined);
  await c.run({action:'scene',scene:'Live'});await c.run({action:'operator',button:'unmute'});
  // Only another scene in the editor: nothing viewers would miss.
- saved={revision:2,design:{...saved.design,scene:'Guest'}};assert.equal((await c.run({action:'status'})).newer,undefined);
- saved={revision:3,design:{...saved.design,ink:'#ffffff'}};assert.equal((await c.run({action:'status'})).newer,3);
+ saved={...saved,revision:2,design:{...saved.design,scene:'Guest'}};assert.equal((await c.run({action:'status'})).newer,undefined);
+ saved={...saved,revision:3,design:{...saved.design,ink:'#ffffff'}};assert.equal((await c.run({action:'status'})).newer,3);
  await assert.rejects(c.run({action:'update',id:randomUUID(),revision:3}),/version_changed/);await assert.rejects(c.run({action:'update',id,revision:2}),/version_changed/);
  peer.emit('status','StreamStateChanged',{outputActive:true});const given=peer.given.map(g=>g.inputUuid),old=peer.current;
  const next=await c.run({action:'update',id,revision:3});
  assert.deepEqual([next.newer,next.onAir,next.muted,next.scene,next.applied],[undefined,true,false,'Live',id+'@3']);
  assert.deepEqual(next.selected,first.selected);assert.deepEqual(peer.given.map(g=>g.inputUuid),given,'no device is opened again');assert.notEqual(peer.current,old);
+ saved={...saved,revision:4,kit:'pixel'};assert.equal((await c.run({action:'status'})).newer,4,'another look with the same design');
  // Changed while covered: the cover stays.
- await c.run({action:'operator',button:'cover'});saved={revision:4,design:{...saved.design,ink:'#000000'}};
- assert.equal((await c.run({action:'update',id,revision:4})).scene,'Privacy');
+ await c.run({action:'operator',button:'cover'});saved={...saved,revision:5,design:{...saved.design,ink:'#000000'}};
+ assert.equal((await c.run({action:'update',id,revision:5})).scene,'Privacy');
  peer.emit('status','CurrentProgramSceneChanged',{sceneUuid:peer.current});assert.equal(c.now().scene,'Privacy');
  // A look that does not load leaves the old one on air and still says so.
- saved={revision:5,design:{...saved.design,ink:'#111111'}};c.host.pages=async()=>{throw Error('runtime_missing')};
- await assert.rejects(c.run({action:'update',id,revision:5}),/runtime_missing/);assert.equal((await c.run({action:'status'})).newer,5);c.close();
+ saved={...saved,revision:6,design:{...saved.design,ink:'#111111'}};c.host.pages=async()=>{throw Error('runtime_missing')};
+ await assert.rejects(c.run({action:'update',id,revision:6}),/runtime_missing/);assert.equal((await c.run({action:'status'})).newer,6);c.close();
 });
