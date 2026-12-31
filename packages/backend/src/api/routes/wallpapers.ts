@@ -12,7 +12,7 @@ import { actorOf } from '../../auth/auth-gate.js';
 import { dataPath } from '../../config/data-root.js';
 import { actorOrReply, requireAccount } from '../../repositories/scope.js';
 import { getPref, setPref } from '../../repositories/user-prefs.js';
-import { wallpapersHere } from '../../services/wallpaper-switch.js';
+import { markWallpapers, wallpapersHere } from '../../services/wallpaper-switch.js';
 import { WorldWallpaperError, createWallpaperWorld, isWallpaperStep, makeWallpaperOf, publishWorldToDesktop, setWallpaperStep, wallpaperWorlds, worldView } from '../../services/wallpaper-worlds.js';
 
 const FEATURE_GROUPS = ['person', 'pet', 'agents', 'window', 'room'], MAX_FEATURES = 40;
@@ -75,6 +75,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     reply.code(409).send({ code: 'preview_off' }); return true;
   };
   const answer = async (user: string, state: State) => {
+    await markWallpapers(wallpapersHere() && state.enabled === true);
     if (!wallpapersHere()) return { wallpapers: [], worlds: [], state: { available: false, enabled: false, on: null, settings: {} } };
     if (!state.enabled) return { wallpapers: [], worlds: [], state: { available: true, enabled: false, on: null, settings: {} } };
     const [installed, worlds] = await Promise.all([installedWallpapers(), wallpaperWorlds(user)]);

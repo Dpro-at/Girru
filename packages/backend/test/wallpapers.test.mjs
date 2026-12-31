@@ -2,7 +2,7 @@
 // Run: node --import tsx --test test/wallpapers.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -52,11 +52,17 @@ test('a preview: off at first, everything waits for the switch, off again clears
   assert.equal((await call('PUT', 'wp-user', { enabled: true })).statusCode, 403);
   assert.equal((await call('PUT', 'wp-owner', { enabled: 1 })).statusCode, 400);
   assert.equal((await call('PUT', 'wp-owner', { enabled: true, on: null })).statusCode, 400);
+  // An agent (the MCP server marks its calls) can switch it off, never on.
+  const agent = enabled => app.inject({ method: 'PUT', url: '/api/wallpapers', payload: { enabled }, headers: { authorization: `Bearer ${generateToken('wp-owner', 1)}`, 'x-girru-memory-reader': 'coding-app' } });
+  const mark = join(dataPath('wallpapers'), '.on'), refused = await agent(true);
+  assert.deepEqual([refused.statusCode, refused.json().code, existsSync(mark)], [403, 'owner_only', false]);
+  assert.deepEqual((await call('GET', 'wp-owner')).json(), off);
   add('switch-room', { format: 1, id: 'switch-room', name: 'Switch', settings: ['cat'] });
   assert.equal((await call('PUT', 'wp-owner', { enabled: true })).json().state.enabled, true);
+  assert.equal(existsSync(mark), true, 'the file server may answer');
   await call('PUT', 'wp-owner', { id: 'switch-room', settings: { cat: false } });
   assert.equal((await call('PUT', 'wp-owner', { on: 'switch-room' })).json().state.on, 'switch-room');
-  assert.deepEqual((await call('PUT', 'wp-owner', { enabled: false })).json(), off);
+  assert.deepEqual((await agent(false)).json(), off); assert.equal(existsSync(mark), false);
   const again = (await call('PUT', 'wp-owner', { enabled: true })).json().state;
   assert.deepEqual([again.on, again.settings['switch-room']], [null, { cat: false }]);
   process.env.GIRRU_LIVE_WALLPAPERS = 'off';

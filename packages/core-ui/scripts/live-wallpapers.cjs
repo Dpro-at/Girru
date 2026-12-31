@@ -57,9 +57,15 @@ function characterAsset(dataDir, parts) {
   } catch { return null; }
 }
 
+/** The backend keeps wallpapers/.on while the owner has the preview switched on (services/wallpaper-switch.ts); asked on every request. */
+function previewOn(dataDir) {
+  try { return !!dataDir && fs.lstatSync(path.join(dataDir, 'wallpapers', '.on')).isFile(); } catch { return false; }
+}
+
 function createLiveWallpapers({ dataDir, weather = createWeather() } = {}) {
   return async function serve(req, res, raw, send) {
     if (!raw.startsWith('/live-wallpapers/')) return false;
+    if (!previewOn(dataDir)) { send(404); return true; }
     if (!['GET', 'HEAD'].includes(req.method)) { send(405); return true; }
     if (req.headers.authorization || req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0)) { send(400); return true; }
     const url = new URL(raw, 'http://127.0.0.1'), [id, ...parts] = url.pathname.slice('/live-wallpapers/'.length).split('/');

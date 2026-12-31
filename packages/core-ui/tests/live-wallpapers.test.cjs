@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const c=require('../src/wallpapers-contract.js'),{createLiveWallpapers,createWeather,wallpaperAsset}=require('../scripts/live-wallpapers.cjs');
-function room(){const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'wp-'))),w=path.join(dir,'wallpapers','a-room');fs.mkdirSync(path.join(w,'moves'),{recursive:true});fs.writeFileSync(path.join(w,'index.html'),'<p>room</p>');fs.writeFileSync(path.join(w,'moves','one.png'),'png');fs.writeFileSync(path.join(w,'notes.txt'),'no');fs.writeFileSync(path.join(dir,'secret.json'),'{}');fs.symlinkSync(path.join(dir,'secret.json'),path.join(w,'link.json'));return dir;}
+function room(){const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'wp-'))),w=path.join(dir,'wallpapers','a-room');fs.mkdirSync(path.join(w,'moves'),{recursive:true});fs.writeFileSync(path.join(dir,'wallpapers','.on'),'');fs.writeFileSync(path.join(w,'index.html'),'<p>room</p>');fs.writeFileSync(path.join(w,'moves','one.png'),'png');fs.writeFileSync(path.join(w,'notes.txt'),'no');fs.writeFileSync(path.join(dir,'secret.json'),'{}');fs.symlinkSync(path.join(dir,'secret.json'),path.join(w,'link.json'));return dir;}
 test('only the owner page may ask for the exact wallpaper requests',()=>{
  const p='/api/wallpapers',put=b=>c.allowedWallpapers('PUT',p,b);
  assert.ok(c.allowedWallpapers('GET',p));assert.ok(!c.allowedWallpapers('GET',p,{}));assert.ok(!c.allowedWallpapers('DELETE',p));
@@ -66,7 +66,7 @@ test('a GenVR world plays from its folder: our own page, with the picture until 
  const page=await at('/live-wallpapers/a-world/index.html?in=abc');assert.equal(page.status,200);assert.match(await page.text(),/wallpaper-host\.js/);assert.equal(page.headers.get('content-security-policy'),WORLD_CSP);
  assert.deepEqual(await (await at('/live-wallpapers/a-world/world.json')).json(),{world:{}});
 });
-function worldRoom(){const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'wp-'))),w=path.join(dir,'wallpapers','a-world');fs.mkdirSync(w,{recursive:true});fs.writeFileSync(path.join(w,'wallpaper.json'),JSON.stringify({format:1,id:'a-world',name:'W',world:true}));fs.writeFileSync(path.join(w,'world.json'),'{"world":{}}');fs.writeFileSync(path.join(w,'cover.jpg'),'x');return {dir};}
+function worldRoom(){const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'wp-'))),w=path.join(dir,'wallpapers','a-world');fs.mkdirSync(w,{recursive:true});fs.writeFileSync(path.join(dir,'wallpapers','.on'),'');fs.writeFileSync(path.join(w,'wallpaper.json'),JSON.stringify({format:1,id:'a-world',name:'W',world:true}));fs.writeFileSync(path.join(w,'world.json'),'{"world":{}}');fs.writeFileSync(path.join(w,'cover.jpg'),'x');return {dir};}
 test('steps of a wallpaper: only the known ones, only through their own path', async()=>{
  const c=await import('../src/wallpapers-contract.js'),at=c.wallpaperStepPath('01234567-89ab-4cde-8f01-23456789abcd');
  assert.equal(c.wallpapersRoute(at),true);assert.equal(c.allowedWallpapers('PUT',at,{step:'build'}),true);
@@ -87,4 +87,11 @@ test('the preview: only its own switch may be sent, and an old or foreign answer
  for(const b of [{enabled:1},{enabled:true,on:null},{enabled:null}])assert.ok(!put(b),JSON.stringify(b));
  const state=s=>{const {available,enabled}=c.wallpapersResponse(200,{wallpapers:[],worlds:[],state:{on:null,settings:{},...s}}).state;return [available,enabled];};
  assert.deepEqual([state({available:true,enabled:true}),state({available:true}),state({enabled:true}),state({})],[[true,true],[true,false],[false,false],[false,false]]);
+});
+
+test('preview off: no file, no player page, no small person and no weather question',async t=>{
+ const dir=room();t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));let asked=0;const serve=createLiveWallpapers({dataDir:dir,weather:async()=>{asked++;return {};}}),server=http.createServer(async(q,r)=>{if(!await serve(q,r,q.url,(code,body)=>{r.statusCode=code;r.end(body?JSON.stringify(body):undefined);})){r.statusCode=418;r.end();}});
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>server.close());const all=['index.html','moves/one.png','weather?city=Vienna'],codes=async()=>{const out=[];for(const p of all){const r=await fetch('http://127.0.0.1:'+server.address().port+'/live-wallpapers/a-room/'+p);await r.arrayBuffer();out.push(r.status);}return out;};
+ assert.deepEqual(await codes(),[200,200,200]);assert.equal(asked,1);fs.rmSync(path.join(dir,'wallpapers','.on'));
+ assert.deepEqual(await codes(),[404,404,404]);assert.equal(asked,1);fs.writeFileSync(path.join(dir,'wallpapers','.on'),'');assert.deepEqual(await codes(),[200,200,200]);
 });
