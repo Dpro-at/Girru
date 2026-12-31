@@ -78,7 +78,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
      warn(tr('genvr.obsRevision'));
      return;
     }
-    if(!poll)warn(reason==='stream_not_started'?tr('genvr.obsNotStarted'):reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):tr('genvr.obsFail'));
+    if(!poll)warn(reason==='stream_unsure'?tr('genvr.obsUnsure'):reason==='sound_not_covered'?tr('genvr.obsSoundLeft'):reason==='stream_not_started'?tr('genvr.obsNotStarted'):reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):tr('genvr.obsFail'));
     return;
    }
    const next=r.body as Report;
@@ -102,7 +102,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  },[open,connected,editing,client]);
  useEffect(()=>{
   bridge.current=async action=>{
-   if(action==='status'){const r=await call({action});if(!r)throw Error();return {state:r.state,applied:!!r.applied,onAir:r.onAir,covered:r.scene==='Privacy',recording:r.recording,microphone:r.selected?.mic?(r.muted?'closed':'open'):'none',screens:(r.selected?.screens??[]).map((s,i)=>({place:i+1,name:r.sources.find(x=>x.id===s)?.name??'',shown:!!r.selected?.shown?.includes(s)})),simulation:!!demo}}
+   if(action==='status'){const r=await call({action});if(!r)throw Error();return {state:r.state,applied:!!r.applied,onAir:r.onAir,covered:r.scene==='Privacy',recording:r.recording,microphone:r.selected?.mic?(r.muted?'closed':'open'):'none',screens:(r.selected?.screens??[]).map((s,i)=>({place:i+1,name:(d=>d?.type==='display'?d.name:`${d?.type==='window'?'window':'source'} ${i+1}`)(r.sources.find(x=>x.id===s)),shown:!!r.selected?.shown?.includes(s)})),simulation:!!demo}}
    if(typeof action==='string'&&/^show:[1-6](,[1-6])?$/.test(action)){
     const screens=action.slice(5).split(',').map(n=>report.selected?.screens?.[Number(n)-1]);
     if(!id||screens.some(s=>!s)||!await call({action:'agent_show',id,screens}))throw Error();
@@ -194,7 +194,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  {live.length>0&&<><h4>{tr('genvr.obsShown')}</h4><div className="genvr-obs-shown">
  {live.map(v=>{const s=of(v),on=shown.length===1&&shown[0]===v;return <button key={v} aria-pressed={on} disabled={covered} onClick={()=>void call({action:'show',screens:[v]})}><UiIcon name={iconOf(s)} size={16}/><span>{nameOf(s)}{s?.gone&&<small>{tr('genvr.obsGone')}</small>}</span>{on&&<UiIcon name="check" size={14}/>}</button>})}
  {pair.length===2&&<button aria-pressed={shown.length===2} disabled={covered} onClick={()=>void call({action:'show',screens:pair})}><UiIcon name="split" size={16}/><span>{tr('genvr.obsPair')}<small>{pair.map(v=>nameOf(of(v))).join(' · ')}</small></span>{shown.length===2&&<UiIcon name="check" size={14}/>}</button>}</div></>}
- {report.sound!==undefined&&<button className="genvr-obs-sound" role="switch" aria-checked={report.sound} onClick={()=>void call({action:'operator',button:report.sound?'sound_off':'sound_on'})}><UiIcon name="speaker" size={16}/><span>{tr('genvr.obsSound')}<small>{tr('genvr.obsSoundHint')}</small></span><i/></button>}
+ {report.sound!==undefined&&<button className="genvr-obs-sound" role="switch" disabled={covered} aria-checked={report.sound} onClick={()=>void call({action:'operator',button:report.sound?'sound_off':'sound_on'})}><UiIcon name="speaker" size={16}/><span>{tr('genvr.obsSound')}<small>{tr('genvr.obsSoundHint')}</small></span><i/></button>}
  <section>{(['Starting','Live','Guest','Break','Ending'] as const).map(s=><button disabled={covered} key={s} aria-pressed={report.scene===s} onClick={()=>void call({action:'scene',scene:s})}><UiIcon name={sceneIcon[s]} size={15}/>{s}</button>)}</section>
  <section>
  <button onClick={()=>void call(covered?{action:'scene',scene:'Live'}:{action:'operator',button:'cover'})}><UiIcon name={covered?'eye':'shield'} size={15}/>{covered?tr('genvr.obsReveal'):tr('genvr.obsCover')}</button>

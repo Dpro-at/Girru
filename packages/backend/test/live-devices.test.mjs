@@ -117,7 +117,7 @@ test('several screens: all are ready, one shows, two share the place, and one th
  const done=await c.run({action:'apply',id:work,revision:1,screens:[one,two,game]});assert.deepEqual(done.selected,{screens:[one,two,game],shown:[one]});assert.equal(done.sound,false,'computer sound starts off');assert.ok(last);
  const live=book().find(e=>e.kind==='Live').screens,state=()=>live.map(p=>on.get(p.sceneItemId)===true);assert.deepEqual(state(),[true,false,false]);
  seen.length=0;assert.deepEqual((await c.run({action:'show',screens:[two]})).selected.shown,[two]);assert.deepEqual(state(),[false,true,false]);assert.equal(seen[0],true,'the new one is up before the old one goes');
- await c.run({action:'agent_show',id:work,screens:[one,game]});assert.deepEqual(state(),[true,false,true]);
+ await c.run({action:'agent_show',id:work,screens:[one,game]});assert.deepEqual(state(),[true,false,true]);assert.deepEqual(c.now().screens,[{name:'32G2WG8',shown:true},{name:'Second',shown:false},{name:'window 3',shown:true}],'no window title for the chat');
  const [a,b]=[at.get(live[0].sceneItemId),at.get(live[2].sceneItemId)];assert.ok(b.positionY>=a.positionY+a.boundsHeight||b.positionX>=a.positionX+a.boundsWidth);assert.equal(a.boundsType,'OBS_BOUNDS_SCALE_INNER');
  await assert.rejects(c.run({action:'show',screens:[randomUUID()]}),/source_missing/);await assert.rejects(c.run({action:'agent_show',id:randomUUID(),screens:[one]}),/version_changed/);
  assert.equal((await c.run({action:'operator',button:'sound_on'})).sound,true);
@@ -131,11 +131,17 @@ test('sound that OBS already mixes everywhere is switched, not doubled',async()=
  const peer=new Fresh();peer.kinds=[...peer.kinds,'wasapi_output_capture'];const desk=randomUUID(),call=peer.call.bind(peer);
  peer.call=async(m,d)=>m==='GetSpecialInputs'?{desktop1:'Desktop Audio'}:m==='GetInputList'?{inputs:[{inputUuid:desk,inputName:'Desktop Audio',inputKind:'wasapi_output_capture'}]}:call(m,d);
  const {c}=make(peer);await c.run({action:'connect'});const r=await c.run({action:'apply',id:randomUUID(),revision:1});assert.equal(r.sound,true);assert.ok(!peer.given.length);
- assert.equal((await c.run({action:'operator',button:'sound_off'})).sound,false);assert.equal(peer.muted.get(desk),true);c.close();
+ assert.equal((await c.run({action:'operator',button:'sound_off'})).sound,false);assert.equal(peer.muted.get(desk),true); await c.run({action:'operator',button:'sound_on'});const order=[];const c2=peer.call.bind(peer);peer.call=async(m,d)=>{if(/^Set(InputMute|CurrentProgramScene)$/.test(m))order.push(m);return c2(m,d)};
+ await c.run({action:'scene',scene:'Live'});order.length=0;assert.equal((await c.run({action:'operator',button:'cover'})).sound,false);assert.equal(peer.muted.get(desk),true);assert.deepEqual(order,['SetInputMute','SetCurrentProgramScene'],'silent before covered');
+ await assert.rejects(c.run({action:'operator',button:'sound_on'}),/choose_scene/);assert.equal((await c.run({action:'scene',scene:'Live'})).sound,true);assert.equal(peer.muted.get(desk),false);
+ peer.close();peer.muted.set(desk,true);assert.equal((await c.run({action:'connect'})).sound,false,'read again after a lost link');peer.muted.set(desk,false);peer.close();assert.equal((await c.run({action:'connect'})).sound,true);
+ c.close();
 });
 test('a stream that does not start is said so and stopped, never shown as on air',async()=>{
  const peer=new Fresh(),{c}=make(peer);c.patience=20;await c.run({action:'connect'});await c.run({action:'apply',id:randomUUID(),revision:1});await c.run({action:'scene',scene:'Live'});
  const start=async()=>c.run({action:'execute',intent:'start',confirmation:(await c.run({action:'confirm',intent:'start'})).confirmation});
  await assert.rejects(start(),/stream_not_started/);assert.ok(peer.requests.includes('StopStream'));assert.equal(c.now().onAir,false);
+ const stops=()=>peer.requests.filter(m=>m==='StopStream').length,n=stops();peer.emit('status','StreamStateChanged',{outputActive:true});assert.equal(stops(),n+1,'a late one is ended');peer.emit('status','StreamStateChanged',{outputActive:false,outputState:'OBS_WEBSOCKET_OUTPUT_STOPPED'});
+ const plain=peer.call.bind(peer);peer.call=async(m,d)=>{if(m==='GetStreamStatus')throw Error('lost');return plain(m,d)};await assert.rejects(start(),/stream_unsure/);peer.call=plain;
  peer.live=true;const on=await start();assert.equal(on.onAir,true);assert.ok(Number.isInteger(on.since));c.close();
 });

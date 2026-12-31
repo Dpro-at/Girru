@@ -417,6 +417,8 @@
   "obsOpenMic": "Open microphone",
   "obsLeave": "Leave it muted",
   "obsNotStarted": "The stream did not start. Nothing is on air. Most often no platform is set in OBS: open Settings, Stream there. You can make a test recording without one.",
+  "obsUnsure": "Girru could not confirm whether the stream is running. Look in OBS now.",
+  "obsSoundLeft": "The picture is covered, but Girru could not turn the computer sound off. Turn it off in OBS.",
   "obsLooking": "Looking for devices…",
   "obsNoScreen": "No screen found. Allow OBS to record the screen in the system settings.",
   "obsNoCam": "No camera found. Connect one. On a Mac an iPhone nearby also works.",

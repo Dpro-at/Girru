@@ -30,7 +30,6 @@ export type Host={
  displays?:()=>Promise<{name:string;uuid:string}[]>;
 };
 type Input={inputUuid:string;inputName:string;inputKind:string};
-const found=(list:{id:string;name:string}[],id:string)=>list.find(d=>d.id===id)?.name;
 export class LiveControl {
  private state='closed';
  private pages=new Map<string,Page>();
@@ -49,6 +48,10 @@ export class LiveControl {
  /** The computer's sound: Girru's own source, or the one OBS already has for all scenes. */
  private sound='';
  private soundOn=false;
+ /** Sound OBS mixes into every scene was on when the cover came; it returns with the uncovering. */
+ private hushed=false;
+ /** A start that was given up. OBS cannot cancel while it is still connecting, so a late one is ended at once. */
+ private refused=0;
  private current='';
  private busy=false;
  private remembered=true;
@@ -61,6 +64,8 @@ export class LiveControl {
   host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[];this.devices.forget()});
   host.peer.on('status',(type,d)=>{
    if(type==='StreamStateChanged'){
+    if(d.outputActive&&Date.now()<this.refused)void host.peer.call('StopStream').catch(()=>{});
+    if(!d.outputActive&&/STOPPED$/.test(d.outputState??''))this.refused=0;
     if(d.outputActive&&!this.onAir)this.resetClock(Date.now());
     this.onAir=d.outputActive===true;
    }
@@ -72,11 +77,15 @@ export class LiveControl {
   });
  }
  close(){this.host.peer.close();for(const p of this.pages.values())p.close()}
- private name(uuid:string){const id=this.devices.chosen(uuid);return (id?found(this.devices.list(),id):this.inputs.find(i=>i.inputUuid===uuid)?.inputName)?.slice(0,120)??''}
+ /** For the chat: a screen by its name; a window title can say who or what is open, so it stays here. */
+ private label(uuid:string,place:number){
+  const id=this.devices.chosen(uuid),d=id&&this.devices.list().find(x=>x.id===id);
+  return d&&d.type==='display'?d.name.slice(0,120):`${d&&d.type==='window'?'window':'source'} ${place}`;
+ }
  /** What is known now, without touching OBS. */
  now(){
   const found=this.devices.list(),names=(type:string)=>found.filter(d=>d.type===type).map(d=>d.name);
-  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,mic:!!this.sources.mic,screens:(this.sources.screens??[]).map(uuid=>({name:this.name(uuid),shown:!!this.sources.shown?.includes(uuid)})),...(this.sound?{sound:this.soundOn}:{}),
+  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,mic:!!this.sources.mic,screens:(this.sources.screens??[]).map((uuid,i)=>({name:this.label(uuid,i+1),shown:!!this.sources.shown?.includes(uuid)})),...(this.sound?{sound:this.soundOn}:{}),
    ...(this.devices.ready?{devices:{screens:names('display'),cameras:names('camera'),microphones:names('mic')}}:{})};
  }
  /** When the stream or the recording began; the page counts from here. */
@@ -103,7 +112,23 @@ export class LiveControl {
  private async scene(kind:string){
   const sceneUuid=this.book.find(e=>!e.retired&&e.kind===kind)?.sceneUuid;
   if(!sceneUuid||!this.applied)throw Error('apply_first');
-  await this.host.peer.call('SetCurrentProgramScene',{sceneUuid});
+  const {peer}=this.host,cover=kind==='Privacy',everywhere=!!this.sound&&!this.sources.sound;
+  // The cover scene has no sound of Girru's, but a sound OBS mixes into every scene would go on behind it.
+  let failed:unknown;
+  if(cover&&everywhere&&(this.soundOn||!this.hushed))try{
+   if((await peer.call('GetInputMute',{inputUuid:this.sound})).inputMuted!==true){
+    await peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:true});
+    this.hushed=true;this.soundOn=false;
+   }
+  }catch(error){failed=error}
+  await peer.call('SetCurrentProgramScene',{sceneUuid});
+  if(failed)throw Error('sound_not_covered');
+  if(!cover)await this.unhush();
+ }
+ private async unhush(){
+  if(!this.hushed||!this.sound)return;
+  await this.host.peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:false});
+  this.hushed=false;this.soundOn=true;
  }
  /** The chosen screens behind the ids the page knows. */
  private async show(ids:string[]){
@@ -117,13 +142,17 @@ export class LiveControl {
  /** OBS says yes before it has reached the platform. Only a running stream counts; a late one is stopped, so nothing goes out unseen. */
  private async started(){
   const {peer}=this.host;
-  await peer.call('StartStream');
+  this.refused=0;
+  // A lost answer to the start is no proof that nothing started: keep looking, then stop.
+  await peer.call('StartStream').catch(()=>{});
   for(const until=Date.now()+this.patience;Date.now()<until;){
-   if(this.onAir||(await peer.call('GetStreamStatus')).outputActive===true){this.onAir=true;return}
+   if(this.onAir||(await peer.call('GetStreamStatus').catch(()=>null))?.outputActive===true){this.onAir=true;return}
    await new Promise(resolve=>setTimeout(resolve,250));
   }
-  await peer.call('StopStream').catch(()=>{});
-  throw Error('stream_not_started');
+  this.refused=Date.now()+30000;
+  await peer.call('StopStream').catch(()=>{/* OBS also refuses this when nothing runs, so the state decides */});
+  const now=await peer.call('GetStreamStatus').catch(()=>null);
+  throw Error(now?.outputActive===false?'stream_not_started':'stream_unsure');
  }
  /** How long a platform may take to answer. */
  patience=10000;
@@ -164,6 +193,7 @@ export class LiveControl {
      const duration=this.onAir?stream.outputDuration:this.recording?record.outputDuration:null;
      if(Number.isFinite(duration))this.resetClock(Date.now()-duration);
      if(this.sources.mic)this.muted=(await peer.call('GetInputMute',{inputUuid:this.sources.mic})).inputMuted===true;
+     if(this.sound)try{this.soundOn=(await peer.call('GetInputMute',{inputUuid:this.sound})).inputMuted===false}catch{this.sound='';this.soundOn=false;this.hushed=false}
      this.state='connected';
     }catch(error){peer.close();throw error}
     return this.status();
@@ -232,6 +262,7 @@ export class LiveControl {
      await peer.call(c.button==='record'?'StartRecord':'StopRecord');
     }else if(c.button==='sound_on'||c.button==='sound_off'){
      if(!this.sound)throw Error('source_missing');
+     if(this.current==='Privacy')throw Error('choose_scene');
      await peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:c.button==='sound_off'});
      this.soundOn=c.button==='sound_on';
     }else{
@@ -254,8 +285,9 @@ export class LiveControl {
       await peer.call('RemoveScene',{sceneUuid:entry.sceneUuid});
       this.book=this.book.filter(e=>e!==entry);await this.host.keep(this.book);
      }
+     await this.unhush().catch(()=>{});
      for(const p of this.pages.values())p.close();
-     this.pages.clear();this.applied='';this.current='';this.sources={};this.sound='';this.soundOn=false;this.devices.removed();
+     this.pages.clear();this.applied='';this.current='';this.sources={};this.sound='';this.soundOn=false;this.hushed=false;this.devices.removed();
     }else{
      if(c.intent==='start'&&(!this.current||this.onAir))throw Error('choose_scene');
      if(c.intent==='start')await this.started();else await peer.call('StopStream');

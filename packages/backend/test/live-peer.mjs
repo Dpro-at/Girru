@@ -64,6 +64,7 @@ export class PretendPeer extends EventEmitter{
   if(method==='SetCurrentProgramScene')this.current=d.sceneUuid;
   if(method==='SetCurrentProgramScene')this.emit('status','CurrentProgramSceneChanged',d);
   if(method==='SetInputMute')this.emit('status','InputMuteStateChanged',d);
+  if(method==='GetStreamStatus')return {outputActive:false};
   if(method==='StartStream'&&this.live)this.emit('status','StreamStateChanged',{outputActive:true});
   if(method==='StartRecord'||method==='StopRecord')this.emit('status','RecordStateChanged',{outputActive:method==='StartRecord'});
   if(method==='CreateInput'||method==='SetInputSettings'){

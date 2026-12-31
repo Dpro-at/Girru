@@ -8,7 +8,7 @@ import {command,LiveControl} from '../../services/live/control.js';
 import {obsReader} from '../../services/live/chat.js';
 import {record} from '../../services/live/validation.js';
 import type {SceneBook} from '../../services/live/scene-plan.js';
-const codes=new Set(['stream_not_started','choose_scene','output_active','look_not_loading','obs_renew_failed','obs_create_failed','obs_browser_failed','obs_cleanup_failed','obs_place_failed','rollback_incomplete','canvas_size','source_missing','runtime_missing','runtime_invalid','version_changed','vault_locked','busy','confirm_again','apply_first','offline']);
+const codes=new Set(['stream_not_started','stream_unsure','sound_not_covered','choose_scene','output_active','look_not_loading','obs_renew_failed','obs_create_failed','obs_browser_failed','obs_cleanup_failed','obs_place_failed','rollback_incomplete','canvas_size','source_missing','runtime_missing','runtime_invalid','version_changed','vault_locked','busy','confirm_again','apply_first','offline']);
 function localControl(owner:string){
  const table=()=>q.run('CREATE TABLE IF NOT EXISTS genvr_obs_book(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,book TEXT NOT NULL)');
  return new LiveControl({

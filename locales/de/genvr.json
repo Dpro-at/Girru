@@ -416,6 +416,8 @@
   "obsOpenMic": "Mikrofon öffnen",
   "obsLeave": "Stumm lassen",
   "obsNotStarted": "Der Stream ist nicht gestartet. Nichts ist auf Sendung. Meist ist in OBS keine Plattform eingestellt: Öffne dort Einstellungen, Stream. Eine Testaufnahme geht auch ohne.",
+  "obsUnsure": "Girru konnte nicht feststellen, ob der Stream läuft. Sieh jetzt in OBS nach.",
+  "obsSoundLeft": "Das Bild ist verdeckt, aber Girru konnte den Computerton nicht ausschalten. Schalte ihn in OBS aus.",
   "obsLooking": "Geräte werden gesucht…",
   "obsNoScreen": "Kein Bildschirm gefunden. Erlaube OBS die Bildschirmaufnahme in den Systemeinstellungen.",
   "obsNoCam": "Keine Kamera gefunden. Schließe eine an. Am Mac geht auch ein iPhone in der Nähe.",

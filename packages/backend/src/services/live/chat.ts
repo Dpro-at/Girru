@@ -22,7 +22,7 @@ export async function liveChat(userId: string, projectId: string, conversationId
   await q.run('UPDATE chat_sessions SET skill=? WHERE id=? AND user_id=? AND skill IS NULL', LIVE_SKILL, conversationId, userId);
 }
 
-/** Only what the owner put into OBS: these names are what viewers can see anyway. */
+/** What the owner put into OBS. Windows come without their title. */
 function shownLine(now: ObsNow): string {
   if (!now.screens?.length) return '';
   const list = now.screens.map((s, i) => `${i + 1} ${JSON.stringify(s.name)}${s.shown ? ' (shown now)' : ''}`).join(', ');
