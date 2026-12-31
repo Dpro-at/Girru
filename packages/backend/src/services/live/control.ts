@@ -24,6 +24,7 @@ export type Host={
  keep:(book:SceneBook)=>Promise<void>;
  work:(id:string,revision:number)=>Promise<Work>;
  pages:typeof makePages;
+ displays?:()=>Promise<{name:string;uuid:string}[]>;
 };
 type Input={inputUuid:string;inputName:string;inputKind:string};
 export class LiveControl {
@@ -47,7 +48,7 @@ export class LiveControl {
  private confirmation?:{id:string;until:number;intent:string;version:string;scene:string};
  private devices:Devices;
  constructor(private host:Host){
-  this.devices=new Devices(host.peer,()=>this.book,b=>host.keep(b));
+  this.devices=new Devices(host.peer,()=>this.book,b=>host.keep(b),host.displays);
   host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[];this.devices.forget()});
   host.peer.on('status',(type,d)=>{
    if(type==='StreamStateChanged'){
@@ -76,9 +77,9 @@ export class LiveControl {
  }
  private slot(i:Input){
   const k=i.inputKind;
-  if(/audio_input|input_capture_audio|coreaudio_input|pulse_input|alsa_input/.test(k))return 'mic';
+  if(/audio_input|wasapi_input|input_capture_audio|coreaudio_input|pulse_input|alsa_input/.test(k))return 'mic';
   if(/avcapture|av_capture|dshow_input|v4l2_input|video_capture|camera/.test(k))return 'camera';
-  if(/screen_capture|display_capture|monitor_capture|window_capture|game_capture|xcomposite|pipewire/.test(k))return 'screen';
+  if(/screen_capture|display_capture|monitor_capture|window_capture|game_capture|xshm_input|xcomposite|pipewire/.test(k))return 'screen';
   return '';
  }
  private async scene(kind:string){

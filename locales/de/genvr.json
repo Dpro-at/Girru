@@ -403,6 +403,7 @@
   "obsNoCam": "Keine Kamera gefunden. Schließe eine an. Am Mac geht auch ein iPhone in der Nähe.",
   "obsNoMic": "Kein Mikrofon gefunden. Schließe eines an.",
   "obsMicClosed": "Das Mikrofon startet stumm. Du schaltest es selbst ein.",
+  "obsSystem": "Im Systemfenster wählen",
   "obsVault": "Das Passwort wird nicht gespeichert, weil der Tresor gesperrt ist. Entsperre den Tresor, um es zu behalten.",
   "obsNoLoad": "OBS hat den Look nicht geladen. Browserquelle prüfen.",
   "obsCanvas": "OBS-Leinwand passend auf 1920 × 1080 oder 1080 × 1920 einstellen.",

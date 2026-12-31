@@ -3,23 +3,24 @@ import test from 'node:test';import assert from 'node:assert/strict';import {ran
 import {PretendPeer} from './live-peer.mjs';
 const {LiveControl}=await import('../src/services/live/control.ts');
 const MAC={kinds:['browser_source','screen_capture','window_capture','macos-avcapture','macos-avcapture-fast','coreaudio_input_capture'],
- lists:{display_uuid:[{itemName:'32G2WG8',itemValue:'d-1'}],window:[{itemName:'[Game] Level 1',itemValue:4211},{itemName:'',itemValue:9}],device:[],device_id:[{itemName:'Default',itemValue:'default'},{itemName:'AirPods',itemValue:'air'}]}};
+ lists:{window:[{itemName:'[Game] Level 1',itemValue:4211},{itemName:'',itemValue:9}],device:[],device_id:[{itemName:'Default',itemValue:'default'},{itemName:'AirPods',itemValue:'air'}]}};
 /** A fresh OBS: nothing made yet; it answers device lists and keeps every input it is given. */
 class Fresh extends PretendPeer{
- inputs=[];given=[];muted=new Map();removedInputs=[];lists=structuredClone(MAC.lists);kinds=MAC.kinds;fail=false;
+ inputs=[];screens=[{name:'32G2WG8',uuid:'d-1'}];given=[];muted=new Map();removedInputs=[];lists=structuredClone(MAC.lists);kinds=MAC.kinds;fail=false;
  async call(method,d={}){
   if(method==='GetInputKindList')return {inputKinds:this.kinds};
-  if(method==='GetInputPropertiesListPropertyItems'){const g=this.given.find(x=>x.inputUuid===d.inputUuid);assert.ok(g);if(!this.lists[d.propertyName])throw Error('none');return {propertyItems:this.lists[d.propertyName]}}
+  if(method==='GetInputPropertiesListPropertyItems'){assert.ok(!['display_uuid','application'].includes(d.propertyName),'asking a Mac OBS for this list ends it');const g=this.given.find(x=>x.inputUuid===d.inputUuid);assert.ok(g);if(!this.lists[d.propertyName])throw Error('none');return {propertyItems:this.lists[d.propertyName]}}
   if(method==='RemoveInput'){this.given=this.given.filter(x=>x.inputUuid!==d.inputUuid);this.removedInputs.push(d.inputUuid);return {}}
   if(method==='RemoveScene')this.given=this.given.filter(x=>x.sceneUuid!==d.sceneUuid);
   if(method==='GetInputMute')return {inputMuted:this.muted.get(d.inputUuid)??false};
+  if(method==='SetInputMute'&&this.silent?.includes(this.given.find(g=>g.inputUuid===d.inputUuid)?.inputKind))throw Error('no audio');
   if(method==='SetInputMute')this.muted.set(d.inputUuid,d.inputMuted);
   if(method==='CreateSceneItem'){(this.items??=[]).push({...d});if(this.fail)throw Error('no')}
   if(method==='CreateInput'&&d.inputKind!=='browser_source'){const g={...d,inputUuid:randomUUID()};this.given.push(g);return {inputUuid:g.inputUuid}}
   return super.call(method,d);
  }
 }
-const make=(peer,saved=[])=>{let book=saved;const c=new LiveControl({peer,read:()=>'x',save(){},book:async()=>structuredClone(book),keep:async b=>{book=structuredClone(b)},work:async()=>({design:{mode:'wide'}}),
+const make=(peer,saved=[])=>{let book=saved;const c=new LiveControl({peer,displays:async()=>peer.screens,read:()=>'x',save(){},book:async()=>structuredClone(book),keep:async b=>{book=structuredClone(b)},work:async()=>({design:{mode:'wide'}}),
  pages:async(_w,s)=>new Map(['Starting','Live','Guest','Break','Ending','Privacy'].map(kind=>[kind,{url:'local',view:{width:1920,height:1080,privacy:kind==='Privacy',...(kind==='Live'&&s.camera?{camera:[0,0,50,50]}:{}),...(kind==='Live'&&s.screen?{screen:[0,0,90,90]}:{})},close(){},async waitForLoad(){}}]))});return {c,book:()=>book}};
 const look=async c=>{let r;for(let i=0;i<40;i++){r=await c.run({action:'status',choosing:true});if(!r.looking)return r;await wait(5)}throw Error('still looking')};
 const names=(r,slot)=>r.sources.filter(s=>s.slot===slot).map(s=>s.name);
@@ -38,7 +39,7 @@ test('a fresh OBS without sources still offers the real devices, and a missing c
 });
 
 test('Girru makes its own muted sources for the choice, keeps them on the next change and removes only its own',async()=>{
- const peer=new Fresh();peer.lists.device=[{itemName:'Test camera',itemValue:'cam'}];peer.lists.display_uuid.push({itemName:'Second',itemValue:'d-2'});
+ const peer=new Fresh();peer.lists.device=[{itemName:'Test camera',itemValue:'cam'}];peer.screens.push({name:'Second',uuid:'d-2'});
  const {c,book}=make(peer);await c.run({action:'connect'});const r=await look(c);
  assert.deepEqual(names(r,'screen').slice(0,2),['32G2WG8','Second']);
  const id=n=>r.sources.find(s=>s.name===n).id,pick={screen:id('Second'),camera:id('Test camera'),mic:id('AirPods')};
@@ -81,4 +82,29 @@ test('Windows kinds with a version are found too',async()=>{
  const peer=new Fresh();peer.kinds=['monitor_capture','window_capture','dshow_input','wasapi_input_capture_v2'];peer.lists={monitor_id:[{itemName:'Display 1',itemValue:'m'}],window:[{itemName:'[game.exe]: Game',itemValue:'g'}],video_device_id:[{itemName:'Webcam',itemValue:'w'}],device_id:[{itemName:'Mic',itemValue:'x'}]};
  const {c}=make(peer);await c.run({action:'connect'});const r=await look(c);
  assert.deepEqual([names(r,'screen'),names(r,'camera'),names(r,'mic')],[['Display 1','[game.exe]: Game'],['Webcam'],['Mic']]);c.close();
+});
+
+test('a link that breaks while reading is not tried again, and screens of one model are numbered',async()=>{
+ const peer=new Fresh(),{c}=make(peer);let asked=0;const call=peer.call.bind(peer);
+ peer.call=async(m,d)=>{if(m==='GetInputPropertiesListPropertyItems'){asked++;peer.emit('lost');throw Error('gone')}return call(m,d)};
+ await c.run({action:'connect'});await c.run({action:'status',choosing:true});await wait(20);const before=asked;assert.ok(before>0);
+ await c.run({action:'connect'});const r=await look(c);await wait(20);assert.equal(asked,before);assert.deepEqual(r.sources,[]);c.close();
+ const {named}=await import('../src/services/live/displays.ts');const id=n=>`89FE13B4-00CC-410A-B397-3086AF64C26${n}`;
+ assert.deepEqual(named([{name:'A',uuid:id(1)},{name:'A',uuid:id(2)},{name:'B',uuid:id(3)},{name:'x',uuid:'no'}]).map(d=>d.name),['A (1)','A (2)','B']);
+});
+
+test('Linux on X11 lists screens from 0, windows, cameras and microphones; Wayland offers its own picker',async()=>{
+ const peer=new Fresh();peer.kinds=['xshm_input_v2','xcomposite_input','pipewire-screen-capture-source','v4l2_input','pulse_input_capture'];peer.silent=['xshm_input_v2','v4l2_input'];
+ peer.lists={screen:[{itemName:'[Select]',itemValue:-1},{itemName:'HDMI-1',itemValue:0},{itemName:'DP-1',itemValue:1}],capture_window:[{itemName:'Game',itemValue:'7\r\nGame\r\ng'}],device_id:[{itemName:'Dev',itemValue:'d'}]};
+ const {c}=make(peer);await c.run({action:'connect'});const r=await look(c);
+ assert.deepEqual(names(r,'screen'),['HDMI-1','DP-1','Game','System']);assert.deepEqual(names(r,'camera'),['Dev']);assert.deepEqual(names(r,'mic'),['Dev']);
+ assert.ok(!peer.given.some(g=>g.inputKind.startsWith('pipewire')),'the system picker opens only after his choice');
+ const id=n=>r.sources.find(s=>s.name===n).id;await c.run({action:'apply',id:randomUUID(),revision:1,screen:id('HDMI-1')});
+ assert.deepEqual(peer.given.map(g=>[g.inputKind,g.inputSettings]),[['xshm_input_v2',{screen:0}]],'a screen without sound is fine unmuted');c.close();
+});
+test('the page gate lets the device list through',async()=>{
+ const {allowedGenVR,genvrResponse}=await import('../../core-ui/src/genvr-contract.js').then(m=>m.default??m);const route='/api/genvr/obs';
+ assert.equal(allowedGenVR('POST',route,{action:'status',choosing:true}),true);assert.equal(allowedGenVR('POST',route,{action:'status',choosing:1}),false);
+ const id=randomUUID(),out=genvrResponse(route,200,{state:'connected',looking:true,sources:[{id,name:'A',slot:'screen',type:'display',x:1},{id,name:'B',slot:'screen',type:'other'}]});
+ assert.equal(out.looking,true);assert.deepEqual(out.sources,[{id,name:'A',slot:'screen',type:'display'},{id,name:'B',slot:'screen'}]);
 });
