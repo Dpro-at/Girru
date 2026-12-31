@@ -433,6 +433,6 @@
   "obsDisconnect": "Lost connection. Your stream may still be running. Reconnect or check OBS.",
   "obsWrong": "Check the password.",
   "obsAuth": "Enable authentication in OBS.",
-  "obsOffline": "Check that OBS and its WebSocket server are running.",
+  "obsOffline": "Check that OBS and its WebSocket server are running. In OBS Safe Mode the server is off: quit OBS and open it again normally.",
   "obsMuted": "Muted"
 }

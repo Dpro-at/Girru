@@ -432,6 +432,6 @@
   "obsDisconnect": "Verbindung verloren. Der Stream läuft eventuell weiter. Neu verbinden oder OBS prüfen.",
   "obsWrong": "Passwort prüfen.",
   "obsAuth": "Authentifizierung in OBS aktivieren.",
-  "obsOffline": "OBS und WebSocket-Server prüfen.",
+  "obsOffline": "Prüfe, ob OBS und sein WebSocket-Server laufen. Im abgesicherten Modus von OBS ist der Server aus: Beende OBS und öffne es normal.",
   "obsMuted": "Stumm"
 }
