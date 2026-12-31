@@ -130,6 +130,7 @@ generated from that one definition, and the server checks every argument itself:
   native tools, the subscription JSON protocol and MCP. Grants, policies and approvals are unchanged.
 - **Guides (`GIRRU_STORE_P2`):** `guide_read` loads the full text of one of the agent's own skills
   or specialties; the prompt lists them by name and first line only.
+  The agent of a chat that works with a bundled skill can load that skill here too.
 - **Memory quality (`GIRRU_STORE_P9B`, [`memory/trust.ts`](memory/trust.ts)):** `memory_trust_review`
   (read only: memories corrected after use and open questions, in the owner's own turns and open
   drawers only), `memory_corrected_checked`, `memory_question_answer` and `memory_question_forget`.

@@ -1,0 +1,63 @@
+# Live wallpapers (preview)
+
+A live wallpaper is a world you build in GenVR that moves on your desktop, behind your windows and icons. You only watch it there: it takes no clicks and no keys, it makes no sound, and it never shows behind a page of Girru.
+
+**This is a preview.** It works only in the Girru app for Mac, it is off until you switch it on, and it may still change. Girru for Windows and Linux does not show it. It comes with Girru 1.8.0.
+
+## Switch it on
+
+1. Open **Settings › General**.
+2. Switch on **Live wallpapers (preview)**.
+
+Switch it off in the same place. The desktop goes back to your usual picture at once. Your worlds and their settings stay in GenVR.
+
+Only the owner of this Girru can switch it on and use it. When you sign out, or another person signs in, your world leaves the desktop. It comes back when you sign in again.
+
+## Make one
+
+You need GenVR on this computer. Girru offers to get it when it is missing (free, about 400 MB).
+
+1. Open **GenVR › My work › New** and choose **Live wallpaper**.
+2. Choose what it is:
+   - **A room**: an empty white room with a window, a ceiling and an open front. Choose its size.
+   - **A whole world**: an empty world you can walk through.
+   - Or start from a copy of a world you already made. That world stays as it is.
+3. Build in the Studio, by yourself or with the agent in the chat beside it. The steps **Plan, Build, Movement, Agents, Ready** stand under the world, and you can open them in any order.
+4. Press **Use it**, choose the view, and the world runs on your desktop.
+
+After a later change, open **Running** and choose **Show my last changes**. Until then the desktop keeps the last copy.
+
+## Settings
+
+In the Studio they are in the tab **Live wallpaper**, after Lab.
+
+| Setting | What it does |
+|---|---|
+| Real time and weather | The light and the weather follow a city you choose |
+| Time of day, Weather | A fixed hour and weather instead |
+| Picture | Still, turns slowly, or follows your figure |
+| Depth | The room shifts a little with your pointer. Only while the picture stands still |
+| Frame | A frame stands around the room, and an agent may step over it |
+| Who lives here | Your agents, and your own figure |
+
+## Power, battery and privacy
+
+- It runs while Girru is open, with at most 30 pictures a second.
+- On battery it rests: the picture stands still. When its window is not visible, macOS stops the drawing.
+- With **Depth** on, Girru reads where the pointer stands across the screen, only while the picture is shown and the Mac is on power. It reads no clicks and no keys, and it keeps nothing.
+- With **Real time and weather** on, Girru asks MET Norway for the weather at the place of the city you chose. Your world is not sent.
+- Your world stays on this computer.
+
+## With an agent
+
+An agent in your own chat can do the same with the tool `live_wallpaper`: `read`, `preview` (off only), `create`, `make`, `use_world`, `use`, `set`, `step` and `stop`. An agent can never switch the preview on: only you can, in Settings. While it is off, every change is refused with the reason. On Windows and Linux the tool is not offered.
+
+## Not in this preview
+
+Rooms made from a painted picture, ready wallpapers to download, publishing a wallpaper, sound, the lock screen, phones, and Windows and Linux.
+
+## When something is wrong
+
+- **The desktop does not change.** Check that the switch is on, that Girru is open, and that the button in the Studio says **Running**.
+- **The picture stands still.** That is normal on battery. With **Reduce motion** in the settings of the Mac, the picture does not turn and Depth is off.
+- **It flickers.** Tell us what happened just before: the hour, a new screen, or a change of the settings.

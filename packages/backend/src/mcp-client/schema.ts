@@ -8,7 +8,7 @@
  * The validator covers the JSON-schema subset tool schemas use in practice:
  * type (incl. type arrays), properties, required, additionalProperties
  * (boolean or schema), items, enum, const, minLength/maxLength,
- * minimum/maximum, exclusiveMinimum/exclusiveMaximum, minItems/maxItems,
+ * minimum/maximum, exclusiveMinimum/exclusiveMaximum, minItems/maxItems, prefixItems,
  * pattern, anyOf/oneOf/allOf. Unknown keywords are ignored (like any
  * validator). `$ref` is not resolved: a schema that uses it is still stored,
  * but a `$ref` node accepts any value (documented limit).
@@ -55,6 +55,7 @@ function checkTypes(node: any, path: string): void {
     throw new SchemaError(`required must be an array of strings at ${path || '$'}`);
   }
   if (node.items !== undefined) checkTypes(node.items, `${path}[]`);
+  if (Array.isArray(node.prefixItems)) node.prefixItems.forEach((s: unknown, i: number) => checkTypes(s, `${path}[${i}]`));
   if (node.additionalProperties && typeof node.additionalProperties === 'object') checkTypes(node.additionalProperties, `${path}.*`);
   for (const key of ['anyOf', 'oneOf', 'allOf']) {
     if (node[key] !== undefined) {
@@ -134,8 +135,11 @@ function validateNode(schema: any, value: unknown, path: string, errors: string[
   if (Array.isArray(value)) {
     if (typeof schema.minItems === 'number' && value.length < schema.minItems) errors.push(`${at} needs at least ${schema.minItems} items`);
     if (typeof schema.maxItems === 'number' && value.length > schema.maxItems) errors.push(`${at} allows at most ${schema.maxItems} items`);
+    // prefixItems (a fixed place for each value, like width, height, depth): items is only for what comes after them.
+    const places: unknown[] = Array.isArray(schema.prefixItems) ? schema.prefixItems : [];
+    value.slice(0, places.length).forEach((v, i) => validateNode(places[i], v, `${at}[${i}]`, errors, depth + 1));
     if (schema.items !== undefined && !Array.isArray(schema.items)) {
-      value.forEach((v, i) => validateNode(schema.items, v, `${at}[${i}]`, errors, depth + 1));
+      value.slice(places.length).forEach((v, i) => validateNode(schema.items, v, `${at}[${i + places.length}]`, errors, depth + 1));
     }
   }
   if (value && typeof value === 'object' && !Array.isArray(value)) {

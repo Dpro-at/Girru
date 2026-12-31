@@ -18,6 +18,7 @@ import { ChatVoiceSetupCard } from './ChatVoiceSetupCard';
 import type { ChoiceAsk, StoreSuggestion, VoiceSetupOffer, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
 import { UiIcon } from './ui-icons';
+import { FileRef, fileKind } from './FileRef';
 import { Avatar, ContextMenu, useMenu } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { ApprovalVerificationSheet } from './ApprovalVerificationSheet';
@@ -538,12 +539,13 @@ function Since({ at }: { at: string }) {
   return Number.isFinite(s) ? <span className="moment-hint">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span> : null;
 }
 
-/** CH10 Undo: a reply that changed files offers Review and Undo; afterwards Redo. */
+/** CH10 Undo: a reply that changed files says so in one line with Review and Undo; afterwards Redo. */
 export function ChangesLine({ turn, messageId }: { turn: Turn; messageId: string }) {
   const { client, conversationId, onReviewChanges, onReviewFile, onChanged, changeCards } = useContext(MomentsContext);
   const [undone, setUndone] = useState(turn.changes?.undone ?? false);
   const [files,setFiles]=useState<WireChanges|null>(null),[filesError,setFilesError]=useState(false);
-  useEffect(()=>{let live=true;setFiles(null);setFilesError(false);if(client&&conversationId&&turn.changes?.files&&!turn.changes.unavailable){void client.request({method:'GET',path:`/api/chat/conversations/${conversationId}/messages/${messageId}/changes`} as never).then(response=>{if(!live)return;if(response.status===200)setFiles(response.body as WireChanges);else setFilesError(true);}).catch(()=>{if(live)setFilesError(true);});}return()=>{live=false;};},[client,conversationId,messageId,turn.changes?.files,turn.changes?.unavailable]);
+  const [open,setOpen]=useState(false);
+  useEffect(()=>{let live=true;setFiles(null);setFilesError(false);if(open&&client&&conversationId&&turn.changes?.files&&!turn.changes.unavailable){void client.request({method:'GET',path:`/api/chat/conversations/${conversationId}/messages/${messageId}/changes`} as never).then(response=>{if(!live)return;if(response.status===200)setFiles(response.body as WireChanges);else setFilesError(true);}).catch(()=>{if(live)setFilesError(true);});}return()=>{live=false;};},[client,conversationId,messageId,turn.changes?.files,turn.changes?.unavailable,open]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async (redo: boolean) => {
@@ -566,18 +568,23 @@ export function ChangesLine({ turn, messageId }: { turn: Turn; messageId: string
   if (turn.changes?.unavailable) return <p className="moment-line changes"><UiIcon name="lock" size={12}/>{tr('chat-moments.undoNotAvailableForThis')}</p>;
   if (!usable || !turn.changes) return null;
   const n = turn.changes.files;
-  // CH10: one card — what changed, then Review (main) and Undo.
-  return <div className="moment-card changes" role="note">
-    <p><UiIcon name="undo" size={15}/><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: tr('chat-moments.restoredFiles', { count: n }) }) : tr('chat-moments.changed', { n: String(n), value: tr('chat-moments.fileNoun', { count: n }) })}
-      {!undone && turn.changes?.added !== undefined && <> · <span className="diff-add">+{turn.changes.added}</span> <span className="diff-del">−{turn.changes.removed}</span></>}</span></p>
+  // CHAT-FILES-02 (Mohamed, 2026-12-30): Changes beside the chat shows the change itself, so here stands one quiet line.
+  // Its files open under it; Review and Undo show when the pointer or the keyboard is on it (always on a phone).
+  return <div className="reply-changes" role="note" data-undone={undone || undefined}>
+    <p className="moment-line changes">
+      <button type="button" className="reply-changes-what" aria-expanded={open} onClick={() => setOpen(v => !v)}><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: tr('chat-moments.restoredFiles', { count: n }) }) : tr('chat-moments.changed', { n: String(n), value: tr('chat-moments.fileNoun', { count: n }) })}</span>
+        {!undone && turn.changes?.added !== undefined && <span className="reply-changes-sum"><span className="diff-add">+{turn.changes.added}</span> <span className="diff-del">−{turn.changes.removed}</span></span>}<UiIcon name="chevron" size={11}/></button>
+      <span className="reply-changes-do">
+        {!undone && onReviewChanges && <button type="button" className="link-button" onClick={onReviewChanges}>{tr('chat-moments.review')}</button>}
+        <button type="button" className="link-button" disabled={busy} onClick={() => void go(undone)}>{undone ? tr('chat-moments.redo') : tr('chat-moments.undoTheseChanges')}</button>
+      </span>
+      {error && <span className="moment-hint" role="alert">{error}</span>}
+    </p>
+    {open && <>
     {files&&<ul className="reply-change-files" aria-label={tr('chat-moments.filesChangedInThisReply')}>{files.changes.map(file=><li key={file.path}><button type="button" disabled={!onReviewFile} title={file.path} onClick={()=>onReviewFile?.(messageId,file.path,files)}><span className="reply-change-path" dir="ltr">{file.path}</span><span className="reply-change-count">{file.added===null||file.removed===null?<span>{tr('chat-moments.binary')}</span>:<><span className="diff-add">+{file.added}</span><span className="diff-del">−{file.removed}</span></>}</span></button></li>)}</ul>}
     {files?.truncated&&<p className="moment-hint">{tr('chat-moments.onlyTheFirst1000Files')}</p>}
     {!files&&<p className="moment-hint">{filesError?tr('chat-moments.savedFileListUnavailable'):tr('chat-moments.loadingChangedFiles')}</p>}
-    <div className="moment-actions">
-      {!undone && onReviewChanges && <button type="button" className="moment-main" onClick={onReviewChanges}>{tr('chat-moments.review')}</button>}
-      <button type="button" className={undone ? 'moment-main' : 'link-button'} disabled={busy} onClick={() => void go(undone)}>{undone ? tr('chat-moments.redo') : tr('chat-moments.undoTheseChanges')}</button>
-      {error && <span className="moment-hint" role="alert">{error}</span>}
-    </div>
+    </>}
   </div>;
 }
 
@@ -739,8 +746,8 @@ export function StartedByLine({ parentId, parentTitle }: { parentId: string; par
   return <p className="moment-line started-by"><UiIcon name="branch" size={12}/>{tr('chat-moments.startedFrom')} {onOpenChat ? <button type="button" className="link-button" onClick={() => onOpenChat(parentId)}>{parentTitle || tr('chat-moments.itsParentChat')}</button> : parentTitle || tr('chat-moments.itsParentChat')} {tr('chat-moments.reportsBackThere')}</p>;
 }
 
-/** CHAT-CONTENT-01: the files a reply changed, wrote or read, as chips: a type tile, the name and what happened. */
-export type ReplyFile = { path: string; status: 'changed' | 'written' | 'read'; detail?: string; mark?: string };
+/** CHAT-CONTENT-01: the files a reply changed, wrote or read. `fresh`: it made this file, it was not there to read before. */
+export type ReplyFile = { path: string; status: 'changed' | 'written' | 'read'; fresh?: boolean; detail?: string; mark?: string };
 export function replyFiles(parts: readonly Part[]): ReplyFile[] {
   const out = new Map<string, ReplyFile>();
   const rank = { read: 0, written: 1, changed: 2 } as const;
@@ -756,19 +763,27 @@ export function replyFiles(parts: readonly Part[]): ReplyFile[] {
     const detail = bytes ? (Number(bytes) < 1024 ? `${bytes} B` : `${Math.round(Number(bytes) / 1024)} KB`) : lines ? `${lines} lines` : undefined;
     const mark = typeof v.args.pattern === 'string' ? v.args.pattern : undefined;
     const prev = out.get(path);
-    if (!prev || rank[status] >= rank[prev.status]) out.set(path, { path, status, ...(detail ? { detail } : {}), ...(mark ?? prev?.mark ? { mark: mark ?? prev?.mark } : {}) });
+    const fresh = prev ? prev.fresh === true : status === 'written' && !/\b(?:updated|overwr\w+|replaced)\b/i.test(c.output.slice(0, 300));
+    if (!prev || rank[status] >= rank[prev.status]) out.set(path, { path, status, ...(fresh ? { fresh } : {}), ...(detail ? { detail } : {}), ...(mark ?? prev?.mark ? { mark: mark ?? prev?.mark } : {}) });
   }
   return [...out.values()].slice(0, 12);
 }
-const TILE: Record<string, string> = { docx: 'word', pptx: 'slides', xlsx: 'data', png: 'media', jpg: 'media', jpeg: 'media', gif: 'media', webp: 'media', svg: 'media', mp4: 'media', webm: 'media', mp3: 'media', wav: 'media', m4a: 'media', md: 'md', markdown: 'md', html: 'html', htm: 'html', pdf: 'pdf', ts: 'code', tsx: 'code', js: 'code', jsx: 'code', py: 'code', json: 'data', csv: 'data', yml: 'data', yaml: 'data', log: 'text', txt: 'text' };
-export function FileChips({ files }: { files: readonly ReplyFile[] }) {
-  const { onOpenFile, onFileMenu } = useContext(MomentsContext);
+/**
+ * CHAT-FILES-02 (Mohamed, 2026-12-30): what a reply read or changed stays in its steps and in Changes beside the chat.
+ * Under the answer stands only a file it newly made, and only when the answer does not name it already. Of several new
+ * files only documents and media are named: many new code files are a change, not something to open one by one.
+ */
+export function madeFiles(files: readonly ReplyFile[], answer: string): ReplyFile[] {
+  const made = files.filter(f => f.fresh);
+  const shown = made.length > 1 ? made.filter(f => !['code', 'js', 'ts', 'css', 'shell', 'data'].includes(fileKind(f.path))) : made;
+  return shown.filter(f => !answer.includes(f.path.split('/').at(-1) ?? f.path));
+}
+const MADE_SHOWN = 3;
+export function MadeFiles({ files }: { files: readonly ReplyFile[] }) {
+  const [all, setAll] = useState(false);
   if (!files.length) return null;
-  return <div className="file-chips" role="list" aria-label={tr('chat-moments.filesInThisReply')}>{files.map(f => {
-    const ext = (f.path.split('.').at(-1) ?? '').toLowerCase(); const name = f.path.split('/').at(-1) ?? f.path;
-    return <button key={f.path} type="button" role="listitem" className="file-chip" data-tile={TILE[ext] ?? 'text'} title={f.path} disabled={!onOpenFile}
-      onClick={() => onOpenFile?.(f.path, f.mark)} onContextMenu={e => { if (onFileMenu) { e.preventDefault(); onFileMenu(e, f.path); } }}>
-      <span className="file-tile" aria-hidden="true">{(ext || 'file').slice(0, 4).toUpperCase()}</span>
-      <span className="file-chip-text"><b dir="ltr">{name}</b><small>{f.status === 'changed' ? tr('chat-moments.changed2') : f.status === 'written' ? tr('chat-moments.written') : tr('chat-moments.read')}{f.detail ? ` · ${f.detail}` : ''}</small></span>
-    </button>; })}</div>;
+  return <p className="made-files" role="group" aria-label={tr('chat-moments.filesInThisReply')}>
+    {(all ? files : files.slice(0, MADE_SHOWN)).map(f => <FileRef key={f.path} path={f.path}/>)}
+    {!all && files.length > MADE_SHOWN && <button type="button" className="link-button" onClick={() => setAll(true)}>+{files.length - MADE_SHOWN}</button>}
+  </p>;
 }

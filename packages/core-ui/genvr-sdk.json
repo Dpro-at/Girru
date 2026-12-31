@@ -1,11 +1,11 @@
 {
   "package": "3d-world-sdk",
-  "version": "0.3.0-preview.29",
-  "distribution": "https://github.com/Dpro-at/genvr-world-sdk/releases/download/v0.3.0-preview.29/3d-world-sdk-0.3.0-preview.29.tgz",
-  "sha256": "9278fe5172bf496098b37f4eec563b6e6e5c75826c1765210674f431aef6693d",
-  "size": 282084802,
+  "version": "0.3.0-preview.31",
+  "distribution": "https://github.com/Dpro-at/genvr-world-sdk/releases/download/v0.3.0-preview.31/3d-world-sdk-0.3.0-preview.31.tgz",
+  "sha256": "834e1d76ad3c320f9e48660ad08a2c083f365a2b7b6fe26938e7abfda723caab",
+  "size": 292829333,
   "license": "AGPL-3.0-only",
-  "source": "https://github.com/Dpro-at/genvr-world-sdk/releases/download/v0.3.0-preview.29/3d-world-sdk-0.3.0-preview.29-source.tgz",
-  "sourceSha256": "a03f56db76a2e11dedea802367f4eaf54c7b083c62609ad5ff5ff8e82eccec7b",
-  "prepare": "node scripts/prepare-genvr.cjs /absolute/path/to/3d-world-sdk-0.3.0-preview.29.tgz"
+  "source": "https://github.com/Dpro-at/genvr-world-sdk/releases/download/v0.3.0-preview.31/3d-world-sdk-0.3.0-preview.31-source.tgz",
+  "sourceSha256": "9be48d861e7aca6f12e3c761db31922d301c5672a351b79f2ba5e53504c92a76",
+  "prepare": "node scripts/prepare-genvr.cjs /absolute/path/to/3d-world-sdk-0.3.0-preview.31.tgz"
 }
