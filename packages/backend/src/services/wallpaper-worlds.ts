@@ -162,14 +162,14 @@ async function characters(agentIds: string[]) {
 /** Use it: the saved world, its view, its picture and who lives in it become a wallpaper folder. Without a view it keeps the old one. */
 export async function publishWorldToDesktop(userId: string, id: string, change: { view?: WorldView; picture?: string }): Promise<void> {
   if (!ID.test(id) || !await isWallpaperWorld(userId, id)) throw new WorldWallpaperError(404, 'not_found', 'There is no GenVR wallpaper with this id.');
-  const row = await q.one<{ title: string; document: string; revision: number }>('SELECT title,document,revision FROM genvr_projects WHERE user_id=? AND id=?', userId, id);
-  if (!row) throw new WorldWallpaperError(404, 'not_found', 'There is no GenVR wallpaper with this id.');
+  const row = await q.one<{ id: string; title: string; document: string; revision: number }>('SELECT id,title,document,revision FROM genvr_projects WHERE user_id=? AND id=?', userId, id);
+  if (!row || !ID.test(row.id)) throw new WorldWallpaperError(404, 'not_found', 'There is no GenVR wallpaper with this id.');
   let picture: Buffer | null = null;
   if (change.picture !== undefined) {
     picture = change.picture.startsWith(JPEG) && change.picture.length <= MAX_PICTURE ? Buffer.from(change.picture.slice(JPEG.length), 'base64') : null;
     if (!picture || picture.length < 4 || picture[0] !== 0xff || picture[1] !== 0xd8 || picture[2] !== 0xff) throw new WorldWallpaperError(415, 'invalid_picture', 'The picture must be a JPEG.');
   }
-  const project = JSON.parse(row.document) as Record<string, any>, dir = folder(id);
+  const project = JSON.parse(row.document) as Record<string, any>, dir = folder(row.id); // the folder is named after the saved world, not after the request
   const old = await fs.readFile(path.join(dir, 'wallpaper.json'), 'utf8').then(t => JSON.parse(t) as unknown, () => null).catch(() => null);
   const view = change.view ?? (record(old) && worldView(old.view) ? old.view : null);
   const members = await q.all<{ id: string; name: string; avatar: number }>('SELECT a.id,a.name,l.avatar FROM genvr_members m JOIN agents_config a ON a.id=m.agent_id JOIN genvr_agent_looks l ON l.user_id=m.user_id AND l.agent_id=m.agent_id WHERE m.user_id=? AND m.project_id=? ORDER BY a.id LIMIT 24', userId, id).catch(() => []);
@@ -181,5 +181,5 @@ export async function publishWorldToDesktop(userId: string, id: string, change: 
   const write = async (name: string, data: string | Buffer) => { const temp = path.join(dir, `${randomUUID()}.tmp`); await fs.writeFile(temp, data, { mode: 0o600, flag: 'wx' }); await fs.rename(temp, path.join(dir, name)); };
   await write('world.json', JSON.stringify({ world: project.world, terrainChunks: project.terrainChunks ?? [], assets: project.assets ?? [], madeMoves: project.madeMoves ?? [], people, me: { character: cast.me }, places: await wallpaperPlaces(userId, id), view }));
   if (picture) await write('cover.jpg', picture);
-  await write('wallpaper.json', JSON.stringify({ format: 1, id, name: row.title.trim().slice(0, 80), by: '', world: true, version: randomUUID().slice(0, 8), revision: row.revision, settings: ['weather', 'agents', 'me', 'view'], ...(view ? { view } : {}) }));
+  await write('wallpaper.json', JSON.stringify({ format: 1, id: row.id, name: row.title.trim().slice(0, 80), by: '', world: true, version: randomUUID().slice(0, 8), revision: row.revision, settings: ['weather', 'agents', 'me', 'view'], ...(view ? { view } : {}) }));
 }

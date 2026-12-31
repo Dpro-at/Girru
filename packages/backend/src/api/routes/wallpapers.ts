@@ -39,6 +39,12 @@ function features(x: unknown, settings: string[]): Feature[] {
   return out.sort((a, b) => FEATURE_GROUPS.indexOf(a.group) - FEATURE_GROUPS.indexOf(b.group));
 }
 
+/** The text of a small file, its size checked on the same open file; null when it is too big. */
+async function small(file: string): Promise<string | null> {
+  const open = await fs.open(file, 'r');
+  try { return (await open.stat()).size > 64 * 1024 ? null : await open.readFile('utf8'); } finally { await open.close(); }
+}
+
 /** The wallpapers in the data folder; a folder without a good wallpaper.json is left out. */
 export async function installedWallpapers(root = dataPath('wallpapers')) {
   const found: { id: string; name: string; by: string; settings: string[]; features: Feature[]; /** Made in GenVR. */ world?: true; /** Changes with every new copy, so a running one loads again. */ version?: string; cover: boolean }[] = [];
@@ -46,8 +52,8 @@ export async function installedWallpapers(root = dataPath('wallpapers')) {
   for (const f of folders.filter(f => f.isDirectory() && ID.test(f.name)).slice(0, 200)) {
     try {
       const file = path.join(root, f.name, 'wallpaper.json');
-      if ((await fs.stat(file)).size > 64 * 1024) continue;
-      const w = JSON.parse(await fs.readFile(file, 'utf8')) as unknown;
+      const text = await small(file); if (text === null) continue;
+      const w = JSON.parse(text) as unknown;
       if (!record(w) || w.format !== 1 || w.id !== f.name || !name(w.name)) continue;
       const settings = GROUPS.filter(g => Array.isArray(w.settings) && w.settings.includes(g));
       found.push({ id: f.name, name: w.name, by: name(w.by) ? w.by : '', settings, features: features(w.features, settings), ...(w.world === true ? { world: true as const, version: typeof w.version === 'string' && /^[a-z0-9]{1,16}$/.test(w.version) ? w.version : '0' } : {}), cover: await fs.stat(path.join(root, f.name, 'cover.jpg')).then(s => s.isFile(), () => false) });
@@ -59,6 +65,13 @@ export async function installedWallpapers(root = dataPath('wallpapers')) {
 function saved(x: unknown): State {
   const v = record(x) ? x : {}, all = record(v.settings) ? v.settings : {};
   return { ...(v.enabled === true ? { enabled: true } : {}), ...(v.resume === true ? { resume: true } : {}), on: v.enabled === true && typeof v.on === 'string' && ID.test(v.on) ? v.on : null, settings: Object.fromEntries(Object.entries(all).filter((e): e is [string, Rec] => ID.test(e[0]) && settingsOk(e[1]))) };
+}
+
+/** Adds to the settings of one wallpaper; the id is only ever data, never a name written on an object. */
+function withSettings(all: State['settings'], id: string, change: Rec, keep = true): State['settings'] {
+  const entries = new Map(Object.entries(all));
+  entries.set(id, { ...(keep ? entries.get(id) : {}), ...change });
+  return Object.fromEntries(entries);
 }
 
 export async function wallpapersRoutes(fastify: FastifyInstance) {
@@ -109,7 +122,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     const state = saved(await getPref(user, 'wallpapers'));
     if ('on' in body) state.on = body.on as string | null;
     if (body.resume === true) state.resume = true; else if (body.resume === false) delete state.resume;
-    if (typeof body.id === 'string') state.settings[body.id] = { ...state.settings[body.id], ...(body.settings as Rec) };
+    if (typeof body.id === 'string') state.settings = withSettings(state.settings, body.id, body.settings as Rec);
     await setPref(user, 'wallpapers', state);
     return answer(user, state);
   });
@@ -128,7 +141,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     if (!record(b) || !name(b.title) || ('settings' in b && !settingsOk(b.settings)) || !(keys === 'from,title' ? typeof b.from === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(b.from) : keys === 'room,style,title' ? word(b.style) && Number.isInteger(b.room) && (b.room as number) >= 3 && (b.room as number) <= 20 : keys === 'sizeTier,style,title' && word(b.style) && word(b.sizeTier))) return reply.code(400).send({ code: 'invalid' });
     try {
       const world = await createWallpaperWorld(user, { title: b.title.trim(), ...(keys === 'from,title' ? { from: b.from as string } : keys === 'room,style,title' ? { style: b.style as string, room: b.room as number } : { style: b.style as string, sizeTier: b.sizeTier as string }) });
-      if (record(b.settings)) { const state = saved(await getPref(user, 'wallpapers')); state.settings[world.id] = b.settings; await setPref(user, 'wallpapers', state); }
+      if (record(b.settings)) { const state = saved(await getPref(user, 'wallpapers')); state.settings = withSettings(state.settings, world.id, b.settings, false); await setPref(user, 'wallpapers', state); }
       return reply.code(201).send({ world });
     } catch (error) { return failed(reply, error); }
   });
@@ -149,7 +162,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     if (!record(b) || b.use !== true || !Object.keys(b).every(k => ['use', 'view', 'picture', 'settings'].includes(k)) || ('view' in b && !worldView(b.view)) || ('picture' in b && typeof b.picture !== 'string') || ('settings' in b && !settingsOk(b.settings))) return reply.code(400).send({ code: 'invalid' });
     try { await publishWorldToDesktop(user, request.params.id, { ...('view' in b ? { view: b.view as never } : {}), ...('picture' in b ? { picture: b.picture as string } : {}) }); } catch (error) { return failed(reply, error); }
     const state = saved(await getPref(user, 'wallpapers'));
-    state.on = request.params.id; if (record(b.settings)) state.settings[state.on] = { ...state.settings[state.on], ...b.settings };
+    state.on = request.params.id; if (record(b.settings)) state.settings = withSettings(state.settings, request.params.id, b.settings);
     await setPref(user, 'wallpapers', state);
     return answer(user, state);
   });
