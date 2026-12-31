@@ -1,6 +1,7 @@
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import {TOOL_GROUPS,toolGroup,toolGroupLabel} from './agent-card';
 import type {AgentCardController,PartDone,Permissions} from './agent-card';
+import {requestTitle} from './ApprovalPage';
 import {permissionCategories} from './hire-contract.js';
 import type {Connector} from './connectors-contract.js';
 import {Sheet} from './desktop-ui';
@@ -50,6 +51,7 @@ export function AgentPermissions({card,onDone,onOpenMcp,onOpenBrowser}:{card:Age
    {permissionCategories.map(c=><div key={c} className="ag-action"><UiIcon name={ACTIONS[c]?.icon??'tool'} size={15}/><span>{ACTIONS[c]?.label??c}</span>
     <span className="dk-segmented" role="radiogroup" aria-label={ACTIONS[c]?.label??c}>{MODES.map(([m,key])=>{const label=tr(key);return <button type="button" key={m} role="radio" aria-checked={d.modes[c]===m} aria-pressed={d.modes[c]===m} disabled={busy} onClick={()=>commit(()=>card.setMode(c,m),tr('agent.permissionToastChoice',{label:ACTIONS[c]?.label??c,choice:label}))}>{label}</button>;})}</span></div>)}
    <small className="ag-muted">{tr('agent.askMeSendsARequest')}</small>
+   {!!s.permissions?.always?.length&&<div className="ag-always"><h4>{tr('agent.alwaysAllowedInYourChat')}</h4>{s.permissions.always.map(tool=><div key={tool} className="ag-action"><UiIcon name="check" size={15}/><span>{requestTitle(tool,null)}</span><button type="button" className="link-button" disabled={busy} onClick={()=>void card.askAgain(tool)}>{tr('agent.askMeAgain')}</button></div>)}</div>}
   </section>
   <section aria-label={tr('agent.connectionsAndTools')} className="ag-perm-col"><div className="ag-head-row"><h3>{tr('agent.connectionsItMayUse')}</h3>{onOpenMcp&&<button type="button" className="link-button" onClick={onOpenMcp}>{tr('agent.mcpConnections')}</button>}{onOpenBrowser&&<button type="button" className="link-button" onClick={onOpenBrowser}>{tr('agent.browserSettings')}</button>}</div>
    {failed?<p role="status">{tr('agent.connectionsCouldNotBeRead')} <button type="button" className="link-button" onClick={()=>setRetry(n=>n+1)}>{tr('agent.tryAgain')}</button></p>:!servers?<p className="ag-muted" role="status">{tr('agent.loadingConnections')}</p>:!servers.length?<p className="ag-muted">{tr('agent.noConnectionsYetAddOne')}</p>:

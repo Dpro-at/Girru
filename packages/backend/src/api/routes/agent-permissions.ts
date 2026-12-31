@@ -12,6 +12,9 @@
  *       -> the new view; 409 { code: 'version_conflict', currentVersion, ...view };
  *          400 { code: 'invalid_permissions' | 'risky_not_confirmed' | 'invalid_version' }
  *
+ *   GET also lists `always`: the tools the owner pressed "Always allow" for;
+ *   DELETE /api/agents/:id/always-allowed/:tool -> { always } (it asks again)
+ *
  * "allow" on money, install or delete runs those tools without approval, so
  * it is refused unless the owner confirms it (confirmRisky: true).
  */
@@ -23,6 +26,7 @@ import {
   PERMISSION_CATEGORIES, PermissionsConflictError, PermissionsInputError, PermissionsNotFoundError, getAgentPermissionsView, setAgentPermissions,
   type AgentPermissions,
 } from '../../tools/agent-permissions.js';
+import { alwaysAllowedTools, askAgain } from '../../tools/always-allow.js';
 import { DRAWER_KINDS } from '../../memory/drawers.js';
 import { etag } from '../concurrency.js';
 import { logAudit } from '../../services/audit-logger.js';
@@ -48,7 +52,19 @@ export async function agentPermissionsRoutes(fastify: FastifyInstance) {
     if (!AGENT_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid agent id' });
     const p = await getAgentPermissionsView(request.params.id);
     if (!p) return reply.code(404).send({ error: 'Agent not found' });
-    return reply.header('ETag', etag(p.version)).send(view(p));
+    return reply.header('ETag', etag(p.version)).send({ ...view(p), always: await alwaysAllowedTools(p.agentId) });
+  });
+
+  // ALWAYS-ALLOW-01: take an "Always allow" back; the tool asks again.
+  fastify.delete<{ Params: { id: string; tool: string } }>('/api/agents/:id/always-allowed/:tool', { config }, async (request, reply) => {
+    const ownerId = ownerOf(request, reply);
+    if (ownerId === null) return reply;
+    const { id, tool } = request.params;
+    if (!AGENT_ID.test(id) || !/^[A-Za-z0-9_-]{1,64}$/.test(tool)) return reply.code(400).send({ error: 'Invalid id' });
+    const removed = await askAgain(id, tool);
+    logAudit({ event_type: 'authz.permission.change', event_category: 'authorization', severity: 'info', user_id: ownerId, ip_address: request.ip, user_agent: request.headers['user-agent'],
+      request_method: request.method, request_path: request.routeOptions?.url ?? undefined, resource_type: 'agent', resource_id: id, action: 'agent_always_allowed.remove', success: removed, metadata: { tool } });
+    return { always: await alwaysAllowedTools(id) };
   });
 
   fastify.put<{ Params: { id: string }; Body: unknown }>('/api/agents/:id/permissions', { config }, async (request, reply) => {

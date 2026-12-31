@@ -15,7 +15,8 @@ export type Part =
   | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; text?: string }>
   | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer); `id` is empty while it uploads. */
-  | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>;
+  | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>
+  | Readonly<{ kind: 'news'; from: string; code: string; title?: string; chatId?: string; posts?: readonly string[]; count?: number; total?: number }>;
 export type TurnStatus = 'running' | 'complete' | 'stopped' | 'error';
 export type Turn = Readonly<{
   key: string; role: 'user' | 'assistant'; content: string; parts: readonly Part[]; status: TurnStatus;
@@ -50,7 +51,7 @@ export function liveTurn(runId: string, now: number, agentId?: string): Turn {
 function fromWirePart(p: WirePart): Part {
   if (p.kind === 'tools') return { kind: 'tools', step: p.step, calls: p.calls.map(c => ({ ...c, running: false })) };
   if (p.kind === 'reasoning') return p.ms !== undefined ? { kind: 'reasoning', text: p.text, startedAt: 0, endedAt: p.ms } : { kind: 'reasoning', text: p.text };
-  if (p.kind === 'steer' || p.kind === 'notice' || p.kind === 'images' || p.kind === 'voice') return p;
+  if (p.kind === 'steer' || p.kind === 'notice' || p.kind === 'images' || p.kind === 'voice' || p.kind === 'news') return p;
   return { kind: 'text', text: p.text };
 }
 
@@ -427,6 +428,22 @@ export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
       if (m && !found.some(x => x.id === m[1]) && found.length < 3) found.push(Object.freeze({ id: m[1], name: m[2].trim(), kind: m[3].toLowerCase() as StoreSuggestion['kind'], state: m[4].toLowerCase() as StoreSuggestion['state'], summary: m[5].trim() }));
     }
     if (found.length) out = found;
+  }
+  return out;
+}
+
+/** Content Planner (board P9): the posts an agent wrote or put in front of the owner in this reply, newest last. */
+const PLANNER_TOOLS = new Set(['planner_save_post', 'planner_ask_review', 'planner_show']);
+export function turnPlannerPosts(parts: readonly Part[]): string[] {
+  const out: string[] = [];
+  const add = (id: string) => { const at = out.indexOf(id); if (at >= 0) out.splice(at, 1); out.push(id); };
+  for (const p of parts) if (p.kind === 'news' && p.from === 'content-planner') p.posts?.forEach(add);
+  else if (p.kind === 'tools') for (const c of p.calls) {
+    if (!PLANNER_TOOLS.has(c.name) || c.isError || !c.output) continue;
+    // The answer may be cut for the chat, so only its start is read.
+    const id = /"post":\s*\{\s*"id":\s*"([A-Za-z0-9_-]{1,80})"/.exec(c.output)?.[1];
+    if (id) add(id);
+    else if (c.name === 'planner_show') for (const m of (/^\s*\{\s*"show":\s*\[([^\]]*)/.exec(c.output)?.[1] ?? '').matchAll(/"([A-Za-z0-9_-]{1,80})"/g)) add(m[1]);
   }
   return out;
 }

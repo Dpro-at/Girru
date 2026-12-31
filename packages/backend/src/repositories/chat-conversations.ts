@@ -33,7 +33,9 @@ export type TurnPart =
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer), kept with the chat. */
   | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }
   /** Pictures in a message: the owner's images, or pictures the agent shows (AVATAR-MAKE-01), saved with the chat. */
-  | { kind: 'images'; images: { id: string; type: string; name: string }[] };
+  | { kind: 'images'; images: { id: string; type: string; name: string }[] }
+  /** AGENT-SCHEDULE-01: news Girru wrote as the agent without a model call (a repeating task's result, a reminder, an app's news). */
+  | { kind: 'news'; from: string; code: string; title?: string; chatId?: string; posts?: string[]; count?: number; total?: number };
 
 export interface ToolCallPart { id: string; name: string; input: string; output?: string; isError?: boolean; ms?: number; approvalId?: string }
 
