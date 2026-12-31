@@ -1,5 +1,5 @@
 require('./load.cjs');
-const {test}=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const {AppSettings}=require('../src/AppSettings.tsx');
 const {accountSettingsResponse,allowedAccountSettings}=require('../src/account-settings-contract.js');
 const {verificationResponse,allowedVerification}=require('../src/verification-contract.js');
@@ -8,6 +8,12 @@ const page=(role,initialTab,extra={})=>{const {client,state}=fake(role);const ht
 test('old section names still open their places (models); Share settings is off and its name opens General',()=>{
  assert.match(page('owner','models').html,/Primary reply engine[\s\S]*Cloud coding apps[\s\S]*Local models/);
  assert.doesNotMatch(page('owner','sharing').html,/Keys, accounts, conversations, memories and private project files are excluded/);
+});
+test('a long page name takes a second line in the list, Memory\'s own places too',()=>{
+ const css=fs.readFileSync(path.join(__dirname,'../src/settings-desktop.css'),'utf8');
+ assert.match(css,/^\.settings-sidebar \.nav-item\.dk-place>\.dk-place-name\{white-space:normal;overflow-wrap:anywhere;hyphens:auto;hyphenate-limit-chars:16\}$/m);
+ const rows=page('owner','memory').html.match(/<button[^>]*\bdk-place\b[^]*?<\/button>/g);assert.ok(rows.length>25);assert.ok(rows.some(r=>r.includes('data-nested')));
+ for(const row of rows)assert.match(row,/^<button[^>]*class="nav-item dk-place"[^>]*>(<svg[^]*?<\/svg>)?<span class="dk-place-name">/);
 });
 test('Account keeps the old role help and device line; it lists devices and two-step without render-time requests',()=>{
  const {html,state}=page('owner','account');

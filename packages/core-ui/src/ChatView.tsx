@@ -29,7 +29,7 @@ import { reviewDiff } from './edit-review';
 import { ChatAudio } from './ChatAudio';
 import { ChatGif } from './ChatGif';
 import { ChatTasksPanel, OpenCardContext, StepCard, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, VoiceSetupCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, PlannerPosts, VoiceSetupCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -62,7 +62,7 @@ import { fileMenu, openFile as openInCodeFile } from './CodeOpen';
 import { joinPath } from './code-open';
 import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
-import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnStoreQuery, turnVoiceSetup, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
+import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnPlannerPosts, turnStoreQuery, turnVoiceSetup, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
 import { ComputerOfferCard } from './ComputerOfferCard';
 import { ProjectProposalCard } from './ProjectProposalCard';
@@ -131,7 +131,7 @@ export type WorldSide = { label: string };
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
 /** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
 const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
-export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenProjectMemory, onOpenProjectRules, onOpenAgentMemory, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, onOpenStoreItem, onSearchStore, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; worldSide?: WorldSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; /** STORE-SUGGEST-01: open a Store item's page (owner only). */ onOpenStoreItem?: (id: string) => void; /** CHAT-STORE-01: the Store's search with these words (owner only). */ onSearchStore?: (query: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CH18: Memory at this chat's project. */ onOpenProjectMemory?: (project: { id: string; slug: string }) => void; /** CH18: Library › Rules for this chat's project and agent. */ onOpenProjectRules?: (projectId: string | null, agentId: string | null) => void; /** CH18: an agent's page › Memory. */ onOpenAgentMemory?: (agentId: string) => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
+export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenProjectMemory, onOpenProjectRules, onOpenAgentMemory, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, onOpenStoreItem, onSearchStore, onOpenPlannerPost, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; worldSide?: WorldSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; /** STORE-SUGGEST-01: open a Store item's page (owner only). */ onOpenStoreItem?: (id: string) => void; /** CHAT-STORE-01: the Store's search with these words (owner only). */ onSearchStore?: (query: string) => void; onOpenPlannerPost?: (id: string, edit?: boolean) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CH18: Memory at this chat's project. */ onOpenProjectMemory?: (project: { id: string; slug: string }) => void; /** CH18: Library › Rules for this chat's project and agent. */ onOpenProjectRules?: (projectId: string | null, agentId: string | null) => void; /** CH18: an agent's page › Memory. */ onOpenAgentMemory?: (agentId: string) => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -315,6 +315,8 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   };
 
   const lastUser = [...s.turns].reverse().find(t => t.role === 'user');
+  // News Girru wrote is not an answer: a question above it stays open.
+  const lastReplyAt = s.turns.length - 1 - Math.max(0, [...s.turns].reverse().findIndex(t => !isNews(t)));
   const agentName = s.agents.find(a => a.id === (meetingMeta ? s.replyAgent || s.agentId : s.agentId))?.name;
   const who = whoAnswers(s.model, s.models);
   const activeConv = s.conversations.find(c => c.id === s.activeId);
@@ -692,7 +694,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     // CHAT-TIDY-01: the JSON render's AudioPlayer plays a file from this chat's folder (owner only, never by itself).
     ...(owner && client && s.activeId ? { renderAudio: (file: string, title: string) => <ChatAudio client={client} chatId={s.activeId!} file={file} title={title}/> } : {}),
     // GIF-01: the GifCard part, drawn through Girru's own server by its GIPHY id.
-    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}) };
+    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}),
+    // Content Planner posts are a JSON render part of the message, like the ones above.
+    ...(owner && client ? { renderPosts: (ids: readonly string[]) => <PlannerPosts ids={ids}/> } : {}) };
   useEffect(()=>{panes?.clearReply();},[panes,s.activeId]);
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
@@ -716,7 +720,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, onOpenProposed: panes ? (r: import('./edit-review').EditReview) => { const d = reviewDiff(r); panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed); setPane('changes'); } : undefined, onOpenTasks: openTasks, taskFor: (key: string) => tasks.find(t => t.id === key), stepSlot, setStepSlot, nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
-    onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); }, ...(onOpenStoreItem ? { onOpenStoreItem } : {}), ...(onSearchStore ? { onSearchStore } : {}), storeClient: client,
+    onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); }, ...(onOpenStoreItem ? { onOpenStoreItem } : {}), ...(onSearchStore ? { onSearchStore } : {}), ...(onOpenPlannerPost ? { onOpenPlannerPost } : {}), storeClient: client,
     onOpenChat: (id: string) => { void controller.open(id); }, onStopChat: (id: string) => { void controller.stopChat(id); },
     chatState: (id: string) => { const x = s.conversations.find(c => c.id === id) as (typeof s.conversations[number] & { running?: boolean; waiting?: number }) | undefined; return x ? { running: x.running === true, waiting: x.waiting ?? 0, title: x.title ?? undefined } : undefined; }, onDraft: (text: string) => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); },
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
@@ -790,9 +794,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
           ? <AutoLine key={t.key} turn={t}/>
           : t.role === 'user'
           ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
-          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} /* One reply per run: the saved copy takes the live one's place without closing what is open in it. */ key={t.runId ? `reply:${t.runId}` : t.key} turn={t} company={companyModel(t.model ?? (t.status === 'running' || isCompanyCode(t.code) ? answering : ''), s.models)} problem={client && owner && i === s.turns.length - 1 && isCompanyCode(t.code) ? retry => <CompanyProblemCard client={client} code={t.code as ProviderCode} company={companyParts(t.model ?? '')?.company ?? companyOf.id} name={companyModel(t.model ?? '', s.models)?.name ?? companyOf.name} phone={phone} onOther={otherModel} onRetry={retry} waiting={companyReady}/> : undefined} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
-            projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
-            offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
+          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} /* One reply per run: the saved copy takes the live one's place without closing what is open in it. */ key={t.runId ? `reply:${t.runId}` : t.key} turn={t} company={companyModel(t.model ?? (t.status === 'running' || isCompanyCode(t.code) ? answering : ''), s.models)} problem={client && owner && i === lastReplyAt && isCompanyCode(t.code) ? retry => <CompanyProblemCard client={client} code={t.code as ProviderCode} company={companyParts(t.model ?? '')?.company ?? companyOf.id} name={companyModel(t.model ?? '', s.models)?.name ?? companyOf.name} phone={phone} onOther={otherModel} onRetry={retry} waiting={companyReady}/> : undefined} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === lastReplyAt} onRetry={lastUser && !isNews(t) ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
+            projectCard={owner && i === lastReplyAt ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
+            offerCard={owner && client && i === lastReplyAt ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
             onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onOpenCard={owner ? onOpenCard : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
@@ -1141,6 +1145,7 @@ function AssistantTurn({ turn, company, problem, last, onRetry, writer, writerDe
   const suggestions = turnSuggestions(turn.parts);
   const choice = turnChoice(turn.parts);
   const storeCards = turnStoreCards(turn.parts);
+  const plannerPosts = turnPlannerPosts(turn.parts);
   const voiceSetup = turnVoiceSetup(turn.parts);
   const sessions = turnSessions(turn.parts);
   const { onOpenTasks, taskFor, setStepSlot } = useContext(MomentsContext);
@@ -1202,14 +1207,15 @@ function AssistantTurn({ turn, company, problem, last, onRetry, writer, writerDe
         {sessions.length > 0 && <SessionsCard sessions={sessions}/>}
         {choice && <ChoiceCard choice={choice} open={last}/>}
         {storeCards.length > 0 && <StoreCards items={storeCards} query={turnStoreQuery(turn.parts)}/>}
+        {plannerPosts.length > 0 && !live && <PlannerPosts ids={plannerPosts}/>}
         {voiceSetup && !live && <VoiceSetupCard offer={voiceSetup}/>}
         {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest} onOpenCard={onOpenCard}/>)}
         {offer && offerCard?.(offer)}
         {projectAsk && projectCard?.(projectAsk)}
         {proposals}
         {recovery}
-        <TurnFooter text={answerText || turn.content} ms={turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
-          onAgain={last && turn.status === 'complete' ? onRetry : undefined}/>
+        <TurnFooter text={isNews(turn) ? answerText.replace(/```spec\n[\s\S]*?\n```/g, '').trim() : answerText || turn.content} ms={isNews(turn) ? null : turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
+          onAgain={last && turn.status === 'complete' && !isNews(turn) ? onRetry : undefined}/>
         {recall && <RecallPanel c={recall} turnKey={turn.key} onWrongPlace={onWrongPlace}/>}
       </>}
   </article>;
@@ -1348,11 +1354,28 @@ function useQuiet(turn: Turn, live: boolean): [boolean, number] {
   return [quiet, since];
 }
 
+/** News Girru wrote itself: what happened, in the owner's language; the run behind it is one click away. */
+const isNews = (t: Turn) => t.parts[0]?.kind === 'news';
+const NEWS_ICON: Record<string, UiIconName> = { ready: 'eye', working: 'hourglass', posted: 'check', needs: 'alert', due: 'clock', done: 'check', stopped: 'close', failed: 'alert' };
+function newsText(p: Extract<Part, { kind: 'news' }>): string {
+  const title = p.title ?? '', count = p.count ?? 0;
+  if (p.from === 'content-planner') return p.code === 'ready' ? tr('chat-moments.newsPostsReady', { count }) : p.code === 'working' ? tr('chat-moments.newsPostsWorking', { count, total: p.total ?? count }) : p.code === 'posted' ? tr('chat-moments.newsPostsOut', { count }) : p.code === 'due' ? tr('chat-moments.newsTimeToPost') : tr('chat-moments.newsPostsNeedYou');
+  if (p.from === 'reminder') return tr('chat-moments.newsReminder', { title });
+  if (p.from === 'schedule') return p.code === 'done' ? tr('chat-moments.newsTaskDone', { title }) : p.code === 'needs' ? tr('chat-moments.newsTaskNeedsYou', { title }) : p.code === 'stopped' ? tr('chat-moments.newsTaskStopped', { title }) : tr('chat-moments.newsTaskFailed', { title });
+  return title;
+}
+function NewsLine({ part }: { part: Extract<Part, { kind: 'news' }> }) {
+  const text = newsText(part), warn = part.code === 'needs' || part.code === 'failed';
+  return text ? <p className="chat-news" data-warn={warn || undefined}><UiIcon name={part.from === 'reminder' ? 'clock' : NEWS_ICON[part.code] ?? 'info'} size={14}/><b dir="auto">{text}</b>
+    {part.chatId && <button type="button" className="chat-store-btn" onClick={() => window.dispatchEvent(new CustomEvent('girru:open-place', { detail: { place: 'chat', id: part.chatId } }))}><UiIcon name="message" size={12}/>{tr('chat-moments.newsOpenItsChat')}</button>}</p> : null;
+}
+
 function PartView({ part, live = false, last = false }: { part: Part; live?: boolean; last?: boolean }) {
   if (part.kind === 'text') return part.text ? <div className="chat-prose turn-text md-host"><Markdown text={meetingSummaryText(part.text) ?? part.text}/></div> : null;
   if (part.kind === 'reasoning') return part.text.trim() ? <Thinking part={part} live={live && last && part.endedAt === undefined}/> : null;
   if (part.kind === 'steer') return <SteerLine part={part}/>;
   if (part.kind === 'notice') return <NoticeCard part={part}/>;
+  if (part.kind === 'news') return <NewsLine part={part}/>;
   // AVATAR-MAKE-01: pictures the agent shows, read from the chat like the owner's own, each with its name under it.
   if (part.kind === 'images') return part.images.length ? <div className="user-images reply-images">{part.images.map(img => <figure key={img.id}><ChatImage id={img.id} name={img.name}/><figcaption dir="auto">{img.name}</figcaption></figure>)}</div> : null;
   if (part.kind === 'voice') return null;

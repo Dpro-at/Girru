@@ -23,7 +23,7 @@
   "alreadyAdded": "Already added",
   "waitingFor": "Waiting for {personName}",
   "code": "Code",
-  "readThisCodeToCall": "Read this code to {personName} (call or chat). It changes every 90 seconds. When they see the same code and press Yes, you are linked.",
+  "readThisCodeToCall": "Read this code to {personName} (call or chat). It changes every 90 seconds. When they see the same code and choose “Same code, add”, you are linked.",
   "done2": "Done:",
   "answeredLookUnderPeople": "answered. Look under People.",
   "thePerson": "the person",
@@ -92,7 +92,7 @@
   "isAdded": "{personName} is added.",
   "notAdded": "Not added.",
   "canNoLongerFindYou": "{personName} can no longer find you.",
-  "waitsForTheirOk": "Waits for {name}'s OK",
+  "waitsForTheirOk": "{name} has not answered yet",
   "runningOnTheirComputer": "Running on {name}'s computer",
   "taskDone": "Done",
   "theySaidNo": "{name} said no",
@@ -102,5 +102,7 @@
   "answerReady": "Answer ready: check it, then send",
   "doneAnswerSent": "Done · answer sent",
   "youSaidNo": "You said no",
-  "didNotFinishTheyWereTold": "Did not finish · they were told"
+  "didNotFinishTheyWereTold": "Did not finish · they were told",
+  "nicknameFree": "This nickname is free.",
+  "nicknameChecking": "Checking…"
 }

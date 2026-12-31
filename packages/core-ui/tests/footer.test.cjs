@@ -10,13 +10,13 @@ test('footer route: only known sections pass, Settings can never be hidden',()=>
  assert.deepEqual(footerPrefs(null).hidden,DEFAULT_FOOTER.hidden);
  assert.equal(!!allowedFooter('PUT','/api/me/footer',{hidden:['mcp']}),false);assert.ok(!DEFAULT_FOOTER.hidden.includes('library'));
  // An older saved footer: Library comes in after Agents, shown; MCP connections (now in Settings) drop out.
- const older=footerPrefs({order:['board','chat','agents','mcp'],hidden:['mcp']});assert.deepEqual(older.order.slice(0,5),['board','runs','chat','agents','library']);assert.ok(DEFAULT_FOOTER.hidden.includes('runs'),'FOOTER-FULL-01: Runs lives in Board and ⋯ More');assert.deepEqual(older.hidden,['runs','reports','vault','approvals','computers','marketing','security'],'an older footer moves the moved sections into ⋯ More once');
+ const older=footerPrefs({order:['board','chat','agents','mcp'],hidden:['mcp']});assert.deepEqual(older.order.slice(0,5),['board','runs','chat','agents','library']);assert.ok(DEFAULT_FOOTER.hidden.includes('runs'),'FOOTER-FULL-01: Runs lives in Board and ⋯ More');assert.deepEqual(older.hidden,['runs','reports','vault','approvals','computers','marketing','trading','security'],'an older footer moves the moved sections into ⋯ More once');
  assert.deepEqual(footerPrefs({hidden:[],layout:2}).hidden,[],'a footer saved in the new layout keeps every pinned section');assert.equal(footerChangeOk({layout:1}),false);
  assert.deepEqual(Object.keys(footerResponse(200,{footer:{hidden:[]},secret:'x'})),['footer']);
 });
 test('FOOTER-FULL-01: the usual footer shows six sections, Approvals while something waits, the current one and Settings',()=>{const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),{ShellFooter}=require('../src/ShellFooter.tsx'),{FooterController}=require('../src/footer-prefs.ts');
  const c=new FooterController({request:async()=>({status:200,body:{footer:footerPrefs(null)}})}),e=(current=false,badge)=>({available:true,current,run(){},badge});
- const entries={chat:e(),agents:e(),library:e(),board:e(),runs:e(),reports:e(),memory:e(),vault:e(),approvals:e(false,'3'),store:e(),computers:e(false),marketing:e(),security:e(),genvr:e(),terminal:e(),code:e(),browser:{available:false,current:false,run(){}},skills:e(true),personalities:e(),specialties:e()};
+ const entries={chat:e(),agents:e(),library:e(),board:e(),runs:e(),reports:e(),memory:e(),vault:e(),approvals:e(false,'3'),store:e(),computers:e(false),marketing:e(),trading:e(),'content-planner':{available:false,current:false,run(){}},security:e(),genvr:e(),terminal:e(),code:e(),browser:{available:false,current:false,run(){}},skills:e(true),personalities:e(),specialties:e()};
  const html=renderToStaticMarkup(React.createElement(ShellFooter,{controller:c,entries,status:null,settingsCurrent:false,onSettings(){},onCustomize(){}}));
  for(const s of ['Chat','Agents','Library','Board','Memory','Approvals','App Store','Skills','Settings'])assert.match(html,new RegExp('>'+s+'<'));
  for(const s of ['Runs','Reports','Vault','Computers','Security','Apps','GenVR','Terminal','Personalities','MCP connections'])assert.doesNotMatch(html,new RegExp('>'+s+'<'));
@@ -24,7 +24,7 @@ test('FOOTER-FULL-01: the usual footer shows six sections, Approvals while somet
 });
 test('a hidden place lights its section instead of joining the footer',()=>{const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),{ShellFooter}=require('../src/ShellFooter.tsx'),{FooterController}=require('../src/footer-prefs.ts');
  const c=new FooterController({request:async()=>({status:200,body:{footer:footerPrefs(null)}})}),e=(current=false,parent)=>({available:true,current,run(){},parent});
- const entries={chat:e(),agents:e(),library:e(),board:e(),runs:e(),reports:e(),memory:e(),vault:e(),approvals:e(),store:e(),computers:e(false),marketing:e(false,'store'),security:e(false,'store'),genvr:e(false,'store'),terminal:e(false,'store'),code:e(false,'store'),browser:{available:false,current:false,run(){}},skills:e(false,'library'),personalities:e(true,'library'),specialties:e(false,'library')};
+ const entries={chat:e(),agents:e(),library:e(),board:e(),runs:e(),reports:e(),memory:e(),vault:e(),approvals:e(),store:e(),computers:e(false),marketing:e(false,'store'),trading:e(false,'store'),'content-planner':e(false,'store'),security:e(false,'store'),genvr:e(false,'store'),terminal:e(false,'store'),code:e(false,'store'),browser:{available:false,current:false,run(){}},skills:e(false,'library'),personalities:e(true,'library'),specialties:e(false,'library')};
  const html=renderToStaticMarkup(React.createElement(ShellFooter,{controller:c,entries,status:null,settingsCurrent:false,onSettings(){},onCustomize(){}}));
  assert.doesNotMatch(html,/>Personalities</);assert.match(html,/aria-current="page"[^>]*>(?:<svg[\s\S]*?<\/svg>)?<span>Library</);assert.doesNotMatch(html,/aria-current="page"[^>]*>(?:<svg[\s\S]*?<\/svg>)?<span>Agents</);
 });
@@ -57,20 +57,21 @@ test('FOOTER-FULL-01: More menu, folding into More, and the status light', async
   const { ShellFooter } = require('../src/ShellFooter.tsx'), { FooterController } = require('../src/footer-prefs.ts'), { FooterStatusLight } = require('../src/FooterStatusLight.tsx');
   const c = new FooterController({ request: async () => ({ status: 200, body: { footer: footerPrefs(null) } }) });
   const runs = []; const e = (id, current = false, badge) => ({ available: true, current, run() { runs.push(id); }, badge });
-  const entries = Object.fromEntries(['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'computers', 'marketing', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'].map(id => [id, e(id, id === 'chat')]));
+  const entries = Object.fromEntries(['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'].map(id => [id, e(id, id === 'chat')]));
   entries.marketing = { ...entries.marketing, available: false };
+  let myApps = 0;
   let commands = 0;
   const host = document.querySelector('.app-shell'), root = createRoot(host);
   t.after(async () => { await React.act(async () => root.unmount()); dom.window.close(); Object.assign(globalThis, { window: saved.window, document: saved.document, HTMLElement: saved.HTMLElement, ResizeObserver: saved.RO, MutationObserver: saved.MO }); if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); });
   const light = React.createElement(FooterStatusLight, { connected: React.createElement('span', { className: 'status-item' }, 'Connected') }, React.createElement('button', { type: 'button', className: 'status-item', title: '3 computers need you' }, '3 computers', React.createElement('span', { className: 'dk-badge-pill' }, '1')));
-  const render = () => React.act(async () => { root.render(React.createElement(ShellFooter, { controller: c, entries, status: null, light, settingsCurrent: false, onSettings() {}, onCustomize() {}, onCommands() { commands++; } })); });
+  const render = () => React.act(async () => { root.render(React.createElement(ShellFooter, { controller: c, entries, status: null, light, settingsCurrent: false, onSettings() {}, onCustomize() {}, onCommands() { commands++; }, onMyApps() { myApps++; } })); });
   await render();
   const labels = () => [...host.querySelectorAll('[data-notice-place]')].map(b => b.getAttribute('aria-label'));
-  assert.deepEqual(labels(), ['Chat', 'Agents', 'Library', 'Board', 'Memory', 'App Store']);
+  assert.deepEqual(labels(), ['Chat', 'Agents', 'Library', 'Board', 'Memory', 'App Store', 'Content Planner'], 'an added Content Planner is in the footer with its full name');
   const more = host.querySelector('.footer-more');
   await React.act(async () => { more.click(); });
   const menu = () => [...host.querySelectorAll('.dk-menu[role="menu"] button')].map(b => b.textContent);
-  assert.deepEqual(menu(), ['RunsIn Board', 'ReportsIn Board', 'VaultSettings › Security', 'ComputersIn Settings', 'SecuritySettings › Security', 'Pin to the footer…', 'All sections in Commands⌘K'], 'Marketing is left out while it is not installed');
+  assert.deepEqual(menu(), ['RunsIn Board', 'ReportsIn Board', 'VaultSettings › Security', 'Approvals⌘9', 'ComputersIn Settings', 'TradingApp Store › My apps', 'SecuritySettings › Security', 'GenVR', 'Terminal', 'Code', 'Browser', 'Skills', 'Personalities', 'Specialties', 'App Store › My apps', 'Pin to the footer…', 'All sections in Commands⌘K'], 'Marketing is left out while it is not installed');
   await React.act(async () => { [...host.querySelectorAll('.dk-menu[role="menu"] button')][0].click(); });
   assert.deepEqual(runs, ['runs']);
   await React.act(async () => { more.click(); });
@@ -85,10 +86,10 @@ test('FOOTER-FULL-01: More menu, folding into More, and the status light', async
   width = 420; await React.act(async () => { dom.window.dispatchEvent(new dom.window.Event('resize')); });
   for (let i = 0; i < 4; i++) await React.act(async () => { dom.window.dispatchEvent(new dom.window.Event('resize')); });
   assert.deepEqual(labels(), ['Chat', 'Agents', 'Library', 'Board']);
-  assert.equal(more.getAttribute('aria-label'), 'More (2 sections folded here)');
-  assert.match(more.textContent, /\+2/);
+  assert.equal(more.getAttribute('aria-label'), 'More (3 sections folded here)');
+  assert.match(more.textContent, /\+3/);
   await React.act(async () => { more.click(); });
-  assert.deepEqual(menu().slice(0, 2), ['Memory⌘7', 'App Store'], 'folded sections come first');
+  assert.deepEqual(menu().slice(0, 3), ['Memory⌘7', 'App Store', 'Content Planner'], 'folded sections come first');
   await React.act(async () => { document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   // Status light: amber while a row needs the owner; opens Status with every row.
   const button = host.querySelector('.footer-light');

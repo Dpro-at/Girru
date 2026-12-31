@@ -172,7 +172,7 @@ async function chatSend(ctx: CommandContext, body: Body) {
   const { startTurn } = await import('../api/routes/chat-conversations.js');
   const { dispatchReplyRound } = await import('../services/chat-reply-rounds.js');
   const runId = `phone-${randomUUID()}`;
-  const input = { userId: ctx.ownerId, role: 'owner', c, runId, message: body.message, model: (body.model as string | undefined) ?? c.model, agentId: body.agentId as string | undefined };
+  const input = { userId: ctx.ownerId, role: 'owner', ownerTyped: true as const, fromPhone: true as const, c, runId, message: body.message, model: (body.model as string | undefined) ?? c.model, agentId: body.agentId as string | undefined };
   const out = await dispatchReplyRound(input, startTurn) ?? await startTurn(input);
   audit(ctx, 'phone.chat.send', out.code === 202, { status: out.code }, { type: 'chat_session', id: c.id });
   if (out.code !== 202) throw new CommandError(typeof out.body.code === 'string' ? out.body.code : 'refused');

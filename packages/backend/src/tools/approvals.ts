@@ -440,6 +440,7 @@ export async function requestApproval(
         `the owner must approve it once before it runs. Do not call this tool again for the same action; ` +
         `tell the owner in one plain sentence why you need it. The owner sees the request with its exact details in a box above ` +
         `the message box (and in Approvals › Waiting for me), so do not repeat the question, the command or the details in your reply. ` +
+        `The owner answers with its button, or by writing "approve" or "موافق" in this chat. ` +
         `You never approve it yourself.`,
     }],
     details: { status: 'pending_approval', approvalId: id, tool: tool.name, category },

@@ -11,15 +11,16 @@ import { getPref, setPref } from '../../repositories/user-prefs.js';
 import { getTranslator } from '../../i18n/index.js';
 
 // Library (Personalities, Specialties, Skills) shows by default; MCP connections live in Settings, not in the footer.
-export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'computers', 'marketing', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'] as const;
+export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'] as const;
 type Section = typeof FOOTER_SECTIONS[number];
 export interface FooterPrefs { order: Section[]; hidden: Section[]; iconsOnly: boolean; approvalsWhenWaiting: boolean; layout: 2 }
 /** FOOTER-FULL-01: the footer shows Chat, Agents, Library, Board, Memory and App Store; these moved to their places
  *  (Board, Settings, App Store › My apps) and stay in ⋯ More and ⌘K; Approvals comes back only while something waits. */
 export const MOVED_SECTIONS: Section[] = ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security'];
 const LAYOUT = 2;
-const DEFAULT_HIDDEN: Section[] = [...MOVED_SECTIONS, 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
-const ADDED_AFTER: Partial<Record<Section, Section>> = { library: 'agents', runs: 'board', reports:'runs', computers:'store', marketing:'store', vault:'memory' };
+const DEFAULT_HIDDEN: Section[] = [...MOVED_SECTIONS, 'trading', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
+const ADDED_AFTER: Partial<Record<Section, Section>> = { library: 'agents', runs: 'board', reports:'runs', 'content-planner':'store', computers:'store', marketing:'store', vault:'memory', trading:'marketing' };
+const HIDDEN_WHEN_NEW: Section[] = ['trading'];
 /** SA6: Apps became Store › My apps; an older saved order keeps the Store where Apps was. */
 const renamed = (id: unknown) => id === 'apps' ? 'store' : id;
 const KEYS = ['order', 'hidden', 'iconsOnly', 'approvalsWhenWaiting', 'layout'];
@@ -44,7 +45,8 @@ export function footerPrefs(x: unknown): FooterPrefs {
   for (const [id, after] of Object.entries(ADDED_AFTER) as [Section, Section][]) if (!listed.includes(id) && listed.includes(after)) { order.splice(order.indexOf(id), 1); order.splice(order.indexOf(after) + 1, 0, id); }
   // A footer saved before the six-section layout moves the moved sections into ⋯ More once (pin brings any back).
   const saved = Array.isArray(v.hidden) ? v.hidden as unknown[] : null, moved = saved && v.layout !== LAYOUT ? [...saved, ...MOVED_SECTIONS] : saved;
-  const hidden = moved ? FOOTER_SECTIONS.filter(id => moved.includes(id)) : [...DEFAULT_HIDDEN];
+  // A section Girru learned later stays out of a footer that was arranged before it (Trading); Content Planner shows once it is added.
+  const hidden = moved ? FOOTER_SECTIONS.filter(id => moved.includes(id) || (listed.length > 0 && HIDDEN_WHEN_NEW.includes(id) && !listed.includes(id))) : [...DEFAULT_HIDDEN];
   return { order, hidden, iconsOnly: typeof v.iconsOnly === 'boolean' ? v.iconsOnly : false, approvalsWhenWaiting: typeof v.approvalsWhenWaiting === 'boolean' ? v.approvalsWhenWaiting : true, layout: LAYOUT };
 }
 
@@ -123,7 +125,10 @@ export async function uiFooterRoutes(fastify: FastifyInstance) {
     if (!actor) return reply;
     if (!actor.userId) return reply.code(403).send({ error: 'A signed-in account is required', code: 'forbidden' });
     if (!footerChangeOk(request.body)) return reply.code(400).send({ error: 'Unknown footer setting', code: 'invalid' });
-    const footer = footerPrefs({ ...footerPrefs(await getPref(actor.userId, 'footer')), ...request.body });
+    const before = footerPrefs(await getPref(actor.userId, 'footer')), change = request.body;
+    // What is hidden changes only when the request says so, also when it moves just a few sections.
+    const hidden = change.hidden ?? before.hidden;
+    const footer: FooterPrefs = { ...footerPrefs({ ...before, ...change }), hidden: FOOTER_SECTIONS.filter(id => hidden.includes(id)) };
     await setPref(actor.userId, 'footer', footer);
     return { footer };
   });
