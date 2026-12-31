@@ -2,6 +2,7 @@ import { InlineCommand, useCommandState } from './InlineCommand';
 import { UiIcon } from './ui-icons';
 import type { CommandRun } from './InlineCommand';
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { CodeOrFile, FILE_WORD, FileRef, Words, fileOf } from './FileRef';
 import type { ReactNode } from 'react';
 import { SpecView, parseSpec } from './spec';
 import { tr, trn } from './i18n';
@@ -255,6 +256,9 @@ const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\[[^\]\n]+\]\([^)\s
 
 const WORD = /[\p{L}\p{N}]/u;
 
+/** Plain text stays a string; only text with a file name in it is looked at again (CHAT-FILES-02). */
+const words = (text: string, key: string): ReactNode => (FILE_WORD.test(text) ? <Words key={key} text={text}/> : text);
+
 /** Inline markup to React nodes; plain strings stay strings (escaped by React). */
 export function inline(text: string, keyPrefix = 'i'): ReactNode[] {
   const out: ReactNode[] = [];
@@ -263,8 +267,8 @@ export function inline(text: string, keyPrefix = 'i'): ReactNode[] {
   let before = '';
   while (rest) {
     const m = INLINE.exec(rest);
-    if (!m) { out.push(rest); break; }
-    if (m.index > 0) out.push(rest.slice(0, m.index));
+    if (!m) { out.push(words(rest, `${keyPrefix}-w${n++}`)); break; }
+    if (m.index > 0) out.push(words(rest.slice(0, m.index), `${keyPrefix}-w${n++}`));
     const tok = m[0];
     // Underscores inside a word (snake_case, qwen3.5:9b-q4_K_M) are text, not emphasis.
     if ((m[3] || m[6]) && (WORD.test(m.index > 0 ? rest[m.index - 1] : before) || WORD.test(rest[m.index + tok.length] ?? ''))) {
@@ -274,12 +278,12 @@ export function inline(text: string, keyPrefix = 'i'): ReactNode[] {
       continue;
     }
     const key = `${keyPrefix}-${n++}`;
-    if (m[1]) out.push(<code key={key} className="md-inline">{tok.slice(1, -1)}</code>);
+    if (m[1]) out.push(<CodeOrFile key={key} text={tok.slice(1, -1)}/>);
     else if (m[2] || m[3]) out.push(<strong key={key}>{inline(tok.slice(2, -2), key)}</strong>);
     else if (m[4]) {
       const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok)!;
       const href = safeHref(lm[2]);
-      out.push(href ? <a key={key} href={href} target="_blank" rel="noopener noreferrer">{lm[1]}</a> : tok);
+      out.push(href ? <a key={key} href={href} target="_blank" rel="noopener noreferrer">{lm[1]}</a> : fileOf(lm[2], [], true) ? <FileRef key={key} path={lm[2].replace(/^\.\//, '').replace(/:\d+(?::\d+)?$/, '')} name={lm[1].replace(/`/g, '')}/> : tok);
     } else out.push(<em key={key}>{inline(tok.slice(1, -1), key)}</em>);
     before = tok[tok.length - 1];
     rest = rest.slice(m.index + tok.length);

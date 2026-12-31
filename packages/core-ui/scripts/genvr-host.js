@@ -1,4 +1,4 @@
-let mountStudio;
+let mountStudio,liveCommand;
 const channel=location.hash.slice(1),pending=new Map();let studio,sequence=0;
 const send=value=>parent.postMessage({type:'dpro-genvr',channel,...value},location.origin);
 // A question the owner answers in Girru (the avatar window): no time limit.
@@ -7,20 +7,26 @@ function request(operation,value){const id=String(++sequence);return new Promise
 window.addEventListener('message',async event=>{
  if(event.source!==parent||event.origin!==location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
  const data=event.data;
- if(data.response){const work=pending.get(data.id);if(!work)return;pending.delete(data.id);clearTimeout(work.timer);data.ok?work.resolve(data.value):work.reject(Error(data.conflict?'This project changed elsewhere. Export your edits before reopening it.':'Studio storage is unavailable. Keep this project open and retry saving.'));}
+ if(data.response){const work=pending.get(data.id);if(!work)return;pending.delete(data.id);clearTimeout(work.timer);data.ok?work.resolve(data.value):work.reject(Error(data.liveError|| (data.conflict?'This project changed elsewhere. Export your edits before reopening it.':'Studio storage is unavailable. Keep this project open and retry saving.')));return;}
  if(data.operation==='start'&&!studio){
   try{
    if(typeof data.storageNamespace!=='string'||!data.storageNamespace)throw Error();
    await isolateBrowserCache(data.storageNamespace);
    const sdk=await import('/genvr/dist/studio.js');mountStudio=sdk.mountStudio;
+   if(data.live&&!sdk.liveHostVersion){send({operation:'live-old'});return;}
+   if(data.live)document.documentElement.dataset.theme=data.theme==='dark'?'dark':'light';
+   const live=data.live?{openLive:data.live===true?true:{id:data.live},liveHost:{obsControl:data.obsControl===true,locale:data.locale==='ar'?'ar':'en',askLook:value=>send({operation:'live-draft',value}),register:fn=>{liveCommand=fn},obs:action=>request('live-obs',action),change:value=>send({operation:'live-change',value})},liveStorage:{
+    list:()=>request('live-list'),read:id=>request('live-read',id),write:record=>request('live-write',record),
+    remove:id=>request('live-manage',{id,action:'remove'}),manage:(id,action,name)=>request('live-manage',{id,action,name})
+   }}:{};
    // Girru's New pages made the choices; the package makes the work, Girru saves it, the Studio opens on it.
    let projectId=data.projectId;if(data.create)projectId=await createFromSpec(data.create);
    if(typeof data.importFile==='string'){try{projectId=await importFile(data.importFile);}catch{send({operation:'import-failed'});return;}}
    const host=await studioHost(typeof data.privateLibrary==='string'&&/^[a-f0-9]{64}$/.test(data.privateLibrary)?data.privateLibrary:null);
    // A space opens as it is: the example film is only for the Studio opened without a space (Mohamed, 2026-11-12).
-   studio=mountStudio(document.getElementById('studio'),{showCreateFlow:!projectId && !data.lab,filmLookExamples:false,filmExample:typeof projectId==='string'||data.lab===true?false:'/film-examples/island-languages.genvrfilm',forceWebGL:true,
+   studio=mountStudio(document.getElementById('studio'),{...live,showCreateFlow:!data.live&&!projectId && !data.lab,filmLookExamples:false,filmExample:typeof projectId==='string'||data.lab===true?false:'/film-examples/island-languages.genvrfilm',forceWebGL:true,
     // Girru keeps the place list: My projects (after saving) goes back to it; Motion lab opens the lab itself.
-    onHome:()=>send({operation:'home'}),desktopLayout:true,...(typeof data.placeItem==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.placeItem)&&typeof projectId==='string'?{placeItem:data.placeItem}:{}),...(data.lab===true&&typeof projectId!=='string'?{openLab:true}:{}),initialProjectId:projectId,...host,...(data.chat===true?hostChat():{}),agents:id=>request('agents',id),onAgentChat:agentId=>send({operation:'open-agent-chat',agentId}),catalog:{list:()=>request('catalog-list'),asset:id=>request('catalog-asset',id)},storage:{list:()=>request('list'),read:id=>request('read',id),write:project=>request('write',project)}});
+    onHome:()=>send({operation:'home'}),desktopLayout:true,...(typeof data.placeItem==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.placeItem)&&typeof projectId==='string'?{placeItem:data.placeItem}:{}),...(data.lab===true&&typeof projectId!=='string'?{openLab:true}:{}),initialProjectId:projectId,...host,...(data.chat===true?hostChat():{}),...(wallpaperState(data.wallpaper)?{wallpaper:hostWallpaper(wallpaperState(data.wallpaper))}:{}),agents:id=>request('agents',id),onAgentChat:agentId=>send({operation:'open-agent-chat',agentId}),catalog:{list:()=>request('catalog-list'),asset:id=>request('catalog-asset',id)},storage:{list:()=>request('list'),read:id=>request('read',id),write:project=>request('write',project)}});
    send({operation:'mounted',...(data.chat===true&&studio?.chatBeside===true?{chatBeside:true}:{})});
   }catch{send({operation:'unavailable'});}
  }
@@ -29,12 +35,17 @@ window.addEventListener('message',async event=>{
   const token=document.querySelector('meta[name="genvr-studio-token"]')?.content;const n=data.notification;
   if(token&&n.type==='approval'&&typeof n.title==='string'&&typeof n.body==='string')void fetch('/studio-bridge/call',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({tool:'present_avatar',arguments:{event:{kind:'notification',notification:{type:'approval',title:n.title.slice(0,200),body:n.body.slice(0,500),...(typeof n.sourceId==='string'?{sourceId:n.sourceId.slice(0,200)}:{}),needsApproval:true}}}})}).catch(()=>{});
  }
+ if(data.operation==='demo-scene'&&liveCommand&&['Starting','Live','Guest','Break','Privacy','Ending'].includes(data.scene)){
+  try{await liveCommand({kind:'live_scene',scene:data.scene})}catch{send({operation:'demo-error'})}
+  return;
+ }
  // Board W1: Girru's own chat. The parent streams the answer, sends what the chat shows, and asks to undo
  // (the Studio's own Ctrl/Cmd+Z on the Build and Items tabs, sent from an element so its key handler reads it).
  if(data.operation==='chat-delta'&&typeof data.id==='string'&&typeof data.delta==='string'&&data.delta.length<=65536){try{chats.get(data.id)?.events.onDelta(data.delta);}catch{}}
  if(data.operation==='chat-tool'&&typeof data.id==='string'&&typeof data.name==='string'){try{chats.get(data.id)?.events.onTool?.(data.name.slice(0,64),data.ok===true,String(data.result??'').slice(0,2000));}catch{}}
  if(data.operation==='chat-end'&&typeof data.id==='string'){const work=chats.get(data.id);if(work){if(data.ok)work.resolve();else work.reject(Error(typeof data.error==='string'?data.error.slice(0,300):'Girru could not answer.'));}}
  if(data.operation==='chat-info'&&studio?.setChat&&data.info&&typeof data.info==='object'&&JSON.stringify(data.info).length<=1000000){try{studio.setChat(data.info);}catch{/* an older Studio without the chat option */}}
+ if(data.operation==='wallpaper-state'&&studio?.setWallpaper&&wallpaperState(data.wallpaper)){try{studio.setWallpaper(wallpaperState(data.wallpaper));}catch{/* a world that is not a wallpaper */}}
  if(data.operation==='undo'&&Number.isInteger(data.count)&&data.count>0&&data.count<=50){for(let i=0;i<data.count;i++)document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'z',code:'KeyZ',ctrlKey:!/Mac/.test(navigator.platform),metaKey:/Mac/.test(navigator.platform),bubbles:true,cancelable:true}));}
  if(data.operation==='close'){try{send({operation:'closed',ok:await studio?.dispose()===true});}catch{send({operation:'closed',ok:false});}}
 });
@@ -42,7 +53,7 @@ send({operation:'ready'});
 
 // Board W1: Girru answers the Studio chat. Tools still run in the Studio; Girru only gets the
 // conversation and the tool list, and gives back text and tool calls.
-const PLACE_TABS=['build','items','avatar','filming','lab'];
+const PLACE_TABS=['build','items','avatar','filming','lab','wallpaper'];
 /** The folder button opens the folder only where Girru can show it (the desktop app). */
 function canOpenFolder(){try{return typeof parent.dproApp?.revealFolder==='function';}catch{return false;}}
 /** GV1e (Mohamed): the Studio chat is the place's real Girru chat. A message goes to Girru's chat run; the
@@ -66,6 +77,20 @@ function hostChat(){
   // Girru's own chat window sits beside the Studio (Mohamed, 2026-12-11); a Studio without it keeps its Assistant panel.
   chat:{beside:true,chooseAnswerer:()=>send({operation:'choose-answerer'}),openChat:()=>send({operation:'open-chat'}),send:sendToGirru,...(window.parent&&canOpenFolder()?{openFolder:()=>send({operation:'open-folder'})}:{})},
  };
+}
+
+/** Use it in the Studio's own bar: Girru saves the choice and runs the world on the desktop; its reason shows when that failed. */
+const STEPS=['plan','build','movement','agents','ready'];
+/** What the Live wallpaper tab shows; plain values only. */
+function wallpaperTab(x){
+ const s=x.settings,words=(v,max)=>Array.isArray(v)?v.filter(c=>typeof c==='string'&&c.length<=40).slice(0,max):[];
+ if(!s||typeof s!=='object')return {};
+ return {settings:{real:s.real!==false,city:typeof s.city==='string'?s.city.slice(0,40):null,time:['day','sunset','night','built'].includes(s.time)?s.time:'night',weather:['clear','rain','snow'].includes(s.weather)?s.weather:'clear',agents:s.agents!==false,me:s.me===true},cities:words(x.cities,200),...(typeof x.here==='string'?{here:x.here.slice(0,40)}:{}),places:words(x.places,12)};
+}
+function wallpaperState(x){return x&&typeof x==='object'&&x.made===false?{running:false,made:false}:x&&typeof x==='object'&&typeof x.running==='boolean'?{...wallpaperTab(x),running:x.running,movement:['still','turns','follows'].includes(x.movement)?x.movement:'still',depth:x.depth==='pointer'?'pointer':'off',frame:x.frame===true,...(typeof x.unavailable==='string'&&x.unavailable?{unavailable:x.unavailable.slice(0,200)}:{}),...(x.steps&&STEPS.includes(x.steps.now)&&Array.isArray(x.steps.done)?{steps:{now:x.steps.now,done:STEPS.filter(s=>x.steps.done.includes(s))}}:{})}:null;}
+function hostWallpaper(state){
+ const run=async(operation,value)=>{const problem=await ask(operation,value);if(problem)throw Error(String(problem).slice(0,300));};
+ return {...state,use:({position,target,fov,movement,depth,frame,picture})=>run('wallpaper-use',{position,target,fov,movement,depth,frame,picture}),update:()=>run('wallpaper-update'),stop:()=>run('wallpaper-stop'),step:step=>run('wallpaper-step',{step}),set:change=>run('wallpaper-set',change),make:()=>run('wallpaper-make')};
 }
 
 // Adapt the SDK's platform exit link to this local host without navigating away.

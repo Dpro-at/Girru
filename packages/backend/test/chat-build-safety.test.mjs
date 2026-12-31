@@ -438,6 +438,7 @@ test('images: Codex gets the chat\'s own image files with -i; nothing outside th
   const args = subscriptionArgs('codex', undefined, undefined, true, false, false, [], [ok[0], '/etc/hosts.png']);
   assert.deepEqual(args.slice(args.indexOf('-i'), args.indexOf('-i') + 2), ['-i', ok[0]]);
   assert.equal(args.filter(a => a === '-i').length, 1);
+  const many = subscriptionArgs('codex', undefined, undefined, true, false, false, [], ok.slice(0, 3)); assert.deepEqual(many.filter((a, i) => many[i - 1] === '-i'), ok.slice(0, 3), 'the pictures keep their order');
   assert.equal(args.at(-1), '-', 'the prompt still comes on stdin');
   assert.ok(!subscriptionArgs('claude', undefined, undefined, true, false, false, [], [ok[0]]).includes(ok[0]), 'Claude Code is not given files');
 });

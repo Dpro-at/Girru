@@ -74,6 +74,12 @@ contextBridge.exposeInMainWorld('dproApp', {
   },
   // BROWSER-IN-01: where the Browser page's content area is, so its pages are placed there (no other data).
   browserLayout: value => ipcRenderer.send('dpro:browser-layout', value && typeof value === 'object' ? { x: Number(value.x), y: Number(value.y), width: Number(value.width), height: Number(value.height), visible: value.visible === true, ...(value.devtools && typeof value.devtools === 'object' ? { devtools: { x: Number(value.devtools.x), y: Number(value.devtools.y), width: Number(value.devtools.width), height: Number(value.devtools.height) } } : {}) } : { visible: false }),
+  // Live Wallpapers: the room behind the windows of this computer (live-wallpaper.cjs checks every value).
+  wallpaper: {
+    set: value => ipcRenderer.invoke('dpro:wallpaper-set', value ?? null),
+    state: () => ipcRenderer.invoke('dpro:wallpaper-state'),
+    onState: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on('dpro:wallpaper-state', listener); return () => ipcRenderer.removeListener('dpro:wallpaper-state', listener); },
+  },
   openChatWindow: id => ipcRenderer.invoke('dpro:open-chat-window', String(id)),
   // SIGNIN-01: the owner's name for the sign-in card; Connect as a sheet; Uninstall Girru… (each checked by the app).
   workspaceOwner: () => ipcRenderer.invoke('dpro:workspace-owner'),
@@ -105,7 +111,7 @@ contextBridge.exposeInMainWorld('dproApp', {
   // REPORT-01: the last 10 minutes of the backend log and the system name, for a problem report.
   problemLog: () => ipcRenderer.invoke('dpro:problem-log'),
   onNavigate: callback => {
-    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'connect', 'report'].includes(destination)) callback(destination); };
+    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'wallpapers', 'connect', 'report'].includes(destination)) callback(destination); };
     ipcRenderer.on('dpro:navigate', listener);
     return () => ipcRenderer.removeListener('dpro:navigate', listener);
   },
