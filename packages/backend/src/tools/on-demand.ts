@@ -59,6 +59,8 @@ const LIMITS: Record<ModelTier, { loaded: number; perLoad: number; line: number 
 
 /** Above this many tools a small model's index describes only the everyday ones. */
 const SMALL_DESCRIBED = 60;
+/** Offered in every chat without a grant: a name alone does not tell a small model that this shows the owner a card. */
+const CHAT_DESCRIBED = ['board_suggest_card'];
 
 export function tierOf(windowTokens: number): ModelTier {
   return windowTokens <= 16_384 ? 'small' : windowTokens <= 65_536 ? 'medium' : 'large';
@@ -124,7 +126,7 @@ export class OnDemandTools {
     const rest = this.listed();
     if (!rest.length) return '';
     // The main agent has many more tools than its everyday ones: a small model reads those by name only, so the index stays short.
-    const named = this.tier === 'small' && rest.length > SMALL_DESCRIBED ? rest.filter((n) => !DEFAULT_AGENT_TOOLS.includes(n)) : [];
+    const named = this.tier === 'small' && rest.length > SMALL_DESCRIBED ? rest.filter((n) => !DEFAULT_AGENT_TOOLS.includes(n) && !CHAT_DESCRIBED.includes(n)) : [];
     const lines = rest.filter((n) => !named.includes(n)).map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
     if (named.length) lines.push(`- Also: ${named.join(', ')}`);
     return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}`;
