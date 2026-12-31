@@ -9,6 +9,7 @@ export const record = z.strictObject({
   kit: z.string().regex(/^[a-z0-9-]{1,48}$/),
   name: z.string().trim().min(1).max(80),
   design: z.strictObject({
+    template: z.boolean().optional(),
     platforms: platformNames.optional(),
     mode: z.enum(['wide', 'tall']),
     lang: z.enum(['en', 'ar']),

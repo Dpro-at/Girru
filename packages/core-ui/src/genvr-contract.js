@@ -103,7 +103,7 @@ function liveResponse(path,status,body){
   if(!Array.isArray(body.items)||body.items.length>200)throw Error('protocol');
   return {items:body.items.map(row=>{
    if(!Array.isArray(row.platforms)||!row.platforms.every(p=>['youtube','twitch','instagram','facebook','kick','tiktok'].includes(p))||!['wide','tall'].includes(row.mode)||!Number.isFinite(row.updated))throw Error('protocol');
-   return {...summary(row),kit:look(row),updated:row.updated,mode:row.mode,platforms:row.platforms}
+   return {...summary(row),kit:look(row),...(row.template===true?{template:true}:{}),updated:row.updated,mode:row.mode,platforms:row.platforms}
   })};
  }
  const result=summary(body);

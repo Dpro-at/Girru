@@ -1,4 +1,4 @@
-let mountStudio;
+let mountStudio,liveCommand;
 const channel=location.hash.slice(1),pending=new Map();let studio,sequence=0;
 const send=value=>parent.postMessage({type:'dpro-genvr',channel,...value},location.origin);
 // A question the owner answers in Girru (the avatar window): no time limit.
@@ -15,7 +15,7 @@ window.addEventListener('message',async event=>{
    const sdk=await import('/genvr/dist/studio.js');mountStudio=sdk.mountStudio;
    if(data.live&&!sdk.liveHostVersion){send({operation:'live-old'});return;}
    if(data.live)document.documentElement.dataset.theme=data.theme==='dark'?'dark':'light';
-   const live=data.live?{openLive:data.live===true?true:{id:data.live},liveHost:{change:value=>send({operation:'live-change',value})},liveStorage:{
+   const live=data.live?{openLive:data.live===true?true:{id:data.live},liveHost:{askLook:value=>send({operation:'live-draft',value}),register:fn=>{liveCommand=fn},obs:action=>request('live-obs',action),change:value=>send({operation:'live-change',value})},liveStorage:{
     list:()=>request('live-list'),read:id=>request('live-read',id),write:record=>request('live-write',record),
     remove:id=>request('live-manage',{id,action:'remove'}),manage:(id,action,name)=>request('live-manage',{id,action,name})
    }}:{};
@@ -34,6 +34,10 @@ window.addEventListener('message',async event=>{
   // Through the authenticated loopback bridge, like a live MCP present_avatar call.
   const token=document.querySelector('meta[name="genvr-studio-token"]')?.content;const n=data.notification;
   if(token&&n.type==='approval'&&typeof n.title==='string'&&typeof n.body==='string')void fetch('/studio-bridge/call',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({tool:'present_avatar',arguments:{event:{kind:'notification',notification:{type:'approval',title:n.title.slice(0,200),body:n.body.slice(0,500),...(typeof n.sourceId==='string'?{sourceId:n.sourceId.slice(0,200)}:{}),needsApproval:true}}}})}).catch(()=>{});
+ }
+ if(data.operation==='demo-scene'&&liveCommand&&['Starting','Live','Guest','Break','Privacy','Ending'].includes(data.scene)){
+  try{await liveCommand({kind:'live_scene',scene:data.scene})}catch{send({operation:'demo-error'})}
+  return;
  }
  // Board W1: Girru's own chat. The parent streams the answer, sends what the chat shows, and asks to undo
  // (the Studio's own Ctrl/Cmd+Z on the Build and Items tabs, sent from an element so its key handler reads it).

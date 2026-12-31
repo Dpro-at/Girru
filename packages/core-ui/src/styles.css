@@ -5505,3 +5505,10 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-live-badges img,.genvr-live-badges b{width:22px;height:22px;padding:4px;border-radius:6px;background:white;color:#16161a;font-size:11px}
 .genvr-live-badges img[alt=youtube]{color:#e62424}
 @container(max-width:850px){.genvr-work .genvr-bar{flex-wrap:wrap}}
+.genvr-obs-trigger,.genvr-obs header,.genvr-obs section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.genvr-obs{color:inherit;background:Canvas;color:CanvasText;border:0;border-radius:20px;padding:24px;width:min(460px,85vw);box-shadow:0 20px 70px #0004}
+.genvr-obs::backdrop{background:#0b152880}
+.genvr-obs header{justify-content:space-between}
+.genvr-obs p{line-height:1.55}
+.genvr-obs section{margin-top:16px}
+.genvr-obs button[aria-pressed=true]{outline:2px solid #639afb}

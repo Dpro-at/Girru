@@ -1,3 +1,4 @@
+import {LiveObs} from './LiveObs';
 import {liveRequest,liveRow,liveSession,type Management} from './genvr-live';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -31,7 +32,7 @@ type Answerer={id:string;name:string;detail:string;color:string};
 const TABS=['build','items','avatar','filming','lab'];
 const placeOf=(value:unknown):Place|null=>{const c=value as Record<string,unknown>|null;return c&&typeof c==='object'&&genvrId(c.projectId)&&typeof c.name==='string'&&c.name.length<=200&&TABS.includes(c.tab as string)&&typeof c.look==='string'&&c.look.length<=40&&typeof c.kind==='string'&&c.kind.length<=40?{projectId:c.projectId as string,name:c.name,tab:c.tab as string,look:c.look,kind:c.kind}:null;};
 type MarketItem={manifest:{id:string}};
-export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,onDownloads,onSendFilm,onAgentChat,request}:{client:SessionClient;/** The Film Studio hands one finished film to the Content Planner. */onSendFilm?:(film:{blob:Blob;name:string})=>void;/** An agent clicked in a place: their own chat. */onAgentChat?:(agentId:string)=>void;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The Studio's People and Animals ask for more characters: the Store's downloads. */onDownloads?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
+export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,onDownloads,onSendFilm,onAgentChat,request}:{onLiveDraft?:(conversation:string,prompt:string)=>void;obsDemo?:boolean;client:SessionClient;/** The Film Studio hands one finished film to the Content Planner. */onSendFilm?:(film:{blob:Blob;name:string})=>void;/** An agent clicked in a place: their own chat. */onAgentChat?:(agentId:string)=>void;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The Studio's People and Animals ask for more characters: the Store's downloads. */onDownloads?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
  /* GV1: the section's place in the sidebar, the space we are inside (its settings), and the create page. */
  const [genvrPlace,setGenvrPlace]=useState<GenVRPlace>('spaces'),[insideId,setInsideId]=useState(''),[section,setSection]=useState('basic'),[creating,setCreating]=useState<Exclude<WorkKind,'live'>|null>(null);
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined),savedFile=useRef<string|undefined>(undefined),workFile=useRef<HTMLInputElement>(null);
@@ -43,8 +44,10 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
  const leaveTo=useRef<GenVRPlace|null>(null);
  const openingLive=useRef<string|true|undefined>(undefined);
  const [lives,setLives]=useState<SpaceRow[]>([]);
+ const draftLook=useRef<{id:string;prompt:string}|null>(null);
+ const obsBridge=useRef<((action:string)=>unknown)|null>(null);
  const [liveTitle,setLiveTitle]=useState('');
- const refreshLive=useCallback(async()=>{const {items}=await liveRequest(client,'GET');setLives(items.map(liveRow))},[client]);
+ const refreshLive=useCallback(async()=>{const {items}=await liveRequest(client,'GET');setLives(items.filter(row=>!row.template).map(liveRow))},[client]);
  const [projects,setProjects]=useState<Project[]>([]),[listing,setListing]=useState('loading'),[query,setQuery]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{if(active&&!channel)void refreshLive().catch(()=>setLives([]))},[active,channel,retry,refreshLive]);
  useEffect(()=>{
@@ -89,6 +92,10 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
   catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
  const besideChat=active&&!!channel&&beside&&conversation?conversation:null;
+ useEffect(()=>{
+  if(!besideChat||!draftLook.current||place.current?.projectId!=='live-'+draftLook.current.id)return;
+  onLiveDraft?.(besideChat,draftLook.current.prompt);draftLook.current=null;
+ },[besideChat,onLiveDraft]);
  const besideRef=useRef<string|null>(null);besideRef.current=besideChat;
  useEffect(()=>{onWorldChat?.(besideChat);},[besideChat,onWorldChat]);
  useEffect(()=>()=>onWorldChat?.(null),[onWorldChat]);
@@ -153,6 +160,20 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
    const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',live:openingLive.current,theme:frame.current?.closest('.shell')?.getAttribute('data-theme'),projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(savedFile.current!==undefined?{importFile:savedFile.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
    if(openingLive.current&&data.operation==='live-old'){setPhase('live-old');return;}
+   if(owner&&openingLive.current&&data.operation==='live-draft'){
+    const v=data.value;
+    if(v&&typeof v.name==='string'&&typeof v.id==='string'&&/^[a-f0-9-]{36}$/.test(v.id)&&typeof v.kit==='string'&&/^[a-z0-9-]{1,48}$/.test(v.kit)&&typeof v.ink==='string'&&/^#[a-f0-9]{6}$/i.test(v.ink)){
+     draftLook.current={id:v.id,prompt:tr('genvr.livePrompt',{game:v.name.slice(0,80),look:v.kit,ink:v.ink})};
+    }
+    return;
+   }
+   if(openingLive.current&&data.operation==='live-obs'&&/^\d{1,10}$/.test(data.id)){
+    try{
+     if(!obsDemo||!obsBridge.current)throw Error();
+     send({id:data.id,response:true,ok:true,value:obsBridge.current(data.value)});
+    }catch{send({id:data.id,response:true,ok:false,liveError:'OBS unavailable'})}
+    return;
+   }
    if(openingLive.current&&data.operation==='live-change'){
     const v=data.value;
     if(typeof v?.name!=='string')return;
@@ -281,7 +302,7 @@ export function GenVRPage({client,active,sidebarSlot,onOpenChat,onWorldChat,onVo
  {toast&&createPortal(<Notice toast={toast} onUndo={()=>{toast.then?.();setToast(null);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>,document.querySelector('.shell')??document.body)}
  <input ref={modelFile} type="file" accept=".glb,.vrm,model/gltf-binary" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)addModel(f);}}/>
  <input ref={workFile} type="file" accept=".genvr-studio,.genvr-world,.json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void openFile(f);}}/>
- {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>:null}
+ {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b>{obsDemo&&openingLive.current&&phase==='ready'&&<LiveObs key={channel} bridge={obsBridge} onScene={scene=>sendRef.current({operation:"demo-scene",scene})}/>}</header>:null}
  {!openingLive.current&&mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
  {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}
  {!channel?<section className="genvr-library" aria-label="GenVR">

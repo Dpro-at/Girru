@@ -160,6 +160,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // An open GenVR place shows its Girru chat beside the Studio (Mohamed, 2026-12-11).
   const [worldChat,setWorldChat]=useState<string|null>(null);
   // Its button on the right hides and shows it; every place opens with the chat shown.
+  const liveDraft=useRef<{id:string;prompt:string}|null>(null);
   const [worldChatShown,setWorldChatShown]=useState(true);
   useEffect(()=>{setWorldChatShown(true);},[worldChat]);
   const sideWorld=page==='genvr'&&!!worldChat&&worldChatShown;
@@ -191,7 +192,12 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The title-bar switch goes back to "system" when it lands on the system's own theme.
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; appearance.setPreference(next === system ? 'system' : next); };
   const [chat, setChat] = useState<ConversationsController>();
-  useEffect(()=>{if(!worldChat||!chat)return;void (async()=>{await chat.loadProjects();await chat.refreshList();await chat.open(worldChat);})();},[worldChat,chat]);
+  useEffect(()=>{if(!worldChat||!chat)return;void (async()=>{await chat.loadProjects();await chat.refreshList();await chat.open(worldChat);
+    const draft=liveDraft.current;
+    if(draft?.id===worldChat&&chat.getSnapshot().activeId===worldChat){
+      if(!chat.getSnapshot().draft)chat.edit(draft.prompt);
+      liveDraft.current=null;
+    }})();},[worldChat,chat]);
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   const [connect, setConnect] = useState(false);
   const [reporting, setReporting] = useState(false); // REPORT-01
@@ -519,7 +525,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {user.role==='owner'&&<section className="page page-marketing" hidden={page!=='marketing'}><MarketingWorkspace client={client} active={page==='marketing'} onBack={openMyApps}/></section>}
       {user.role==='owner'&&<section className="page page-security" hidden={page!=='security'}><SecurityWorkspace client={client} active={page==='security'} sidebarSlot={slot} onBack={openMyApps} onInstall={()=>{setStoreRequest(r=>({updates:false,item:'waf-security',n:(r?.n??0)+1}));setPage('store');}}/></section>}
       {user.role==='owner'&&mode==='live'&&<section className="page page-computers" hidden={page!=='computers'}><ComputersSection client={client} active={page==='computers'} sidebarSlot={slot} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onApprovals={()=>setPage('approvals')} onSettings={()=>openSettings('computers')} onAccount={()=>openSettings('account')} onUpdates={()=>openSettings('about')}/></section>}
-      <section className="page page-genvr" hidden={page !== 'genvr'}>{genvrOpened&&<GenVRPage key={user.id} client={client} active={page === 'genvr'} sidebarSlot={slot} request={genvrRequest} onWorldChat={setWorldChat} onVoiceSettings={()=>{requestNewVoice();openSettings('voice');}} onDownloads={()=>openPlace('downloads')} onSendFilm={film=>askPlanner({film})} onAgentChat={id=>{const own=chat?.getSnapshot().conversations.find(c=>c.agentId===id&&!c.projectId);if(own)void chat?.open(own.id);else{chat?.newChatIn('');chat?.selectAgent(id);}setPage('chat');}} onOpenChat={id=>{void (async()=>{await chat?.loadProjects();await chat?.refreshList();await chat?.open(id);})();setPage('chat');}}/>}</section>
+      <section className="page page-genvr" hidden={page !== 'genvr'}>{genvrOpened&&<GenVRPage key={user.id} client={client} active={page === 'genvr'} sidebarSlot={slot} request={genvrRequest} onWorldChat={setWorldChat} onLiveDraft={(id,prompt)=>{liveDraft.current={id,prompt};setWorldChatShown(true)}} onVoiceSettings={()=>{requestNewVoice();openSettings('voice');}} onDownloads={()=>openPlace('downloads')} onSendFilm={film=>askPlanner({film})} onAgentChat={id=>{const own=chat?.getSnapshot().conversations.find(c=>c.agentId===id&&!c.projectId);if(own)void chat?.open(own.id);else{chat?.newChatIn('');chat?.selectAgent(id);}setPage('chat');}} onOpenChat={id=>{void (async()=>{await chat?.loadProjects();await chat?.refreshList();await chat?.open(id);})();setPage('chat');}}/>}</section>
       {page === 'settings' && <section className="page page-settings"><AppSettings onOpenDeviceChat={id=>{void chat?.open(id);setPage('chat');}} key={settingsVisit} mcpOpenId={mcpOpen} onOpenChannelsStore={()=>{setStoreRequest(r=>({updates:false,item:'store:agent-connect',n:(r?.n??0)+1}));setPage('store');}} onOpenStore={local=>openStore(false,local)} onOpenTerminal={openTerminal} initialTab={settingsTab} initialMemoryPane={memoryPane} sidebarSlot={slot} active signedIn client={client} preference={appearance.preference} onTheme={appearance.setPreference} onAccount={() => openSettings('account')} onAgents={() => setPage('agents')} onOpenMemory={() => setPage('memory')} onOpenChat={() => setPage('chat')} onOpenApps={openMyApps} onOpenTool={tool => setPage(tool)} onOpenGenvr={()=>void openGenvr()} onOpenVault={owner&&mode==='live'?()=>setPage('vault'):undefined} onApprovals={() => setPage('approvals')} onBoard={() => setPage('board')} onAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} browserApp={browser.available} browserAgentFocus={browserRulesFor}/></section>}
       </>}
     </main>

@@ -3,7 +3,7 @@ import type {SpaceRow} from './GenVRHome';
 
 export const livePath='/api/genvr/live';
 export type Management='rename'|'remove'|'restore'|'duplicate';
-export type LiveInfo={id:string;name:string;kit:string;revision:number;mode:'wide'|'tall';platforms:string[];updated:number};
+export type LiveInfo={id:string;name:string;kit:string;template?:boolean;revision:number;mode:'wide'|'tall';platforms:string[];updated:number};
 export function liveRow(item:LiveInfo):SpaceRow{
  return {kind:'live',id:item.id,title:item.name,updatedAt:new Date(item.updated).toISOString(),live:item}
 }
@@ -19,7 +19,7 @@ export function liveSession(client:SessionClient){
   if(operation==='live-list'){
    const {items}=await liveRequest(client,'GET');
    for(const row of items)if(!revisions.has(row.id))revisions.set(row.id,row.revision);
-   return items.map(({id,name,kit})=>({id,name,kit}));
+   return items.map(({id,name,kit,template})=>({id,name,kit,template}));
   }
   if(operation==='live-read'){
    const {id,name,kit,revision,design,renamed}=await liveRequest(client,'GET',value);

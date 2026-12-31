@@ -24,3 +24,5 @@ Use list_studio_sessions to find liveKits. Ask the person to open New → Live i
 
 Good example — preview the village title, shorten clipped text and ask the person to approve the version. Bad example — claiming a preview is broadcasting, inventing follows or asking for a password in chat.
 Use live_chat with text up to 70 characters for a local sample only. For default typography send live_style changes with ink "", typeSize 0 and alignment center.
+Use live_look with kit to change the current look and keep content. Undo with live_undo. In Girru use live_template action save with name on a saved Live, list, use by id from the gallery to create a separate Live, or remove by template id.
+Use live_template action make with name, kit, optional world and ink for a new game preset. Use live_look with id for an existing template or kit for a stock look on the same stream. A look change preserves existing pictures, languages, platforms and text. Save as a template for repeat streams. Only the person can import a private file.

@@ -382,5 +382,20 @@
   "agentCount_other": "{count} Agenten",
   "floorCount_one": "{count} Etage",
   "floorCount_other": "{count} Etagen",
-  "clickToEnter": "Klicken, um hineinzugehen"
+  "clickToEnter": "Klicken, um hineinzugehen",
+  "obsDemo": "OBS-Simulation",
+  "obsClose": "Schließen",
+  "obsNotice": "Lokale Probe ohne Verbindung, Geräte, Stream oder Aufnahme.",
+  "obsSetup": "OBS öffnen. Unter Werkzeuge → WebSocket-Servereinstellungen den Server und die Authentifizierung aktivieren. Übernehmen und OK wählen. Passwortschutz im Netzwerk aktiv lassen. Kein Passwort im Chat eingeben.",
+  "obsConnect": "Verbindung simulieren",
+  "obsApply": "Sechs Testszenen bestätigen",
+  "obsReveal": "Einblenden",
+  "obsCover": "Abdecken",
+  "obsUnmute": "Ton an",
+  "obsMute": "Stumm",
+  "obsStop": "Simulation stoppen",
+  "obsRecord": "Aufnahme simulieren",
+  "obsLost": "Verbindungsausfall simulieren",
+  "obsRemove": "Testszenen entfernen",
+  "livePrompt": "Erstelle einen Live-Look für „{game}“ mit {look} und {ink}. Behalte Hintergrund und Plattformen bei. Zeige mir die Vorschau."
 }

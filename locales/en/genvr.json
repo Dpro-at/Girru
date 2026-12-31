@@ -382,5 +382,20 @@
   "agentCount_other": "{count} agents",
   "floorCount_one": "{count} floor",
   "floorCount_other": "{count} floors",
-  "clickToEnter": "Click to go in"
+  "clickToEnter": "Click to go in",
+  "obsDemo": "OBS simulation",
+  "obsClose": "Close",
+  "obsNotice": "Local rehearsal only. No OBS connection, devices, stream or recording.",
+  "obsSetup": "On this computer open OBS → Tools → WebSocket Server Settings. Enable server and authentication. Press Apply, then OK. Keep authentication on for network access. Never share passwords in chat.",
+  "obsConnect": "Simulate connection",
+  "obsApply": "Approve six simulated scenes",
+  "obsReveal": "Uncover",
+  "obsCover": "Cover",
+  "obsUnmute": "Unmute",
+  "obsMute": "Mute",
+  "obsStop": "Stop simulated recording",
+  "obsRecord": "Simulate recording",
+  "obsLost": "Simulate lost link",
+  "obsRemove": "Remove simulated scenes",
+  "livePrompt": "Make a Live look for “{game}” from {look} with {ink}. Keep the chosen background and platforms. Show me the preview."
 }

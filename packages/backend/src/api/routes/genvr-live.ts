@@ -25,8 +25,8 @@ export async function registerLive(app:FastifyInstance){
   const actor=requireAccount(actorOf(request));if(actor.kind!=='user'||!actor.userId)throw new ScopeError(403,'Forbidden');return actor.userId
  }
  app.get(path,async(req,reply)=>{try{
- const rows=await q.all<Row>('SELECT id,name,kit,revision,updated,created,json_extract(design,\'$.mode\') AS mode,json_extract(design,\'$.platforms\') AS platforms FROM genvr_live WHERE user_id=? AND removed IS NULL ORDER BY updated DESC',owner(req));
- return {items:rows.map((r:any)=>({...r,platforms:Object.keys(JSON.parse(r.platforms||'{}'))}))}
+ const rows=await q.all<Row>('SELECT id,name,kit,revision,updated,created,json_extract(design,\'$.mode\') AS mode,json_extract(design,\'$.template\') AS template,json_extract(design,\'$.platforms\') AS platforms FROM genvr_live WHERE user_id=? AND removed IS NULL ORDER BY updated DESC',owner(req));
+ return {items:rows.map((r:any)=>({...r,template:!!r.template,platforms:Object.keys(JSON.parse(r.platforms||'{}'))}))}
  }catch(e){return error(reply,e)}});
  app.get<{Params:{id:string}}>(path+'/:id',async(req,reply)=>{try{
  const row=await q.one<Row>('SELECT id,name,kit,revision,renamed,design FROM genvr_live WHERE user_id=? AND id=? AND removed IS NULL',owner(req),req.params.id);
@@ -44,13 +44,13 @@ export async function registerLive(app:FastifyInstance){
  if(old&&Boolean(old.removed)!==(action==='restore'))missing();
  if((old?.revision??0)!==input.revision)throw Error('conflict');
  const kit='record'in input?input.record.kit:old!.kit;
- if(old&&old.kit!==kit)throw Error('conflict');
+
  const d='record'in input?input.record.design:JSON.parse(old!.design);
  const design=JSON.stringify(d);
  let name=old?.name||('record'in input?input.record.name:'');
  if(action==='rename'){if(!('name'in input&&input.name))throw Error('conflict');name=input.name}
  if(action==='duplicate')name=name.slice(0,75)+' copy';
- if(!old?.renamed&&action==='write')name=d.texts[d.lang].title?.trim()||name;
+ if(!d.template&&!old?.renamed&&action==='write')name=d.texts[d.lang].title?.trim()||name;
  if(Buffer.byteLength(JSON.stringify({id,kit,name,design:d}))>limit)throw Error('limit');
  if(!old||action==='duplicate'||action==='restore'){
  const count=yield*one<{n:number}>('SELECT COUNT(*) AS n FROM genvr_live WHERE user_id=? AND removed IS NULL',uid);
@@ -61,7 +61,7 @@ export async function registerLive(app:FastifyInstance){
  yield*run('INSERT INTO genvr_live(user_id,id,name,kit,design,revision,renamed,created,updated) VALUES(?,?,?,?,?,1,?,?,?)',uid,key,name,kit,design,old?1:0,now,now);
  return {id:key,name,revision:1}
  }
- yield*run('UPDATE genvr_live SET name=?,design=?,revision=revision+1,renamed=?,updated=?,removed=? WHERE id=? AND user_id=?',name,design,action==='rename'?1:old.renamed,now,action==='remove'?now:null,id,uid);
+ yield*run('UPDATE genvr_live SET name=?,kit=?,design=?,revision=revision+1,renamed=?,updated=?,removed=? WHERE id=? AND user_id=?',name,kit,design,action==='rename'?1:old.renamed,now,action==='remove'?now:null,id,uid);
  return {id,name,revision:old.revision+1}
  });
  }catch(e){return error(reply,e)}}});

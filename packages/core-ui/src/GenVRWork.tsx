@@ -1,3 +1,70 @@
+const liveNames:Record<string,string>={
+  "voxel": "Block Valley",
+  "esports": "Arena",
+  "cyberpunk": "Night Circuit",
+  "pixel": "Pixel World",
+  "speedrun": "Split Time",
+  "retro": "Retro Desktop",
+  "shift": "Shift",
+  "button-club": "Button Club",
+  "pink-gaming": "Pearl Arcade",
+  "horror": "Night Watch",
+  "fantasy": "Fantasy Office",
+  "stickers": "Stickers",
+  "comic": "Comic Reaction",
+  "volt": "Volt District",
+  "breaking": "Breaking News",
+  "markets": "Market Desk",
+  "weather": "Weather Studio",
+  "documentary": "Field Notes",
+  "sports": "Sports TV",
+  "elections": "Results Desk",
+  "local-news": "City Bulletin",
+  "paper-press": "Sunday Press",
+  "news": "Field Report",
+  "podcast": "Velvet Podcast",
+  "coffee": "Coffee Talk",
+  "debate": "Debate",
+  "late": "Late Night",
+  "shopping": "Shop Live",
+  "fitness": "Training",
+  "charity": "Giving Live",
+  "chatting": "Open Mic",
+  "cinema": "Cinema",
+  "radio": "Radio FM",
+  "game-dev": "Game Developer",
+  "code": "Code Studio",
+  "terminal": "Terminal",
+  "lab": "AI Laboratory",
+  "pearl": "Pearl Minimal",
+  "modeling": "3D Workshop",
+  "startup": "Launch Day",
+  "art": "Atelier",
+  "scraps": "Scrapbook Live",
+  "brut": "Offset 02",
+  "whiteboard": "Whiteboard",
+  "anime": "Anime Studio",
+  "cooking": "Recipe Live",
+  "course": "Online Course",
+  "kids": "Learning Garden",
+  "christmas": "Snow Post",
+  "ramadan": "Lantern Hours",
+  "eid": "Eid Courtyard",
+  "petal": "Petal Station",
+  "arabic": "Arabic News",
+  "nashra": "News Desk",
+  "warsha": "Workshop",
+  "sadu": "Sadu",
+  "lofi": "Lo-Fi Room",
+  "travel": "Travel IRL",
+  "city": "City Live",
+  "quiet": "Quiet Glass",
+  "abbey": "Vesper Abbey",
+  "berry": "Berry Desktop",
+  "lunar": "Lunar Atlas",
+  "tea": "Chai Window",
+  "ridge": "Contour White"
+};
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ContextMenu, useMenu, type MenuItem } from './desktop-ui';
 import { UiIcon, type UiIconName } from './ui-icons';
@@ -38,7 +105,7 @@ export function lengthText(seconds: number): string {
   return !h ? tr('genvr.minutes', {n: minutes}) : m ? tr('genvr.hoursMinutes', {h, m}) : tr('genvr.hours', {n: h});
 }
 export function workLine(w: SpaceRow): string {
-  if(w.live)return [w.live.kit,editedLine(w.updatedAt)].filter(Boolean).join(' · ');
+  if(w.live)return [(liveNames[w.live.kit]||w.live.kit),editedLine(w.updatedAt)].filter(Boolean).join(' · ');
   const film = w.film, long = film?.seconds ? lengthText(film.seconds) : null;
   const more = w.kind === 'series' && film?.episodes ? tr('genvr.episodes', {count: film.episodes}) : w.kind === 'film' && long ? long : editedLine(w.updatedAt);
   return [(w.kind ?? 'game') === 'game' && w.view === 'side' ? tr('genvr.view2dSide') : null, workLook(w), more].filter(Boolean).join(' · ');
