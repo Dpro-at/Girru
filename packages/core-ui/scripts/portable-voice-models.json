@@ -6,6 +6,10 @@
     "packages": [
       "chatterbox-tts==0.1.7"
     ],
+    "support": [
+      "setuptools==80.9.0"
+    ],
+    "needs": "pkg_resources",
     "module": "chatterbox",
     "languages": [
       "ar",

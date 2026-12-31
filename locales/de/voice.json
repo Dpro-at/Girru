@@ -213,6 +213,8 @@
   "toastEngineRemoved": "{name} vergessen",
   "installEngineWords": "Girru lädt einmalig {size} aus der festgelegten Quelle herunter. Danach funktioniert die Engine offline und wird sofort verwendet.",
   "installEngineWordsWithRuntime": "Girru lädt einmalig {size} aus der festgelegten Quelle herunter, dazu das kleine Programm für die Ausführung. Danach funktioniert die Engine offline und wird sofort verwendet.",
+  "finishSetup": "Einrichtung abschließen",
+  "finishSetupWords": "Die Stimme ist vorhanden. Girru lädt jetzt das kleine Programm herunter, das sie ausführt. Danach funktioniert sie offline und wird sofort verwendet.",
   "toastEngineReadyInUse": "{name} ist bereit und wird verwendet",
   "toastEngineReady": "{name} ist bereit",
   "toastSaved": "{name} gespeichert",

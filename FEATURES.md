@@ -84,7 +84,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **One person: export and forget** | Everything about one person in one file, and forget it in one action. | ✅ Built |
 | **Forgotten stays forgotten** | Forgetting removes the text and its copies; restoring an older backup does not bring it back. | ✅ Built |
 | **Sensitive facts wait for you** | Facts about health, religion, politics and other special categories are never saved by an agent on its own. Other people's contact or bank details in imports are flagged. | ✅ Built |
-| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. When Ollama (the free program that runs it) is missing, Setup › Your AI tools and the helper's card say it is needed for memory and install it on your click: only from ollama.com, signature checked first (macOS, Windows; on Linux Girru types the official command into its terminal for your password). The chat model stays optional. | ✅ Built (since 1.4.6) |
+| **Memory helper** | A small local model, used only for memory search, that gets ready by itself in the background. Until then memory uses an offline search that is weaker across languages. When Ollama (the free program that runs it) is missing, Setup › Your AI tools and the helper's card say it is needed for memory and install it on your click: only from ollama.com, signature checked first (macOS, Windows; on Linux Girru types the official command into its terminal for your password). Its Download button in App Store › Downloads brings Ollama and the model together. The chat model stays optional. | ✅ Built (since 1.4.6) |
 
 ### One memory for your coding tools
 
@@ -182,7 +182,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Live talk** | Talk with the main agent hands-free from the headphones button. The Girru light listens, thinks and speaks, and the talk stays in the chat as text. Its avatar can take the light's place later. | ✅ Built |
 | **Voice library** | Choose from local voices and hear a sample first. | ✅ Built |
 | **Create and clone voices** | Design a voice, or clone one from recordings you own or have permission to use. | ✅ Built |
-| **Local speech engines** | Speech runs on your computer through local engines you install from Settings. | 🟡 Partly built |
+| **Local speech engines** | Speech runs on your computer through local engines you install from Settings or App Store › Downloads. One click brings the voice and the small program that runs it, with Girru's own pinned Python (about 25 MB): nothing else to install, on macOS, Windows or Linux. | 🟡 Partly built |
 | **A voice for every agent** | Give each agent its own voice, not only the main agent. | 🟡 Partly built |
 | **Streaming speech** | Fast spoken replies that stop when you start talking. | 🧭 Planned |
 
@@ -233,8 +233,10 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | Feature | What it does | Status |
 |---|---|---|
 | **Scheduled tasks** | Recurring jobs you can run now, pause, and check recent runs for. | ✅ Built |
+| **Schedules asked in the chat** | Ask an agent for a reminder or a repeating task, and its result comes back as a message in the same chat. | ✅ Built |
 | **Task runs that survive restarts** | A task run is saved as it goes, picks up again after a restart, and has a clear "done" definition. | ✅ Built |
 | **Approvals** | Protected actions wait for your approval. See what is waiting and the history. | ✅ Built |
+| **Approve in the chat** | Write "approve" (also in Arabic or German) to allow what is waiting in that chat, or choose Always allow for a routine action. Deleting, paying, sending and changing security always ask again. | ✅ Built |
 | **Several reviewers** | An approval rule can require several people to agree. | ✅ Built |
 | **What agents may do** | A permissions grid per agent, plus a list of the tools that no switch covers yet. | ✅ Built |
 | **Spending cap** | A daily limit for paid calls that agents make on their own. | ✅ Built |
@@ -274,6 +276,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Small local helper** | Your coding tools can hand light jobs to a small local model. | ✅ Built |
 | **Model per agent** | Choose the model each agent uses, including the main agent. | ✅ Built |
 | **Optional API keys** | Your own provider keys can be added as an extra choice. They are stored encrypted. | ✅ Built |
+| **Model providers from the Store** | Add a reviewed model provider from the Store with your own key. The key stays in the Vault and goes only to the addresses you agreed to. | ✅ Built |
 | **Subscription replies on Windows** | Subscription sign-in replies on Windows as well as macOS and Linux. | 🧭 Planned |
 | **Reach your agent from anywhere** | Connect to your own Girru from another device through a paired, encrypted relay, without opening router ports. | 🧭 Planned |
 
@@ -293,7 +296,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 |---|---|---|
 | **Store** | One Store for apps, MCP servers, skills and specialties. Every installed file is checked first, and unreviewed apps show a warning. | ✅ Built |
 | **Setups** | Add a ready team from the Store with one approval: agents with their specialties and skills, missing apps, one company note and recurring tasks (paused if you choose). Remove takes away only what the Setup added and you did not change, after a backup. | ✅ Built (since 1.5.0) |
-| **Downloads** | Store › Downloads: one place for what Girru brings to this computer, with pause and resume, a free-space check, the publisher's terms in plain words, and an exact size and fingerprint check before a file is kept. Agents can suggest an item; only you add it. The voice models of Settings › Voice (the Apple-chip ones included) download here (the voice page shows the same progress, and Forget has Undo), as do the Whisper listening models; the memory helper model is shown here and downloads by itself. Under Characters, add the optional Girru 2D characters pack (about 39 MB), then open Avatars to choose from Shapes, Stick Figures, ASCII Souls, Rin and Maple. ASCII Souls animate without lip sync. Forget removes the pack from the gallery but keeps copies already assigned to agents. | 🟡 Partly built |
+| **Downloads** | Store › Downloads: one place for what Girru brings to this computer, with pause and resume, a free-space check, the publisher's terms in plain words, and an exact size and fingerprint check before a file is kept. Agents can suggest an item; only you add it. The voice models of Settings › Voice (the Apple-chip ones included) download here (the voice page shows the same progress, and Forget has Undo), as do the Whisper listening models; the memory helper model is shown here and downloads by itself. Under Characters, add the optional Girru 2D characters pack (about 110 MB), then open Avatars to choose from Shapes, Stick Figures, ASCII Souls, Rin and Maple. ASCII Souls animate without lip sync. Forget removes the pack from the gallery but keeps copies already assigned to agents. | 🟡 Partly built |
 | **My apps** | Installed apps as a launcher, with updates, removal (with a saved copy) and pinning to the bottom bar. | ✅ Built |
 | **Private apps** | Add your own app from a folder on your computer. | ✅ Built |
 | **MCP connections** | Add MCP servers, choose which agents can use them, and import the ones your coding tools already use. | ✅ Built |
@@ -303,6 +306,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **Public chat rooms** | A chat room for a website, as a Store app. | 🧭 Planned |
 | **Lighter core** | Apps are downloaded from the Store when you install them, so the core program gets smaller. Code already comes this way. | 🟡 Partly built |
 | **Marketing app** | SEO reports and keywords from your connected SEO Agent account, and social post drafts. Publishing and scheduling are not built yet. | 🟡 Partly built |
+| **Content Planner** | A calendar for posts on several accounts, on the page and in the chat. Posting is by hand by default and every post needs your own approval. The page is part of Girru; the app is added from the Store. | 🟡 Partly built |
 
 ## 🔐 Security and privacy
 
@@ -348,7 +352,7 @@ Girru's memory is the centre of the system. You explain something once, and ever
 | **GenVR spaces** | Create, search and open your 3D spaces, and see the ones you published. It needs the optional GenVR package. | 🟡 Partly built |
 | **GenVR account** | Link your GenVR account and publish a world only after you confirm it. | ✅ Built |
 | **3D avatars** | Give agents 3D characters. | 🟡 Partly built |
-| **Film studio** | Scenes, camera, editing, sound and titles, with agents that help make films and series with your own characters. | 🧭 Planned |
+| **Film studio** | Start a film or a series in GenVR, choose its length and characters, and make it in a 3D world on the page or with an agent. | 🟡 Partly built |
 | **Simulation** | Repeatable 3D environments for testing and learning. | 🟡 Partly built |
 | **Phone calls** | Inbound and outbound calls through the Call Center app and a supported telephony provider. | 🟡 Partly built |
 | **Paper trading** | Practice trading with a virtual balance and limited-risk bots, inside the Trading app. Market views use sample data for now. | 🟡 Partly built |
