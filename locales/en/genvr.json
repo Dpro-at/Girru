@@ -425,6 +425,8 @@
   "obsMicNone": "No microphone chosen",
   "obsHeard": "Open. It is heard",
   "obsSoundOff": "Off",
+  "obsOldLook": "You changed the look. Viewers still see the old one.",
+  "obsNewLook": "Show the new look",
   "obsOthers": "Sounds set in OBS itself",
   "obsEverywhere": "Heard in every scene",
   "obsAccount": "Goes to the account set in OBS",
