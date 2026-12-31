@@ -13,7 +13,7 @@ Use list_studio_sessions to find liveKits. Ask the person to open New → Live i
 
 - live_list accepts search, group and shape (wide or tall). live_mine lists saved records. live_open takes one kit or saved id. Return to My work before switching. live_manage takes id, action rename (include name), duplicate, remove or restore. Keep the removed id for undo.
 - live_create starts a separate design. Example {"kind":"live_create","kit":"voxel","name":"Block night","shape":"wide","platforms":{}}. Wait for the saved id.
-- live_text takes field, language en or ar, and text. Write both languages separately. Keep live within 10 characters, Question within 42, other copy within 22. Example {"kind":"live_text","field":"title","language":"en","text":"Building a village"}.
+- live_text takes field, language en or ar, and text. Write both languages separately. Keep live within 10 characters, Question within 42, title within 40, other copy within 22. Example {"kind":"live_text","field":"title","language":"en","text":"Building a village"}.
 - live_platforms replaces platforms with an object of youtube, twitch, kick, facebook, instagram or tiktok names, max 40 each.
 - live_style changes may include mode, lang, alignment, ink (#rrggbb), typeSize (0–60), hideCamera, hideTicker, shape (Auto, Round, Portrait, Wide), hidden (chat, goal), tool (cue or key plus digit, extra, chapter, input, auto), divider (5–95 in lab or game-dev) and hostTime (HH:MM for ramadan). Use live_text for badge, timer, lists and counter labels where offered.
 - live_source takes slot program, camera, guest or backdrop and picture sample, robot, classic, human, anime-boy, blocky, anime, voxel or realistic. Never request files, addresses or real device captures.

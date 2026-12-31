@@ -45,6 +45,7 @@ test('apply rolls back only new scenes, flags missing requests and renews by own
   calls.push([method,d]);
   if(method==='GetSceneList')return {scenes};
   if(method==='CreateScene'){const s={sceneUuid:randomUUID()};scenes.push(s);return s}
+  if(method==='CreateSceneItem')return {sceneItemId:calls.length};
   if(method==='CreateInput')return {inputUuid:randomUUID()};
   if(method==='RemoveScene')scenes.splice(scenes.findIndex(s=>s.sceneUuid===d.sceneUuid),1);
   return {};
@@ -58,4 +59,33 @@ test('apply rolls back only new scenes, flags missing requests and renews by own
  await applyScenes(peer,book,pages,{});await applyScenes(peer,book,pages,{});
  assert.equal(scenes.length,7);
  assert.deepEqual(calls.filter(([m])=>m==='SetInputSettings').map(([,d])=>d.inputUuid),book.map(e=>e.inputUuid));
+});
+test('Block Valley to Podcast reuses camera, rolls back failed load and restores screen when needed',async()=>{
+ const book=[],calls=[],sceneUuid=randomUUID();
+ const peer={async call(method,d){
+  calls.push({method,...d});
+  if(method==='GetSceneList')return {scenes:[{sceneUuid}]};
+  if(method==='CreateScene')return {sceneUuid};
+  if(method==='CreateInput')return {inputUuid:'browser'};
+  if(method==='CreateSceneItem')return {sceneItemId:calls.length};
+  return {};
+ }};
+ const voxel={url:'first',view:{width:1920,height:1080,screen:[378,277,1164,655],camera:[1566,177,290,355]},async waitForLoad(){}};
+ const podcast={url:'second',view:{width:1920,height:1080,camera:[120,170,560,560]},async waitForLoad(){}};
+ const run=page=>applyScenes(peer,book,new Map([['Live',page]]),{screen:'window',camera:'lens'});
+ await run(voxel);
+ const camera=book[0].slots.camera.sceneItemId,screen=book[0].slots.screen.sceneItemId;
+ await assert.rejects(run({...podcast,async waitForLoad(){throw Error()}}),/look_not_loading/);
+ assert.equal(calls.at(-1).inputSettings.url,'first');
+ assert.equal(calls.at(-2).sceneItemTransform.positionX,1566);
+ assert.ok(!calls.some(c=>c.method==='RemoveSceneItem'));
+ await run(podcast);
+ assert.equal(calls.at(-1).sceneItemId,screen);
+ assert.equal(calls.at(-2).sceneItemId,camera);
+ assert.equal(calls.at(-2).sceneItemTransform.boundsWidth,560);
+ assert.equal(book[0].slots.screen,undefined);
+ await run(voxel);
+ assert.equal(book.length,1);assert.equal(book[0].slots.camera.sceneItemId,camera);
+ assert.equal(book[0].slots.screen.sourceUuid,'window');
+ assert.ok(calls.some(c=>c.method==='SetSceneItemIndex'&&c.sceneItemIndex===0));
 });

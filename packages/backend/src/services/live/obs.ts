@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {EventEmitter} from 'node:events';
 
 const digest=(s:string)=>createHash('sha256').update(s).digest('base64');
-const allowed=['GetSceneList','GetVideoSettings','GetStreamStatus','GetRecordStatus','GetInputList','CreateScene','RemoveScene','CreateInput','SetInputSettings','CreateSceneItem','SetSceneItemTransform','SetCurrentProgramScene','SetInputMute','GetInputMute','StartRecord','StopRecord'] as const;
+const allowed=['GetSceneList','GetVideoSettings','GetStreamStatus','GetRecordStatus','GetInputList','CreateScene','RemoveScene','CreateInput','SetInputSettings','CreateSceneItem','RemoveSceneItem','SetSceneItemIndex','SetSceneItemEnabled','SetSceneItemTransform','SetCurrentProgramScene','SetInputMute','GetInputMute','StartRecord','StopRecord'] as const;
 // Internal transport only. No raw request endpoint or access to service or input settings.
 export class Obs extends EventEmitter {
  private socket?:WebSocket;

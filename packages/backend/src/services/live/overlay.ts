@@ -35,7 +35,7 @@ export async function overlay(read:()=>Overlay,kit?:KitPage){
     return send('text/html',kit.html);
    }
    if(route==='/frame.js')return send('text/javascript',kit.script);
-   if(route==='/init')return send('application/json',JSON.stringify({type:'init',outputOnly:true,broadcast:true,mode:kit.mode,lang:kit.lang,manifest:kit.manifest,scene:'Live',images:{[kit.mode]:'data:image/webp;base64,'+read().art.toString('base64')}}));
+   if(route==='/init')return send('application/json',JSON.stringify({type:'init',outputOnly:true,broadcast:true,mode:kit.mode,lang:kit.lang,manifest:kit.manifest,feeds:['camera','screen'].filter(k=>!!read()[k as 'screen'|'camera']),scene:'Live',images:{[kit.mode]:'data:image/webp;base64,'+read().art.toString('base64')}}));
   }
   if(route==='/')return send('text/html','<!doctype html><style>*{margin:0}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script src="draw.js"></script>');
   if(route==='/draw.js')return send('text/javascript',`
