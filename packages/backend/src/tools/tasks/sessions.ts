@@ -14,6 +14,7 @@
  * goes through its own approvals as usual. Depth stops at 2, and at most
  * MAX_SESSIONS of one chat's family run at the same time.
  */
+import { wallpaperPicturesOn } from '../../services/wallpaper-switch.js';
 import { isNewsRun } from '../../services/chat-news.js';
 import { randomUUID } from 'node:crypto';
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
@@ -109,6 +110,7 @@ const PICTURES = { type: 'array', items: { type: 'string' }, description: 'Only 
 /** Pictures of this chat's live wallpaper for another session: checked first, copied into its chat only when it starts. */
 async function picturesFor(names: unknown, context: ToolExecutionContext): Promise<{ copy(sessionId: string): Promise<string[] | undefined> } | string> {
   if (names === undefined || (Array.isArray(names) && !names.length)) return { copy: async () => undefined };
+  if (!wallpaperPicturesOn()) return 'pictures cannot be sent to a session';
   const { wallpaperOfChat } = await import('../../services/wallpaper-worlds.js');
   const { picturesForChat, wallpaperPictures } = await import('../../services/wallpaper-pictures.js');
   const projectId = await wallpaperOfChat(context);
@@ -138,7 +140,7 @@ export const sessionStartTool: Tool = {
       agent_id: { type: 'string', description: 'An agent you may give work to (team_list)' },
       task: { type: 'string', description: `The task, what to deliver and how to report (up to ${TASK_CHARS} characters)` },
       title: { type: 'string', description: 'A short name for the session (shown in the sidebar)' },
-      pictures: PICTURES,
+      ...(wallpaperPicturesOn() ? { pictures: PICTURES } : {}),
     },
     required: ['agent_id', 'task'],
   },
@@ -207,7 +209,7 @@ export const sessionMessageTool: Tool = {
   requiresApproval: true,
   selfOnly: true,
   description: 'Send a message to one sub-session (the owner approves each message): while it works it sees it at its next step (Steer); otherwise it answers it as a new message. It reads as a message from you, the agent, not from the owner.',
-  input_schema: { type: 'object', properties: { session_id: { type: 'string' }, text: { type: 'string' }, pictures: { ...PICTURES, description: `${PICTURES.description} Not while it works.` } }, required: ['session_id', 'text'] },
+  input_schema: { type: 'object', properties: { session_id: { type: 'string' }, text: { type: 'string' }, ...(wallpaperPicturesOn() ? { pictures: { ...PICTURES, description: `${PICTURES.description} Not while it works.` } } : {}) }, required: ['session_id', 'text'] },
   async execute(params, context) {
     const g = await gate(context);
     if (typeof g === 'string') return refused(g);

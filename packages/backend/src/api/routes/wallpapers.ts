@@ -12,6 +12,7 @@ import { actorOf } from '../../auth/auth-gate.js';
 import { dataPath } from '../../config/data-root.js';
 import { actorOrReply, requireAccount } from '../../repositories/scope.js';
 import { getPref, setPref } from '../../repositories/user-prefs.js';
+import { wallpapersHere } from '../../services/wallpaper-switch.js';
 import { WorldWallpaperError, createWallpaperWorld, isWallpaperStep, makeWallpaperOf, publishWorldToDesktop, setWallpaperStep, wallpaperWorlds, worldView } from '../../services/wallpaper-worlds.js';
 
 const FEATURE_GROUPS = ['person', 'pet', 'agents', 'window', 'room'], MAX_FEATURES = 40;
@@ -21,7 +22,7 @@ export const WALLPAPER_CITY_NAMES = ['Amman', 'Amsterdam', 'Athens', 'Baghdad', 
 const VALUES: Record<string, readonly unknown[]> = { real: [true, false], cat: [true, false], agents: [true, false], papers: [true, false], city: [null, ...WALLPAPER_CITY_NAMES], /* built = the light and weather the world was built with; only for worlds from GenVR */ time: ['day', 'sunset', 'night', 'built'], weather: ['clear', 'rain', 'snow'], feel: ['calm', 'normal', 'lively'], me: [true, false], view: ['still', 'turns', 'follows'], /* both only show while the picture stands still */ depth: ['off', 'pointer'], frame: [true, false] };
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 type Rec = Record<string, unknown>;
-interface State { /** GenVR was just added for a new wallpaper: Girru opens New live wallpaper after its restart. */ resume?: boolean; on: string | null; settings: Record<string, Rec> }
+interface State { /** A preview: the owner switched it on. */ enabled?: boolean; /** GenVR was just added for a new wallpaper: Girru opens New live wallpaper after its restart. */ resume?: boolean; on: string | null; settings: Record<string, Rec> }
 const record = (x: unknown): x is Rec => typeof x === 'object' && x !== null && !Array.isArray(x);
 const name = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 80 && !/[\u0000-\u001f\u007f]/.test(v);
 const settingsOk = (x: unknown): x is Rec => record(x) && Object.keys(x).length > 0 && Object.entries(x).every(([k, v]) => Object.hasOwn(VALUES, k) && VALUES[k].includes(v));
@@ -57,7 +58,7 @@ export async function installedWallpapers(root = dataPath('wallpapers')) {
 
 function saved(x: unknown): State {
   const v = record(x) ? x : {}, all = record(v.settings) ? v.settings : {};
-  return { ...(v.resume === true ? { resume: true } : {}), on: typeof v.on === 'string' && ID.test(v.on) ? v.on : null, settings: Object.fromEntries(Object.entries(all).filter((e): e is [string, Rec] => ID.test(e[0]) && settingsOk(e[1]))) };
+  return { ...(v.enabled === true ? { enabled: true } : {}), ...(v.resume === true ? { resume: true } : {}), on: v.enabled === true && typeof v.on === 'string' && ID.test(v.on) ? v.on : null, settings: Object.fromEntries(Object.entries(all).filter((e): e is [string, Rec] => ID.test(e[0]) && settingsOk(e[1]))) };
 }
 
 export async function wallpapersRoutes(fastify: FastifyInstance) {
@@ -67,11 +68,19 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     if (!actor.userId || actor.role !== 'owner') { reply.code(403).send({ code: 'forbidden' }); return null; }
     return actor.userId;
   };
+  /** Only on a Mac, and only after the owner switched the preview on. */
+  const closed = async (user: string, reply: FastifyReply): Promise<boolean> => {
+    if (!wallpapersHere()) { reply.code(404).send({ code: 'not_here' }); return true; }
+    if (saved(await getPref(user, 'wallpapers')).enabled) return false;
+    reply.code(409).send({ code: 'preview_off' }); return true;
+  };
   const answer = async (user: string, state: State) => {
+    if (!wallpapersHere()) return { wallpapers: [], worlds: [], state: { available: false, enabled: false, on: null, settings: {} } };
+    if (!state.enabled) return { wallpapers: [], worlds: [], state: { available: true, enabled: false, on: null, settings: {} } };
     const [installed, worlds] = await Promise.all([installedWallpapers(), wallpaperWorlds(user)]);
     // A GenVR one shows only to the owner who made it, with the name the work has now.
     const wallpapers = installed.flatMap(w => { const mine = w.world ? worlds.find(p => p.id === w.id) : null; return w.world && !mine ? [] : [mine ? { ...w, name: mine.title.trim().slice(0, 80) || w.name } : w]; });
-    return { wallpapers, worlds, state: { ...state, on: wallpapers.some(w => w.id === state.on) ? state.on : null } };
+    return { wallpapers, worlds, state: { available: true, ...state, on: wallpapers.some(w => w.id === state.on) ? state.on : null } };
   };
   fastify.get('/api/wallpapers', async (request, reply) => {
     const id = owner(request, reply); if (!id) return reply;
@@ -80,8 +89,16 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
   fastify.put<{ Body: unknown }>('/api/wallpapers', async (request, reply) => {
     const user = owner(request, reply); if (!user) return reply;
     const body = request.body, invalid = () => reply.code(400).send({ code: 'invalid' });
-    if (!record(body) || !Object.keys(body).length || !Object.keys(body).every(k => ['on', 'id', 'settings', 'resume'].includes(k)) || ('resume' in body && typeof body.resume !== 'boolean') || ('id' in body) !== ('settings' in body)) return invalid();
+    if (!record(body) || !Object.keys(body).length || !Object.keys(body).every(k => ['on', 'id', 'settings', 'resume', 'enabled'].includes(k)) || ('enabled' in body && (typeof body.enabled !== 'boolean' || Object.keys(body).length > 1)) || ('resume' in body && typeof body.resume !== 'boolean') || ('id' in body) !== ('settings' in body)) return invalid();
     if (('on' in body && body.on !== null && !(typeof body.on === 'string' && ID.test(body.on))) || ('id' in body && !(typeof body.id === 'string' && ID.test(body.id) && settingsOk(body.settings)))) return invalid();
+    if (typeof body.enabled === 'boolean') {
+      if (!wallpapersHere()) return reply.code(404).send({ code: 'not_here' });
+      // Off also takes the running one from the desktop; worlds and settings stay.
+      const { enabled: _was, ...rest } = saved(await getPref(user, 'wallpapers')), next: State = body.enabled ? { enabled: true, ...rest } : { ...rest, on: null };
+      await setPref(user, 'wallpapers', next);
+      return answer(user, next);
+    }
+    if (await closed(user, reply)) return reply;
     const here = await installedWallpapers(), mine = typeof body.id === 'string' && !here.some(w => w.id === body.id) && (await wallpaperWorlds(user)).some(w => w.id === body.id);
     // A world that was not used yet has no copy to run, but its settings can be chosen before.
     if ((typeof body.on === 'string' && !here.some(w => w.id === body.on)) || (typeof body.id === 'string' && !mine && !here.some(w => w.id === body.id))) return reply.code(404).send({ code: 'not_found' });
@@ -97,6 +114,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
   // New live wallpaper: an empty world in GenVR, one with an empty white room or a copy of an own one, seen only by its owner. Its settings wait until it is used.
   fastify.post<{ Body: unknown }>('/api/wallpapers/worlds', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (request, reply) => {
     const user = owner(request, reply); if (!user) return reply;
+    if (await closed(user, reply)) return reply;
     const b = request.body;
     // An own world itself, without a copy.
     if (record(b) && Object.keys(b).join() === 'world') {
@@ -114,6 +132,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
   // The row of steps under the open world: only a mark, nothing is built or shown by it.
   fastify.put<{ Params: { id: string }; Body: unknown }>('/api/wallpapers/worlds/:id/step', async (request, reply) => {
     const user = owner(request, reply); if (!user) return reply;
+    if (await closed(user, reply)) return reply;
     const b = request.body;
     if (!record(b) || Object.keys(b).join() !== 'step' || !isWallpaperStep(b.step)) return reply.code(400).send({ code: 'invalid' });
     try { await setWallpaperStep(user, request.params.id, b.step); } catch (error) { return failed(reply, error); }
@@ -122,6 +141,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
   // Use it: the saved world with the chosen view runs on the desktop. Without a view the last one stays.
   fastify.put<{ Params: { id: string }; Body: unknown }>('/api/wallpapers/worlds/:id', { bodyLimit: 3 * 1024 * 1024 }, async (request, reply) => {
     const user = owner(request, reply); if (!user) return reply;
+    if (await closed(user, reply)) return reply;
     const b = request.body;
     if (!record(b) || b.use !== true || !Object.keys(b).every(k => ['use', 'view', 'picture', 'settings'].includes(k)) || ('view' in b && !worldView(b.view)) || ('picture' in b && typeof b.picture !== 'string') || ('settings' in b && !settingsOk(b.settings))) return reply.code(400).send({ code: 'invalid' });
     try { await publishWorldToDesktop(user, request.params.id, { ...('view' in b ? { view: b.view as never } : {}), ...('picture' in b ? { picture: b.picture as string } : {}) }); } catch (error) { return failed(reply, error); }

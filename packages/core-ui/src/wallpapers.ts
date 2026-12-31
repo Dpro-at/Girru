@@ -52,6 +52,8 @@ export class WallpapersController {
   }
   /** Remembered on this computer: the page is new after the restart. */
   resume(on: boolean) { const v = this.#state.value; if (v) return this.#save({ resume: on }, { ...v, state: { ...v.state, resume: on } }); }
+  /** Settings › General: the preview on or off. Off also clears the desktop; the worlds stay. */
+  enable(on: boolean) { const v = this.#state.value; return v ? this.#save({ enabled: on }, { ...v, state: { ...v.state, enabled: on, ...(on ? {} : { on: null }) } }) : Promise.resolve(false); }
   use(id: string | null) { const v = this.#state.value; return v ? this.#save({ on: id }, { ...v, state: { ...v.state, on: id } }) : Promise.resolve(false); }
   set(id: string, change: Partial<WallpaperSettings>) {
     const v = this.#state.value; if (!v) return Promise.resolve(false);
@@ -97,7 +99,7 @@ export class WallpapersController {
   /** Reads the choice now and then, so what an agent changed also reaches the desktop. */
   watch() {
     void this.load();
-    const b = bridge(), timer = setInterval(() => { if (b || !document.hidden) void this.load(); }, 8000), off = b?.onState(desktop => this.#publish({ desktop }));
+    const b = bridge(), timer = setInterval(() => { if (this.#state.value && !this.#state.value.state.available) return; if (b || !document.hidden) void this.load(); }, 8000), off = b?.onState(desktop => this.#publish({ desktop }));
     void b?.state().then(desktop => { if (desktop) this.#publish({ desktop }); }, () => {});
     return () => { clearInterval(timer); off?.(); };
   }
@@ -105,6 +107,8 @@ export class WallpapersController {
 const shared = new WeakMap<SessionClient, WallpapersController>();
 export function wallpapersFor(client: SessionClient) { let c = shared.get(client); if (!c) { c = new WallpapersController(client); shared.set(client, c); } return c; }
 export function useWallpapers(client: SessionClient) { const c = wallpapersFor(client), s = useSyncExternalStore(c.subscribe, c.getSnapshot, c.getSnapshot); return [s, c] as const; }
+/** Live wallpapers show anywhere in Girru only when this computer can run them and the owner switched the preview on. */
+export function useWallpapersOn(client: SessionClient) { const [{ value }] = useWallpapers(client); return !!value?.state.enabled; }
 /** Mounted once in the window of a signed-in owner. */
 export function useWallpaperWatch(client: SessionClient, enabled: boolean) { useEffect(() => enabled ? wallpapersFor(client).watch() : undefined, [client, enabled]); }
 

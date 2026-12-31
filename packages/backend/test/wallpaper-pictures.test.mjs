@@ -12,6 +12,7 @@ const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ap-wallpaper-pictures-')));
 mkdirSync(join(dir, '.data'), { recursive: true });
 process.chdir(dir);
 process.env.HOME = dir;
+process.env.GIRRU_LIVE_WALLPAPERS = 'on'; process.env.GIRRU_WALLPAPER_PICTURES = 'on';
 process.env.DPRO_CHAT_WORKSPACES = join(dir, 'chats');
 process.env.DATABASE_PATH = join(dir, '.data', 'agent-player.db');
 process.env.JWT_SECRET = randomBytes(64).toString('hex'); // throwaway, test only
@@ -21,6 +22,7 @@ const { getDatabase, closeDatabase } = await load('src/db/database.ts');
 const db = getDatabase(); const quiet = console.log; console.log = () => {}; await db.initialize(); console.log = quiet;
 test.after(() => { closeDatabase(); rmSync(dir, { recursive: true, force: true }); });
 db.prepare("INSERT INTO users (id, email, username, password_hash, role, status) VALUES ('wp-owner', 'o@example.test', 'o', 'x', 'owner', 'active')").run();
+db.prepare("INSERT INTO user_prefs(user_id,key,value) VALUES('wp-owner','wallpapers','{\"enabled\":true}')").run(); // the preview is on
 db.prepare("INSERT INTO agents_config(id,name) VALUES('wp-agent','Builder')").run();
 await db.exec('CREATE TABLE IF NOT EXISTS genvr_worlds (user_id TEXT NOT NULL, project_id TEXT NOT NULL, folder TEXT NOT NULL, chat_project_id TEXT, agent_id TEXT, updated_at TEXT, chat_conversation_id TEXT, PRIMARY KEY(user_id,project_id))');
 const worlds = await load('src/services/wallpaper-worlds.ts'); await worlds.wallpaperWorlds('wp-owner');
@@ -118,4 +120,13 @@ test('a session started from the wallpaper chat gets the pictures themselves; ot
     const row = db.prepare("SELECT parts FROM chat_messages WHERE session_id=? AND role='user'").get(made.details.session.id);
     assert.match(row.parts, /image\/png/); for (let i = 0; i < 200 && chatRuns.runningCount('wp-owner') > 0; i++) await new Promise(r => setTimeout(r, 25));
   } finally { globalThis.fetch = before; }
+});
+test('for people the picture tools are not there at all, and a session takes no pictures', async () => {
+  const { createAgentToolsRegistry } = await load('src/tools/index.ts'), { wallpaperPicturesOn } = await load('src/services/wallpaper-switch.ts');
+  process.env.GIRRU_WALLPAPER_PICTURES = '';
+  try {
+    assert.equal(wallpaperPicturesOn(), false);
+    const names = (await createAgentToolsRegistry({ userId: 'wp-owner', agentId: 'wp-agent', sessionId: 'chat-wall', chatPlan: true })).getAll().map(t => t.name);
+    assert.deepEqual(names.filter(n => n.startsWith('wallpaper_')), ['wallpaper_step']);
+  } finally { process.env.GIRRU_WALLPAPER_PICTURES = 'on'; }
 });

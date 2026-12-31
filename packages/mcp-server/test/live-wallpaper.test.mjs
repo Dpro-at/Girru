@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {callTool} from '../src/tools.ts';
+import test from 'node:test';import assert from 'node:assert/strict';import {callTool,toolHere} from '../src/tools.ts';
+process.env.GIRRU_LIVE_WALLPAPERS = 'on'; // a Mac only tool; the tests also run on Windows and Linux
 test('live wallpaper tool reads, runs, stops and sets through the owner route only',async()=>{
  const calls=[],backend={async request(method,path,body){calls.push({method,path,body});return {wallpapers:[],state:{on:null}};}},run=async input=>(await callTool('live_wallpaper',input,{backend})).isError===true;
  for(const [input,method,body] of [[{operation:'read'},'GET',undefined],[{operation:'use',id:'a-room'},'PUT',{on:'a-room'}],[{operation:'stop'},'PUT',{on:null}],[{operation:'set',id:'a-room',settings:{real:false,time:'day'}},'PUT',{id:'a-room',settings:{real:false,time:'day'}}]]){assert.equal(await run(input),false,JSON.stringify(input));assert.deepEqual(calls.at(-1),{method,path:'/api/wallpapers',body});}
@@ -19,4 +20,11 @@ test('live wallpaper tool opens a step of a world',async()=>{
  assert.equal(await run({operation:'step',id:world,step:'movement'}),false);assert.deepEqual(calls,[['PUT',`/api/wallpapers/worlds/${world}/step`,{step:'movement'}]]);
  for(const bad of [{operation:'step',id:world},{operation:'step',id:world,step:'paint'},{operation:'step',id:'../x',step:'plan'},{operation:'read',step:'plan'}])assert.equal(await run(bad),true);
  assert.equal(calls.length,1);
+});
+test('the preview is switched by its own operation, and only a Mac has the tool',async()=>{
+ const calls=[],backend={async request(...a){calls.push(a);return {};}},run=async input=>(await callTool('live_wallpaper',input,{backend})).isError===true;
+ assert.equal(await run({operation:'preview',enabled:true}),false);assert.deepEqual(calls,[['PUT','/api/wallpapers',{enabled:true}]]);
+ for(const bad of [{operation:'preview'},{operation:'preview',enabled:'yes'},{operation:'read',enabled:true}])assert.equal(await run(bad),true);
+ delete process.env.GIRRU_LIVE_WALLPAPERS;assert.deepEqual(['darwin','win32','linux'].map(p=>toolHere('live_wallpaper',p)),[true,false,false]);assert.equal(toolHere('chats','linux'),true);
+ process.env.GIRRU_LIVE_WALLPAPERS='off';assert.equal(await run({operation:'read'}),true);process.env.GIRRU_LIVE_WALLPAPERS='on';assert.equal(calls.length,1);
 });
