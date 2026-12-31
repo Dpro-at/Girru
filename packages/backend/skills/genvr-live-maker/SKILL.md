@@ -26,3 +26,6 @@ Good example — preview the village title, shorten clipped text and ask the per
 Use live_chat with text up to 70 characters for a local sample only. For default typography send live_style changes with ink "", typeSize 0 and alignment center.
 Use live_look with kit to change the current look and keep content. Undo with live_undo. In Girru use live_template action save with name on a saved Live, list, use by id from the gallery to create a separate Live, or remove by template id.
 Use live_template action make with name, kit, optional world and ink for a new game preset. Use live_look with id for an existing template or kit for a stock look on the same stream. A look change preserves existing pictures, languages, platforms and text. Save as a template for repeat streams. Only the person can import a private file.
+
+## Switching an approved OBS program
+Use live_scene without program for previews. Only when explicitly asked to switch the applied show, use live_scene with program true and Starting, Live, Guest, Break or Ending. Privacy uses cover. Only the owner can reveal a covered program. Ask for approval again to replace the look. Keep the current program until the replacement confirms painting. A state fetch alone proves nothing. Never start, stop, record, unmute or choose devices on behalf of the owner.

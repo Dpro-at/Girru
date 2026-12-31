@@ -1,4 +1,4 @@
-import {registerLive} from './genvr-live.js';
+import {registerObs} from './genvr-obs.js';import {registerLive} from './genvr-live.js';
 import { ensureGenvrMcp } from '../../mcp-client/genvr-local.js';
 /** Private local Studio snapshots. Platform publication and account linking are separate. */
 import type { FastifyInstance } from 'fastify';
@@ -27,7 +27,7 @@ export async function genvrRoutes(app:FastifyInstance,options:{marketFetch?:type
  await genvrMarketRoutes(app,options.marketFetch);
  // GENVR-WORLD-01 P1: each world's folder and project, who answers, and the Studio chat's model turn.
  await genvrWorldRoutes(app);
- await registerLive(app);
+ await registerLive(app);await registerObs(app);
  // No global SDK/account state: a project is always keyed by the active local user.
  if(q.dialect==='sqlite')await q.run('CREATE TABLE IF NOT EXISTS genvr_projects (user_id TEXT NOT NULL, id TEXT NOT NULL, title TEXT NOT NULL, document TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY(user_id,id))');
  // When a work was last saved (My work shows the newest first); rows from before have no time.

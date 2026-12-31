@@ -5512,3 +5512,12 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-obs p{line-height:1.55}
 .genvr-obs section{margin-top:16px}
 .genvr-obs button[aria-pressed=true]{outline:2px solid #639afb}
+.genvr-obs fieldset{padding:0;border:0;min-width:0}
+.genvr-obs label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.genvr-obs :is(select,input){max-width:62%;padding:8px;border:1px solid #8886;border-radius:8px;color:inherit;background:transparent}
+.genvr-obs button{min-height:32px;padding:6px 12px;border-radius:8px}
+.genvr-obs header b{display:flex;align-items:center;gap:8px}
+.genvr-obs section button{border:1px solid var(--border)}
+.genvr-obs.dock{position:absolute;inset-block:42px auto;inset-inline:auto 0;margin:0;width:min(254px,75vw);max-height:calc(100% - 48px);padding:16px;z-index:5;border-radius:12px;box-shadow:0 6px 24px #0003}
+.genvr-page:has(.genvr-obs.dock[open]){position:relative}
+@media(min-width:1050px){.genvr-page:has(.genvr-obs.dock[open]) .genvr-stage{margin-inline-end:260px}}

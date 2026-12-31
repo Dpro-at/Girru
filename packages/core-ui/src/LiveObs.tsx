@@ -1,44 +1,134 @@
 import {useState,useRef,useEffect} from 'react';
 import {tr} from './i18n';
-
-// Review-only transport. No credentials, device enumeration or native calls.
-export function LiveObs({bridge,onScene}:{onScene:(scene:string)=>void;bridge:{current:((action:string)=>unknown)|null}}){
- const [open,show]=useState(false);
- const dialog=useRef<HTMLDialogElement>(null);
- const [connected,connect]=useState(false),[applied,apply]=useState(false),[covered,cover]=useState(false);
- const [muted,mute]=useState(true),[recording,record]=useState(false);
- const [scene,select]=useState('Starting');
- const [request,ask]=useState('');
+import type {SessionClient} from './session';
+import {liveRequest} from './genvr-live';
+const mark=<svg width="20" height="20" fill="currentColor" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>OBS Studio</title><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>;
+type Slot='screen'|'camera'|'mic';
+type Report={selected?:Partial<Record<Slot,string>>;state:string;applied:string;scene:string;recording:boolean;onAir:boolean;muted:boolean;confirmation?:string;sources:{id:string;name:string;slot:Slot}[]};
+type Intent='start'|'end'|'remove';
+type Request={action:string;[key:string]:unknown};
+type Props={client:SessionClient;demo:false|(()=>Promise<unknown>);id:string;bridge:{current:((action:string)=>unknown)|null};onScene:(s:string)=>void};
+export function LiveObs({bridge,onScene,id,client,demo}:Props){
+ const [report,set]=useState<Report>({state:'closed',applied:'',onAir:false,recording:false,scene:'',muted:true,sources:[]});
+ const [sources,choose]=useState<Partial<Record<Slot,string>>>({});
+ const [error,warn]=useState(''),[busy,wait]=useState(false);
+ const [intent,confirm]=useState<Intent|null>(null);
+ const dialog=useRef<HTMLDialogElement>(null),password=useRef<HTMLInputElement>(null);
+ const [setup,configure]=useState(false),[open,show]=useState(false);
+ const connected=report.state==='connected',applied=!!report.applied,covered=report.scene==='Privacy';
+ const [version,versionOf]=useState<{id:string;name:string;revision:number}>();
+ const editing=connected&&(!applied||setup);
  useEffect(()=>{
-  bridge.current=action=>{
-   if(action==='status')return {simulation:true,state:connected?'connected':'server_off',applied,covered};
-   if(action==='cover'&&connected&&applied){cover(true);return {simulation:true,covered:true}}
-   if((action==='ask_apply'||action==='ask_remove')&&connected){
-    ask(action);show(true);return {simulation:true,state:'pending_approval'};
+  let stale=false;
+  versionOf(undefined);
+  if(open&&editing&&id)void liveRequest(client,'GET',id).then(row=>{if(!stale)versionOf({id,name:row.name,revision:row.revision})}).catch(()=>{if(!stale)warn(tr('genvr.obsSave'))});
+  return ()=>{stale=true};
+ },[open,editing,id,client]);
+ const running=useRef(false);
+ function panel(){show(true);if(!dialog.current?.open)dialog.current?.showModal()}
+ async function call(body:Request){
+  if(running.current){if(body.action!=='status')warn(tr('genvr.obsFail'));return}
+  running.current=true;
+  const poll=body.action==='status';
+  if(!poll){wait(true);warn('')}
+  try{
+   const r=await client.request({method:'POST',path:'/api/genvr/obs',body} as never);
+   if(r.status!==200){
+    const reason=(r.body as {code?:string})?.code;
+    if(!poll)warn(reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):tr('genvr.obsFail'));
+    return;
    }
-   throw Error('unavailable');
+   const next=r.body as Report;
+   if(body.action==='connect'||(poll&&!connected))choose(next.selected||{});
+   if(poll)set(prev=>({...next,...(prev.confirmation?{confirmation:prev.confirmation}:{})}));
+   else set(next);
+   if(body.action==='apply')configure(false);
+   if(body.action==='scene'&&typeof body.scene==='string')onScene(body.scene);
+   if(body.action==='operator'&&body.button==='cover')onScene('Privacy');
+   return next;
+  }catch{warn(tr('genvr.obsFail'))}
+  finally{running.current=false;if(!poll)wait(false)}
+ }
+ useEffect(()=>{
+  if(!open&&!connected)return;
+  const timer=setInterval(()=>void call({action:'status'}),2000);
+  return ()=>clearInterval(timer);
+ },[open,connected,client]);
+ useEffect(()=>{
+  bridge.current=async action=>{
+   if(action==='status'){const r=await call({action});if(!r)throw Error();return {state:r.state,applied:!!r.applied,onAir:r.onAir,covered:r.scene==='Privacy',simulation:!!demo}}
+   if(typeof action==='string'&&/^program:(Starting|Live|Guest|Break|Ending)$/.test(action)){
+    const scene=action.slice(8);
+    if(!id||!await call({action:'agent_scene',scene,id}))throw Error();
+    onScene(scene);
+    return {requested:true};
+   }
+   if(action==='cover'){if(!await call({action:'operator',button:'cover'}))throw Error();return {requested:true}}
+   if(action!=='ask_apply'&&action!=='ask_remove')throw Error();
+   configure(action==='ask_apply');panel();
+   if(action==='ask_remove'&&applied)await ask('remove');
+   return {state:'pending_approval'};
   };
   return ()=>{bridge.current=null};
- },[bridge,connected,applied,covered]);
- useEffect(()=>{if(open)dialog.current?.showModal()},[open]);
+ });
+ async function ask(value:Intent){
+  const next=await call({action:'confirm',intent:value});
+  if(next?.confirmation)confirm(value)
+ }
+ async function apply(){
+  if(!version||version.id!==id){warn(tr('genvr.obsSave'));return}
+  try{
+   const result=await call({action:'apply',id,revision:version.revision,...sources});
+   if(result&&!result.onAir&&!result.recording&&!result.scene)await call({action:'scene',scene:'Starting'});
+  }catch{warn(tr('genvr.obsSave'))}
+ }
+ const dock=connected&&applied&&!intent&&!setup;
+ useEffect(()=>{
+  const el=dialog.current;
+  if(!el||!open)return;
+  if(dock&&el.matches(':modal')){el.close();el.show()}
+  else if(!dock&&!el.matches(':modal')){el.close();el.showModal()}
+ },[dock,open]);
+ const main=!connected?tr('genvr.obsLink'):report.onAir?tr('genvr.obsAir'):!applied?tr('genvr.obsPut'):tr('genvr.obsPanel');
  return <>
-  <button className="genvr-obs-trigger" onClick={()=>show(true)}><svg width="20" height="20" fill="currentColor" role="img" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><title>OBS Studio</title><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg> {tr('genvr.obsDemo')}</button>
-  <dialog ref={dialog} className="genvr-obs" onClose={()=>{show(false);ask('')}}>
-   <header><b>{tr('genvr.obsDemo')}</b><button aria-label={tr('genvr.obsClose')} onClick={()=>dialog.current?.close()}>×</button></header>
-   <p>{tr('genvr.obsNotice')}</p>
-   {!connected?<><p>{tr('genvr.obsSetup')}</p><button className="primary" onClick={()=>connect(true)}>{tr('genvr.obsConnect')}</button></>:
-    !applied?<button className="primary" onClick={()=>{apply(true);ask('')}}>{tr('genvr.obsApply')}</button>:
-    <>
-     <h3 aria-live="polite">{covered?'Privacy':scene}</h3>
-     <section>{['Starting','Live','Guest','Break','Ending'].map(s=><button key={s} disabled={covered} aria-pressed={scene===s} onClick={()=>{select(s);onScene(s)}}>{s}</button>)}</section>
-     <section>
-      <button onClick={()=>{cover(!covered);onScene(covered?scene:'Privacy')}}>{covered?tr('genvr.obsReveal'):tr('genvr.obsCover')}</button>
-      <button onClick={()=>mute(!muted)}>{muted?tr('genvr.obsUnmute'):tr('genvr.obsMute')}</button>
-      <button onClick={()=>record(!recording)}>{recording?tr('genvr.obsStop'):tr('genvr.obsRecord')}</button>
-     </section>
-     <section><button onClick={()=>connect(false)}>{tr('genvr.obsLost')}</button>
-      <button className={request==='ask_remove'?'primary':''} onClick={()=>{apply(false);ask('');record(false);cover(false);mute(true);select('Starting')}}>{tr('genvr.obsRemove')}</button></section>
-    </>}
-  </dialog>
- </>;
+ <button className="genvr-obs-trigger" onClick={()=>{panel();void call({action:'status'})}}>{mark}{demo?tr('genvr.obsDemo'):dock?(report.onAir?tr('genvr.obsAir'):tr('genvr.obsPanel')):main}</button>
+ <dialog ref={dialog} className={dock?"genvr-obs dock":"genvr-obs"} onClose={()=>{if(dialog.current?.open)return;show(false);confirm(null);if(password.current)password.current.value=''}}>
+ <header><b>{mark} {main}</b><button aria-label={tr('genvr.obsClose')} onClick={()=>dialog.current?.close()}>×</button></header>
+ {demo&&<p>{tr('genvr.obsNotice')}</p>}
+ {error&&<p role="alert">{error}</p>}
+ <fieldset disabled={busy}>
+ {!connected?<><p>{tr('genvr.obsSetup')}</p>
+ {report.state==='closed'&&applied&&<p role="alert">{tr('genvr.obsDisconnect')}</p>}
+ {report.state!=='closed'&&<p role="status">{report.state==='wrong_password'?tr('genvr.obsWrong'):report.state==='no_password'?tr('genvr.obsAuth'):report.state==='server_off'?tr('genvr.obsOffline'):tr('genvr.obsPassword')}</p>}
+ {!demo&&<label>{tr('genvr.obsPassword')}<input type="password" autoComplete="off" maxLength={256} ref={password}/></label>}
+ <button className="primary" onClick={()=>{const value=password.current?.value;if(password.current)password.current.value='';void call({action:'connect',...(value?{password:value}:{})})}}>{demo?tr('genvr.obsConnect'):tr('genvr.obsLink')}</button></>:
+ intent?<><p>{intent==='remove'?tr('genvr.obsDelete'):intent==='start'?tr('genvr.obsReady'):tr('genvr.obsEnd')}</p>
+ {intent==='start'&&<p>{report.scene} · {tr('genvr.obsMic')} · {report.sources.find(i=>i.id===sources.mic)?.name||tr('genvr.obsNone')} {report.muted?'('+tr('genvr.obsMuted')+')':''}</p>}
+ <button onClick={()=>confirm(null)}>{tr('genvr.obsCancel')}</button>
+ <button className="primary" onClick={e=>{if(!e.nativeEvent.isTrusted)return;void call({action:'execute',intent,confirmation:report.confirmation});confirm(null)}}>{tr('genvr.obsConfirm')}</button></>:
+ !applied||setup?<><p>{tr('genvr.obsInputs')}</p>
+ {(['screen','camera','mic'] as const).map(slot=><label key={slot}>{slot==='screen'?tr('genvr.obsWindow'):slot==='camera'?tr('genvr.obsCam'):tr('genvr.obsMic')}
+ <select value={sources[slot]||''} onChange={e=>choose({...sources,[slot]:e.target.value||undefined})}><option value="">{tr('genvr.obsNone')}</option>
+ {report.sources.filter(s=>s.slot===slot).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>)}
+ <p>{version?version.name+' · v'+version.revision:tr('genvr.obsSave')}</p>
+ <p className="fine-print">Starting · Live · Guest · Break · Ending · Privacy</p>
+ <button className="primary" disabled={!version||version.id!==id} onClick={()=>void apply()}>{demo?tr('genvr.obsApply'):tr('genvr.obsPut')}</button>
+ {applied&&<button onClick={()=>configure(false)}>{tr('genvr.obsCancel')}</button>}</>:
+ <>
+ <h3 aria-live="polite">{report.scene||tr('genvr.obsChoose')}</h3>
+ <p className="fine-print">{report.sources.filter(i=>report.selected?.[i.slot]===i.id).map(i=>i.name).join(' · ')}</p>
+ <section>{['Starting','Live','Guest','Break','Ending'].map(s=><button disabled={covered} key={s} aria-pressed={report.scene===s} onClick={()=>void call({action:'scene',scene:s})}>{s}</button>)}</section>
+ <section>
+ <button onClick={()=>void call(covered?{action:'scene',scene:'Live'}:{action:'operator',button:'cover'})}>{covered?tr('genvr.obsReveal'):tr('genvr.obsCover')}</button>
+ <button disabled={!sources.mic} onClick={()=>void call({action:'operator',button:report.muted?'unmute':'mute'})}>{report.muted?tr('genvr.obsUnmute'):tr('genvr.obsMute')}</button>
+ <button onClick={()=>void call({action:'operator',button:report.recording?'stop_record':'record'})}>{demo?(report.recording?tr('genvr.obsStop'):tr('genvr.obsRecord')):report.recording?tr('genvr.obsStopRec'):tr('genvr.obsRec')}</button>
+ </section><section>
+ <button onClick={()=>configure(true)}>{tr('genvr.obsInputs')}</button>
+ {demo&&<button onClick={()=>{void demo().then(()=>call({action:'status'}))}}>{tr('genvr.obsLost')}</button>}
+ <button disabled={report.onAir||report.recording} onClick={()=>void ask('remove')}>{demo?tr('genvr.obsRemove'):tr('genvr.obsDelete')}</button>
+ {!demo&&<button disabled={!report.onAir&&(!report.scene||covered)} className="primary" onClick={()=>void ask(report.onAir?'end':'start')}>{report.onAir?tr('genvr.obsEnd'):tr('genvr.obsStart')}</button>}
+ </section>
+ </>}
+ </fieldset>
+ </dialog></>
 }

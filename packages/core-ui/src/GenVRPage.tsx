@@ -32,7 +32,7 @@ type Answerer={id:string;name:string;detail:string;color:string};
 const TABS=['build','items','avatar','filming','lab'];
 const placeOf=(value:unknown):Place|null=>{const c=value as Record<string,unknown>|null;return c&&typeof c==='object'&&genvrId(c.projectId)&&typeof c.name==='string'&&c.name.length<=200&&TABS.includes(c.tab as string)&&typeof c.look==='string'&&c.look.length<=40&&typeof c.kind==='string'&&c.kind.length<=40?{projectId:c.projectId as string,name:c.name,tab:c.tab as string,look:c.look,kind:c.kind}:null;};
 type MarketItem={manifest:{id:string}};
-export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,onDownloads,onSendFilm,onAgentChat,request}:{onLiveDraft?:(conversation:string,prompt:string)=>void;obsDemo?:boolean;client:SessionClient;/** The Film Studio hands one finished film to the Content Planner. */onSendFilm?:(film:{blob:Blob;name:string})=>void;/** An agent clicked in a place: their own chat. */onAgentChat?:(agentId:string)=>void;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The Studio's People and Animals ask for more characters: the Store's downloads. */onDownloads?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
+export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,onOpenChat,onWorldChat,onVoiceSettings,onDownloads,onSendFilm,onAgentChat,request}:{onLiveDraft?:(conversation:string,prompt:string)=>void;obsDemo?:false|(()=>Promise<unknown>);client:SessionClient;/** The Film Studio hands one finished film to the Content Planner. */onSendFilm?:(film:{blob:Blob;name:string})=>void;/** An agent clicked in a place: their own chat. */onAgentChat?:(agentId:string)=>void;active:boolean;sidebarSlot?:HTMLElement|null;/** A16: the Studio's Voice tab asks for Settings › Voice (make or copy a voice). */onVoiceSettings?:()=>void;/** The Studio's People and Animals ask for more characters: the Store's downloads. */onDownloads?:()=>void;/** The open place's Girru chat, shown beside the Studio (null when none). */onWorldChat?:(conversationId:string|null)=>void;/** GV1e: open this place's Girru chat in Chat. */onOpenChat?:(conversationId:string)=>void;/** GV1e: Chat's Open in Studio. */request?:{placeId:string;n:number}|null}){
  /* GV1: the section's place in the sidebar, the space we are inside (its settings), and the create page. */
  const [genvrPlace,setGenvrPlace]=useState<GenVRPlace>('spaces'),[insideId,setInsideId]=useState(''),[section,setSection]=useState('basic'),[creating,setCreating]=useState<Exclude<WorkKind,'live'>|null>(null);
  const createSpec=useRef<CreateSpec|undefined>(undefined),openingLab=useRef(false),placing=useRef<string|undefined>(undefined),savedFile=useRef<string|undefined>(undefined),workFile=useRef<HTMLInputElement>(null);
@@ -45,6 +45,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  const openingLive=useRef<string|true|undefined>(undefined);
  const [lives,setLives]=useState<SpaceRow[]>([]);
  const draftLook=useRef<{id:string;prompt:string}|null>(null);
+ const [obsId,setObsId]=useState('');
  const obsBridge=useRef<((action:string)=>unknown)|null>(null);
  const [liveTitle,setLiveTitle]=useState('');
  const refreshLive=useCallback(async()=>{const {items}=await liveRequest(client,'GET');setLives(items.filter(row=>!row.template).map(liveRow))},[client]);
@@ -114,7 +115,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
    say(tr(code==='live_capacity'?'genvr.liveCapacity':code==='live_size'?'genvr.liveSize':code==='live_409'?'genvr.liveConflict':'genvr.itCouldNotBeSaved'));
   }
  }
- function openLive(id?:string){open();openingLive.current=id||true;setLiveTitle(lives.find(w=>w.id===id)?.title||tr('genvr.newLive'))}
+ function openLive(id?:string){setObsId(id||'');open();openingLive.current=id||true;setLiveTitle(lives.find(w=>w.id===id)?.title||tr('genvr.newLive'))}
  function open(id?:string,create?:CreateSpec,asLab=false,placeItem?:string){openingLive.current=undefined;setLiveTitle('');chatInfo.current={};createSpec.current=create;savedFile.current=undefined;openingLab.current=asLab;placing.current=id?placeItem:undefined;setFolderPath('');setConversation('');setTeam([]);selection.current=undefined;opening.current=id;place.current=null;opened.current='';shown.current={folder:'',answerer:''};setWorld(null);setAnswerer(null);setFolder('');setChatNote('');setNotice('');setStuck(false);leaveTo.current=null;setPhase('loading');setChannel(crypto.randomUUID());}
  useEffect(()=>{
   if(!channel)return;let disposed=false;
@@ -169,8 +170,8 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
    }
    if(openingLive.current&&data.operation==='live-obs'&&/^\d{1,10}$/.test(data.id)){
     try{
-     if(!obsDemo||!obsBridge.current)throw Error();
-     send({id:data.id,response:true,ok:true,value:obsBridge.current(data.value)});
+     if((!owner&&!obsDemo)||!obsBridge.current)throw Error();
+     send({id:data.id,response:true,ok:true,value:await obsBridge.current(data.value)});
     }catch{send({id:data.id,response:true,ok:false,liveError:'OBS unavailable'})}
     return;
    }
@@ -178,7 +179,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
     const v=data.value;
     if(typeof v?.name!=='string')return;
     const name=v.name.slice(0,80);
-    setLiveTitle(name);
+    setLiveTitle(name);setObsId(v.saved===true?v.id:'');
     if(owner&&v.saved===true&&typeof v.id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.id)){
      const world={projectId:'live-'+v.id,name,tab:'live',look:String(v.kit),kind:'live'};
      if(place.current?.projectId!==world.projectId)setConversation('');
@@ -302,7 +303,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  {toast&&createPortal(<Notice toast={toast} onUndo={()=>{toast.then?.();setToast(null);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>,document.querySelector('.shell')??document.body)}
  <input ref={modelFile} type="file" accept=".glb,.vrm,model/gltf-binary" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)addModel(f);}}/>
  <input ref={workFile} type="file" accept=".genvr-studio,.genvr-world,.json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void openFile(f);}}/>
- {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b>{obsDemo&&openingLive.current&&phase==='ready'&&<LiveObs key={channel} bridge={obsBridge} onScene={scene=>sendRef.current({operation:"demo-scene",scene})}/>}</header>:null}
+ {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b>{(obsDemo||owner)&&openingLive.current&&phase==='ready'&&<LiveObs client={client} demo={obsDemo} id={obsId} key={channel} bridge={obsBridge} onScene={scene=>sendRef.current({operation:"demo-scene",scene})}/>}</header>:null}
  {!openingLive.current&&mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
  {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}
  {!channel?<section className="genvr-library" aria-label="GenVR">

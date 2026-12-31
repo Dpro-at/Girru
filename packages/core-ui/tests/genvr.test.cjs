@@ -219,3 +219,13 @@ test('Live request contract restricts paths, methods, revisions and list fields'
  assert.deepEqual(genvrResponse(base,200,{items:[{...item,design:{}}]}),{items:[item]});
  assert.throws(()=>genvrResponse(base,200,{items:[{...item,kit:'../escape'}]}));
 });
+test('OBS controls only accept named actions and return bounded display fields',()=>{
+ const route='/api/genvr/obs',id=crypto.randomUUID();
+ for(const gate of [allowedGenVR,allowed,allowedRequest]){
+  assert.equal(gate('POST',route,{action:'apply',id,revision:1,mic:id}),true);
+  for(const payload of [{action:'StartStream'},{action:'execute',intent:'start'},{action:'status',raw:true},{action:'connect',port:1234},{action:'apply',id,revision:0}])assert.equal(gate('POST',route,payload),false);
+ }
+ const result=genvrResponse(route,200,{state:'connected',sources:[{id,name:'Camera',slot:'camera',extra:true}],selected:{camera:id,extra:true},extra:true});
+ assert.deepEqual(result.selected,{camera:id});assert.equal(result.extra,undefined);
+ assert.deepEqual(result.sources,[{id,name:'Camera',slot:'camera'}]);
+});

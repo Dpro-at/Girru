@@ -32,6 +32,9 @@ test('same local overlay URL follows state and converts source positions',async 
  await assert.rejects(page.waitForLoad(15),/look_not_loading/);
  assert.match(await (await fetch(page.url)).text(),/canvas/);
  assert.equal((await (await fetch(page.url+'state')).json()).title,'A');
+ await assert.rejects(page.waitForLoad(20),/look_not_loading/);
+ assert.equal((await fetch(page.url+'painted')).status,404);
+ await fetch(page.url+'painted',{headers:{'X-Live-Frame':'drawn'}});
  await page.waitForLoad(20);
  view.privacy=true;assert.equal((await (await fetch(page.url+'state')).json()).privacy,true);
  assert.equal(transform(view.screen,.5).boundsWidth,582);
@@ -39,7 +42,7 @@ test('same local overlay URL follows state and converts source positions',async 
 });
 
 import {applyScenes} from '../src/services/live/scene-plan.ts';
-test('apply rolls back only new scenes, flags missing requests and renews by owned UUID',async()=>{
+test('apply rolls back only new scenes, flags missing requests and stages owned scenes',async()=>{
  const book=[],calls=[],scenes=[{sceneUuid:'other'}];
  const peer={async call(method,d){
   calls.push([method,d]);
@@ -58,34 +61,70 @@ test('apply rolls back only new scenes, flags missing requests and renews by own
  missing=false;
  await applyScenes(peer,book,pages,{});await applyScenes(peer,book,pages,{});
  assert.equal(scenes.length,7);
- assert.deepEqual(calls.filter(([m])=>m==='SetInputSettings').map(([,d])=>d.inputUuid),book.map(e=>e.inputUuid));
+ assert.ok(!calls.some(([m])=>m==='SetInputSettings'));
 });
-test('Block Valley to Podcast reuses camera, rolls back failed load and restores screen when needed',async()=>{
- const book=[],calls=[],sceneUuid=randomUUID();
- const peer={async call(method,d){
-  calls.push({method,...d});
-  if(method==='GetSceneList')return {scenes:[{sceneUuid}]};
-  if(method==='CreateScene')return {sceneUuid};
-  if(method==='CreateInput')return {inputUuid:'browser'};
-  if(method==='CreateSceneItem')return {sceneItemId:calls.length};
-  return {};
- }};
- const voxel={url:'first',view:{width:1920,height:1080,screen:[378,277,1164,655],camera:[1566,177,290,355]},async waitForLoad(){}};
- const podcast={url:'second',view:{width:1920,height:1080,camera:[120,170,560,560]},async waitForLoad(){}};
+test('stage replacement before switching, including a persisted scene book',async()=>{
+ const {PretendPeer}=await import('./live-peer.mjs');
+ const peer=new PretendPeer();
+ let book=[];
  const run=page=>applyScenes(peer,book,new Map([['Live',page]]),{screen:'window',camera:'lens'});
+ const voxel={url:'first',view:{width:1920,height:1080,screen:[378,277,1164,655],camera:[1566,177,290,355]},async waitForLoad(){}};
  await run(voxel);
- const camera=book[0].slots.camera.sceneItemId,screen=book[0].slots.screen.sceneItemId;
+ book=structuredClone(book);
+ const live=peer.current=book[0].sceneUuid;
+ const podcast={url:'second',view:{width:1920,height:1080,camera:[120,170,560,560]},async waitForLoad(){
+  assert.equal(peer.current,live);
+  assert.equal(peer.scenes.length,2);
+  peer.requests.push('painted');
+ }};
  await assert.rejects(run({...podcast,async waitForLoad(){throw Error()}}),/look_not_loading/);
- assert.equal(calls.at(-1).inputSettings.url,'first');
- assert.equal(calls.at(-2).sceneItemTransform.positionX,1566);
- assert.ok(!calls.some(c=>c.method==='RemoveSceneItem'));
+ assert.equal(peer.current,live);assert.equal(peer.scenes.length,1);
+ assert.ok(!peer.requests.includes('SetCurrentProgramScene'));
  await run(podcast);
- assert.equal(calls.at(-1).sceneItemId,screen);
- assert.equal(calls.at(-2).sceneItemId,camera);
- assert.equal(calls.at(-2).sceneItemTransform.boundsWidth,560);
- assert.equal(book[0].slots.screen,undefined);
+ assert.equal(peer.current,book[0].sceneUuid);assert.notEqual(peer.current,live);
+ assert.ok(peer.requests.indexOf('painted')<peer.requests.indexOf('SetCurrentProgramScene'));
+ assert.ok(peer.requests.indexOf('SetCurrentProgramScene')<peer.requests.lastIndexOf('RemoveScene'));
+ assert.equal(book[0].slots.camera.box[2],560);assert.equal(book[0].slots.screen,undefined);
  await run(voxel);
- assert.equal(book.length,1);assert.equal(book[0].slots.camera.sceneItemId,camera);
+ assert.equal(book.length,1);assert.equal(peer.scenes.length,1);
  assert.equal(book[0].slots.screen.sourceUuid,'window');
- assert.ok(calls.some(c=>c.method==='SetSceneItemIndex'&&c.sceneItemIndex===0));
+ assert.ok(!peer.requests.includes('SetInputSettings'));
+});
+
+test('owner route with a pretend peer, scoped sources, private book, event-only on-air state',async t=>{
+ const {default:Fastify}=await import('fastify');
+ const {registerObs}=await import('../src/api/routes/genvr-obs.ts');
+ const {LiveControl}=await import('../src/services/live/control.ts');
+ const {PretendPeer}=await import('./live-peer.mjs');
+ const peer=new PretendPeer(),app=Fastify();t.after(()=>app.close());
+ let role='user',book=[],saved=false;
+ app.addHook('onRequest',async req=>{req.authUser={id:'review-owner',role}});
+ await registerObs(app,()=>new LiveControl({peer,read:()=>'',save:()=>{saved=true},book:async()=>book,keep:async b=>{book=structuredClone(b)},work:async()=>({design:{mode:'wide'}}),
+  pages:async()=>new Map(['Starting','Live','Guest','Break','Ending','Privacy'].map(kind=>[kind,{url:'local',view:{privacy:kind==='Privacy',camera:[0,0,50,50]},close(){},async waitForLoad(){}}]))}));
+ const call=(payload,remoteAddress='127.0.0.1')=>app.inject({method:'POST',url:'/api/genvr/obs',remoteAddress,payload});
+ assert.equal((await call({action:'status'})).statusCode,403);
+ role='owner';
+ assert.equal((await call({action:'status'},'192.0.2.1')).statusCode,403);
+ assert.equal((await call({action:'StartStream'})).statusCode,400);
+ assert.equal((await call({action:'connect'})).json().state,'needs_password');
+ const login=await call({action:'connect',password:randomUUID()});
+ assert.equal(login.json().state,'connected');assert.ok(saved);assert.equal(login.json().password,undefined);
+ const mic=login.json().sources.find(s=>s.slot==='mic').id;
+ const apply={action:'apply',id:randomUUID(),revision:1,mic};
+ assert.equal((await call({...apply,camera:mic})).statusCode,409);
+ assert.equal((await call(apply)).statusCode,200);assert.equal(book.length,6);
+ assert.equal((await call({action:'scene',scene:'Live'})).json().scene,'Live');
+ assert.equal((await call({action:'agent_scene',scene:'Guest',id:apply.id})).json().scene,'Guest');
+ assert.equal((await call({action:'operator',button:'mute'})).json().muted,true);
+ assert.equal((await call({action:'operator',button:'record'})).json().recording,true);
+ await call({action:'operator',button:'stop_record'});
+ const confirmation=(await call({action:'confirm',intent:'start'})).json().confirmation;
+ const start={action:'execute',intent:'start',confirmation};
+ assert.equal((await call(start)).json().onAir,false);
+ assert.equal((await call(start)).statusCode,409);
+ peer.emit('status','StreamStateChanged',{outputActive:true});
+ assert.equal((await call({action:'status'})).json().onAir,true);
+ assert.equal((await call({action:'operator',button:'cover'})).json().scene,'Privacy');
+ assert.equal((await call({action:'agent_scene',scene:'Live',id:apply.id})).statusCode,409);
+ peer.close();assert.equal((await call({action:'status'})).json().state,'closed');
 });

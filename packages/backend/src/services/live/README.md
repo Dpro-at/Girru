@@ -1,11 +1,19 @@
-# Local composition proof
+# GenVR Live and OBS
 
-Only a password-authenticated loopback OBS WebSocket v5 peer is supported. A browser input uses the temporary loopback overlay URL at canvas resolution. Add existing window and camera scene items below that input, scale both coordinates and bounds by the same canvas ratio, crop to fill and align top left. The transparent rounded rectangles expose those items. Only the artwork and display fields reach this page. Its URL stays fixed while fields change. Privacy must use an independent opaque scene without either source. Missing slots stay absent.
+Local development only. Use a matching Studio build with the broadcast frame acknowledgement. An older pinned runtime cannot serve these looks. A normal browser preview does not control OBS.
 
-The in-process peer checks login, refusal of missing or incorrect authentication, scene response, events and disconnect. HTTP tests check local state and geometry. No real capture, compositing in OBS, Vault operation, recording or broadcast has been verified.
+## Owner controls
 
-## Local rehearsal, unreleased
+On the computer running Girru, enable the OBS WebSocket server and authentication in Tools → WebSocket Server Settings. Apply the change and use port 4455. Keep authentication enabled even on a private network. Unlock the Vault and enter the password only in Connect OBS. The host stores it as a sealed extra after successful authentication. Never paste it into chat.
 
-The optional kit page uses the bundled HTML, JavaScript, manifest and artwork. After Studio signals ready it requests display state. A missing request within ten seconds fails with look_not_loading. A subsequent fetch failure preserves the last frame. Test the screen and camera alpha, the title and privacy in both orientations. The scene planner renews owned browser inputs by UUID when its book is supplied, and rolls back only newly created scenes on failure. Persisting the book across restarts is still pending.
+Save the Live, choose existing window, camera and microphone inputs, and approve the displayed version. The canvas must match 1920 × 1080 or 1080 × 1920. A missing video source leaves the artwork visible. The microphone control targets an existing OBS input. Verify the audio mix in OBS. Changing a look in the editor is a preview until the owner applies the saved version again.
 
-The review-only simulation in the Girru page changes preview scenes. Its audio, recording and link indicators simulate controls only. It has no password field and no real OBS adapter. Do not rely on it for safety or broadcast readiness. Vault review, restart recovery, actual source selection and operator approval remain release requirements.
+The six scenes are Starting, Live, Guest, Break, Ending and Privacy. Cover selects the opaque Privacy scene without window or camera. Microphone mute is separate. Only the owner can uncover, record, unmute, start or end the stream. Check the destination in OBS before confirming. A lost control connection does not stop output. Check OBS directly if the connection drops.
+
+## Local integration
+
+POST /api/genvr/obs accepts only the command union in control.ts from an authenticated local owner. No raw OBS commands are exposed. A start, end or removal requires a one-use confirmation bound to the intent, applied version and scene for 15 seconds. Output status follows OBS events and reconnect status. The Studio bridge offers status, approval requests, cover and explicit program scene requests. It does not expose credentials, confirmation IDs or device names.
+
+Each application builds new scenes off air. The browser decodes the background, waits for fonts, layout and frame callbacks, and acknowledges the painted view. A state request is insufficient. The host switches the current owned program only after every replacement is ready, retains the old sources during the transition and retires only owned scene UUIDs. A failed load leaves the current program untouched. The per-owner database book contains composition identifiers and geometry, never temporary addresses. Reapply after a host restart. The clock uses a common start time and recovers elapsed output time on reconnect.
+
+The isolated rehearsal uses a pretend peer and test data. It cannot certify native capture, a real broadcast, a real Vault or the OBS compositor. Review those separately before release. Platform comments and alerts are examples in the editor only.
