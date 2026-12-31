@@ -1,3 +1,4 @@
+import {warmBrowser} from './browser-frame.js';
 import {randomUUID} from 'node:crypto';
 import type {Obs} from './obs.js';
 import {transform,type Overlay} from './overlay.js';
@@ -75,19 +76,28 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
   const target=current&&fresh.find(e=>e.kind===current.kind);
   if(target){
    const transition=await peer.call('GetCurrentSceneTransition');
-   const check=await list();
-   if(check.currentProgramSceneUuid!==current.sceneUuid)throw Error('scene changed');
-   await peer.call('SetCurrentProgramScene',{sceneUuid:target.sceneUuid});
-   switched=true;
-   // OBS acknowledges the command before a fade finishes. Retain the old sources throughout.
-   const ms=Number(transition.transitionDuration);
-   await new Promise(resolve=>setTimeout(resolve,Number.isFinite(ms)&&ms>0?ms+100:500));
+   const width=pages.get(target.kind)!.view.width;
+   if(!target.inputUuid||!Number.isFinite(width)||width<=0)throw Error('missing input');
+   step='load';
+   await warmBrowser(peer,current.sceneUuid,target.inputUuid,width,async()=>{
+    step='renew';
+    const check=await list();
+    if(check.currentProgramSceneUuid!==current.sceneUuid)throw Error('scene changed');
+    await peer.call('SetCurrentProgramScene',{sceneUuid:target.sceneUuid});
+    switched=true;
+    // OBS acknowledges the command before a fade finishes. Retain the old sources throughout.
+    const ms=Number(transition.transitionDuration);
+    await new Promise(resolve=>setTimeout(resolve,Number.isFinite(ms)&&ms>0?ms+100:500));
+   });
   }
  }catch{
-  const left=await discard(fresh);
-  book.push(...left);
-  if(left.length)throw Error('rollback_incomplete');
-  throw Error(step==='load'?'look_not_loading':'obs_'+step+'_failed');
+  // A cleanup error after a successful cut must never roll back the new program.
+  if(!switched){
+   const left=await discard(fresh);
+   book.push(...left);
+   if(left.length)throw Error('rollback_incomplete');
+   throw Error(step==='load'?'look_not_loading':'obs_'+step+'_failed');
+  }
  }
  const old=book.filter(e=>pages.has(e.kind));
  for(const entry of fresh)delete entry.retired;
