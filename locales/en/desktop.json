@@ -231,5 +231,7 @@
   "myWork": "My work",
   "ownersCompany": "{name}'s company",
   "pictureOfWhatYouSee": "Picture of what you see",
-  "pickPartHint": "Click to capture this part · Esc cancels"
+  "pickPartHint": "Click to capture this part · Esc cancels",
+  "choosePicturesOrFilms": "Choose pictures or films",
+  "picturesAndFilms": "Pictures and films"
 }

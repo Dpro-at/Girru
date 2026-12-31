@@ -2,6 +2,8 @@
 require('./load.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const React = require('../node_modules/react');
 const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
 const { sections, ConversationList } = require('../src/ConversationList.tsx');
@@ -64,6 +66,14 @@ test('rows are plain names with status only when there is something', () => {
   assert.match(html, /aria-label="2 waiting for you">2</);
   assert.equal((html.match(/class="chat-row-working"/g) || []).length, 1, 'in Other chats (Running now is shown via Edit)');
   assert.doesNotMatch(html, /session-kind|<select/, 'no separate session selector or project select');
+});
+
+test('the delete question grows with its text, so Delete and Keep never sit on the next chat', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../src/styles.css'), 'utf8');
+  const row = css.indexOf('.app-shell .chat-sidebar .chat-row { block-size:32px;');
+  const question = css.indexOf('.app-shell .chat-sidebar .chat-row.confirm { block-size:auto;');
+  assert.ok(row > 0, 'chat rows have a fixed height');
+  assert.ok(question > row, 'the question comes after that rule and frees the height');
 });
 
 test('signed out: one window, the card is all there is (SIGNIN-01)', () => {

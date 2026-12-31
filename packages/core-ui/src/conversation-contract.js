@@ -278,6 +278,8 @@ function call(x) {
 /** CHAT-BUILD-01 stage 5: notices kept with a reply, and their codes. */
 const KEPT_NOTICES = ['injection', 'summarized', 'plan_limit', 'images_not_seen', 'choices', 'not_signed_in', 'run_stopped'];
 
+/** AGENT-SCHEDULE-01: news Girru wrote itself (a repeating task, a reminder, an app). */
+const NEWS_WORD = /^[a-z][a-z0-9_-]{0,63}$/;
 function part(x) {
   if (!record(x)) throw Error('protocol');
   if (x.kind === 'text') return { kind: 'text', text: str(x.text, 1000000) };
@@ -287,6 +289,8 @@ function part(x) {
   if (x.kind === 'images' && Array.isArray(x.images) && x.images.length <= REPLY_IMAGES) return { kind: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
   if (x.kind === 'voice' && typeof x.id === 'string' && VOICE_ID.test(x.id) && (x.from === 'owner' || x.from === 'agent')) return { kind: 'voice', id: x.id, seconds: Math.min(180, num(x.seconds) ?? 0), from: x.from };
   if (x.kind === 'notice' && KEPT_NOTICES.includes(x.code)) return { kind: 'notice', code: x.code, ...(typeof x.text === 'string' ? { text: x.text.slice(0, x.code === 'summarized' ? 2400 : 300) } : {}) };
+  if (x.kind === 'news' && NEWS_WORD.test(x.from) && NEWS_WORD.test(x.code)) return { kind: 'news', from: x.from, code: x.code, ...(typeof x.title === 'string' ? { title: x.title.slice(0, 200) } : {}), ...(uuid(x.chatId) ? { chatId: x.chatId } : {}),
+    ...(Array.isArray(x.posts) ? { posts: x.posts.slice(0, 60).filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id)) } : {}), ...(num(x.count) !== undefined ? { count: num(x.count) } : {}), ...(num(x.total) !== undefined ? { total: num(x.total) } : {}) };
   return null;
 }
 

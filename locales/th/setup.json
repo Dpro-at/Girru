@@ -55,7 +55,7 @@
   "install": "ติดตั้ง",
   "hideModels": "ซ่อนโมเดล",
   "chooseModel": "เลือกโมเดล",
-  "transferNote": "ไปที่ Computers บน {computer} แล้วอนุมัติการถ่ายโอน จากนั้นเปิด Computers บนอุปกรณ์นี้และเลือก Apply all",
+  "transferNote": "ไปที่ Computers บน {computer} แล้วอนุมัติการถ่ายโอน เปิด Girru บนเครื่องนั้นไว้ แล้วการตั้งค่าของคุณจะย้ายมาเอง",
   "continue": "ดำเนินการต่อ",
   "ollamaOptional": "โมเดลในเครื่อง · ไม่บังคับ",
   "checkNow": "ตรวจสอบตอนนี้",

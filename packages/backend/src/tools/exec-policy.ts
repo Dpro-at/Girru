@@ -66,6 +66,7 @@ export function isToolExecClass(tool: { name: string; execClass?: boolean }): bo
  */
 const trustedBundledTools = new WeakSet<object>();
 export function markTrustedBundledTool<T extends object>(tool: T): T { trustedBundledTools.add(tool); return tool; }
+export function isTrustedBundledTool(tool: object): boolean { return trustedBundledTools.has(tool); }
 
 /**
  * GenVR's bundled tools that its own server marks as only reading. They run without an approval; every other

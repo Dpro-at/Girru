@@ -380,6 +380,11 @@ export const agentConfigs: AgentConfigsRepository = {
     if (!(await row(id))) throw new AgentConfigError(404, NOT_FOUND);
     await sql().tx(function* () {
       const d = yield* dialect();
+      // The tools an agent got only for being the main one leave with that role (grants.ts › mainAgentGrantsStep); a set the owner saved stays.
+      const given = "granted_by = 'system:main-agent' AND agent_id <> ? AND agent_id NOT IN (SELECT agent_id FROM agent_grant_profiles WHERE source = 'owner')";
+      yield* run(`DELETE FROM mcp_grant_bindings WHERE ${given}`, id);
+      yield* run(`DELETE FROM agent_tool_grants WHERE ${given}`, id);
+      yield* run('DELETE FROM agent_always_allowed WHERE agent_id <> ? AND agent_id IN (SELECT id FROM agents_config WHERE is_primary = 1)', id);
       yield* run(`UPDATE agents_config SET is_primary = 0, updated_at = ${nowText(d)}`);
       yield* run(`UPDATE agents_config SET is_primary = 1, updated_at = ${nowText(d)} WHERE id = ?`, id);
     });

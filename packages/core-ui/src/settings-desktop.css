@@ -10,6 +10,8 @@
 .st-all-names ul{margin:4px 0 0;padding-inline-start:16px;max-block-size:160px;overflow:auto;font-size:12px}
 .st-inside-none small{color:var(--muted)}
 .settings-sidebar .dk-place>svg:last-child:not(:first-child){margin-inline-start:auto;opacity:.6}
+/* The list is narrow in a small window, so a long page name takes a second line. A very long word is split. */
+.settings-sidebar .nav-item.dk-place>.dk-place-name{white-space:normal;overflow-wrap:anywhere;hyphens:auto;hyphenate-limit-chars:16}
 @media (max-width:560px){.st-recovery-codes{grid-template-columns:1fr}}
 /* The Approvals grid inside Settings: older .page-ui table and button rules must not reach it. */
 .settings-content .perm-grid{block-size:auto;border:1px solid var(--border);border-radius:10px;overflow:hidden}

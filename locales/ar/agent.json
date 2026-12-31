@@ -646,5 +646,7 @@
   "avatarSizeHint": "اسحب لتغيير الحجم · انقر مرتين للحجم الكامل",
   "avatarFullSize": "الصورة الرمزية بالحجم الكامل",
   "builtInOrigin": "مدمج في Girru",
-  "extensionOrigin": "حدّدته الإضافة"
+  "extensionOrigin": "حدّدته الإضافة",
+  "alwaysAllowedInYourChat": "مسموح دائمًا في محادثتك",
+  "askMeAgain": "اسألني من جديد"
 }
