@@ -62,7 +62,11 @@ export class LiveControl {
  }
  close(){this.host.peer.close();for(const p of this.pages.values())p.close()}
  /** What is known now, without touching OBS. */
- now(){return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted}}
+ now(){
+  const found=this.devices.list(),names=(type:string)=>found.filter(d=>d.type===type).map(d=>d.name);
+  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,
+   ...(this.devices.ready?{devices:{screens:names('display'),cameras:names('camera'),microphones:names('mic')}}:{})};
+ }
  private status(){
   // Own OBS sources first, then the computer's devices. A chosen device shows as the device, not as Girru's source.
   const chosen=Object.fromEntries(Object.entries(this.sources).map(([slot,uuid])=>[slot,this.devices.chosen(uuid)??uuid]));

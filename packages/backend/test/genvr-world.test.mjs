@@ -112,6 +112,7 @@ test('LIVE-GIRRU-01: the chat beside a Live has the Live skill and knows the Liv
  assert.match(note,/studio_action/);assert.match(note,/OBS: not connected/);assert.doesNotMatch(note,/secret-channel/);
  const now={state:'connected',applied:id+'@3',scene:'Live',recording:false,onAir:true,muted:true};
  obsReader(who=>who==='world-owner'?now:null);note=await liveNote('world-owner',chat);assert.match(note,/in OBS, scene Live\. It is ON AIR now, not recording, microphone closed/);
+ assert.doesNotMatch(note,/Devices found/);now.devices={screens:['32G2WG8'],cameras:[],microphones:['AirPods']};assert.match(await liveNote('world-owner',chat),/screens "32G2WG8"; cameras none \(connect one/);
  now.applied='other@1';assert.match(await liveNote('world-owner',chat),/not in OBS yet/);
  now.state='server_off';assert.match(await liveNote('world-owner',chat),/WebSocket server did not answer/);obsReader(()=>null);
  // Not for other people, other places or a removed Live; a chat that has a skill keeps it.

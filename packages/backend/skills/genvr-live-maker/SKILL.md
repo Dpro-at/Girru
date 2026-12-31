@@ -1,7 +1,7 @@
 ---
 name: genvr-live-maker
 description: Choose, edit and verify Live broadcast kits in a connected local Studio. Prepare OBS with owner approval.
-version: "1.2.0"
+version: "1.3.0"
 author: "Mohamed Alarade"
 ---
 
@@ -34,6 +34,9 @@ Good example — preview the village title, shorten clipped text and ask the per
 Use live_chat with text up to 70 characters for a local sample only. For default typography send live_style changes with ink "", typeSize 0 and alignment center.
 Use live_look with kit to change the current look and keep content. Undo with live_undo. In Girru use live_template action save with name on a saved Live, list, use by id from the gallery to create a separate Live, or remove by template id.
 Use live_template action make with name, kit, optional world and ink for a new game preset. Use live_look with id for an existing template or kit for a stock look on the same stream. A look change preserves existing pictures, languages, platforms and text. Save as a template for repeat streams. Only the person can import a private file.
+
+## Screens, cameras and microphones
+Girru reads the real devices of this computer while the person has the source list open in Connect OBS. Nothing has to be made in OBS first: after the choice Girru makes its own sources and later removes only its own. The chat facts name the screens, cameras and microphones found. When one is missing, say which and the next step: connect a camera or bring an iPhone near a Mac, connect a microphone, or allow OBS to record the screen in the system settings. A new device appears by itself within a few seconds. The person chooses; a new microphone starts closed and only the person opens it.
 
 ## Switching an approved OBS program
 Use live_scene without program for previews. Only when explicitly asked to switch the applied show, use live_scene with program true and Starting, Live, Guest, Break or Ending. Privacy uses cover. Only the owner can reveal a covered program. Ask for approval again to replace the look. Keep the current program until the replacement confirms painting. A state fetch alone proves nothing. Never start, stop, record, unmute or choose devices on behalf of the owner.

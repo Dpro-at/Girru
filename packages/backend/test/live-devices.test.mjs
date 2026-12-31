@@ -30,6 +30,7 @@ test('a fresh OBS without sources still offers the real devices, and a missing c
  assert.equal((await c.run({action:'status'})).looking,true);assert.equal(peer.given.length,0,'plain status makes nothing in OBS');
  const r=await look(c);
  assert.deepEqual(names(r,'screen'),['32G2WG8','[Game] Level 1']);assert.deepEqual(names(r,'camera'),[]);assert.deepEqual(names(r,'mic'),['Default','AirPods']);
+ assert.deepEqual(c.now().devices,{screens:['32G2WG8'],cameras:[],microphones:['Default','AirPods']},'no window titles for the chat');
  // Empty probes only: disabled, nothing captured, no camera or microphone opened.
  assert.equal(peer.given.length,3);for(const g of peer.given){assert.equal(g.sceneItemEnabled,false);assert.ok(!Object.values(g.inputSettings).some(v=>['d-1','air','default',4211].includes(v)))}
  assert.equal(book().filter(e=>e.kind==='Probe').length,1);
