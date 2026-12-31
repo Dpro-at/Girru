@@ -38,12 +38,7 @@ export const GENVR_ENTRY_HASHES: readonly string[] = Object.freeze([
   '94b7b2adb1072e66a3d873f39f0596db9c8d8d4e6f5a6a86f4f2392769d089de', // preview.27
   '1843dd63ab01f8bacfe959c19f6405df6310bea9588c57dddab80a58169589a6', // preview.28
   '6b72c81d72d8b3f7ebb4959e618d1494af52d14dbd4d0947c77aa840395ec056', // preview.29
-  // Local trial builds, never released: replace all five with the released entry when the next GenVR version is pinned.
-  '5f46b059fa85dc7a3cf0e61d0d3b0ad0e9e26a10b4780d9ff04feb407e2a979d',
-  'cd8b7f6d710625e3aa6d626d8ec54b4d7c6429d7bd701b4c3e7f491c991084ea',
-  '293b97d8821554a5e795325faace0dfab77e373707680ac4a4edcba8448e9785',
-  '232021474bf1d94e61f903f75608a3fbcc555becccf0b1fbb2049c501cc407ea',
-  '6db72bf288f0ae65072ea73d4b74b4c3c954baf047f4311c1c3347f42ed321ea',
+  '06275dcadac89738681b8eacb351032bbc4f3f4f2b29f6790a39b417245298e5', // preview.31
 ]);
 /**
  * What the bundled GenVR tools may do without a question (owner decision, 2026-12-27). Anything not
