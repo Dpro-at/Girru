@@ -384,6 +384,10 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/saaranshgarg1" title="saaranshgarg1"><img src="https://avatars.githubusercontent.com/u/68538240?v=4&s=80" width="40" height="40" alt="saaranshgarg1"></a>
 <a href="https://github.com/rogervokma-stack" title="rogervokma-stack"><img src="https://avatars.githubusercontent.com/u/275432938?v=4&s=80" width="40" height="40" alt="rogervokma-stack"></a>
 <a href="https://github.com/hmphu" title="hmphu"><img src="https://avatars.githubusercontent.com/u/2835749?v=4&s=80" width="40" height="40" alt="hmphu"></a>
+<a href="https://github.com/angting-ai" title="angting-ai"><img src="https://avatars.githubusercontent.com/u/364003922?v=4&s=80" width="40" height="40" alt="angting-ai"></a>
+<a href="https://github.com/Rum-eysa" title="Rum-eysa"><img src="https://avatars.githubusercontent.com/u/122815309?v=4&s=80" width="40" height="40" alt="Rum-eysa"></a>
+<a href="https://github.com/SAVecdev" title="SAVecdev"><img src="https://avatars.githubusercontent.com/u/174074913?v=4&s=80" width="40" height="40" alt="SAVecdev"></a>
+<a href="https://github.com/swswordholy-tech" title="swswordholy-tech"><img src="https://avatars.githubusercontent.com/u/271720128?v=4&s=80" width="40" height="40" alt="swswordholy-tech"></a>
 </p>
 <!-- contributors:end -->
 
