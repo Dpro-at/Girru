@@ -402,6 +402,7 @@
   "obsVault": "Unlock the Vault first.",
   "obsNoLoad": "OBS did not load the look. Check its browser source and try again.",
   "obsCanvas": "Set the OBS canvas to 1920 × 1080 or 1080 × 1920 to match the look.",
+  "obsRevision": "This Live changed. Review the updated version and approve again.",
   "obsSave": "Save this Live first, then try again.",
   "obsFail": "OBS could not complete this request. Check the connection and try again.",
   "obsAir": "On air",

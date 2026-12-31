@@ -1,4 +1,4 @@
-import {kitDocument,program,type KitPage} from './kit-page.js';
+import {drawBarrier,kitDocument,program,type KitPage} from './kit-page.js';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 type Box=[number,number,number,number];
@@ -39,6 +39,7 @@ export async function overlay(read:()=>Overlay,kit?:KitPage){
   }
   if(route==='/')return send('text/html','<!doctype html><style>*{margin:0}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script src="draw.js"></script>');
   if(route==='/draw.js')return send('text/javascript',`
+${drawBarrier}
 const c=document.querySelector('canvas'),ctx=c.getContext('2d'),img=new Image();img.src='art';
 let reported=false;async function draw(){
  try{
@@ -50,7 +51,7 @@ let reported=false;async function draw(){
  ctx.fillStyle='white';ctx.font='bold 30px sans-serif';ctx.fillText(d.title,80,54,c.width-160);
  }
  if(!reported&&(d.privacy||img.naturalWidth)){
-  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  await afterLayout();
   reported=(await fetch('painted',{headers:{'X-Live-Frame':'drawn'}})).ok;
  }
  }catch{/* Retain the last complete frame while the loopback link recovers. */}

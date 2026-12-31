@@ -26,3 +26,30 @@ export class PretendPeer extends EventEmitter{
   return {};
  }
 }
+
+// An off-air Chromium target is hidden even in headless mode. A background
+// Playwright tab alone stays visible and would miss a suspended frame clock.
+export async function hiddenBrowser(browser,url){
+ const c=await browser.newBrowserCDPSession();
+ const {targetId}=await c.send('Target.createTarget',{url:'about:blank',hidden:true,background:true});
+ const {sessionId}=await c.send('Target.attachToTarget',{targetId,flatten:false});
+ let serial=0;
+ const pending=new Map();
+ c.on('Target.receivedMessageFromTarget',event=>{
+  if(event.sessionId!==sessionId)return;
+  const msg=JSON.parse(event.message);
+  pending.get(msg.id)?.(msg);
+  pending.delete(msg.id);
+ });
+ async function send(method,params={}){
+  const id=++serial;
+  const response=new Promise(resolve=>pending.set(id,resolve));
+  await c.send('Target.sendMessageToTarget',{sessionId,message:JSON.stringify({id,method,params})});
+  const result=await response;
+  if(result.error)throw Error(result.error.message);
+  return result.result;
+ }
+ const evaluate=async expression=>(await send('Runtime.evaluate',{expression,returnByValue:true})).result.value;
+ await send('Page.navigate',{url});
+ return {evaluate,close:async()=>{await c.send('Target.closeTarget',{targetId});await c.detach()}};
+}
