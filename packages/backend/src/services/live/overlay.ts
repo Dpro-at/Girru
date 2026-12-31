@@ -2,7 +2,7 @@ import {kitDocument,program,type KitPage} from './kit-page.js';
 import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 type Box=[number,number,number,number];
-export type Overlay={width:number;height:number;screen?:Box;camera?:Box;title:string;privacy:boolean;art:Buffer};
+export type Overlay={startedAt?:number;width:number;height:number;screen?:Box;camera?:Box;title:string;privacy:boolean;art:Buffer};
 // A topmost browser source. The two existing sources below it show only through these holes.
 export function transform([x,y,w,h]:Box,scale:number){
  return {positionX:x*scale,positionY:y*scale,alignment:5,boundsType:'OBS_BOUNDS_SCALE_OUTER',boundsWidth:w*scale,boundsHeight:h*scale,cropToBounds:true};
@@ -35,12 +35,12 @@ export async function overlay(read:()=>Overlay,kit?:KitPage){
     return send('text/html',kit.html);
    }
    if(route==='/frame.js')return send('text/javascript',kit.script);
-   if(route==='/init')return send('application/json',JSON.stringify({type:'init',outputOnly:true,broadcast:true,mode:kit.mode,lang:kit.lang,manifest:kit.manifest,feeds:['camera','screen'].filter(k=>!!read()[k as 'screen'|'camera']),scene:'Live',images:{[kit.mode]:'data:image/webp;base64,'+read().art.toString('base64')}}));
+   if(route==='/init')return send('application/json',JSON.stringify({type:'init',outputOnly:true,broadcast:true,mode:kit.mode,lang:kit.lang,manifest:kit.manifest,feeds:['camera','screen'].filter(k=>!!read()[k as 'screen'|'camera']),scene:kit.scene||'Live',design:kit.design,images:{[kit.mode]:'data:image/webp;base64,'+read().art.toString('base64')}}));
   }
   if(route==='/')return send('text/html','<!doctype html><style>*{margin:0}canvas{display:block;width:100vw;height:100vh}</style><canvas></canvas><script src="draw.js"></script>');
   if(route==='/draw.js')return send('text/javascript',`
 const c=document.querySelector('canvas'),ctx=c.getContext('2d'),img=new Image();img.src='art';
-async function draw(){
+let reported=false;async function draw(){
  try{
  const r=await fetch('state',{signal:AbortSignal.timeout(1300)});if(!r.ok)throw Error();
  const d=await r.json();c.width=d.width;c.height=d.height;ctx.fillStyle='#111827';ctx.fillRect(0,0,c.width,c.height);
@@ -49,11 +49,20 @@ async function draw(){
  for(const box of [d.screen,d.camera])if(box){ctx.save();ctx.beginPath();ctx.roundRect(...box,18);ctx.clip();ctx.clearRect(...box);ctx.restore()}
  ctx.fillStyle='white';ctx.font='bold 30px sans-serif';ctx.fillText(d.title,80,54,c.width-160);
  }
+ if(!reported&&(d.privacy||img.naturalWidth)){
+  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  reported=(await fetch('painted',{headers:{'X-Live-Frame':'drawn'}})).ok;
+ }
  }catch{/* Retain the last complete frame while the loopback link recovers. */}
  setTimeout(draw,350)
 }draw()`);
   const {art,...state}=read();
-  if(route==='/state'){loaded=true;for(const finish of pending)finish();return send('application/json',JSON.stringify(state))}
+  if(route==='/state')return send('application/json',JSON.stringify(state));
+  if(route==='/painted'&&req.headers['x-live-frame']==='drawn'){
+   loaded=true;
+   for(const finish of pending)finish();
+   return send('text/plain','ready');
+  }
   if(route==='/art')return send('image/webp',art);
   deny();
  });

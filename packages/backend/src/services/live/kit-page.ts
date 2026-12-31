@@ -1,5 +1,7 @@
 // Inputs are the bundled, digest-checked Studio files only. No filesystem paths from a design.
 export interface KitPage {
+ scene?:string;
+ design?:Record<string,unknown>;
  html:string;
  script:string;
  manifest: {id:string};
@@ -11,9 +13,9 @@ html,body,iframe{border:0;margin:0;width:100%;height:100%;overflow:hidden;displa
 body{background:#111827}iframe{visibility:hidden}
 </style><iframe sandbox="allow-scripts" title="Program"></iframe><script src="program.js"></script>`;
 export const program = `
-const frame=document.querySelector('iframe');
+let initial;const frame=document.querySelector('iframe');
 const post=m=>frame.contentWindow.postMessage({channel:'live.v4',...m},'*');
-let last='',busy=false;
+let last='',busy=false,paint=0,reported=false;
 async function update(){
  if(busy)return;
  busy=true;
@@ -23,17 +25,19 @@ async function update(){
   const raw=await response.text();
   if(raw===last)return;
   const d=JSON.parse(raw);
-  if(d.privacy){document.body.style.background='#111827';frame.style.visibility='hidden'}
-  else{
-   post({type:'design',value:{texts:{en:{title:d.title},ar:{title:d.title}},scene:'Live',hidden:['chat','goal'],shape:'Auto'}});
-   document.body.style.background='transparent';frame.style.visibility='visible';
-  }
+  post({type:'design',paint:++paint,value:{shape:'Auto',...initial.design,startedAt:d.startedAt,texts:initial.design?.texts||{en:{title:d.title},ar:{title:d.title}},scene:initial.scene||'Live',hidden:['chat','goal']}});
+  if(d.privacy){document.body.style.background='#111827';frame.style.visibility=initial.scene==='Privacy'?'visible':'hidden'}
+  else{document.body.style.background='transparent';frame.style.visibility='visible'}
   last=raw;
  }catch{}finally{busy=false}
 }
 addEventListener('message',async e=>{
  if(e.source!==frame.contentWindow||e.data?.channel!=='live.v4')return;
- if(e.data.type==='boot')post(await (await fetch('init')).json());
+ if(e.data.type==='boot')post(initial=await (await fetch('init')).json());
+ if(e.data.type==='painted'&&paint&&e.data.paint===paint&&!reported){
+  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  if(e.data.paint===paint)reported=(await fetch('painted',{headers:{'X-Live-Frame':'drawn'}})).ok;
+ }
  if(e.data.type==='ready'){await update();setInterval(update,500)}
 });
 frame.src='frame.html';`;

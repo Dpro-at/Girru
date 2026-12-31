@@ -1,13 +1,11 @@
+import {randomUUID} from 'node:crypto';
 import type {Obs} from './obs.js';
 import {transform,type Overlay} from './overlay.js';
 
 type Peer=Pick<Obs,'call'>;
 type Slot='screen'|'camera';
 type Placement={sourceUuid:string;sceneItemId:number;box:NonNullable<Overlay['camera']>};
-type Entry={sceneUuid:string;inputUuid?:string;kind:string;slots:Partial<Record<Slot,Placement>>};
-type Address={url:string;width:number;height:number;shutdown:boolean};
-// Ephemeral loopback URLs never go in the persistent scene book.
-const lastPage=new WeakMap<Entry,Address>();
+type Entry={sceneUuid:string;inputUuid?:string;kind:string;slots:Partial<Record<Slot,Placement>>;retired?:boolean};
 type Feed={screen?:string;camera?:string};
 export type SceneBook=Entry[];
 export interface ScenePage {
@@ -16,66 +14,48 @@ export interface ScenePage {
  view:Overlay;
 }
 
-// The book lives in the host, never in the browser or a model response.
-// Only UUIDs returned from our own creates are eligible for renewal or rollback.
-export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,ScenePage>,feeds:Feed){
- const {scenes}=await peer.call('GetSceneList');
+const clocks=new WeakMap<SceneBook,number>();
+
+// Never reload an input behind a visible program. Stage the complete set, including
+// during restart recovery. Acknowledgements come from the painted browser frames.
+export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,ScenePage>,feeds:Feed,keep?:(book:SceneBook)=>Promise<void>){
  const fresh:Entry[]=[];
- const undo:Array<()=>Promise<unknown>>=[];
- const commit:Array<()=>void>=[];
- const obsolete:Array<{entry:Entry;placement:Placement}>=[];
- const createFeed=async(sceneUuid:string,sourceUuid:string,box:Placement['box'],replacing:boolean)=>{
-  const {sceneItemId}=await peer.call('CreateSceneItem',{sceneUuid,sourceUuid,sceneItemEnabled:!replacing});
-  if(!Number.isInteger(sceneItemId))throw Error('missing item');
-  const item={sceneUuid,sceneItemId};
-  if(replacing){
-   undo.push(()=>peer.call('RemoveSceneItem',item));
-   await peer.call('SetSceneItemIndex',{...item,sceneItemIndex:0});
-  }
-  await peer.call('SetSceneItemTransform',{...item,sceneItemTransform:transform(box,1)});
-  if(replacing)await peer.call('SetSceneItemEnabled',{...item,sceneItemEnabled:true});
-  return {sourceUuid,sceneItemId,box:[...box] as Placement['box']};
- };
+ const first=pages.values().next().value;
+ const startedAt=first?.view.startedAt??clocks.get(book)??Date.now();
+ for(const page of pages.values())page.view.startedAt=startedAt;
+ clocks.set(book,startedAt);
+ const batch=randomUUID().slice(0,8);
+ const list=()=>peer.call('GetSceneList');
+ const exists=(r:any,e:Entry)=>r.scenes.some((s:Entry)=>s.sceneUuid===e.sceneUuid);
  let step='create';
+ const discard=async(entries:Entry[])=>{
+  const kept:Entry[]=[];
+  for(const entry of entries){
+   try{
+    const r=await list();
+    if(!exists(r,entry))continue;
+    if(r.currentProgramSceneUuid===entry.sceneUuid){kept.push(entry);continue}
+    await peer.call('RemoveScene',{sceneUuid:entry.sceneUuid});
+   }catch{kept.push(entry)}
+  }
+  return kept;
+ };
+ let switched=false;
  try{
   for(const [kind,page] of pages){
-   const address={url:page.url,width:page.view.width,height:page.view.height,shutdown:false};
-   const existing=book.find(e=>e.kind===kind&&scenes.some((s:Entry)=>s.sceneUuid===e.sceneUuid));
-   if(existing){
-    if(!existing.inputUuid)throw Error('incomplete');
-    step='renew';
-    const previous=lastPage.get(existing);
-    const update=(inputSettings:Address)=>peer.call('SetInputSettings',{inputUuid:existing.inputUuid,inputSettings,overlay:true});
-    if(previous)undo.push(()=>update(previous));
-    await update(address);
-    const slots:Entry['slots']={};
-    const sceneUuid=existing.sceneUuid;
-    for(const slot of ['screen','camera'] as const){
-     const old=existing.slots[slot],box=page.view[slot],source=feeds[slot];
-     if(!page.view.privacy&&box&&source){
-      if(old&&old.sourceUuid===source){
-       const move=(rect:Placement['box'])=>peer.call('SetSceneItemTransform',{sceneUuid,sceneItemId:old.sceneItemId,sceneItemTransform:transform(rect,1)});
-       undo.push(()=>move(old.box));
-       await move(box);
-       slots[slot]={...old,box:[...box]};
-       continue;
-      }
-      slots[slot]=await createFeed(sceneUuid,source,box,true);
-     }
-     if(old)obsolete.push({entry:existing,placement:old});
-    }
-    commit.push(()=>{existing.slots=slots;lastPage.set(existing,address)});
-    continue;
-   }
    step='create';
-   const {sceneUuid}=await peer.call('CreateScene',{sceneName:'Girru · '+kind});
+   const {sceneUuid}=await peer.call('CreateScene',{sceneName:'Girru · '+kind+' · '+batch});
    if(!sceneUuid)throw Error('missing UUID');
-   const entry:Entry={kind,sceneUuid,slots:{}};fresh.push(entry);lastPage.set(entry,address);
+   const entry:Entry={kind,sceneUuid,slots:{},retired:true};
+   fresh.push(entry);
    step='place';
    if(!page.view.privacy)for(const slot of ['screen','camera'] as const){
     const box=page.view[slot],sourceUuid=feeds[slot];
     if(!box||!sourceUuid)continue;
-    entry.slots[slot]=await createFeed(sceneUuid,sourceUuid,box,false);
+    const {sceneItemId}=await peer.call('CreateSceneItem',{sceneUuid,sourceUuid,sceneItemEnabled:false});
+    if(!Number.isInteger(sceneItemId))throw Error('missing item');
+    await peer.call('SetSceneItemTransform',{sceneUuid,sceneItemId,sceneItemTransform:transform(box,1)});
+    entry.slots[slot]={sourceUuid,sceneItemId,box};
    }
    step='browser';
    const {inputUuid}=await peer.call('CreateInput',{sceneUuid,inputName:'Girru · '+sceneUuid,inputKind:'browser_source',inputSettings:{url:page.url,width:page.view.width,height:page.view.height,shutdown:false}});
@@ -84,23 +64,37 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
   }
   step='load';
   await Promise.all([...pages.values()].map(p=>p.waitForLoad()));
-  step='cleanup';
-  for(const {entry,placement} of obsolete){
-   await peer.call('RemoveSceneItem',{sceneUuid:entry.sceneUuid,sceneItemId:placement.sceneItemId});
-   undo.push(async()=>{Object.assign(placement,await createFeed(entry.sceneUuid,placement.sourceUuid,placement.box,true))});
+  step='place';
+  for(const entry of fresh)for(const item of Object.values(entry.slots)){
+   await peer.call('SetSceneItemEnabled',{sceneUuid:entry.sceneUuid,sceneItemId:item.sceneItemId,sceneItemEnabled:true});
   }
-  for(const finish of commit)finish();
-  book.push(...fresh);
+  await keep?.([...book,...fresh]);
+  step='renew';
+  const listing=await list();
+  const current=book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid);
+  const target=current&&fresh.find(e=>e.kind===current.kind);
+  if(target){
+   const transition=await peer.call('GetCurrentSceneTransition');
+   const check=await list();
+   if(check.currentProgramSceneUuid!==current.sceneUuid)throw Error('scene changed');
+   await peer.call('SetCurrentProgramScene',{sceneUuid:target.sceneUuid});
+   switched=true;
+   // OBS acknowledges the command before a fade finishes. Retain the old sources throughout.
+   const ms=Number(transition.transitionDuration);
+   await new Promise(resolve=>setTimeout(resolve,Number.isFinite(ms)&&ms>0?ms+100:500));
+  }
  }catch{
-  let failed=false;
-  for(const revert of undo.reverse())try{await revert()}catch{failed=true}
-  const left:Entry[]=[];
-  for(const e of fresh.reverse()){
-   try{await peer.call('RemoveScene',{sceneUuid:e.sceneUuid})}
-   catch{left.push(e)}
-  }
+  const left=await discard(fresh);
   book.push(...left);
-  if(failed||left.length)throw Error('rollback_incomplete');
+  if(left.length)throw Error('rollback_incomplete');
   throw Error(step==='load'?'look_not_loading':'obs_'+step+'_failed');
  }
+ const old=book.filter(e=>pages.has(e.kind));
+ for(const entry of fresh)delete entry.retired;
+ for(const entry of old)entry.retired=true;
+ book.splice(0,book.length,...fresh,...book.filter(e=>!pages.has(e.kind)),...old);
+ await keep?.(book).catch(()=>{});
+ const retained=await discard(old);
+ book.splice(0,book.length,...book.filter(e=>!old.includes(e)),...retained);
+ return {switched,retained:retained.length};
 }
