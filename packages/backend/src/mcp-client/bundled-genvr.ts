@@ -39,6 +39,7 @@ export const GENVR_ENTRY_HASHES: readonly string[] = Object.freeze([
   '1843dd63ab01f8bacfe959c19f6405df6310bea9588c57dddab80a58169589a6', // preview.28
   '6b72c81d72d8b3f7ebb4959e618d1494af52d14dbd4d0947c77aa840395ec056', // preview.29
   '06275dcadac89738681b8eacb351032bbc4f3f4f2b29f6790a39b417245298e5', // preview.31
+  'c8acf97df2321e13084d8e0e90e03c3cdd9a663f366a46e70ebc4d476f9dce9b', // preview.32
 ]);
 /**
  * What the bundled GenVR tools may do without a question (owner decision, 2026-12-27). Anything not

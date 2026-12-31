@@ -18,7 +18,7 @@ const { runtimeUrlAllowed } = await import('../src/services/store-repo.ts');
 test.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 const sha = data => createHash('sha256').update(data).digest('hex');
 const entry = 'export const fixture = true;';
-const version = '0.3.0-preview.31';
+const version = '0.3.0-preview.32';
 function tar(files) {
   const blocks = [];
   for (const [name, body, type = '0', link = ''] of files) {
