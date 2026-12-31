@@ -4,7 +4,7 @@
  * requests of this chat that were already waiting. Everything else about Allow stays: exactly the stored
  * parameters run, once, with the rights checked again, and a request that needs a code still needs it.
  */
-import { all, sql } from '../repositories/sql-steps.js';
+import { all, one, sql } from '../repositories/sql-steps.js';
 import { ApprovalStateError, ApprovalVerificationRequiredError, approveAndRun, getApprovalDetail } from '../tools/approvals.js';
 import { canAlwaysAllow, isSensitive } from '../tools/always-allow.js';
 import { logAudit } from './audit-logger.js';
@@ -64,24 +64,27 @@ export async function approveByWord(userId: string, sessionId: string, word: App
   const left: string[] = [];
   let approved = 0;
   const note = () => left.length ? `[Girru: the owner's word did not answer these waiting requests: ${left.join('; ')}. They still wait. Tell the owner in one short sentence what is needed; do not ask for them again.]` : '';
-  if (waiting.length > 1 && !word.all) {
-    left.push(`${waiting.length} requests wait, so one word is not clear enough (the owner may write "approve all" or press Allow on each)`);
+  if (!waiting.length) return { approved, note: '' };
+  // Everything that waits in this chat counts, also an older one or one that just arrived: the card on screen may be that one.
+  const open = Math.max(waiting.length, Number((await sql().read(one<{ n: number }>("SELECT COUNT(*) AS n FROM tool_approvals WHERE user_id = ? AND session_id = ? AND status = 'pending'", userId, sessionId)))?.n ?? 0));
+  if (open > 1 && !word.all) {
+    left.push(`${open} requests wait, so one word is not clear enough (the owner may write "approve all" or press Allow on each)`);
     return { approved, note: note() };
   }
   const { createAgentToolsRegistry } = await import('../tools/index.js');
   const tools = await createAgentToolsRegistry({ workspaceDir: process.cwd() });
   for (const w of waiting) {
-    const sensitive = isSensitive(w.tool_name, w.category) || !canAlwaysAllow(tools.get(w.tool_name), {});
-    if (waiting.length > 1 && sensitive) { left.push(`${w.tool_name} (${w.id}): sensitive, so it is answered on its own: with Allow, or with the word once it is the only one waiting`); continue; }
+    const detail = await getApprovalDetail(w.id).catch(() => null);
+    if (!detail || detail.status !== 'pending' || detail.sessionId !== sessionId || detail.userId !== userId) continue;
+    // Judged with the stored parameters: the same tool can move a department or delete it.
+    const sensitive = isSensitive(w.tool_name, w.category) || !canAlwaysAllow(tools.get(w.tool_name), detail.params);
+    if (open > 1 && sensitive) { left.push(`${w.tool_name} (${w.id}): sensitive, so it is answered on its own: with Allow, or with the word once it is the only one waiting`); continue; }
     // What is sensitive (also every command, connection and unknown tool) needs the word itself, not just a yes.
     if (!word.clear && sensitive) { left.push(`${w.tool_name} (${w.id}): needs the word "approve" / "موافق" or the Allow button`); continue; }
     try {
-      const detail = await getApprovalDetail(w.id);
-      if (!detail || detail.status !== 'pending' || detail.sessionId !== sessionId || detail.userId !== userId) continue;
       if (detail.params === null || JSON.stringify(detail.params).length > READABLE) { left.push(`${w.tool_name} (${w.id}): too long to approve by word, the owner opens it and presses Allow`); continue; }
       // The card shows what is hidden or cut, and has its own button for it.
       if (detail.maskedFields.length) { left.push(`${w.tool_name} (${w.id}): part of it is hidden, the owner opens it and presses Allow`); continue; }
-      if (!word.clear && !canAlwaysAllow(tools.get(w.tool_name), detail.params)) { left.push(`${w.tool_name} (${w.id}): needs the word "approve" / "موافق" or the Allow button`); continue; }
       const { record } = await approveAndRun(w.id, userId, detail.paramsHash);
       approved++;
       logAudit({ event_type: 'data.update', event_category: 'data_modification', severity: 'warning', user_id: userId, resource_type: 'tool_approval', resource_id: w.id,

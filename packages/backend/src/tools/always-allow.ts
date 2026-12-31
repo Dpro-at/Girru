@@ -23,6 +23,7 @@ const NEVER_TOOLS: ReadonlySet<string> = new Set([
 ]);
 /** Actions of an otherwise fine tool that remove something. */
 const NEVER_ACTIONS = /(^|[_\W])(delete|remove|forget|merge|purge|erase|clear|reset|publish|send|pay|buy|purchase|transfer|install|uninstall)(?=$|[_\W])/i;
+const never = (text: string): boolean => NEVER_ACTIONS.test(text.replace(/([a-z0-9])([A-Z])/g, '$1_$2'));
 
 /** Cannot be taken back, or opens more rights: never standing, and a plain "yes" in the chat is not enough for it. */
 export const isSensitive = (toolName: string, category: string | null): boolean => NEVER_TOOLS.has(toolName) || (!!category && NEVER_CATEGORIES.has(category));
@@ -34,9 +35,11 @@ export function canAlwaysAllow(tool: Tool | undefined, params: unknown): boolean
   // A connection's tool says little about what it can undo: only GenVR's own reading and building tools may stand.
   if ((tool as { mcp?: unknown }).mcp || isMcpToolName(tool.name)) return isTrustedBuildTool(tool) || isTrustedReadTool(tool);
   if (isToolExecClass(tool)) return false;
-  if (tool.extensionId && NEVER_ACTIONS.test(tool.name)) return false;
   const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>;
-  return ![p.action, p.operation, p.op].some((a) => typeof a === 'string' && NEVER_ACTIONS.test(a));
+  const actions = [p.action, p.operation, p.op].filter((a) => a !== undefined && a !== null);
+  // An app's tool that does several things may not stand: Girru can not know which of them can be undone.
+  if (tool.extensionId) return !never(tool.name) && !actions.length;
+  return !actions.some((a) => typeof a !== 'string' || never(a));
 }
 
 /** An app's tool as it was when the owner allowed it: another app under the same name, or a changed tool, asks again. */

@@ -90,7 +90,14 @@ test('a request that just arrived, and two of one kind, are not answered by one 
   await change('a'); assert.equal((await waitingRequests(owner, chat.id, clear, said)).length, 0, 'not read yet');
   await change('b'); const two_ = await waitingNow(owner, chat.id, clear, said); assert.equal(two_.length, 2);
   assert.equal((await approveByWord(owner, chat.id, clear, two_)).approved, 0);
+  assert.equal((await approveByWord(owner, chat.id, clear, [two_[0]])).approved, 0, 'the other one counts too, even when the word can not mean it');
   assert.equal((await approveByWord(owner, chat.id, soft, [{ ...two_[0], tool_name: 'mcp__other__do_it' }])).approved, 0);
+  await q.run("UPDATE tool_approvals SET status = 'denied' WHERE status = 'pending'");
+  // The action decides: the same tool that may move a department is sensitive when it deletes one.
+  await change('c'); await run('team_department_apply', { action: 'delete', departmentId: 'synthetic', draft: {} });
+  const both = await waitingNow(owner, chat.id, clear, said); assert.equal(both.length, 2);
+  const all = await approveByWord(owner, chat.id, { clear: true, all: true }, both);
+  assert.equal(all.approved, 1); assert.match(all.note, /team_department_apply .*on its own/);
   await q.run("UPDATE tool_approvals SET status = 'denied' WHERE status = 'pending'");
 });
 
@@ -111,7 +118,8 @@ test('what cannot be taken back or opens rights is never "always"', async () => 
   assert.equal(canAlwaysAllow({ name: 'other_program', mcp: {}, execClass: true }, {}), false);
   assert.equal(canAlwaysAllow({ name: 'mcp__web__write', mcp: {} }, {}), false); assert.equal(canAlwaysAllow(markTrustedBundledTool({ name: 'mcp__genvr-local__world_delete', mcp: {} }), {}), false);
   const app = { name: 'shop_note', extensionId: 'shop', description: 'Note', input_schema: {}, execute: () => 1 };
-  assert.equal(canAlwaysAllow({ ...app, name: 'shop_send_mail' }, {}), false); assert.equal(canAlwaysAllow(app, { operation: 'delete_all' }), false); assert.equal(canAlwaysAllow(app, {}), true);
+  assert.equal(canAlwaysAllow({ ...app, name: 'shop_send_mail' }, {}), false); assert.equal(canAlwaysAllow(app, { operation: 'delete_all' }), false); assert.equal(canAlwaysAllow({ ...app, name: 'shopSendMail' }, {}), false); assert.equal(canAlwaysAllow(app, { action: 'wipe' }), false);
+  assert.equal(canAlwaysAllow(tool('team_department_apply'), { action: 'deleteAll' }), false); assert.equal(canAlwaysAllow(app, {}), true);
   await allowAlways(lead.id, app, owner); assert.equal(await isAlwaysAllowed(lead.id, app), true);
   assert.equal(await isAlwaysAllowed(lead.id, { ...app, execute: () => 2 }), false, 'a changed app tool asks again'); assert.equal(await isAlwaysAllowed(lead.id, { ...app, extensionId: 'other' }), false);
   await askAgain(lead.id, 'shop_note');
