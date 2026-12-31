@@ -5521,6 +5521,7 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-obs header{justify-content:space-between}
 .genvr-obs p{line-height:1.55}
 .genvr-obs section{margin-top:16px}
+.genvr-obs-keep{display:flex;align-items:center;justify-content:space-between;gap:12px}.genvr-obs-keep button{flex:none;display:flex;align-items:center;gap:6px}
 .genvr-obs button[aria-pressed=true]{outline:2px solid #639afb}
 .genvr-obs fieldset{padding:0;border:0;min-width:0}
 .genvr-obs label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}

@@ -1,12 +1,15 @@
 import {useState,useRef,useEffect} from 'react';
 import {tr} from './i18n';
 import {IconPick} from './IconPick';
+import {UiIcon} from './ui-icons';
 import type {SessionClient} from './session';
 import {liveRequest} from './genvr-live';
+import {UnlockSheet} from './companies';
+import {SetupSheet,useTouchId} from './VaultSection';
 const mark=<svg width="20" height="20" fill="currentColor" role="img" viewBox="0 0 24 24"><title>OBS Studio</title><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>;
 type Slot='screen'|'camera'|'mic';
 const slotIcon={screen:'device-desktop',camera:'meeting-camera',mic:'mic'} as const;
-type Report={selected?:Partial<Record<Slot,string>>;state:string;applied:string;scene:string;recording:boolean;onAir:boolean;muted:boolean;remembered?:boolean;looking?:boolean;confirmation?:string;sources:{id:string;name:string;slot:Slot;type?:'display'|'window'|'system'}[]};
+type Report={selected?:Partial<Record<Slot,string>>;state:string;applied:string;scene:string;recording:boolean;onAir:boolean;muted:boolean;remembered?:boolean;vault?:'open'|'locked'|'none';saved?:boolean;looking?:boolean;confirmation?:string;sources:{id:string;name:string;slot:Slot;type?:'display'|'window'|'system'}[]};
 type Intent='start'|'end'|'remove';
 type Request={action:string;[key:string]:unknown};
 type Props={client:SessionClient;demo:false|(()=>Promise<unknown>);id:string;bridge:{current:((action:string)=>unknown)|null};onScene:(s:string)=>void};
@@ -27,8 +30,29 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
   if(open&&editing&&id)void liveRequest(client,'GET',id).then(row=>{if(!stale)versionOf({id,name:row.name,revision:row.revision})}).catch(()=>{if(!stale)warn(tr('genvr.obsSave'))});
   return ()=>{stale=true};
  },[open,editing,id,client,refresh]);
+ const [gate,guard]=useState<'unlock'|'setup'|null>(null),[other,change]=useState(false),touch=useTouchId();
+ const typing=!report.saved||other||report.state==='wrong_password';
  const running=useRef(false);
  function panel(){show(true);if(!dialog.current?.open)dialog.current?.showModal()}
+ /** The password is typed once: a kept one connects by itself, a locked Vault is opened first. */
+ async function start(){
+  panel();
+  const now=await call({action:'status'});
+  if(now&&now.state==='closed'&&now.saved)await link();
+ }
+ async function link(){
+  const value=password.current?.value;
+  if(password.current)password.current.value='';
+  if(!value&&report.state==='needs_password'&&report.saved&&report.vault==='locked'){vaultFirst('unlock');return}
+  const next=await call({action:'connect',...(value?{password:value}:{})});
+  if(next?.state==='connected')change(false);
+ }
+ /** The Vault's own window comes alone; this one closes for it and comes back after it. */
+ function vaultFirst(kind:'unlock'|'setup'){dialog.current?.close();guard(kind)}
+ async function afterVault(){
+  guard(null);panel();
+  if(!connected)await call({action:'connect'});else await call({action:'status'});
+ }
  async function call(body:Request){
   if(running.current){if(body.action!=='status')warn(tr('genvr.obsFail'));return}
   running.current=true;
@@ -103,18 +127,21 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  },[dock,open]);
  const main=!connected?tr('genvr.obsLink'):report.onAir?tr('genvr.obsAir'):!applied?tr('genvr.obsPut'):tr('genvr.obsPanel');
  return <>
- <button className="genvr-obs-trigger" onClick={()=>{panel();void call({action:'status'})}}>{mark}{demo?tr('genvr.obsDemo'):dock?(report.onAir?tr('genvr.obsAir'):tr('genvr.obsPanel')):main}</button>
+ <button className="genvr-obs-trigger" onClick={()=>void start()}>{mark}{demo?tr('genvr.obsDemo'):dock?(report.onAir?tr('genvr.obsAir'):tr('genvr.obsPanel')):main}</button>
  <dialog ref={dialog} className={dock?"genvr-obs dock":"genvr-obs"} onClose={()=>{if(dialog.current?.open)return;show(false);confirm(null);if(password.current)password.current.value=''}}>
  <header><b>{mark} {main}</b><button aria-label={tr('genvr.obsClose')} onClick={()=>dialog.current?.close()}>×</button></header>
  {demo&&<p>{tr('genvr.obsNotice')}</p>}
  {error&&<p role="alert">{error}</p>}
- {connected&&!intent&&report.remembered===false&&<p className="fine-print" role="status">{tr('genvr.obsVault')}</p>}
+ {connected&&!intent&&report.remembered===false&&<div className="genvr-obs-keep"><p className="fine-print" role="status">{report.vault==='none'?tr('genvr.obsNoVault'):tr('genvr.obsVault')}</p>
+ {report.vault&&report.vault!=='open'&&<button onClick={()=>vaultFirst(report.vault==='none'?'setup':'unlock')}><UiIcon name="lock" size={14}/>{report.vault==='none'?tr('vault.setUp'):tr('model-providers.unlockVault')}</button>}</div>}
  <fieldset disabled={busy}>
  {!connected?<><p>{tr('genvr.obsSetup')}</p>
  {report.state==='closed'&&applied&&<p role="alert">{tr('genvr.obsDisconnect')}</p>}
- {report.state!=='closed'&&<p role="status">{report.state==='wrong_password'?tr('genvr.obsWrong'):report.state==='no_password'?tr('genvr.obsAuth'):report.state==='server_off'?tr('genvr.obsOffline'):tr('genvr.obsPassword')}</p>}
- {!demo&&<label>{tr('genvr.obsPassword')}<input type="password" autoComplete="off" maxLength={256} ref={password}/></label>}
- <button className="primary" onClick={()=>{const value=password.current?.value;if(password.current)password.current.value='';void call({action:'connect',...(value?{password:value}:{})})}}>{demo?tr('genvr.obsConnect'):tr('genvr.obsLink')}</button></>:
+ {report.state!=='closed'&&<p role="status">{report.state==='wrong_password'?tr('genvr.obsWrong'):report.state==='no_password'?tr('genvr.obsAuth'):report.state==='server_off'?tr('genvr.obsOffline'):report.saved?tr('genvr.obsKept'):tr('genvr.obsOnce')}</p>}
+ {!demo&&report.state==='closed'&&<p className="fine-print">{report.saved?tr('genvr.obsKept'):tr('genvr.obsOnce')}</p>}
+ {!demo&&typing&&<label>{tr('genvr.obsPassword')}<input type="password" autoComplete="off" maxLength={256} ref={password}/></label>}
+ <button className="primary" onClick={()=>void link()}>{demo?tr('genvr.obsConnect'):tr('genvr.obsLink')}</button>
+ {!demo&&!typing&&<button onClick={()=>change(true)}>{tr('genvr.obsOther')}</button>}</>:
  intent?<><p>{intent==='remove'?tr('genvr.obsDelete'):intent==='start'?tr('genvr.obsReady'):tr('genvr.obsEnd')}</p>
  {intent==='start'&&<p>{report.scene} · {tr('genvr.obsMic')} · {report.sources.find(i=>i.id===sources.mic)?.name||tr('genvr.obsNone')} {report.muted?'('+tr('genvr.obsMuted')+')':''}</p>}
  <button onClick={()=>confirm(null)}>{tr('genvr.obsCancel')}</button>
@@ -145,5 +172,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  </section>
  </>}
  </fieldset>
- </dialog></>
+ </dialog>
+ {gate==='unlock'&&<UnlockSheet client={client} name="OBS" onClose={()=>{guard(null);panel()}} onDone={()=>void afterVault()}/>}
+ {gate==='setup'&&<SetupSheet client={client} touchAvailable={touch.available} onDone={()=>{}} onClose={()=>void afterVault()}/>}</>
 }

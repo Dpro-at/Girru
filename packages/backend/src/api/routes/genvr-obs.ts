@@ -1,6 +1,6 @@
 import type {FastifyInstance} from 'fastify';
 import {authorizeActiveRole} from '../../auth/route-guards.js';
-import {readSealedExtra,writeSealedExtra} from '../../vault/store.js';
+import {hasSealedExtra,isUnlocked,readSealedExtra,vaultExists,writeSealedExtra} from '../../vault/store.js';
 import {q} from '../../repositories/sql-steps.js';
 import {Obs} from '../../services/live/obs.js';
 import {makePages} from '../../services/live/program.js';
@@ -22,6 +22,7 @@ function localControl(owner:string){
   save(password){
    try{writeSealedExtra('obs',JSON.stringify({owner,password}))}catch{throw Error('vault_locked')}
   },
+  vault:()=>({state:!vaultExists()?'none':isUnlocked()?'open':'locked',kept:hasSealedExtra('obs')}),
   async book(){
    await table();
    const row=await q.one<{book:string}>('SELECT book FROM genvr_obs_book WHERE user_id=?',owner);

@@ -185,3 +185,19 @@ test('changing the program during warmup cancels the planned cut and cleans the 
  assert.equal(peer.scenes.length,1);
  assert.ok(!peer.requests.includes('SetCurrentProgramScene'));
 });
+
+test('the OBS password is typed once: kept until Girru closes, then in the Vault as soon as it is open',async()=>{
+ const {LiveControl}=await import('../src/services/live/control.ts');const {PretendPeer}=await import('./live-peer.mjs');
+ let vault='none',kept='';const need=()=>{if(vault!=='open')throw Error('vault_locked')};
+ const typed=randomUUID(),host=()=>({peer:new PretendPeer(),read:()=>{need();return kept},save:p=>{need();kept=p},vault:()=>({state:vault,kept:!!kept}),book:async()=>[],keep:async()=>{},work:async()=>{throw Error()},pages:async()=>new Map()});
+ const asks=[],one=host(),connect=one.peer.connect.bind(one.peer);one.peer.connect=async p=>{asks.push(p);return connect(p)};
+ const control=new LiveControl(one),first=await control.run({action:'connect',password:typed});
+ assert.deepEqual([first.state,first.vault,first.saved,first.remembered],['connected','none',true,false]);
+ one.peer.emit('lost');assert.equal((await control.run({action:'status'})).state,'closed');
+ assert.equal((await control.run({action:'connect'})).state,'connected');assert.deepEqual(asks,[typed,typed]);assert.equal(kept,'');
+ vault='open';const after=await control.run({action:'status'});assert.equal(after.remembered,true);assert.equal(kept,typed);assert.ok(!JSON.stringify(after).includes(typed));control.close();
+ vault='locked';const next=new LiveControl(host()),shut=await next.run({action:'connect'});assert.deepEqual([shut.state,shut.saved,shut.vault],['needs_password',true,'locked']);
+ vault='open';assert.equal((await next.run({action:'connect'})).state,'connected');next.close();
+ const wrong=host();wrong.peer.connect=async()=>{throw Error('authentication')};
+ const bad=new LiveControl(wrong);assert.equal((await bad.run({action:'connect',password:'old'})).state,'wrong_password');assert.equal(kept,typed);bad.close();
+});

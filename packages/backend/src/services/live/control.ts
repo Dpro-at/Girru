@@ -20,6 +20,7 @@ export type Host={
  peer:Obs;
  read:()=>string;
  save:(password:string)=>void;
+ vault?:()=>{state:'open'|'locked'|'none';kept:boolean};
  book:()=>Promise<SceneBook>;
  keep:(book:SceneBook)=>Promise<void>;
  work:(id:string,revision:number)=>Promise<Work>;
@@ -45,6 +46,8 @@ export class LiveControl {
  private current='';
  private busy=false;
  private remembered=true;
+ /** Typed or read once, then OBS stays ready until Girru closes. Never in an answer, a log or a file. */
+ private held='';
  private confirmation?:{id:string;until:number;intent:string;version:string;scene:string};
  private devices:Devices;
  constructor(private host:Host){
@@ -69,9 +72,13 @@ export class LiveControl {
    ...(this.devices.ready?{devices:{screens:names('display'),cameras:names('camera'),microphones:names('mic')}}:{})};
  }
  private status(){
+  // Typed while the Vault was locked or missing: kept there as soon as it is open.
+  if(this.held&&!this.remembered&&this.state==='connected'&&this.host.vault?.().state==='open')try{this.host.save(this.held);this.remembered=true}catch{/* tried again with the next status */}
+  const vault=this.host.vault?.();
   // Own OBS sources first, then the computer's devices. A chosen device shows as the device, not as Girru's source.
   const chosen=Object.fromEntries(Object.entries(this.sources).map(([slot,uuid])=>[slot,this.devices.chosen(uuid)??uuid]));
   return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,
+   ...(vault?{vault:vault.state,saved:!!this.held||vault.kept}:{}),
    selected:chosen,looking:this.state==='connected'&&!this.devices.ready,
    sources:[...this.inputs.map(i=>({id:i.inputUuid,name:i.inputName.slice(0,120),slot:this.slot(i)})),...this.devices.list()]};
  }
@@ -99,14 +106,16 @@ export class LiveControl {
    if(c.action==='connect'){
     if(this.state==='connected')return this.status();
     // A locked Vault never blocks OBS: the owner types the password, and it is only not remembered.
-    let password=c.password||'';
+    let password=c.password||this.held;
     if(!password)try{password=this.host.read()}catch{this.remembered=false}
     if(!password){this.state='needs_password';return this.status()}
     try{await peer.connect(password)}catch(error){
      const cause=(error as Error).message;
+     if(cause==='authentication')this.held='';
      this.state=cause==='authentication'?'wrong_password':cause==='password-required'?'no_password':'server_off';
      return this.status();
     }
+    this.held=password;
     try{
      if(c.password)try{this.host.save(password);this.remembered=true}catch{this.remembered=false}
      if(!this.book.length)this.book=await this.host.book();

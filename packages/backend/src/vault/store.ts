@@ -576,6 +576,8 @@ export function writeSealedExtra(which: 'identity' | 'people' | 'obs', plain: st
   v[which] = seal(o.vk, plain, { purpose: `vault.${which}`, context: [o.vaultId] });
   writeVault(v);
 }
+/** Whether something is kept there, also while the Vault is locked. Never what it is. */
+export function hasSealedExtra(which: 'identity' | 'people' | 'obs'): boolean { try { return !!readVault()?.[which]; } catch { return false; } }
 export const vaultIdNow = () => need().vaultId;
 
 // ------------------------------------------------------------------------- use log
