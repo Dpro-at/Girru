@@ -106,6 +106,18 @@
   "stillCannotStart": "It still cannot start. Fix the reason shown, then try again.",
   "worksOnItsOwn": "This computer works on its own.",
   "linkIsOptional": "Link it to your account only if you want to add your other computers and people by their ID.",
-  "linkThisComputer": "Link to your account…",
-  "notNow": "Not now"
+  "linkThisComputer": "Continue with Google",
+  "notNow": "Not now",
+  "waiting": "waiting",
+  "takesLonger": "This takes longer than usual. Girru keeps trying by itself.",
+  "notReadyYet": "Your computers are not ready yet",
+  "notReadyText": "You are signed in, but the link between your computers did not start. Girru keeps trying by itself.",
+  "couldNotConnect": "Girru could not connect to your account",
+  "couldNotConnectText": "Check your internet connection. Girru keeps trying by itself.",
+  "youAreSignedOut": "You are signed out",
+  "signedOutText": "Sign in again to see your computers and people. Your ID stays the same.",
+  "signInAgain": "Sign in with Google",
+  "chooseWorkspace": "Choose a workspace",
+  "chooseWorkspaceText": "Your account was recovered. Choose the workspace this computer uses, then your computers come back.",
+  "settingsAccount": "Settings › Account"
 }

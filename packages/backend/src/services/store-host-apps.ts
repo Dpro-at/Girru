@@ -4,7 +4,7 @@ import type Database from 'better-sqlite3';
 import {dbDriver} from '../db/pg/config.js';
 import {installedAppDir} from '../config/backend-root.js';import {getDatabase} from '../db/index.js';
 import {reviewedChannelReceipt} from './channel-runtime.js';import {readRegularFile} from './read-regular-file.js';import {parseRuntimePackages} from './store-package-runtime.js';
-export const STORE_HOST_APPS=['call-center','trading','browser'] as const;
+export const STORE_HOST_APPS=['call-center','trading','browser','content-planner'] as const;
 export type StoreHostApp=typeof STORE_HOST_APPS[number];
 const retired=new Set<StoreHostApp>(),started=new Map<StoreHostApp,string>();
 export function markStoreHostStarted(id:StoreHostApp){const root=storeHostRoot(id);if(root)started.set(id,root);}

@@ -229,6 +229,12 @@ test('source boundary: only injected session transport may network; no browser s
       assert.deepEqual([...new Set(source.match(/https?:\/\/[^']+/g))].sort(), ['http://purl.oclc.org/ooxml/officeDocument/relationships', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships']);
       source = source.replace(/https?:\/\/[^']+/g, 'xml-namespace');
     }
+    if (['ContentPlannerPlaces.tsx', 'ContentPlannerPost.tsx', 'content-planner-data.ts'].includes(name)) {
+      // Content Planner: the start of an address the owner types or pastes; links open by the owner's click, requests use the injected transport.
+      assert.doesNotMatch(source, /\bfetch\b/, name);
+      assert.doesNotMatch(source, /https?:\/\/[^'"]/, name);
+      source = source.replace(/https?:\/\//g, 'owner-entered-address');
+    }
     if (name === 'entry-client.ts') assertEntryBinding(source);
     else if (name !== 'session.ts') assert.doesNotMatch(codeWithoutComments(source), /\bfetch\b|https?:\/\//, name);
     else { assert.match(source, /fetcher: typeof fetch/); assert.doesNotMatch(source, /\bfetch\s*\(/); }

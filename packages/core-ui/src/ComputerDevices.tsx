@@ -5,12 +5,13 @@ import { UiIcon } from './ui-icons';
 import { tr } from './i18n';
 const Computers = createContext<ComputerOverview | null>(null);
 /** The answer when this installation has no computer account yet. */
+export const COMPUTERS_CHANGED = 'girru:computers-changed';
 const NOT_SET_UP: ComputerOverview = { testOnly: false, configured: false, productionEnrollment: { enabled: false, reason: 'not_set_up' }, self: null, devices: [], attempts: [], dispatchOptions: [] };
 export function ComputerDevicesProvider({ client, enabled, children }: {
     client: SessionClient;
     enabled: boolean;
     children: ReactNode;
-}) { const [view, setView] = useState<ComputerOverview | null>(null); useEffect(() => { if (!enabled) {
+}) { /* The account just connected or started: read again now instead of at the next slow turn. */ const [turn, setTurn] = useState(0); useEffect(() => { const again = () => setTurn(n => n + 1); window.addEventListener(COMPUTERS_CHANGED, again); return () => window.removeEventListener(COMPUTERS_CHANGED, again); }, []); const [view, setView] = useState<ComputerOverview | null>(null); useEffect(() => { if (!enabled) {
     setView(null);
     return;
 } let current = true; let timer: ReturnType<typeof setInterval> | undefined; let slowNow = false; const load = async () => { try {
@@ -27,7 +28,7 @@ export function ComputerDevicesProvider({ client, enabled, children }: {
 catch {
     if (current)
         setView(null);
-} }; void load(); timer = setInterval(() => void load(), 2000); return () => { current = false; clearInterval(timer); }; }, [client, enabled]); return <Computers.Provider value={view}>{children}</Computers.Provider>; }
+} }; void load(); timer = setInterval(() => void load(), 2000); return () => { current = false; clearInterval(timer); }; }, [client, enabled, turn]); return <Computers.Provider value={view}>{children}</Computers.Provider>; }
 export function ComputerExecutionBadge({ sessionId, runId,cardId }: {
     sessionId?: string | null;cardId?:string|null;
     runId?: string | null;

@@ -15,7 +15,7 @@ import { tr } from './i18n';
 
 export type BotMark = 'main' | 'head' | 'member';
 export type BotAgent = Readonly<{ id: string; name: string; department: string | null; departmentId: string | null; mark: BotMark; pinned: boolean; hidden: boolean;
-  chat: Readonly<{ id: string; preview: string; updatedAt: string; running?: true; waiting?: number }> | null }>;
+  chat: Readonly<{ id: string; title?: string | null; preview: string; updatedAt: string; running?: true; waiting?: number }> | null }>;
 export type BotDepartment = Readonly<{ id: string; name: string; headId: string | null }>;
 export type BotData = Readonly<{ agents: readonly BotAgent[]; departments: readonly BotDepartment[] }>;
 
@@ -134,7 +134,7 @@ export function BotList({ controller, client, onOpen, onOpenAgent, onHire }: { c
   const row = (a: BotAgent) => {
     const role = a.mark === 'main' ? tr('bot-list.mainAgent') : a.mark === 'head' ? tr('bot-list.headOf', { department: a.department ?? '' }) : a.department ?? tr('bot-list.noDepartment');
     // The chip names the role and the group or filter names the department, so the line shows only the chat.
-    const line = a.chat?.preview || tr('bot-list.noMessagesYet');
+    const line = a.chat?.preview || a.chat?.title || tr('bot-list.noMessagesYet');
     return <button key={a.id} type="button" className="bot-row" data-name={a.name} data-hidden={a.hidden || undefined} aria-current={a.id === selected ? 'true' : undefined}
       title={`${a.name} · ${role}`} onClick={e => open(a, e.altKey)} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(a))} onKeyDown={e => rowKey(e, a)}>
       <span className="bot-face"><AgentFace name={a.name} agentId={a.id} size={24}/>
@@ -157,9 +157,9 @@ export function BotList({ controller, client, onOpen, onOpenAgent, onHire }: { c
   const head = <div className="chat-list-head bot-head">
     <span className="chat-list-title">{tr('bot-list.bots')}</span>
     {filter
-      ? <span className="bot-filter is-on"><button type="button" data-popover-anchor className="bot-filter-name" title={tr('bot-list.changeDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name={filter === NONE ? 'inbox' : departmentIcon(filterName)} size={12}/>{filterName}</button>
+      ? <span className="bot-filter is-on"><button type="button" data-popover-anchor className="bot-filter-name" title={tr('bot-list.changeDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name={filter === NONE ? 'inbox' : departmentIcon(filterName)} size={12}/><span>{filterName}</span></button>
           <button type="button" className="bot-filter-clear" aria-label={tr('bot-list.showAllDepartments')} title={tr('bot-list.showAllDepartments')} onClick={() => setFilter('')}><UiIcon name="close" size={10}/></button></span>
-      : <button type="button" data-popover-anchor className="bot-filter" aria-expanded={filterOpen} title={tr('bot-list.showOneDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name="filter" size={11}/>{tr('bot-list.allDepartments')}<UiIcon name="chevron-down" size={10}/></button>}
+      : <button type="button" data-popover-anchor className="bot-filter" aria-expanded={filterOpen} title={tr('bot-list.showOneDepartment')} onClick={() => setFilterOpen(v => !v)}><UiIcon name="filter" size={11}/><span>{tr('bot-list.allDepartments')}</span><UiIcon name="chevron-down" size={10}/></button>}
     <Popover open={filterOpen} onClose={() => setFilterOpen(false)} label={tr('bot-list.departments')}>
       <div className="bot-filter-menu" role="menu">
         <button type="button" role="menuitemradio" aria-checked={!filter} onClick={() => { setFilter(''); setFilterOpen(false); }}><UiIcon name="users" size={13}/><span>{tr('bot-list.allDepartments')}</span>{!filter && <UiIcon name="check" size={12}/>}</button>

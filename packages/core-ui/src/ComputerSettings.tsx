@@ -69,7 +69,7 @@ export function ComputerAccountPart({client}: {client: SessionClient}) {
 function NotReadyYet({account}: {account: ReturnType<typeof useAccountStatus>}) {
   const self = account?.view?.devices?.find(d => d.id === account?.view?.deviceId);
   const [title, text] = account === undefined ? [tr('computer.reading'), '']
-    : account === null ? [tr('computer.accountCantBeReached'), tr('computer.checkTheInternetConnection')]
+    : account === null || !account.connected && account.reconnect === 'failed' ? [tr('computer.accountCantBeReached'), tr('computer.checkTheInternetConnection')]
     : !account.connected ? [tr('computer.notInYourAccountYet'), tr('computer.openComputersToAddIt')]
     : account.view?.deviceStatus === 'pending' ? [tr('computer.isWaitingToBeAdded', { name: self?.label ?? tr('computer.thisComputerTitle') }), tr('computer.openComputersToFinishAdding')]
     : [tr('computer.gettingYourComputersReady'), tr('computer.thisTakesAFewSeconds')];
@@ -81,7 +81,7 @@ function AccountSafety({client}: {client: SessionClient}) {
   const status = useAccountStatus(client);
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState(false);
-  if (!status?.connected) return <p className="fine-print">{status === null ? tr('computer.yourDproAccountCanT') : tr('computer.notSignedInToYour')}</p>;
+  if (!status?.connected) return <p className="fine-print">{status === null || status?.reconnect === 'failed' ? tr('computer.yourDproAccountCanT') : tr('computer.notSignedInToYour')}</p>;
   const self = status.view?.devices?.find(d => d.id === status.view?.deviceId);
   const email = client.getSnapshot().user?.email;
   return <section className="cp-block">
