@@ -6,7 +6,10 @@ import type {SessionClient} from './session';
 import {liveRequest} from './genvr-live';
 import {UnlockSheet} from './companies';
 import {SetupSheet,useTouchId} from './VaultSection';
-const mark=<svg width="20" height="20" fill="currentColor" role="img" viewBox="0 0 24 24"><title>OBS Studio</title><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>;
+const program='OBS Studio';
+// Device and window names keep their own order inside an Arabic page.
+const apart=(name:string)=>`\u2068${name}\u2069`;
+const mark=<svg width="20" height="20" fill="currentColor" role="img" viewBox="0 0 24 24"><title>{program}</title><path d="M12,24C5.383,24,0,18.617,0,12S5.383,0,12,0s12,5.383,12,12S18.617,24,12,24z M12,1.109 C5.995,1.109,1.11,5.995,1.11,12C1.11,18.005,5.995,22.89,12,22.89S22.89,18.005,22.89,12C22.89,5.995,18.005,1.109,12,1.109z M6.182,5.99c0.352-1.698,1.503-3.229,3.05-3.996c-0.269,0.273-0.595,0.483-0.844,0.78c-1.02,1.1-1.48,2.692-1.199,4.156 c0.355,2.235,2.455,4.06,4.732,4.028c1.765,0.079,3.485-0.937,4.348-2.468c1.848,0.063,3.645,1.017,4.7,2.548 c0.54,0.799,0.962,1.736,0.991,2.711c-0.342-1.295-1.202-2.446-2.375-3.095c-1.135-0.639-2.529-0.802-3.772-0.425 c-1.56,0.448-2.849,1.723-3.293,3.293c-0.377,1.25-0.216,2.628,0.377,3.772c-0.825,1.429-2.315,2.449-3.932,2.756 c-1.244,0.261-2.551,0.059-3.709-0.464c1.036,0.302,2.161,0.355,3.191-0.011c1.381-0.457,2.522-1.567,3.024-2.935 c0.556-1.49,0.345-3.261-0.591-4.54c-0.7-1.007-1.803-1.717-3.002-1.969c-0.38-0.068-0.764-0.098-1.148-0.134 c-0.611-1.231-0.834-2.66-0.528-3.996L6.182,5.99z"/></svg>;
 type Slot='screen'|'camera'|'mic';
 const slotIcon={screen:'device-desktop',camera:'meeting-camera',mic:'mic'} as const;
 type Found={id:string;name:string;slot:Slot;type?:'display'|'window'|'system';gone?:boolean};
@@ -18,7 +21,7 @@ function OnAir({onAir,since}:{onAir:boolean;since?:number}){
  const s=Math.max(0,Math.floor((now-(since??now))/1000)),two=(n:number)=>String(n).padStart(2,'0');
  return <span className={onAir?'live-sign on-air':'live-sign'} title={tr(onAir?'genvr.obsOnAirHint':'genvr.obsRecHint')}><UiIcon name={onAir?'broadcast':'record'} size={15}/><b>{tr(onAir?'genvr.obsLive':'genvr.obsRecBadge')}</b><time dir="ltr">{`${s>=3600?Math.floor(s/3600)+':':''}${two(Math.floor(s/60)%60)}:${two(s%60)}`}</time></span>;
 }
-type Report={preview?:boolean;others?:{id:string;name:string;mic:boolean;on:boolean}[];selected?:Picks&{shown?:string[]};since?:number;sound?:boolean;state:string;applied:string;scene:string;recording:boolean;onAir:boolean;muted:boolean;remembered?:boolean;vault?:'open'|'locked'|'none';saved?:boolean;looking?:boolean;confirmation?:string;sources:Found[]};
+type Report={preview?:boolean;/** A saved look viewers do not see yet. */newer?:number;others?:{id:string;name:string;mic:boolean;on:boolean}[];selected?:Picks&{shown?:string[]};since?:number;sound?:boolean;state:string;applied:string;scene:string;recording:boolean;onAir:boolean;muted:boolean;remembered?:boolean;vault?:'open'|'locked'|'none';saved?:boolean;looking?:boolean;confirmation?:string;sources:Found[]};
 const sceneIcon={Starting:'hourglass',Live:'broadcast',Guest:'users',Break:'pause',Ending:'flag'} as const;
 type Intent='start'|'end'|'remove'|'record';
 type Request={action:string;[key:string]:unknown};
@@ -43,7 +46,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  },[open,editing,id,client,refresh]);
  const [gate,guard]=useState<'unlock'|'setup'|null>(null),[other,change]=useState(false),touch=useTouchId();
  const typing=!report.saved||other||report.state==='wrong_password';
- const running=useRef(false);
+ const running=useRef(false),reading=useRef<Promise<unknown>|undefined>(undefined);
  function panel(){show(true);if(!dialog.current?.open)dialog.current?.showModal()}
  /** The password is typed once: a kept one connects by itself, a locked Vault is opened first. */
  async function start(){
@@ -65,9 +68,13 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
   if(!connected)await call({action:'connect'});else await call({action:'status'});
  }
  async function call(body:Request){
-  if(running.current){if(body.action!=='status')warn(tr('genvr.obsFail'));return}
-  running.current=true;
   const poll=body.action==='status';
+  // A press never gets lost because the page is just reading the state.
+  if(!poll&&reading.current)await reading.current;
+  if(running.current){if(!poll)warn(tr('genvr.obsFail'));return}
+  running.current=true;
+  let read=()=>{};
+  if(poll)reading.current=new Promise<void>(done=>{read=done});
   if(!poll){wait(true);warn('')}
   try{
    const r=await client.request({method:'POST',path:'/api/genvr/obs',body} as never);
@@ -78,7 +85,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
      warn(tr('genvr.obsRevision'));
      return;
     }
-    if(!poll)warn(reason==='stream_unsure'?tr('genvr.obsUnsure'):reason==='sound_not_covered'?tr('genvr.obsSoundLeft'):reason==='stream_not_started'?tr('genvr.obsNotStarted'):reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):tr('genvr.obsFail'));
+    if(!poll)warn(reason==='stream_unsure'?tr('genvr.obsUnsure'):reason==='sound_not_covered'?tr('genvr.obsSoundLeft'):reason==='stream_not_started'?tr('genvr.obsNotStarted'):reason==='vault_locked'?tr('genvr.obsVault'):reason==='look_not_loading'?tr('genvr.obsNoLoad'):reason==='canvas_size'?tr('genvr.obsCanvas'):reason==='version_changed'?tr('genvr.obsSave'):reason==='choose_scene'&&covered?tr('genvr.obsCovered'):tr('genvr.obsFail'));
     return;
    }
    const next=r.body as Report;
@@ -89,7 +96,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
    if(body.action==='operator'&&body.button==='cover')onScene('Privacy');
    return next;
   }catch{warn(tr('genvr.obsFail'))}
-  finally{running.current=false;if(!poll)wait(false)}
+  finally{running.current=false;if(poll){reading.current=undefined;read()}else wait(false)}
  }
  useEffect(()=>{
   if(!open&&!connected)return;
@@ -101,21 +108,21 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  },[open,connected,editing,client]);
  useEffect(()=>{
   bridge.current=async action=>{
-   if(action==='status'){const r=await call({action});if(!r)throw Error();return {state:r.state,applied:!!r.applied,onAir:r.onAir,covered:r.scene==='Privacy',recording:r.recording,microphone:r.selected?.mic?(r.muted?'closed':'open'):'none',otherSounds:r.others?.filter(o=>o.on).length??0,screens:(r.selected?.screens??[]).map((s,i)=>({place:i+1,name:(d=>d?.type==='display'?d.name:`${d?.type==='window'?'window':'source'} ${i+1}`)(r.sources.find(x=>x.id===s)),shown:!!r.selected?.shown?.includes(s)})),simulation:!!demo}}
+   if(action==='status'){const r=await call({action});if(!r)throw Error();return {state:r.state,applied:!!r.applied,onAir:r.onAir,covered:r.scene==='Privacy',recording:r.recording,microphone:r.selected?.mic?(r.muted?'closed':'open'):'none',newLook:!!r.newer,otherSounds:r.others?.filter(o=>o.on).length??0,screens:(r.selected?.screens??[]).map((s,i)=>({place:i+1,name:(d=>d?.type==='display'?d.name:`${d?.type==='window'?'window':'source'} ${i+1}`)(r.sources.find(x=>x.id===s)),shown:!!r.selected?.shown?.includes(s)})),simulation:!!demo}}
    if(typeof action==='string'&&/^show:[1-6](,[1-6])?$/.test(action)){
     const screens=action.slice(5).split(',').map(n=>report.selected?.screens?.[Number(n)-1]);
-    if(!id||screens.some(s=>!s)||!await call({action:'agent_show',id,screens}))throw Error();
+    if(!id||screens.some(s=>!s)||!await call({action:'agent_show',id,screens}))throw Error(covered?'covered':'');
     return {requested:true};
    }
    if(typeof action==='string'&&/^program:(Starting|Live|Guest|Break|Ending)$/.test(action)){
     const scene=action.slice(8);
-    if(!id||!await call({action:'agent_scene',scene,id}))throw Error();
+    if(!id||!await call({action:'agent_scene',scene,id}))throw Error(covered?'covered':'');
     onScene(scene);
     return {requested:true};
    }
    if(action==='cover'){if(!await call({action:'operator',button:'cover'}))throw Error();return {requested:true}}
    if(action!=='ask_apply'&&action!=='ask_remove')throw Error();
-   configure(action==='ask_apply');panel();
+   configure(action==='ask_apply'&&!(applied&&report.newer));panel();
    if(action==='ask_remove'&&applied)await ask('remove');
    return {state:'pending_approval'};
   };
@@ -150,12 +157,12 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  const silent=active&&!!report.selected?.mic&&report.muted&&!covered&&!silentOk&&!report.others?.some(o=>o.mic&&o.on);
  const list=sources.screens??[],of=(v:string)=>report.sources.find(s=>s.id===v);
  const iconOf=(s?:Found)=>s?.type==='window'?'window' as const:'device-desktop' as const;
- const nameOf=(s?:Found)=>s?.type==='system'?tr('genvr.obsSystem'):s?.name||tr('genvr.obsGone');
+ const nameOf=(s?:Found)=>s?.type==='system'?tr('genvr.obsSystem'):s?.name?apart(s.name):tr('genvr.obsGone');
  const live=report.selected?.screens??[],shown=report.selected?.shown??[];
  /** One picture, or its neighbour beside it. */
  const pair=shown.length>1?shown:live.length>1?[shown[0]??live[0],live.find(v=>v!==(shown[0]??live[0]))!]:[];
  const say=(icon:Parameters<typeof UiIcon>[0]['name'],title:string,hint:string,warnIt=false,action?:React.ReactNode)=><div className={warnIt?'genvr-obs-row warn':'genvr-obs-row'} key={title+hint}><UiIcon name={icon} size={17}/><span><b>{title}</b><small>{hint}</small></span>{action??<UiIcon name={warnIt?'alert':'check'} size={15}/>}</div>;
- const heard=(o:{id:string;name:string;mic:boolean;on:boolean})=><button key={o.id} className="genvr-obs-sound" role="switch" disabled={covered} aria-checked={o.on} onClick={()=>void call({action:'other',id:o.id,on:!o.on})}><UiIcon name={o.mic?'mic':'speaker'} size={16}/><span>{o.name}<small>{tr('genvr.obsEverywhere')}</small></span><i/></button>;
+ const heard=(o:{id:string;name:string;mic:boolean;on:boolean})=><button key={o.id} className="genvr-obs-sound" role="switch" disabled={covered} aria-checked={o.on} onClick={()=>void call({action:'other',id:o.id,on:!o.on})}><UiIcon name={o.mic?'mic':'speaker'} size={16}/><span>{apart(o.name)}<small>{tr('genvr.obsEverywhere')}</small></span><i/></button>;
  /** What viewers will see and hear, said before anything starts. */
  const picked=report.selected,cam=picked?.camera?of(picked.camera):undefined,mike=picked?.mic?of(picked.mic):undefined;
  const check=<div className="genvr-obs-check">
@@ -199,14 +206,16 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  {!report.sources.some(s=>s.slot==='screen')&&!demo&&<small>{tr(report.looking?'genvr.obsLooking':'genvr.obsNoScreen')}</small>}
  {(['camera','mic'] as const).map(slot=><label key={slot}><span className="genvr-obs-name"><UiIcon name={slotIcon[slot]} size={17}/>{slot==='camera'?tr('genvr.obsCam'):tr('genvr.obsMic')}</span>
  <IconPick label={slot==='camera'?tr('genvr.obsCam'):tr('genvr.obsMic')} value={sources[slot]||''} onPick={v=>choose({...sources,[slot]:v||undefined})}
-  options={[{value:'',name:tr('genvr.obsNone'),icon:'close'},...report.sources.filter(s=>s.slot===slot).map(s=>({value:s.id,name:s.gone?`${s.name} · ${tr('genvr.obsGone')}`:s.name,icon:slotIcon[slot]}))]}/>
+  options={[{value:'',name:tr('genvr.obsNone'),icon:'close'},...report.sources.filter(s=>s.slot===slot).map(s=>({value:s.id,name:s.gone?`${apart(s.name)} · ${tr('genvr.obsGone')}`:apart(s.name),icon:slotIcon[slot]}))]}/>
  {!report.sources.some(s=>s.slot===slot)&&!demo&&<small>{report.looking?tr('genvr.obsLooking'):tr(slot==='camera'?'genvr.obsNoCam':'genvr.obsNoMic')}</small>}</label>)}
  {!demo&&sources.mic&&<p className="fine-print">{tr('genvr.obsMicClosed')}</p>}
  <p>{version?version.name+' · v'+version.revision:tr('genvr.obsSave')}</p>
- <p className="fine-print">Starting · Live · Guest · Break · Ending · Privacy</p>
+ <p className="fine-print">{[...Object.keys(sceneIcon),'Privacy'].join(' · ')}</p>
  <button className="primary" disabled={!version||version.id!==id} onClick={()=>void apply()}><UiIcon name="arrow-up" size={15}/>{demo?tr('genvr.obsApply'):tr('genvr.obsPut')}</button>
  {applied&&<button onClick={()=>configure(false)}><UiIcon name="close" size={15}/>{tr('genvr.obsCancel')}</button>}</>:
  <>
+ {report.newer&&<div className="genvr-obs-keep"><p role="status">{tr('genvr.obsOldLook')}</p>
+ <button onClick={()=>void call({action:'update',id:report.applied.split('@')[0],revision:report.newer})}><UiIcon name="arrow-up" size={15}/>{tr('genvr.obsNewLook')}</button></div>}
  <h3 aria-live="polite">{report.scene||tr('genvr.obsChoose')}</h3>
  {live.length>0&&<><h4>{tr('genvr.obsShown')}</h4><div className="genvr-obs-shown">
  {live.map(v=>{const s=of(v),on=shown.length===1&&shown[0]===v;return <button key={v} aria-pressed={on} disabled={covered} onClick={()=>void call({action:'show',screens:[v]})}><UiIcon name={iconOf(s)} size={16}/><span>{nameOf(s)}{s?.gone&&<small>{tr('genvr.obsGone')}</small>}</span>{on&&<UiIcon name="check" size={14}/>}</button>})}

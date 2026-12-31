@@ -229,9 +229,10 @@ test('OBS controls only accept named actions and return bounded display fields',
  const route='/api/genvr/obs',id=crypto.randomUUID();
  for(const gate of [allowedGenVR,allowed,allowedRequest]){
   assert.equal(gate('POST',route,{action:'apply',id,revision:1,mic:id}),true);
+  assert.equal(gate('POST',route,{action:'update',id,revision:2}),true);assert.equal(gate('POST',route,{action:'update',id,revision:2,mic:id}),false);
   for(const payload of [{action:'StartStream'},{action:'execute',intent:'start'},{action:'status',raw:true},{action:'connect',port:1234},{action:'apply',id,revision:0}])assert.equal(gate('POST',route,payload),false);
  }
- const result=genvrResponse(route,200,{state:'connected',sources:[{id,name:'Camera',slot:'camera',extra:true}],selected:{camera:id,extra:true},extra:true});
+ const result=genvrResponse(route,200,{state:'connected',sources:[{id,name:'Camera',slot:'camera',extra:true}],selected:{camera:id,extra:true},newer:4,extra:true});assert.equal(result.newer,4);
  assert.deepEqual(result.selected,{camera:id,screens:[],shown:[]});assert.equal(result.extra,undefined);
  assert.deepEqual(result.sources,[{id,name:'Camera',slot:'camera'}]);
 });

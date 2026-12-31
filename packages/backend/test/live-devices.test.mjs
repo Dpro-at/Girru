@@ -148,17 +148,45 @@ test('a stream that does not start is said so and stopped, never shown as on air
 test('microphones OBS mixes into every scene are named, muted with Mute, silent under the cover and never opened by it',async()=>{
  const peer=new Fresh(),[desk,own,second]=[randomUUID(),randomUUID(),randomUUID()],call=peer.call.bind(peer);let refuse='';
  peer.call=async(m,d)=>{if(m==='SetInputMute'&&d.inputUuid===refuse)throw Error('no');return m==='GetSpecialInputs'?{desktop1:'Desktop Audio',desktop2:null,mic1:'Mic/Aux',mic2:'Desk mic'}:m==='GetInputList'?{inputs:[[desk,'Desktop Audio'],[own,'Mic/Aux'],[second,'Desk mic']].map(([inputUuid,inputName])=>({inputUuid,inputName,inputKind:'wasapi_input_capture'}))}:call(m,d)};
- const {c}=make(peer);await c.run({action:'connect'});let r=await c.run({action:'apply',id:randomUUID(),revision:1,mic:own});await c.run({action:'scene',scene:'Live'});
+ const {c,book}=make(peer);await c.run({action:'connect'});let r=await c.run({action:'apply',id:randomUUID(),revision:1,mic:own});await c.run({action:'scene',scene:'Live'});
  assert.deepEqual(r.others,[{id:second,name:'Desk mic',mic:true,on:true}],'the chosen one and the computer sound have their own switch');assert.equal(c.now().others,1);assert.ok(!JSON.stringify(c.now()).includes('Desk mic'));
  r=await c.run({action:'operator',button:'cover'});assert.deepEqual([desk,own,second].map(u=>peer.muted.get(u)),[true,true,true]);assert.equal(r.muted,true);
  await assert.rejects(c.run({action:'operator',button:'unmute'}),/choose_scene/);await assert.rejects(c.run({action:'other',id:second,on:true}),/choose_scene/);
  r=await c.run({action:'scene',scene:'Live'});assert.deepEqual([desk,own,second].map(u=>peer.muted.get(u)),[false,false,false]);
  await c.run({action:'operator',button:'cover'});await c.run({action:'operator',button:'mute'});r=await c.run({action:'scene',scene:'Live'});assert.deepEqual([desk,own,second].map(u=>peer.muted.get(u)),[false,true,true],'muted behind the cover stays muted');
- r=await c.run({action:'other',id:second,on:true});assert.equal(r.others[0].on,true);assert.equal((await c.run({action:'operator',button:'mute'})).others[0].on,false);await assert.rejects(c.run({action:'other',id:desk,on:true}),/source_missing/);
+ r=await c.run({action:'other',id:second,on:true});assert.equal(r.others[0].on,true);
+ const work=c.now().applied.split('@')[0],guest=book().find(e=>e.kind==='Guest').sceneUuid;await c.run({action:'operator',button:'cover'});peer.current=guest;peer.emit('status','CurrentProgramSceneChanged',{sceneUuid:guest});
+ await c.run({action:'agent_scene',id:work,scene:'Live'});await c.run({action:'scene',scene:'Live'});assert.deepEqual([desk,second].map(u=>peer.muted.get(u)),[true,true],'uncovered in OBS itself: nothing is opened later');
+ await c.run({action:'operator',button:'sound_on'});await c.run({action:'other',id:second,on:true});await c.run({action:'operator',button:'cover'});peer.close();peer.current=guest;await c.run({action:'connect'});await c.run({action:'scene',scene:'Live'});assert.equal(peer.muted.get(second),true,'nor after a lost link');await c.run({action:'other',id:second,on:true});assert.equal((await c.run({action:'operator',button:'mute'})).others[0].on,false);await assert.rejects(c.run({action:'other',id:desk,on:true}),/source_missing/);
  peer.muted.set(second,false);r=await c.run({action:'confirm',intent:'record'});assert.equal(r.others[0].on,true,'read again for the check');
  r=await c.run({action:'execute',intent:'record',confirmation:r.confirmation});assert.equal(r.recording,true);await assert.rejects(c.run({action:'confirm',intent:'record'}),/output_active/);
  refuse=second;await assert.rejects(c.run({action:'operator',button:'cover'}),/sound_not_covered/);assert.equal(c.now().scene,'Privacy','the picture is covered all the same');c.close();
 });
 test('controlling OBS is marked as a preview outside the Mac',async()=>{
  for(const platform of ['win32','linux','darwin']){const c=new LiveControl({peer:new Fresh(),platform,read:()=>'x',save(){}});assert.equal((await c.run({action:'status'})).preview,platform==='darwin'?undefined:true);c.close()}
+});
+
+test('a look changed after it went into OBS is said, and one press shows it with the same screens and sounds, also on air',async()=>{
+ const peer=new Fresh();peer.lists.device=[{itemName:'Test camera',itemValue:'cam'}];const {c}=make(peer),id=randomUUID();
+ let saved={revision:1,kit:'podcast',design:{mode:'wide',scene:'Live',ink:''}};
+ c.host.latest=async()=>saved.revision;c.host.work=async(_i,r)=>{if(r!==saved.revision)throw Error('version_changed');return structuredClone(saved)};
+ await c.run({action:'connect'});const r=await look(c),of=n=>r.sources.find(s=>s.name===n).id;
+ const first=await c.run({action:'apply',id,revision:1,screens:[of('32G2WG8')],camera:of('Test camera'),mic:of('AirPods')});assert.equal(first.newer,undefined);
+ await c.run({action:'scene',scene:'Live'});await c.run({action:'operator',button:'unmute'});
+ // Only another scene in the editor: nothing viewers would miss.
+ saved={...saved,revision:2,design:{...saved.design,scene:'Guest'}};assert.equal((await c.run({action:'status'})).newer,undefined);
+ saved={...saved,revision:3,design:{...saved.design,ink:'#ffffff'}};assert.equal((await c.run({action:'status'})).newer,3);
+ await assert.rejects(c.run({action:'update',id:randomUUID(),revision:3}),/version_changed/);await assert.rejects(c.run({action:'update',id,revision:2}),/version_changed/);
+ peer.emit('status','StreamStateChanged',{outputActive:true});const given=peer.given.map(g=>g.inputUuid),old=peer.current;
+ const next=await c.run({action:'update',id,revision:3});
+ assert.deepEqual([next.newer,next.onAir,next.muted,next.scene,next.applied],[undefined,true,false,'Live',id+'@3']);
+ assert.deepEqual(next.selected,first.selected);assert.deepEqual(peer.given.map(g=>g.inputUuid),given,'no device is opened again');assert.notEqual(peer.current,old);
+ saved={...saved,revision:4,kit:'pixel'};assert.equal((await c.run({action:'status'})).newer,4,'another look with the same design');
+ // Changed while covered: the cover stays.
+ await c.run({action:'operator',button:'cover'});saved={...saved,revision:5,design:{...saved.design,ink:'#000000'}};
+ assert.equal((await c.run({action:'update',id,revision:5})).scene,'Privacy');
+ peer.emit('status','CurrentProgramSceneChanged',{sceneUuid:peer.current});assert.equal(c.now().scene,'Privacy');
+ // A look that does not load leaves the old one on air and still says so.
+ saved={...saved,revision:6,design:{...saved.design,ink:'#111111'}};c.host.pages=async()=>{throw Error('runtime_missing')};
+ await assert.rejects(c.run({action:'update',id,revision:6}),/runtime_missing/);assert.equal((await c.run({action:'status'})).newer,6);c.close();
 });

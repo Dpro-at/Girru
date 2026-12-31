@@ -188,7 +188,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
     try{
      if((!owner&&!obsDemo)||!obsBridge.current)throw Error();
      send({id:data.id,response:true,ok:true,value:await obsBridge.current(data.value)});
-    }catch{send({id:data.id,response:true,ok:false,liveError:'OBS unavailable'})}
+    }catch(e){send({id:data.id,response:true,ok:false,liveError:e instanceof Error&&e.message==='covered'?'The stream is covered. Only the owner can uncover it.':'OBS unavailable'})}
     return;
    }
    if(openingLive.current&&data.operation==='live-change'){

@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Obs} from './obs.js';
 import {applyScenes,showScreens,type SceneBook} from './scene-plan.js';
@@ -9,6 +9,7 @@ export const command=z.discriminatedUnion('action',[
  z.strictObject({action:z.literal('status'),choosing:z.literal(true).optional()}),
  z.strictObject({action:z.literal('connect'),password:z.string().min(1).max(256).optional()}),
  z.strictObject({action:z.literal('apply'),id:z.string().uuid(),revision:z.number().int().positive(),screens:z.array(z.string().uuid()).max(6).optional(),camera:source,mic:source}),
+ z.strictObject({action:z.literal('update'),id:z.string().uuid(),revision:z.number().int().positive()}),
  z.strictObject({action:z.literal('show'),screens:z.array(z.string().uuid()).min(1).max(2)}),
  z.strictObject({action:z.literal('agent_show'),id:z.string().uuid(),screens:z.array(z.string().uuid()).min(1).max(2)}),
  z.strictObject({action:z.literal('agent_scene'),id:z.string().uuid(),scene:z.enum(['Starting','Live','Guest','Break','Ending'])}),
@@ -27,6 +28,8 @@ export type Host={
  book:()=>Promise<SceneBook>;
  keep:(book:SceneBook)=>Promise<void>;
  work:(id:string,revision:number)=>Promise<Work>;
+ /** The newest saved revision of a Live. */
+ latest?:(id:string)=>Promise<number>;
  pages:typeof makePages;
  displays?:()=>Promise<{name:string;uuid:string}[]>;
  platform?:string;
@@ -34,6 +37,8 @@ export type Host={
 /** A sound set in OBS's own audio settings: it plays in every scene, also outside Girru's. */
 type Everywhere={uuid:string;name:string;mic:boolean;desktop:boolean;on:boolean};
 type Input={inputUuid:string;inputName:string;inputKind:string};
+/** What viewers can see of a saved look; which scene the editor shows is not part of it. */
+const seal=({kit,design}:Work)=>createHash('sha256').update(JSON.stringify({...design,scene:undefined,kit})).digest('hex');
 export class LiveControl {
  private state='closed';
  private pages=new Map<string,Page>();
@@ -41,6 +46,8 @@ export class LiveControl {
  private inputs:Input[]=[];
  private sources:Sources={};
  private applied='';
+ private sealed='';
+ private newest={revision:0,seal:''};
  private startedAt=Date.now();
  private recording=false;
  private resetClock(start:number){
@@ -76,7 +83,10 @@ export class LiveControl {
    }
    if(type==='RecordStateChanged'&&d.outputActive&&!this.recording&&!this.onAir)this.resetClock(Date.now());
    if(type==='RecordStateChanged')this.recording=d.outputActive===true;
-   if(type==='CurrentProgramSceneChanged')this.current=this.book.find(e=>e.sceneUuid===d.sceneUuid)?.kind||'';
+   if(type==='CurrentProgramSceneChanged'){
+    this.current=this.book.find(e=>e.sceneUuid===d.sceneUuid)?.kind||'';
+    if(this.current!=='Privacy')this.hushed=[];
+   }
    if(type==='InputMuteStateChanged')for(const e of this.everywhere)if(e.uuid===d.inputUuid)e.on=d.inputMuted===false;
    if(type==='InputMuteStateChanged'&&this.sound&&d.inputUuid===this.sound)this.soundOn=d.inputMuted===false;
    if(type==='InputMuteStateChanged'&&this.sources.mic&&d.inputUuid===this.sources.mic)this.muted=d.inputMuted===true;
@@ -109,12 +119,13 @@ export class LiveControl {
  }
  private async mute(uuid:string,off:boolean){
   await this.host.peer.call('SetInputMute',{inputUuid:uuid,inputMuted:off});
+  this.hushed=this.hushed.filter(u=>u!==uuid);
   for(const e of this.everywhere)if(e.uuid===uuid)e.on=!off;
   if(uuid===this.sound)this.soundOn=!off;
   if(uuid===this.sources.mic)this.muted=off;
  }
  private async hush(){
-  const done=await Promise.allSettled(this.everywhere.filter(e=>e.on).map(async e=>{await this.mute(e.uuid,true);if(!this.hushed.includes(e.uuid))this.hushed.push(e.uuid)}));
+  const done=await Promise.allSettled(this.everywhere.filter(e=>e.on).map(async e=>{await this.mute(e.uuid,true);this.hushed.push(e.uuid)}));
   if(done.some(d=>d.status==='rejected'))throw Error('sound_not_covered');
  }
  /** When the stream or the recording began; the page counts from here. */
@@ -138,11 +149,18 @@ export class LiveControl {
   if(/screen_capture|display_capture|monitor_capture|window_capture|game_capture|xshm_input|xcomposite|pipewire/.test(k))return 'screen';
   return '';
  }
- private async scene(kind:string){
+ private async scene(kind:string,owner=true){
   const sceneUuid=this.book.find(e=>!e.retired&&e.kind===kind)?.sceneUuid;
   if(!sceneUuid||!this.applied)throw Error('apply_first');
   const {peer}=this.host;
-  if(kind!=='Privacy'){await peer.call('SetCurrentProgramScene',{sceneUuid});await this.unhush();return}
+  if(kind!=='Privacy'){
+   // Only the owner's own uncovering brings sounds back, never an agent or a change made in OBS.
+   const back=owner&&this.current==='Privacy'?this.hushed:[];
+   await peer.call('SetCurrentProgramScene',{sceneUuid});
+   this.hushed=[];
+   await this.unhush(back);
+   return;
+  }
   // The cover scene has no sound of Girru's, but a sound OBS mixes into every scene would go on behind it.
   // The known ones go quiet first without holding back the picture; then OBS is asked again for all of them.
   const quiet=this.hush().catch(()=>{});
@@ -150,8 +168,7 @@ export class LiveControl {
   await quiet;
   try{await this.listen();await this.hush()}catch{throw Error('sound_not_covered')}
  }
- private async unhush(){
-  const back=this.hushed;this.hushed=[];
+ private async unhush(back:string[]){
   for(const uuid of back)await this.mute(uuid,false).catch(()=>{/* taken out of OBS meanwhile */});
  }
  /** The chosen screens behind the ids the page knows. */
@@ -178,9 +195,34 @@ export class LiveControl {
   const now=await peer.call('GetStreamStatus').catch(()=>null);
   throw Error(now?.outputActive===false?'stream_not_started':'stream_unsure');
  }
+ /** Builds the scenes beside the old ones and switches only when they are ready. */
+ private async place(work:Work,sources:Sources){
+  const hushed=this.hushed;
+  const pages=await this.host.pages(work,sources);
+  for(const page of pages.values())page.view.startedAt=this.startedAt;
+  try{await applyScenes(this.host.peer,this.book,pages,sources,b=>this.host.keep(b))}
+  catch(e){for(const p of pages.values())p.close();await this.host.keep(this.book);throw e}
+  for(const p of this.pages.values())p.close();
+  this.pages=pages;
+  await this.host.keep(this.book);
+  const listing=await this.host.peer.call('GetSceneList');
+  this.current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid)?.kind||'';
+  // The new cover is still the cover: what it silenced comes back only when the owner uncovers.
+  if(this.current==='Privacy')this.hushed=hushed;
+ }
  /** How long a platform may take to answer. */
  patience=10000;
- async run(c:Command){
+ async run(c:Command){return {...await this.act(c),...await this.newer().catch(()=>({}))}}
+ /** The look was changed after it went into OBS: viewers still see the old one. */
+ private async newer(){
+  const [id,rev]=this.applied.split('@');
+  if(!id||!this.host.latest||this.busy)return {};
+  const revision=await this.host.latest(id);
+  if(!revision||revision===Number(rev))return {};
+  if(revision!==this.newest.revision)this.newest={revision,seal:seal(await this.host.work(id,revision))};
+  return this.newest.seal===this.sealed?{}:{newer:revision};
+ }
+ private async act(c:Command){
   if(c.action==='status'){
    if(c.choosing&&this.state==='connected'&&!this.busy)this.devices.look();
    return this.status();
@@ -209,6 +251,7 @@ export class LiveControl {
      if(this.book.some(e=>e.kind===PROBE))await this.devices.done();
      const listing=await peer.call('GetSceneList');
      this.current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid)?.kind||'';
+     if(this.current!=='Privacy')this.hushed=[];
      if(this.book.some(e=>!listing.scenes.some((s:{sceneUuid:string})=>s.sceneUuid===e.sceneUuid)))this.applied='';
      this.inputs=(await peer.call('GetInputList')).inputs.filter((i:Input)=>i.inputUuid&&!i.inputName.startsWith('Girru · ')&&this.slot(i));
      const stream=await peer.call('GetStreamStatus'),record=await peer.call('GetRecordStatus');
@@ -229,12 +272,21 @@ export class LiveControl {
     const listing=await peer.call('GetSceneList');
     const current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid);
     if(!current||current.kind==='Privacy'||current.retired)throw Error('choose_scene');
-    await this.scene(c.scene);
+    await this.scene(c.scene,false);
    }else if(c.action==='show')await this.show(c.screens);
    else if(c.action==='agent_show'){
     if(!this.applied.startsWith(c.id+'@'))throw Error('version_changed');
     if(this.current==='Privacy')throw Error('choose_scene');
     await this.show(c.screens);
+   }else if(c.action==='update'){
+    // The same screens, camera and sounds with the newest look; an open stream keeps running.
+    if(!this.applied.startsWith(c.id+'@'))throw Error('version_changed');
+    await this.devices.settled();
+    const work=await this.host.work(c.id,c.revision);
+    const video=await peer.call('GetVideoSettings'),wide=work.design.mode==='wide';
+    if(video.baseWidth!==(wide?1920:1080)||video.baseHeight!==(wide?1080:1920))throw Error('canvas_size');
+    await this.place(work,this.sources);
+    this.applied=c.id+'@'+c.revision;this.sealed=seal(work);this.confirmation=undefined;
    }else if(c.action==='apply'){
     await this.devices.settled();
     const picks:[Slot,string][]=[...[...new Set(c.screens??[])].map(id=>['screen',id] as [Slot,string]),...(['camera','mic'] as const).flatMap(slot=>c[slot]?[[slot,c[slot]!] as [Slot,string]]:[])];
@@ -264,21 +316,13 @@ export class LiveControl {
     }
     catch{await this.devices.only(used(before));throw Error('source_missing')}
     const muted=sources.mic?(await peer.call('GetInputMute',{inputUuid:sources.mic})).inputMuted===true:true;
-    const pages=await this.host.pages(work,sources);
-    for(const page of pages.values())page.view.startedAt=this.startedAt;
-
-    try{
-     await applyScenes(peer,this.book,pages,sources,b=>this.host.keep(b));
-    }
-    catch(e){for(const p of pages.values())p.close();await this.devices.only(used(before));await this.host.keep(this.book);throw e}
-    for(const p of this.pages.values())p.close();
-    this.pages=pages;this.sources=sources;this.muted=muted;this.sound=sound;this.soundOn=soundOn;
+    try{await this.place(work,sources)}
+    catch(e){await this.devices.only(used(before));await this.host.keep(this.book);throw e}
+    this.sources=sources;this.muted=muted;this.sound=sound;this.soundOn=soundOn;
     await this.devices.only(used(sources));await this.devices.tidy();await this.devices.done();
-    this.applied=c.id+'@'+c.revision;
+    this.applied=c.id+'@'+c.revision;this.sealed=seal(work);
     this.confirmation=undefined;
     await this.host.keep(this.book);
-    const listing=await peer.call('GetSceneList');
-    this.current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid)?.kind||'';
    }else if(c.action==='scene')await this.scene(c.scene);
    else if(c.action==='operator'){
     if(c.button==='cover')await this.scene('Privacy');
@@ -323,7 +367,8 @@ export class LiveControl {
       await peer.call('RemoveScene',{sceneUuid:entry.sceneUuid});
       this.book=this.book.filter(e=>e!==entry);await this.host.keep(this.book);
      }
-     await this.unhush().catch(()=>{});
+     if(this.current==='Privacy')await this.unhush(this.hushed);
+     this.hushed=[];
      for(const p of this.pages.values())p.close();
      this.pages.clear();this.applied='';this.current='';this.sources={};this.sound='';this.soundOn=false;this.devices.removed();
     }else if(c.intent==='record')await peer.call('StartRecord');

@@ -32,6 +32,9 @@ function localControl(owner:string){
    await table();
    await q.run('INSERT INTO genvr_obs_book(user_id,book) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET book=excluded.book',owner,JSON.stringify(book));
   },
+  async latest(id){
+   return (await q.one<{revision:number}>('SELECT revision FROM genvr_live WHERE user_id=? AND id=? AND removed IS NULL',owner,id))?.revision??0;
+  },
   async work(id,revision){
    const row=await q.one<{name:string;kit:string;design:string}>('SELECT name,kit,design FROM genvr_live WHERE user_id=? AND id=? AND revision=? AND removed IS NULL',owner,id,revision);
    if(!row)throw Error('version_changed');
