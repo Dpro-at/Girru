@@ -118,6 +118,9 @@ const AUDIO_LIMIT = 9 * 1024 * 1024;
 // CHAT-GAPS-01: one chat image (5 MB as base64 in JSON).
 const IMAGE_LIMIT = Math.ceil((5 * 1024 * 1024) / 3) * 4 + 4096;
 const AUDIO_TIMEOUT_MS = 200_000;
+// OBS answers a start, a new look or a removal only after the platform or the pictures did.
+const OBS_TIMEOUT_MS = 60_000;
+const slowObs = (method, target, body) => method === 'POST' && target === '/api/genvr/obs' && ['execute', 'apply', 'update'].includes(body?.action);
 const RESPONSE_LIMIT = 4 * 1024 * 1024;
 const languages = ['en', 'ar', 'de', 'fr', 'es', 'zh', 'ja', 'ko', 'pt-BR', 'ru', 'tr', 'hi'];
 const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -647,6 +650,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
       }
       // A run reader ends cleanly after RUN_STREAM_MS; the page re-attaches with after=<seq>.
       if (runEvents || termStream) clearTimeout(timer);
+      if (slowObs(req.method, raw, body)) { clearTimeout(timer); timer = setTimeout(() => { send(504); upstream?.destroy(); }, OBS_TIMEOUT_MS); }
       if (audio) { clearTimeout(timer); timer = setTimeout(() => { send(504); upstream?.destroy(); }, AUDIO_TIMEOUT_MS); }
       upstream = http.request({ hostname: HOST, port, path: raw, method: req.method, headers, agent: false, maxHeaderSize: 16384 }, response => {
         const fail = () => { response.destroy(); send(502); };

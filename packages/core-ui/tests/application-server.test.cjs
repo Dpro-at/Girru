@@ -486,3 +486,12 @@ test('dev mode forwards pages and modules to the local Vite server and allows on
   assert.ok(seen.every(s => s.host === `127.0.0.1:${vitePort}` && s.auth === null));
   assert.throws(() => createApplicationServer({ channel: 'candidate', upstreamPort: 1, devUiPort: 'http://evil.invalid' }));
 });
+test('starting, applying and removing in OBS may take longer than an ordinary call', async t => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const s = await setup(t, (_req, res) => setTimeout(() => { res.statusCode = 409; res.end(JSON.stringify({ code: 'stream_not_started' })); }, 300), { timeoutMs: 100 });
+  const ask = body => s.request('/api/genvr/obs', { method: 'POST', body });
+  for (const body of [{ action: 'execute', intent: 'start', confirmation: id }, { action: 'apply', id, revision: 1 }, { action: 'update', id, revision: 2 }]) {
+    const r = await ask(body); assert.equal(r.status, 409); assert.equal(JSON.parse(r.text).code, 'stream_not_started');
+  }
+  assert.equal((await ask({ action: 'status' })).status, 504);
+});
