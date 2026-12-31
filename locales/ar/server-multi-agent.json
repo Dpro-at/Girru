@@ -1,0 +1,22 @@
+{
+  "missingRequiredFieldsIdName": "حقول مطلوبة ناقصة: id، name، role",
+  "agentAlreadyExists": "الوكيل موجود بالفعل",
+  "agentNotFound": "لم يتم العثور على الوكيل",
+  "missingRequiredFieldsIdName2": "حقول مطلوبة ناقصة: id، name، agentIds",
+  "teamAlreadyExists": "الفريق موجود بالفعل",
+  "teamNotFound": "لم يتم العثور على الفريق",
+  "missingRequiredFieldsTitleDescription": "حقول مطلوبة ناقصة: title، description",
+  "contractAgentNotFound": "contract: لم يتم العثور على الوكيل \"{assignedTo}\"",
+  "taskNotFound": "لم يتم العثور على المهمة",
+  "missingRequiredFieldAgentid": "حقل مطلوب ناقص: agentId",
+  "failedToAssignTask": "تعذر إسناد المهمة",
+  "failedToApproveTask": "تعذر اعتماد المهمة",
+  "missingRequiredFieldsFromTo": "حقول مطلوبة ناقصة: from، to، type، content",
+  "missingRequiredFieldsFromTeamid": "حقول مطلوبة ناقصة: from، teamId، type، content",
+  "missingRequiredFieldsFromContent": "حقول مطلوبة ناقصة: from، content",
+  "originalMessageNotFound": "لم يتم العثور على الرسالة الأصلية",
+  "missingRequiredFieldsFromagentToagent": "حقول مطلوبة ناقصة: fromAgent، toAgent، taskId، reason",
+  "failedToAcceptHandoff": "تعذر قبول التسليم",
+  "failedToRejectHandoff": "تعذر رفض التسليم",
+  "missingRequiredFieldsFromType": "حقول مطلوبة ناقصة: from، type، content"
+}

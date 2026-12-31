@@ -29,10 +29,10 @@ export function ReviewInbox({ c }: { c: MemoryReviewController }) {
         : <>
           <button type="button" aria-pressed={s.group === null} onClick={() => c.setGroup(null)}><span>{tr('memory-review-inbox.all')}</span><span className="mem-count">{s.items.length}</span></button>
           {s.groups === null ? <p className="fine-print" role="status">{tr('memory-review-inbox.grouping')}</p> : s.groups.map(g => <button key={g.key} type="button" aria-pressed={s.group === g.key} onClick={() => c.setGroup(g.key)}>
-            <span>{c.groupName(g.key)}{g.conflicts ? tr('memory-review-inbox.conflict', { conflicts: String(g.conflicts), value: String(g.conflicts === 1 ? '' : 's') }) : ''}{g.reviewerAgentId ? tr('memory-review-inbox.reviewer', { groupName: String(c.groupName(`agent:${g.reviewerAgentId}`)) }) : ''}</span><span className="mem-count">{g.count}</span></button>)}
+            <span>{c.groupName(g.key)}{g.conflicts ? tr('memory-review-inbox.conflict', { count: g.conflicts }) : ''}{g.reviewerAgentId ? tr('memory-review-inbox.reviewer', { groupName: String(c.groupName(`agent:${g.reviewerAgentId}`)) }) : ''}</span><span className="mem-count">{g.count}</span></button>)}
         </>}
       {s.routine ? <div className="mem-routine">
-        {s.routine.count ? <span>{trn('memory-review-inbox.acceptRoutine', { count: s.routine.count })} {s.routine.count === 1 ? 'fact' : 'facts'}{s.group ? tr('memory-review-inbox.inGroup', { group: String(c.groupName(s.group)) }) : ''}{tr('memory-review-inbox.conflictsAndImportantFactsStay')}</span> : <span>{tr('memory-review-inbox.noRoutineFactWaits')}{s.group ? tr('memory-review-inbox.inGroup', { group: String(c.groupName(s.group)) }) : ''}.</span>}
+        {s.routine.count ? <span>{tr('memory-review-inbox.acceptRoutine', { count: s.routine.count })}{s.group ? tr('memory-review-inbox.inGroup', { group: String(c.groupName(s.group)) }) : ''}{tr('memory-review-inbox.conflictsAndImportantFactsStay')}</span> : <span>{tr('memory-review-inbox.noRoutineFactWaits')}{s.group ? tr('memory-review-inbox.inGroup', { group: String(c.groupName(s.group)) }) : ''}.</span>}
         <span className="actions">{s.routine.count > 0 && <button type="button" className="primary" disabled={s.busy} onClick={() => void c.acceptRoutine()}>{trn('memory-review-inbox.accept', { count: s.routine.count })}</button>}<button type="button" onClick={() => c.cancelRoutine()}>{tr('memory-review-inbox.cancel')}</button></span>
       </div> : <button type="button" className="ghost-outline" disabled={s.busy || !s.items.length} onClick={() => void c.previewRoutine()}>{tr('memory-review-inbox.acceptAllRoutine')}</button>}
       <p className="fine-print">{tr('memory-review-inbox.routineFactsAreSavedOn')}</p>
@@ -118,7 +118,7 @@ function LinkDetail({ c }: { c: MemoryReviewController }) {
   return <>
     <div className="mem-detail-head"><span className="mem-kind" data-kind="link">{tr('memory-review-inbox.newLink')}</span><span className="fine-print">{trn('memory-review-inbox.knowledgeMap', { ago: ago(l.createdAt) })}</span></div>
     <h3 className="mem-detail-title">{l.from.name} — {l.type.replace(/_/g, ' ')} → {l.to.name}</h3>
-    <p>{trn('memory-review-inbox.foundIn', { length: l.memoryIds.length })} {l.memoryIds.length === 1 ? 'memory' : 'memories'}{tr('memory-review-inbox.anApprovedLinkHelpsReplies')}</p>
+    <p>{trn('memory-review-inbox.foundIn', { length: l.memoryIds.length })} {tr('memory.entryNoun', { count: l.memoryIds.length })}{tr('memory-review-inbox.anApprovedLinkHelpsReplies')}</p>
     <div className="actions">
       <button type="button" className="primary" disabled={s.busy} onClick={() => void c.approve('approve')}>{tr('memory-review-inbox.approveLink')}</button>
       <button type="button" className="mem-reject" disabled={s.busy} onClick={() => void c.approve('reject')}>{tr('memory-review-inbox.reject')}</button>

@@ -1,0 +1,23 @@
+{
+  "noText": "Gescanntes Bild ohne eingebetteten Text.",
+  "encrypted": "Passwortgeschützt.",
+  "fonts": "Die Schriftarten lassen keine Zuordnung der Zeichen zu.",
+  "damaged": "Beschädigt oder keine echte PDF-Datei.",
+  "notTextFormat": "Girru kann dieses Textformat nicht lesen.",
+  "tooLarge": "Zu groß (über 20 MB).",
+  "unreadable": "Nicht lesbar.",
+  "noFolder": "Kein Ordner auf diesem Computer",
+  "notRead": "Nicht gelesen",
+  "readingSoFar_one": "Wird gelesen… bisher {count} Datei",
+  "readingSoFar_other": "Wird gelesen… bisher {count} Dateien",
+  "reading": "Wird gelesen…",
+  "readError": "Lesen fehlgeschlagen · neuer Versuch in Kürze",
+  "readJustNow": "gerade gelesen",
+  "readMinAgo": "vor {count} Min. gelesen",
+  "readHoursAgo": "vor {count} Std. gelesen",
+  "readDaysAgo": "vor {count} Tagen gelesen",
+  "upToDate_one": "Aktuell · {count} Datei",
+  "upToDate_other": "Aktuell · {count} Dateien",
+  "citePageShort": "{name} · p. {page}",
+  "citePage": "{name} · Seite {page}"
+}

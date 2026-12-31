@@ -2,6 +2,8 @@
 // versioned persona (preset or traits, dialect, lock, history, roll back),
 // permissions (tools, memory drawers it reads/writes, off/ask/allow) and the
 // memories it can read. Owner only; every save carries the version it read.
+import type { ModelOption as ChatModelOption } from './conversations';
+import { modelProvider } from './provider-list.js';
 import type { SessionClient } from './session';
 import type { PublicAgent } from './agents';
 import type { MemoryItem, PersonaCurrent, Persona, Traits, TraitName } from './agent-card-contract.js';
@@ -12,9 +14,9 @@ import { tr } from './i18n';
 export type PartDone = (text: string, undo?: () => void | Promise<void>) => void;
 export type CardTab = 'profile' | 'persona' | 'voice' | 'permissions' | 'memory' | 'skills' | 'mcp' | 'activity' | 'subs' | 'files' | 'rules';
 export type Grants = { version: number; granted: readonly string[]; available: readonly { name: string; description: string; requiresApproval: boolean; allowedByServer: boolean; execClass: boolean }[] };
-export type Permissions = { memoryRead: string[]; memoryWrite: string[]; sharedMemory: boolean; modes: Record<string, string>; version: number };
+export type Permissions = { memoryRead: string[]; memoryWrite: string[]; sharedMemory: boolean; modes: Record<string, string>; version: number; /** Tools the owner pressed "Always allow" for. */ always?: readonly string[] };
 export type ProfileDraft = { role: string; department: string; description: string; model: string };
-export type ModelOption = { id: string; provider: 'ollama' | 'claude' | 'lmstudio' | 'subscription'; label: string; size: string; available?: boolean };
+export type ModelOption = ChatModelOption & { available?: boolean };
 export type CardState = Readonly<{
   agentId: string; tab: CardTab; phase: 'loading' | 'ready' | 'saving' | 'error';
   agent?: PublicAgent; profile: ProfileDraft; models?: readonly ModelOption[];
@@ -96,11 +98,11 @@ export class AgentCardController {
     if ((tab === 'persona' || tab === 'activity') && !this.#state.versions) await this.loadVersions();
   }
 
-  private async loadModels() {
+  async loadModels() {
     try {
       const r = await this.get('/api/models');
       // An agent's default model is a signed-in coding app (Claude Code, Codex, Gemini), Ollama or Claude; LM Studio models are picked per reply in the chat.
-      if (r.status === 200 && record(r.body) && Array.isArray(r.body.models)) this.publish({ models: (r.body.models as ModelOption[]).filter(m => (m.provider === 'ollama'||m.provider==='claude'||m.provider==='subscription') && m.available !== false) });
+      if (r.status === 200 && record(r.body) && Array.isArray(r.body.models)) this.publish({ models: (r.body.models as ModelOption[]).filter(m => (m.provider === 'subscription' || m.provider === 'provider' || modelProvider(m.provider)?.agentDefault === true) && m.available !== false) });
     } catch { /* the model stays as it is */ }
   }
 
@@ -217,6 +219,15 @@ export class AgentCardController {
   }
   /** Risky categories this draft allows that the saved permissions do not. */
   newlyRisky() { const p = this.#state.permissions, d = this.#state.permissionDraft; return d ? riskyCategories.filter(c => d.modes[c] === 'allow' && p?.modes[c] !== 'allow') : []; }
+  /** ALWAYS-ALLOW-01: this tool asks again from now on. */
+  async askAgain(tool: string) {
+    try {
+      const r = await this.client.request({ method: 'DELETE', path: `/api/agents/${this.id}/always-allowed/${tool}` } as never);
+      const always = r.status === 200 && record(r.body) ? r.body.always as string[] : null, p = this.#state.permissions;
+      if (!always || !p) { this.publish({ notice: tr('agent-card-text.permissionsNotSaved') }); return; }
+      this.publish({ permissions: { ...p, always } });
+    } catch { this.publish({ notice: tr('agent-card-text.permissionsNotSavedOffline') }); }
+  }
   /** Read the permissions and tools again (after "changed elsewhere"). */
   async reloadPermissions() { this.publish({ permissions: undefined, permissionDraft: undefined, grants: undefined, grantDraft: undefined, notice: undefined }); await this.loadPermissions(); }
   /** Read the agent again after its name changed elsewhere (keeps the general draft when it was unchanged). */

@@ -111,5 +111,9 @@
   "sourceMemoryFile": "Memory file",
   "sourceRetention": "Retention",
   "importanceN": "importance {n}",
-  "fromAgent": "from {agent}"
+  "fromAgent": "from {agent}",
+  "fileParts_one": " · {count} file part",
+  "fileParts_other": " · {count} file parts",
+  "wordSearch": "words only",
+  "semanticSearch": "meaning"
 }

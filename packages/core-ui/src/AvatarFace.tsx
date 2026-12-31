@@ -1,6 +1,6 @@
 // AVATAR-01 (boards AV4, AV6, AV7): an agent's face wherever it shows. A 2D layer set is played by
 // Girru's own player: it blinks and its mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
-// shows its cube until the 3D view comes; no avatar shows the agent's letter. Large faces show the owner's
+// shows its card picture here (GenVRAvatar draws the moving one); no avatar shows the agent's letter. Large faces show the owner's
 // choice of view (head, half or full, AV14); small faces show half a square kit or the head of a full-body kit.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
@@ -14,13 +14,17 @@ import type { TalkIndex } from './talk-take';
 import { tr } from './i18n';
 import { MotionPlayer, MOTION_MIN_SIZE, canPlayMotion } from './avatar-motion/MotionPlayer';
 import type { MotionSpec } from './avatar-motion/catalog';
+import { genvrBodyPicture } from './genvr-bodies';
 
-type Version = { id: string; kind: 'picture' | 'layers' | 'model'; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>>; motion?: MotionSpec } | null };
+type Version = { id: string; kind: 'picture' | 'layers' | 'model'; /** One of GenVR's own bodies. */ body?: string; parts?: string[]; info?: { expressions?: { id: string; label: string; talk?: boolean }[]; views?: Partial<Record<AvatarView, Box>>; motion?: MotionSpec } | null };
 /** How much of the avatar shows (Settings › Avatar › Show, MCP set_view): the face, half the body or the whole body. */
 export type AvatarView = 'head' | 'half' | 'full';
 /** A box on the kit's canvas, in fractions of its width and height. */
-type Box = { x: number; y: number; w: number; h: number };
-export type LoadedAvatar = { version: Version | null; images: Record<string, string>; view?: AvatarView };
+export type Box = { x: number; y: number; w: number; h: number };
+export type LoadedAvatar = { version: Version | null; images: Record<string, string>; view?: AvatarView; /** Where the head is in a 3D character's picture. */ head?: Box };
+
+/** Places a picture so that this box of it fills the frame (the frame is positioned and cuts off the rest). */
+export const boxStyle = (b: Box) => ({ position: 'absolute' as const, inlineSize: `${100 / b.w}%`, blockSize: `${100 / b.h}%`, maxInlineSize: 'none', insetInlineStart: `${-b.x / b.w * 100}%`, insetBlockStart: `${-b.y / b.h * 100}%`, objectFit: 'fill' as const });
 
 /** Tells every face of this agent to read its avatar again (after a change in Settings or by an agent). */
 export const AVATAR_CHANGED = 'girru-avatar-changed';
@@ -52,7 +56,14 @@ export function loadAvatar(client: SessionClient, agentId: string, fresh = false
     const r = await client.request({ method: 'GET', path: avatarPath(agentId) } as never);
     const body = r.status === 200 ? (r.body as { current?: Version | null; view?: AvatarView } | null) : null;
     const version = body?.current ?? null, view = body?.view ?? 'half';
-    if (!version || version.kind === 'model') return { version, images: {}, view };
+    if (!version) return { version, images: {}, view };
+    // A 3D file is drawn by GenVR (GenVRAvatar); small faces show its card picture when it has one.
+    if (version.kind === 'model') {
+      if (version.body) { const own = await genvrBodyPicture(version.body); return { version, images: own ? { picture: own.src } : {}, view, ...(own ? { head: own.head } : {}) }; }
+      const f = await client.request({ method: 'GET', path: avatarPath(agentId, '/face') } as never).catch(() => null);
+      const b = f?.status === 200 ? f.body as { type?: string; data?: string; box?: Box } | null : null;
+      return { version, images: b?.type?.startsWith('image/') && b.data ? { picture: `data:${b.type};base64,${b.data}` } : {}, view, ...(b?.box ? { head: b.box } : {}) };
+    }
     if (version.kind === 'picture') return { version, images: { picture: await picture(client, agentId, version.id) }, view };
     // AVATAR-2D-MOTION-01: the engine draws Shapes, Stick Figures and ASCII Souls itself; only the pictures a small still face uses are read.
     const drawn = version.info?.motion && version.info.motion.engine !== 'painted';
@@ -147,6 +158,9 @@ export function AvatarFace({ client, agentId, name, size, talking = 'voice', moo
   /** AVATAR-2D-MOTION-01: a move picked by hand (its id) for a 2D motion avatar; the agent's work state; a still frame. */ motion?: string | null; working?: boolean; paused?: boolean; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
+  // A small face shows only the head; a big one the whole picture.
+  const headOnly = v?.kind === 'model' && size < 120 ? avatar?.head : undefined;
+  if (v?.kind === 'model' && avatar?.images.picture) return <span className={`avatar-face avatar-face-model ${className ?? ''}`} data-small={size < 120 && !headOnly || undefined} style={{ inlineSize: size, blockSize: size }} title={tr('avatar.n3dModel')}><img src={avatar.images.picture} alt="" draggable={false} style={headOnly ? boxStyle(headOnly) : undefined} /></span>;
   if (v?.kind === 'model') return <span className={`avatar-face avatar-face-3d ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }} title={tr('avatar.n3dModel')}><UiIcon name="cube" size={Math.round(size * 0.45)} /></span>;
   if (v?.kind === 'picture' && avatar?.images.picture) return <span className={`avatar-face ${className ?? ''}`} style={{ inlineSize: size, blockSize: size }}><img className="avatar-face-breath" src={avatar.images.picture} alt="" draggable={false} /></span>;
   const spec = v?.kind === 'layers' ? v.info?.motion : undefined;

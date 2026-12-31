@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
-import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -72,9 +72,9 @@ test('the shipped list is valid; a single-file item is pinned and carries its re
   const files = SHIPPED_DOWNLOADS.filter(row => row.file);
   const pack = files.find(row => row.id === 'girru-characters-2d');
   assert.equal(pack.file.kind, 'zip');
-  assert.equal(pack.file.url, 'https://girru-downloads.developers-748.workers.dev/characters/girru-characters-2d-1.0.0.zip');
+  assert.equal(pack.file.url, 'https://girru-downloads.developers-748.workers.dev/characters/girru-characters-1.1.0.zip');
   assert.deepEqual(pack.file.hosts, ['girru-downloads.developers-748.workers.dev']);
-  assert.equal(pack.file.bytes, 38807522);
+  assert.equal(pack.file.bytes, 112852221);
   assert.match(pack.file.sha256, /^[a-f0-9]{64}$/);
   // Whisper files pin the upstream revision as well as the hash.
   assert.deepEqual(files.map(row => row.id).sort(), ['genvr-look-covers', 'girru-characters-2d', 'whisper-large', 'whisper-large-fast']);
@@ -238,6 +238,27 @@ test('first launch starts the character pack without optional voices, reuses it 
   await first.forget({ id });
   await create().startDefaults();
   assert.equal(stub.calls.length, 1);
+});
+
+test('an earlier characters file keeps working and is replaced once by the new version', async () => {
+  const id = 'girru-characters-2d', dir = folder(), own = { licence: { id: 'ours', words: 'Ours.' } };
+  const before = zip({ 'face.txt': 'old' }), after = zip({ 'face.txt': 'new', 'sets/more.txt': 'sets' });
+  const create = (body, stub) => createDownloadCentre({ folder: dir, list: listFor(id, body, own), open: stub.open, freeBytes: plenty });
+  const old = create(before, publisher(before)); await old.startDefaults(); await old.settle();
+  writeFileSync(join(dir, '.characters-setup'), 'done'); // as earlier apps wrote it
+  const face = () => readFileSync(join(dir, id, 'files', 'face.txt'), 'utf8');
+  const waiting = create(after, publisher(after, { stallAt: 20 }));
+  assert.equal((await waiting.item(id)).state, 'available');
+  await waiting.startDefaults();
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(face(), 'old', 'the characters here stay until the new file is complete');
+  await waiting.pause({ id });
+  const again = publisher(after); await create(after, again).startDefaults();
+  assert.equal(again.calls.length, 0, 'a pause of this version is respected');
+  const last = create(after, again); await last.add({ id }); await last.settle();
+  assert.equal((await last.item(id)).state, 'added'); assert.equal(face(), 'new');
+  await create(after, again).startDefaults();
+  assert.equal(again.calls.length, 1);
 });
 
 test('first launch respects manual pause and stop, and skips publisher terms and low disk', async () => {

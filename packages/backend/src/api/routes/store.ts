@@ -1,3 +1,4 @@
+import {getTranslator} from '../../i18n/index.js';
 import {storeHostApp,storeHostStatus,retireStoreHostApp} from '../../services/store-host-apps.js';
 import {q} from '../../repositories/sql-steps.js';
 import type {FastifyInstance} from 'fastify';
@@ -12,6 +13,12 @@ import {codeRuntimeStatus} from '../../services/code-runtime.js';
 import {genvrRuntimeStatus} from '../../services/genvr-runtime.js';
 import {addPrivateApp} from '../../services/private-apps.js';
 import {requestRestart} from '../restart-request.js';
+import {startRewrite,rewriteJob} from '../../services/planner-rewrite.js';
+import {AskAgentError} from '../../memory/ask-agent.js';
+
+import {
+  AvatarSetError, avatarSetJob, listAvatarSets, previewAvatarSet, readAvatarSet, readAvatarSetPicture, startAvatarSetInstall,
+} from '../../services/store-avatar-sets.js';
 
 /** APPS-06: an added or removed app needs Girru to start again; the desktop app does it by itself. */
 const restart=()=>!!process.env.AGENT_PLAYER_LAUNCH_TOKEN&&requestRestart();
@@ -32,6 +39,34 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   if(!isLoopbackPeer(request)){reply.code(403).send({code:'not_loopback'});return false;}
   return true;
  };
+ const sets = '/api/store/avatar-sets';
+ const setAccess = {config:{access:'owner' as const}};
+ const setRoute = <Params extends Record<string,string>>(handler: (params: Params, ownerId: string, input: unknown) => unknown | Promise<unknown>) =>
+  async (request: import('fastify').FastifyRequest<{Params: Params}>, reply: import('fastify').FastifyReply) => {
+   if(!guard(request,reply)) return;
+   reply.header('Cache-Control','no-store');
+   if(Object.keys(request.query as object).length) return reply.code(400).send({code:'not_found'});
+   try { return await handler(request.params as Params,request.authUser!.id,request.body); }
+   catch(error) {
+    return reply.code(error instanceof AvatarSetError ? error.status : 503)
+      .send({code:error instanceof AvatarSetError ? error.code : 'store_unavailable'});
+   }
+  };
+ app.get(sets,setAccess,setRoute(() => listAvatarSets()));
+ app.get(`${sets}/:set`,setAccess,setRoute(({set}:{set:string}) => readAvatarSet(set)));
+ app.get(`${sets}/:set/pictures/:picture`,setAccess,setRoute(({set,picture}:{set:string;picture:string}) => readAvatarSetPicture(set,picture)));
+ app.get(`${sets}/:set/options/:option/preview`,setAccess,setRoute(({set,option}:{set:string;option:string}) => previewAvatarSet(set,option)));
+ app.post(`${sets}/:set/options/:option/install`,{...setAccess,bodyLimit:1024},setRoute(
+  ({set,option}:{set:string;option:string},ownerId,input) => {
+   if(!body(input,['agentId'])) throw new AvatarSetError(400,'not_allowed');
+   return startAvatarSetInstall(ownerId,set,option,(input as {agentId?:unknown}).agentId);
+  }));
+ app.get(`${sets}/jobs/:job`,setAccess,setRoute(({job}:{job:string},ownerId) => avatarSetJob(ownerId,job)));
+ app.post(`${sets}/jobs/:job`,{...setAccess,bodyLimit:1024},setRoute(
+  ({job}:{job:string},ownerId,input) => {
+   if(!body(input,['action']) || (input as {action?:unknown}).action !== 'cancel') throw new AvatarSetError(400,'not_allowed');
+   return avatarSetJob(ownerId,job,true);
+  }));
  app.get('/api/store/apps/:id/status',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;
   const {id}=request.params as {id:string};if(!storeHostApp(id)||Object.keys(request.query as object).length)return reply.code(400).send({code:'invalid_app_status'});
@@ -45,6 +80,16 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   await q.run("INSERT INTO extension_configs(extension_id,enabled,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(extension_id) DO UPDATE SET enabled=excluded.enabled,updated_at=CURRENT_TIMESTAMP",id,value.enabled?1:0);
   if(!value.enabled){if(id==='call-center')await (await import('../../services/call-center-runtime.js')).stopCallCenterRuntime();retireStoreHostApp(id);if(id==='call-center')(await import('../../services/call-center-runtime.js')).retireCallCenterRuntime();}
   return {ok:true,enabled:value.enabled,restart:restart()?'auto':'manual'};
+ });
+ app.post('/api/store/apps/content-planner/rewrite',{config:{access:'owner'},bodyLimit:120_000},async(request,reply)=>{
+  if(!guard(request,reply))return;reply.header('Cache-Control','no-store');
+  if(!(await storeHostStatus('content-planner')).enabled)return reply.code(409).send({code:'app_not_ready'});
+  try{return {jobId:await startRewrite(request.authUser!.id,request.body)};}
+  catch(e){if(e instanceof AskAgentError)return reply.code(e.status).send({code:e.code,error:e.message});throw e;}
+ });
+ app.get('/api/store/apps/content-planner/rewrite/:job',{config:{access:'owner'}},async(request,reply)=>{
+  if(!guard(request,reply))return;reply.header('Cache-Control','no-store');
+  return rewriteJob(request.authUser!.id,(request.params as {job:string}).job)??reply.code(404).send({code:'not_found',error:getTranslator('en')('server.notFound')});
  });
  app.get('/api/store',{config:{access:'owner'}},async(request,reply)=>{
   if(!guard(request,reply))return;

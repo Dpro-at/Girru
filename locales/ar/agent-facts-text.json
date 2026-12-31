@@ -1,0 +1,13 @@
+{
+  "browsing": "التصفح",
+  "goingOnline": "الاتصال بالإنترنت",
+  "sending": "الإرسال",
+  "deleting": "الحذف",
+  "installing": "التثبيت",
+  "spending": "الإنفاق",
+  "changingSettings": "تغيير الإعدادات",
+  "couldNotRead": "تعذّرت قراءته",
+  "never": "أبدًا: {list}",
+  "worksAlone": "يعمل تلقائيًا",
+  "asksBefore": "يسأل قبل كل مرة: {list}"
+}

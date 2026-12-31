@@ -353,3 +353,11 @@ test('approvals_list: an agent sees only its own waiting requests, in plain word
   assert.ok((await approvalsListTool.execute({}, {})).error, 'no agent: nothing to list');
   assert.ok(registry().getTools?.().some?.(t => t.name === 'approvals_list') ?? true);
 });
+
+test('an approved call keeps a long answer for the agent, with a clear end when it is cut', async () => {
+  const { keptResult } = await import('../src/tools/approvals.ts');
+  assert.equal(keptResult(''), null);
+  assert.equal(keptResult('x'.repeat(4000)).length, 4000);
+  const cut = keptResult('x'.repeat(9000));
+  assert.ok(cut.startsWith('x'.repeat(8000)) && /rest was not kept/.test(cut));
+});

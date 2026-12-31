@@ -19,8 +19,9 @@ import {redactSelectedMemoryToolResult} from '../memory/encryption/tool-result.j
 import { requiresReviewerApproval } from '../auth/verification/reviewer-quorum.js';
 import { currentChatRun } from '../services/chat-run-context.js';
 import { modeFor, permissionCategory } from './agent-permissions.js';
+import { canAlwaysAllow, isAlwaysAllowed } from './always-allow.js';
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
-import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass } from './exec-policy.js';
+import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass, isTrustedBuildTool, isTrustedReadTool } from './exec-policy.js';
 import { channelToolCallRefusal, isToolAllowedInChannel } from './channel-policy.js';
 import { defaultGrants, grantCallRefusal, isToolGranted, type AgentToolGrants } from './grants.js';
 import { approvalCategory, consumeApprovalTicket, isConfinedChannelReply, requestApproval } from './approvals.js';
@@ -32,7 +33,7 @@ import { hasSecretRef, resolveSecretRefs, scrubSecretValues, vaultToolResult } f
 const KEEPS_TEXT = /^(?:memory_|board_|task_|handoff_|session_|rule_suggest$|plan_steps$|ask_choice$|create_reminder$)/;
 
 /** Self-only tools need no grant; an extension or MCP tool can never claim it. */
-const SELF_ONLY_TOOLS = new Set(['plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
+const SELF_ONLY_TOOLS = new Set(['plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'schedule_task', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
 const isSelfOnly = (tool: Tool) => tool.selfOnly === true && SELF_ONLY_TOOLS.has(tool.name) && !tool.extensionId && !(tool as { mcp?: unknown }).mcp && !tool.execClass;
 /**
  * CORE-MEM-HANDOFF: the agent's own handoff note also lives in board task runs
@@ -96,6 +97,8 @@ export function autoLifts(tool: Tool, category: string): boolean {
   if (AUTO_HARD_CATEGORIES.has(category) || AUTO_HARD_TOOLS.has(tool.name)) return false;
   // Handing work to the owner's own team agent is the heart of Auto; its run keeps its own rules and hard list.
   if (tool.name === 'team_delegate' && !tool.extensionId) return true;
+  // Building in the open GenVR place: only the bundled server's own tool objects, never a look-alike.
+  if (isTrustedBuildTool(tool)) return true;
   if (isToolExecClass(tool) || tool.extensionId || (tool as { mcp?: unknown }).mcp || tool.name.startsWith('mcp__')) return false;
   if (isWorkspaceControlTool(tool) || tool === computerTaskAcceptTool || tool === computerSyncApplyTool) return false;
   if (isTeamAdminTool(tool) && TEAM_ADMIN_WRITES.has(tool.name)) return false;
@@ -104,7 +107,7 @@ export function autoLifts(tool: Tool, category: string): boolean {
 }
 /** CHAT-BUILD-01 stage 3: does this tool change something (files, messages, settings, money, programs)? */
 export function changesSomething(tool: Pick<Tool, 'name'> & { mcp?: unknown; execClass?: boolean; extensionId?: string }): boolean {
-  if (MODE_FREE.has(tool.name)) return false;
+  if (MODE_FREE.has(tool.name) || isTrustedReadTool(tool)) return false;
   // An extension's tool changes something unless its name says it only reads.
   if (tool.extensionId) return !/^([a-z0-9]+_)*(get|list|read|search|fetch|find|show|view|status|info|lookup|check)(_|$)/.test(tool.name);
   if (/^(board|memory)_(comment|check|checklist|trash|restore|reflect|edit|delete|forget|move)/.test(tool.name)) return true;
@@ -288,7 +291,11 @@ export class ToolsRegistry {
     // AUTO-MODE-01: the owner's "Auto" already approved Girru's own work; the hard list, the agent's own "ask" rules,
     // human-review rules and saved secrets still ask.
     if (category && mode !== 'ask' && !reviewerRequired && !usesSecret && ownerAutoTurn(this.context, chatMode) && autoLifts(tool, category)) category = null;
-    if (outside === 'ask') category = 'other';
+    // ALWAYS-ALLOW-01: the owner pressed "Always allow" for this agent and tool; it counts in the owner's own Auto chat only.
+    let standing = false;
+    if (category && !reviewerRequired && !usesSecret && !currentChatRun()?.reviewTools && this.context.agentId && ownerAutoTurn(this.context, chatMode) && canAlwaysAllow(tool, params)
+      && await isAlwaysAllowed(this.context.agentId, tool)) { category = null; standing = true; }
+    if (outside === 'ask') { category = 'other'; standing = false; }
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}
@@ -326,7 +333,7 @@ export class ToolsRegistry {
       const checkpoint = currentChatRun();
       const intent = checkpoint ? await checkpoint.beforeTool(toolName, params) : undefined;
       let executionContext:ToolExecutionContext={...this.context,actor:await actorFromToolContextAsync(this.context)};
-      if(isTeamAdminTool(tool))executionContext=await bindOwnerCommand(executionContext,toolName,approvalConsumed);
+      if(isTeamAdminTool(tool))executionContext=await bindOwnerCommand(executionContext,toolName,approvalConsumed||standing);
       if(isWorkspaceControlTool(tool)){if(!controlCapability)throw Error('control_approval_required');executionContext=await bindControlCommand(executionContext,controlCapability);}
       if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){if(!computerCapability)throw Error('computer_approval_required');executionContext=bindComputerApproval(executionContext,computerCapability);}
       // Apply existing control/device capabilities before dispatching selected memory storage.

@@ -67,5 +67,7 @@
   "turnOffName": "Turn off · {name}",
   "currentRule": "current rule",
   "turnOnName": "Turn on · {name}",
-  "thisDraft": "this draft"
+  "thisDraft": "this draft",
+  "ofReviewers": "of",
+  "may": "may"
 }

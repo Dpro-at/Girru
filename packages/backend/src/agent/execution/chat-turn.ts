@@ -1,3 +1,5 @@
+import { getTranslator } from '../../i18n/index.js';
+import { codingAppOf, notAnOllamaModel, providerNamed, storeModelParts } from '../../llm/provider-registry.js';
 import {consumeAdmittedMemory,scopeAdmittedMemory} from './run-admission-entry.js';
 import {withRunAdmission,beforeAdmittedModel,taintRunAdmission,observeAdmittedContext,executeAdmittedTool,admittedModelStep,beforeAdmittedTools,runInputDigest} from './run-admission-entry.js';
 import { preferredTarget } from '../context/target.js';
@@ -10,7 +12,7 @@ import { frameUntrustedMemory } from '../../services/untrusted-memory-context.js
 import { narrowProjectMemory } from '../../tools/memory/project-access.js';
 
 import { currentChatRun } from '../../services/chat-run-context.js';
-import { subscriptionModel, subscriptionEnabled, runSubscription, chatImagesSeenBy } from '../../services/subscription-chat.js';
+import { subscriptionFailureFields, subscriptionModel, subscriptionEnabled, runSubscription, chatImagesSeenBy } from '../../services/subscription-chat.js';
 import { subscriptionAgentContext, subscriptionReplyPrompt } from '../../services/subscription-agent-context.js';
 import { isPilotAgent } from '../../memory/outbox/pilot.js';
 import { resolveAgentContext } from '../../agent/context/resolve.js';
@@ -60,6 +62,8 @@ import { CostTracker } from '../../services/cost-tracker.js';
 import { ModelUnavailable } from '../../agent/providers/ollama-agent-loop.js';
 import { OLLAMA_URL, DEFAULT_OLLAMA_MODEL, ollamaThinkOption, chatThinkFor } from '../../llm/ollama.js';
 import { resolveLocalModel, listLocalModels } from '../../llm/local-models.js';
+import { resolveStoreModel, noteReply, type StoreModel } from '../../services/store-providers.js';
+import { ProviderError } from '../../llm/store-providers/client.js';
 import { lmStudioApiUrl, lmStudioModelName, lmStudioNotRunningMessage } from '../../llm/lmstudio.js';
 import { executeLocalTurn } from '../../agent/execution/local-turn.js';
 import { contextPack, messageRecall, type ContextPack, type MessageRecall } from '../../memory/context/pack.js';
@@ -288,7 +292,7 @@ export interface ChatTurnInput {
   userId: string;
   channelTurn?: ReturnType<typeof channelTurnFromHeaders>;
   /** The model's provider when the turn picks a model itself (chat model picker). */
-  provider?: 'ollama' | 'claude' | 'lmstudio';
+  provider?: 'ollama' | 'claude' | 'lmstudio' | 'provider';
   /** CHAT-PRO-02 A: the project folder the read tool reads from (writes stay in the agent's workspace). */
   fileReadRoot?: string;
   /** CHAT-SPEC-01: which rich-answer components the page draws ('chat' = the new chat's display set). */
@@ -443,7 +447,16 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content:'',done:true})}\n\n`);
       }catch(error){
         // CP15: a coding app that stopped leaves a short, safe reason in the log (an error code only, never its output).
-        {const m=error instanceof Error?error.message:'';if(!abort.signal.aborted&&subscriptionSource){try{const {signedInCodingApps}=await import('../../devices/ai-tool.js');if(!(await signedInCodingApps()).has(subscriptionSource.split(':').slice(0,2).join(':')))currentChatRun()?.notice?.('not_signed_in',`${subscriptionSource.includes('codex')?'Codex':subscriptionSource.includes('gemini')?'Antigravity':'Claude Code'} is not signed in on this computer. Sign in once with the button below (it opens Girru's Terminal), then try again.`);}catch{/* the error line below still shows */}}console.warn('subscription_turn_failed',subscriptionSource?.replace(/[^a-z:_-]/gi,'').slice(0,40)??'unknown',abort.signal.aborted?'stopped':/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'unclassified');}
+        if (!abort.signal.aborted && subscriptionSource) {
+          try {
+            const { signedInCodingApps } = await import('../../devices/ai-tool.js');
+            const app = codingAppOf(subscriptionSource);
+            if (app && !(await signedInCodingApps()).has(subscriptionSource.split(':').slice(0, 2).join(':'))) {
+              currentChatRun()?.notice?.('not_signed_in', `${app.name} is not signed in on this computer. Sign in once with the button below (it opens Girru's Terminal), then try again.`);
+            }
+          } catch { /* The failure is still logged below. */ }
+        }
+        console.warn('subscription_turn_failed', subscriptionFailureFields(subscriptionSource, error, abort.signal.aborted));
         // The reply keeps a short reason why it ended (timeout, exit code, tool steps used up), never a bare "stopped".
         if(!abort.signal.aborted){const m=error instanceof Error?error.message:'';currentChatRun()?.notice?.('run_stopped',codingStopText(/^[a-z0-9_:-]{1,80}$/i.test(m)?m:'cli_failed'));}
         // CHAT-BUILD-01 stage 5 (CH10): a coding app that hit its plan limit says so before the error.
@@ -645,8 +658,17 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     // STORE-MAP-01 P2b: a generic OpenAI-compatible server on this computer (`openai-local:<model>`); off, it is never used.
     if (storeP2bEnabled() && !localModelOnly() && (resolvedProvider === 'openai-local' || isOpenAiLocalModelId(resolvedModel)) && openAiLocalModelName(resolvedModel) && openAiLocalUrl()) resolvedProvider = 'openai-local';
     else if (resolvedProvider === 'openai-local') { resolvedProvider = 'ollama'; resolvedModel = DEFAULT_MODEL; }
+    // A model provider from the Store: it answers itself or says why not; never another model instead.
+    let storeModel: StoreModel | null = null;
+    if (!localModelOnly() && (resolvedProvider === 'provider' || storeModelParts(resolvedModel))) {
+      resolvedProvider = 'provider';
+      const found = await resolveStoreModel(resolvedModel);
+      if (!found.ok) return reply.status(409).send({ error: getTranslator('en')('server-api.companyCannotAnswer'), code: found.code });
+      if (input.images?.length && !found.model.images) return reply.status(409).send({ error: getTranslator('en')('server-api.companyNoPictures'), code: 'provider_no_images' });
+      storeModel = found.model;
+    }
     // A Claude model name never goes to the local model server.
-    if (resolvedProvider === 'ollama' && /^(claude-|lmstudio:|openai-local:)/.test(resolvedModel)) resolvedModel = DEFAULT_MODEL;
+    if (resolvedProvider === 'ollama' && notAnOllamaModel(resolvedModel)) resolvedModel = DEFAULT_MODEL;
     // CORE-MODEL-01: a local model that is no longer installed (or an embedding
     // model) is replaced by an installed chat model, the default one first.
     if (resolvedProvider === 'ollama') {
@@ -663,6 +685,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     const budget = contextBudget();
     // STORE-MAP-01 P2b (LOCAL-ONLY-01): a local model's real window sets this turn's budget.
     const p2bWindow: ModelWindow | null = p2bLocalTurn(resolvedProvider) ? await localModelWindow(resolvedProvider, resolvedModel) : null;
+    if (storeModel?.contextTokens) budget.promptTokens = Math.min(budget.promptTokens, Math.max(1024, Math.floor(storeModel.contextTokens * 0.7)));
     const p2bBudget = p2bWindow ? planLocalBudget(p2bWindow.tokens) : null;
     if (p2bBudget) { budget.promptTokens = p2bBudget.promptTokens; budget.numCtx = p2bBudget.window; budget.summaryTokens = Math.min(budget.summaryTokens, Math.floor(p2bBudget.promptTokens / 8)); }
     let turnMessages: ChatMessage[] = messages;
@@ -781,9 +804,9 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     try {
       await beforeAdmittedModel();
       if (stream) {
-        return await streamChat(reply, resolvedModel, resolvedProvider, resolvedApiKey, turnMessages, resolvedTemp, resolvedMaxTokens, sessionId, resolvedSystemPrompt, systemPromptAppend, userId, chatContext, toolPolicy, agentConfig?.id, memoryDrawers, input.fileReadRoot, input.uiSet, autoModel, p2bWindow);
+        return await streamChat(reply, resolvedModel, resolvedProvider, resolvedApiKey, turnMessages, resolvedTemp, resolvedMaxTokens, sessionId, resolvedSystemPrompt, systemPromptAppend, userId, chatContext, toolPolicy, agentConfig?.id, memoryDrawers, input.fileReadRoot, input.uiSet, autoModel, p2bWindow, storeModel);
       } else {
-        const out = await nonStreamChat(reply, resolvedModel, resolvedProvider, resolvedApiKey, turnMessages, resolvedTemp, resolvedMaxTokens, sessionId, resolvedSystemPrompt, systemPromptAppend, userId, chatContext, toolPolicy, agentConfig?.id, memoryDrawers, p2bWindow);
+        const out = await nonStreamChat(reply, resolvedModel, resolvedProvider, resolvedApiKey, turnMessages, resolvedTemp, resolvedMaxTokens, sessionId, resolvedSystemPrompt, systemPromptAppend, userId, chatContext, toolPolicy, agentConfig?.id, memoryDrawers, p2bWindow, storeModel);
         // A plain result object goes through reply.send so it gets the turn ids.
         return (out as unknown) === reply ? reply : reply.send(out);
       }
@@ -803,14 +826,48 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
     });
 }
 
+/** How a turn reaches an OpenAI-format model server on this computer. */
+function localServer(provider: string, model: string): { provider: 'lmstudio' | 'openai-local'; url: string; model: string; label: string; notRunning: (reply: AgentReply) => AgentReply } {
+  return provider === 'openai-local'
+    ? { provider, url: openAiLocalUrl(), model: openAiLocalModelName(model), label: 'the local OpenAI-compatible server', notRunning: openAiLocalNotRunning }
+    : { provider: 'lmstudio', url: lmStudioApiUrl(), model: lmStudioModelName(model), label: 'LM Studio (local)', notRunning: lmStudioNotRunning };
+}
+
 /** One short prompt block that names the model and where it runs (CORE-MODEL-02). */
 export function modelIdentityBlock(provider: string, model: string): string {
-  const where = provider === 'claude' ? 'Anthropic Claude (cloud API)'
-    : provider === 'lmstudio' ? 'LM Studio on this computer'
-    : provider === 'ollama' ? 'Ollama on this computer'
-    : provider;
-  const name = provider === 'lmstudio' ? lmStudioModelName(model) || model : model;
+  const where = providerNamed(provider)?.where ?? provider;
+  const name = provider === 'lmstudio' ? lmStudioModelName(model) || model : provider === 'provider' ? storeModelParts(model)?.model ?? model : model;
   return `## Your model\nThis reply is generated by the model "${name}" (${where}). Keep your normal style and formatting. Only when someone asks who you are or which model or "brain" you use: answer as you normally would, then end with one short line naming this model exactly, written as \`code\` so it shows unchanged. Never claim another model.`;
+}
+
+/** One reply from a model provider the owner added from the Store. The same loop, tools and frames as LM Studio; a failure is a fixed code. */
+async function answerWithStoreModel(reply: AgentReply, m: StoreModel, o: { messages: ChatMessage[]; tools: ToolDef[]; execute: (name: string, args: Record<string, unknown>) => any; maxTokens?: number; stream: boolean }): Promise<any> {
+  const abort = new AbortController();
+  if (o.stream) { openSseStream(reply.raw); reply.raw.once?.('close', () => { if (!reply.raw.writableEnded) abort.abort(); }); }
+  const startedAt = Date.now();
+  try {
+    const result = await executeLocalTurn({ provider: 'provider', options: {
+      url: '', model: m.model, online: m.online, stallMs: m.stallMs, maxTokens: o.maxTokens,
+      messages: o.messages.map((x) => ({ role: x.role === 'system' ? 'system' as const : x.role === 'assistant' ? 'assistant' as const : 'user' as const, content: messageText(x.content), ...(x.images?.length && m.images ? { images: x.images } : {}) })),
+      tools: m.tools ? o.tools as any : [], execute: o.execute as any,
+      write: (frame) => { if (o.stream && !reply.raw.writableEnded) reply.raw.write(`data: ${JSON.stringify(frame)}\n\n`); },
+      signal: o.stream ? abort.signal : AbortSignal.timeout(300_000),
+      beforeStep: admittedModelStep(), beforeTools: beforeAdmittedTools,
+    } });
+    console.log('[Chat] Store provider turn ended', { company: m.company, steps: result.steps, chars: result.answer.length, aborted: result.aborted, ms: Date.now() - startedAt });
+    if (!result.aborted) void noteReply(m.company, null).catch(() => undefined);
+    if (!o.stream) return { message: { role: 'assistant', content: result.answer }, steps: result.steps };
+  } catch (err) {
+    if (o.stream && abort.signal.aborted) { reply.raw.end(); return reply; }
+    if (!(err instanceof ProviderError)) throw err;
+    console.error('[Chat] Store provider did not answer', { company: m.company, code: err.code, status: err.status, ms: Date.now() - startedAt });
+    void noteReply(m.company, err.code).catch(() => undefined);
+    const body = { error: 'The model provider did not answer', code: err.code };
+    if (!o.stream) return reply.status(502).send(body);
+    if (!reply.raw.writableEnded) reply.raw.write(`data: ${JSON.stringify({ type: 'error', ...body })}\n\n`);
+  }
+  reply.raw.end();
+  return reply;
 }
 
 /** Text per answer frame for one-shot answers (CLI bridges). */
@@ -887,7 +944,8 @@ async function streamChat(
   fileReadRoot?: string,
   uiSet: 'full' | 'chat' = 'full',
   autoModel = false,
-  p2bWindow: ModelWindow | null = null
+  p2bWindow: ModelWindow | null = null,
+  storeModel: StoreModel | null = null
 ) {
   console.log('[Chat] 🚀 Starting stream chat');
   safeConsole.log('[Chat]   📦 Model:', model);
@@ -1141,20 +1199,22 @@ You: [Present results with \`\`\`spec blocks showing temperature, conditions, et
     return reply;
   }
 
+  if (storeModel) return answerWithStoreModel(reply, storeModel, { messages: ollamaMessages, tools: tools as ToolDef[], execute: (name, args) => executeAdmittedTool(toolsRegistry, name, args), maxTokens, stream: true });
+
   // CHAT-PRO-02 G: LM Studio on this computer, same loop and frames as the local Ollama model.
   // STORE-MAP-01 P2b: a generic OpenAI-compatible server on this computer runs the same loop.
   if (provider === 'lmstudio' || (provider === 'openai-local' && p2b)) {
-    const generic = provider === 'openai-local';
-    console.log(`[Chat] 🤖 Using ${generic ? 'the local OpenAI-compatible server' : 'LM Studio (local)'} agent loop`);
+    const server = localServer(provider, model);
+    console.log(`[Chat] 🤖 Using ${server.label} agent loop`);
     openSseStream(reply.raw);
     const lmAbort = new AbortController();
     reply.raw.once?.('close', () => { if (!reply.raw.writableEnded) lmAbort.abort(); });
     const lmStarted = Date.now();
     const ended = p2b ? beginLocalReply(model) : () => {};
     try {
-      const result = await executeLocalTurn({ provider: provider === 'openai-local' ? 'openai-local' : 'lmstudio', options: {
-        url: generic ? openAiLocalUrl() : lmStudioApiUrl(),
-        model: generic ? openAiLocalModelName(model) : lmStudioModelName(model),
+      const result = await executeLocalTurn({ provider: server.provider, options: {
+        url: server.url,
+        model: server.model,
         messages: ollamaMessages.map((m) => ({ role: m.role === 'system' ? 'system' as const : m.role === 'assistant' ? 'assistant' as const : 'user' as const, content: messageText(m.content), ...(m.images?.length ? { images: m.images } : {}) })),
         tools,
         execute: p2b ? p2b.execute : (name, args) => executeAdmittedTool(toolsRegistry,name, args),
@@ -1169,7 +1229,7 @@ You: [Present results with \`\`\`spec blocks showing temperature, conditions, et
     } catch (err) {
       if (lmAbort.signal.aborted) { reply.raw.end(); return reply; }
       console.error('[Chat] ❌ LM Studio unreachable', safeErrorFields(err, lmStarted));
-      return generic ? openAiLocalNotRunning(reply) : lmStudioNotRunning(reply);
+      return server.notRunning(reply);
     } finally {
       ended();
     }
@@ -1247,7 +1307,8 @@ async function nonStreamChat(
   toolPolicy?: ChannelToolPolicy,
   agentId?: string,
   memoryDrawers?: DrawerRef[],
-  p2bWindow: ModelWindow | null = null
+  p2bWindow: ModelWindow | null = null,
+  storeModel: StoreModel | null = null
 ) {
   console.log('[Chat] 🚀 Starting non-stream chat');
   safeConsole.log('[Chat]   📦 Model:', model);
@@ -1325,15 +1386,16 @@ async function nonStreamChat(
     const msgs = [{ role: 'system' as const, content: p2b.system }, ...p2b.messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' as const : 'user' as const, content: messageText(m.content) }))];
     const common = { execute: p2b.execute, write: () => {}, signal: AbortSignal.timeout(180_000), temperature, maxTokens: p2b.maxTokens, tools: [], toolSet: p2b.toolSet, callCap: p2b.callCap, maxSteps: p2b.maxSteps, toolOutputChars: p2b.toolOutputChars, beforeStep: admittedModelStep(p2b.beforeStep),beforeTools:beforeAdmittedTools };
     const ended = beginLocalReply(model);
+    const server = localServer(provider, model);
     try {
       const result = provider === 'ollama'
         ? await executeLocalTurn({ provider: 'ollama', options: { ...common, url: OLLAMA_URL, model, messages: msgs, ...(p2b.budget.tier === 'small' && !process.env.OLLAMA_THINK ? { think: false, thinkOptional: true } : ollamaThinkOption()), numCtx: p2b.numCtx, keepAlive: keepAliveValue() } })
-        : await executeLocalTurn({ provider: provider === 'openai-local' ? 'openai-local' : 'lmstudio', options: { ...common, url: provider === 'openai-local' ? openAiLocalUrl() : lmStudioApiUrl(), model: provider === 'openai-local' ? openAiLocalModelName(model) : lmStudioModelName(model), messages: msgs } });
+        : await executeLocalTurn({ provider: server.provider, options: { ...common, url: server.url, model: server.model, messages: msgs } });
       return { message: { role: 'assistant', content: result.answer }, steps: result.steps };
     } catch (err) {
       if (err instanceof ModelUnavailable && provider === 'ollama') return err.status === 404 ? localModelMissing(reply) : reply.status(502).send({ error: 'Model unavailable', code: 'model_unavailable' });
       if (provider === 'ollama') return reply.status(502).send({ error: 'Model unavailable', code: 'model_unavailable' });
-      return provider === 'openai-local' ? openAiLocalNotRunning(reply) : lmStudioNotRunning(reply);
+      return server.notRunning(reply);
     } finally {
       ended();
     }
@@ -1364,6 +1426,8 @@ async function nonStreamChat(
     const text = result.content?.[0]?.text || '(no response)';
     return reply.send({ message: { role: 'assistant', content: text } });
   }
+
+  if (storeModel) return answerWithStoreModel(reply, storeModel, { messages: ollamaMessages, tools: tools as ToolDef[], execute: (name, args) => executeAdmittedTool(toolsRegistryNS, name, args), maxTokens, stream: false });
 
   // CHAT-PRO-02 G: LM Studio answers in one piece here (no tools, like the local path below).
   if (provider === 'lmstudio') {

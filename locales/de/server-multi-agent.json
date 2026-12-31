@@ -1,0 +1,22 @@
+{
+  "missingRequiredFieldsIdName": "Fehlende Pflichtfelder: id, name, role",
+  "agentAlreadyExists": "Agent bereits vorhanden",
+  "agentNotFound": "Agent nicht gefunden",
+  "missingRequiredFieldsIdName2": "Fehlende Pflichtfelder: id, name, agentIds",
+  "teamAlreadyExists": "Team bereits vorhanden",
+  "teamNotFound": "Team nicht gefunden",
+  "missingRequiredFieldsTitleDescription": "Fehlende Pflichtfelder: title, description",
+  "contractAgentNotFound": "contract: Agent „{assignedTo}“ nicht gefunden",
+  "taskNotFound": "Aufgabe nicht gefunden",
+  "missingRequiredFieldAgentid": "Fehlendes Pflichtfeld: agentId",
+  "failedToAssignTask": "Aufgabe konnte nicht zugewiesen werden",
+  "failedToApproveTask": "Aufgabe konnte nicht freigegeben werden",
+  "missingRequiredFieldsFromTo": "Fehlende Pflichtfelder: from, to, type, content",
+  "missingRequiredFieldsFromTeamid": "Fehlende Pflichtfelder: from, teamId, type, content",
+  "missingRequiredFieldsFromContent": "Fehlende Pflichtfelder: from, content",
+  "originalMessageNotFound": "Ursprüngliche Nachricht nicht gefunden",
+  "missingRequiredFieldsFromagentToagent": "Fehlende Pflichtfelder: fromAgent, toAgent, taskId, reason",
+  "failedToAcceptHandoff": "Übergabe konnte nicht angenommen werden",
+  "failedToRejectHandoff": "Übergabe konnte nicht abgelehnt werden",
+  "missingRequiredFieldsFromType": "Fehlende Pflichtfelder: from, type, content"
+}

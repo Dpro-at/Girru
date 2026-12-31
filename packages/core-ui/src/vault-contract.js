@@ -10,7 +10,7 @@ const ROUTES = [
   ['POST', /^\/api\/vault\/setup$/, 'setup', { passphrase: 's', touchId: 'b' }],
   ['POST', /^\/api\/vault\/unlock$/, 'ok', { passphrase: 's', quickKey: 's' }],
   ['POST', /^\/api\/vault\/recover$/, 'ok', { code: 's', passphrase: 's' }],
-  ['POST', /^\/api\/vault\/lock$/, 'ok', {}],
+  ['POST', /^\/api\/vault\/lock$/, 'ok', { reason: 's' }],
   ['POST', /^\/api\/vault\/delete$/, 'ok', { confirmation: 's' }],
   ['GET', /^\/api\/vault\/items$/, 'items'],
   ['POST', /^\/api\/vault\/items$/, 'item', { name: 's', kind: 's', fields: 'o', secret: 'o', note: 's' }],
@@ -56,7 +56,7 @@ export function allowedVault(method, path, body) {
   const r = match(method, path); if (!r) return false;
   const spec = r[3];
   if (method === 'GET' || method === 'DELETE' || !spec) return body === undefined || (record(body) && !Object.keys(body).length);
-  if (body === undefined) return Object.keys(spec).length === 0;
+  if (body === undefined) return Object.keys(spec).length === 0 || path === '/api/vault/lock';
   if (!record(body)) return false;
   for (const [k, v] of Object.entries(body)) {
     const t = spec[k]; if (!t) return false;

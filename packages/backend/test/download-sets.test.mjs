@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const { createDownloadCentre, DownloadError } = await import('../src/services/downloads/download-centre.ts');
 const { parseDownloadList, SHIPPED_DOWNLOADS, itemBytes } = await import('../src/services/downloads/download-list.ts');
@@ -205,4 +205,53 @@ test('voice downloads accept the exact publisher CDN and reject unrelated hosts'
   assert.equal(checkUrl('https://us.aws.cdn.hf.co/file', HF_HOSTS).hostname, 'us.aws.cdn.hf.co');
   assert.throws(() => checkUrl('https://us.aws.cdn.hf.co.example.org/file', HF_HOSTS));
   assert.throws(() => checkUrl('http://us.aws.cdn.hf.co/file', HF_HOSTS));
+});
+
+test('a kept item whose files are gone or cut short is not "added"; it can be downloaded again', async () => {
+  const { open } = publisher(), dir = folder();
+  const centre = createDownloadCentre({ folder: dir, list: setList(), open, freeBytes: plenty });
+  const added = async () => { await centre.add({ id: 'voice-test' }); for (let i = 0; i < 100 && (await centre.item('voice-test')).state !== 'added'; i++) await new Promise(r => setTimeout(r, 10)); assert.equal((await centre.item('voice-test')).state, 'added'); };
+  await added();
+  const model = join(dir, 'voice-test', 'files', 'onnx', 'model.onnx');
+  writeFileSync(model, 'short');
+  assert.equal((await centre.item('voice-test')).state, 'available');
+  rmSync(model);
+  assert.equal((await centre.item('voice-test')).state, 'available');
+  await added();
+});
+
+test('a voice model that Settings › Voice already has shows as added and is not downloaded twice', async () => {
+  const { voiceElsewhere } = await import('../src/services/downloads/voice-elsewhere.ts');
+  const home = folder(), env = { DPRO_GENVR_VOICES: join(home, 'voices'), DPRO_GENVR_VOICE_MODELS: join(home, 'models'), DPRO_PORTABLE_VOICES: join(home, 'portable'), GIRRU_WHISPER_MODELS: join(home, 'whisper') };
+  const { open, calls } = publisher(), elsewhere = voiceElsewhere(env);
+  const centre = createDownloadCentre({ folder: folder(), list: setList(), open, freeBytes: plenty, elsewhere });
+  const state = async () => (await centre.item('voice-test')).state;
+  const put = (path, data) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, data); };
+  assert.equal(await state(), 'available');
+  // A portable engine: its note at the same revision and every file at its size.
+  for (const [path, data] of Object.entries(FILES)) put(join(home, 'portable', 'test', 'model', path), data);
+  assert.equal(await state(), 'available', 'files without the finished note do not count');
+  put(join(home, 'portable', 'test', 'model-ready.json'), JSON.stringify({ revision: 'abc123' }));
+  const row = await centre.item('voice-test');
+  assert.equal(row.state, 'added'); assert.equal(row.managed, true, 'Settings › Voice removes it, not this page');
+  assert.equal((await centre.add({ id: 'voice-test' })).state, 'added'); assert.equal(calls.length, 0);
+  rmSync(join(home, 'portable', 'test', 'model', 'config.json'));
+  assert.equal(await state(), 'available');
+  // An Apple-chip model: the marker and a filled snapshot.
+  put(join(home, 'voices', 'test.installed.json'), '{}');
+  assert.equal(await state(), 'available', 'the marker alone is not enough');
+  put(join(home, 'models', 'models--test--voice', 'snapshots', 'x', 'model'), 'x');
+  assert.equal(await state(), 'added');
+  // Listening: the folder Girru looks in first; a cut file does not count.
+  const whisper = { id: 'whisper-large', file: { kind: 'file', name: 'w.bin', bytes: 4 } };
+  put(join(home, 'whisper', 'w.bin'), 'abc'); assert.equal(await elsewhere(whisper), false);
+  put(join(home, 'whisper', 'w.bin'), 'abcd'); assert.equal(await elsewhere(whisper), true);
+});
+
+test('a file the publisher does not have yet says so', async () => {
+  const centre = createDownloadCentre({ folder: folder(), list: setList(), open: async () => ({ status: 404, headers: {}, body: (async function* () {})() }), freeBytes: plenty });
+  await centre.add({ id: 'voice-test' });
+  for (let i = 0; i < 100 && (await centre.item('voice-test')).state !== 'failed'; i++) await new Promise(r => setTimeout(r, 10));
+  const row = await centre.item('voice-test');
+  assert.equal(row.state, 'failed'); assert.equal(row.reason, 'not-published');
 });

@@ -1,0 +1,10 @@
+{
+  "noCamera": "Keine Kamera angeschlossen. Sie können mit dem Mikrofon oder der Bildschirmfreigabe fortfahren.",
+  "cameraBusy": "Die Kamera konnte nicht geöffnet werden. Schließen Sie andere Apps, die darauf zugreifen, und versuchen Sie es erneut.",
+  "cameraCancelled": "Das Öffnen der Kamera wurde abgebrochen.",
+  "screenCancelled": "Die Bildschirmfreigabe wurde abgebrochen.",
+  "cameraBlocked": "Der Kamerazugriff ist gesperrt. Erlauben Sie ihn in den Datenschutzeinstellungen des Systems und versuchen Sie es erneut.",
+  "screenBlocked": "Die Bildschirmfreigabe ist gesperrt. Erlauben Sie die Bildschirmaufnahme in den Datenschutzeinstellungen des Systems und versuchen Sie es erneut.",
+  "cameraFailed": "Die Kamera konnte nicht geöffnet werden. Prüfen Sie die Verbindung und die Zugriffsberechtigung und versuchen Sie es erneut.",
+  "screenFailed": "Die Bildschirmfreigabe konnte nicht gestartet werden. Prüfen Sie die Systemberechtigung und versuchen Sie es erneut."
+}

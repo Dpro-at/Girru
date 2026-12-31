@@ -2,6 +2,7 @@
 // message or a live run's events become a Turn; tool calls become one short
 // human line ("Ran npm test", "Read config.ts"); a finished turn splits into
 // its work (reasoning, tools, interim notes) and its final answer.
+import type { ProviderCode } from './providers-contract.js';
 import type { LivePlanStep, LiveStep, RunEvent, WireMessage, WirePart } from './conversation-contract.js';
 import { tr } from './i18n';
 
@@ -14,15 +15,18 @@ export type Part =
   | Readonly<{ kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'choices' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; text?: string }>
   | Readonly<{ kind: 'images'; images: readonly Readonly<{ id: string; type: string; name: string }>[] }>
   /** CHAT-VOICE-01: a voice message (the owner's recording or the agent's spoken answer); `id` is empty while it uploads. */
-  | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>;
+  | Readonly<{ kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }>
+  | Readonly<{ kind: 'news'; from: string; code: string; title?: string; chatId?: string; posts?: readonly string[]; count?: number; total?: number }>;
 export type TurnStatus = 'running' | 'complete' | 'stopped' | 'error';
 export type Turn = Readonly<{
   key: string; role: 'user' | 'assistant'; content: string; parts: readonly Part[]; status: TurnStatus;
-  runId: string | null; durationMs: number | null; startedAt?: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'run_interrupted' | 'subscription_org_blocked' | 'usage_limit'; lastSeq: number; pending?: boolean;
+  runId: string | null; durationMs: number | null; startedAt?: number; code?: 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'run_interrupted' | 'subscription_org_blocked' | 'usage_limit' | ProviderCode; lastSeq: number; pending?: boolean;
   /** Client clock time of the run's start, from the first event's `at` (keeps durations right after a re-attach). */
   base?: number;
   /** CHAT-PRO-02 I: the agent that wrote this reply (absent = the conversation's agent). */
   agentId?: string;
+  /** The model of a company from the Store that wrote it (its logo and name show above the reply). */
+  model?: string;
   /** CHAT-BUILD-01 stage 5: files this reply changed (Undo / Redo). */
   changes?: Readonly<{ files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number }>;
   /** CHAT-BUILD-01 stage 5: what the reply has written so far, shown live until its checked events arrive. */
@@ -47,7 +51,7 @@ export function liveTurn(runId: string, now: number, agentId?: string): Turn {
 function fromWirePart(p: WirePart): Part {
   if (p.kind === 'tools') return { kind: 'tools', step: p.step, calls: p.calls.map(c => ({ ...c, running: false })) };
   if (p.kind === 'reasoning') return p.ms !== undefined ? { kind: 'reasoning', text: p.text, startedAt: 0, endedAt: p.ms } : { kind: 'reasoning', text: p.text };
-  if (p.kind === 'steer' || p.kind === 'notice' || p.kind === 'images' || p.kind === 'voice') return p;
+  if (p.kind === 'steer' || p.kind === 'notice' || p.kind === 'images' || p.kind === 'voice' || p.kind === 'news') return p;
   return { kind: 'text', text: p.text };
 }
 
@@ -55,7 +59,7 @@ function fromWirePart(p: WirePart): Part {
 export function fromWire(m: WireMessage): Turn {
   // A message you sent keeps only its images and voice (CHAT-GAPS-01, CHAT-VOICE-01); a reply keeps all its parts.
   const parts = m.role === 'assistant' ? (m.parts?.length ? m.parts.map(fromWirePart) : m.content ? [{ kind: 'text' as const, text: m.content }] : []) : (m.parts ?? []).filter(p => p.kind === 'images' || p.kind === 'voice').map(fromWirePart);
-  return Object.freeze({ key: m.id, role: m.role === 'user' ? 'user' : 'assistant', content: m.content, parts, status: m.status, runId: m.runId, durationMs: m.durationMs, lastSeq: 0, ...(m.code ? { code: m.code } : {}), ...(m.createdAt ? { at: m.createdAt } : {}), ...(m.agentId ? { agentId: m.agentId } : {}), ...(m.changes ? { changes: m.changes } : {}) });
+  return Object.freeze({ key: m.id, role: m.role === 'user' ? 'user' : 'assistant', content: m.content, parts, status: m.status, runId: m.runId, durationMs: m.durationMs, lastSeq: 0, ...(m.code ? { code: m.code } : {}), ...(m.createdAt ? { at: m.createdAt } : {}), ...(m.agentId ? { agentId: m.agentId } : {}), ...(m.model ? { model: m.model } : {}), ...(m.changes ? { changes: m.changes } : {}) });
 }
 
 /** Applies one run event to the live assistant turn (events at or below lastSeq are ignored). */
@@ -424,6 +428,22 @@ export function turnStoreCards(parts: readonly Part[]): StoreSuggestion[] {
       if (m && !found.some(x => x.id === m[1]) && found.length < 3) found.push(Object.freeze({ id: m[1], name: m[2].trim(), kind: m[3].toLowerCase() as StoreSuggestion['kind'], state: m[4].toLowerCase() as StoreSuggestion['state'], summary: m[5].trim() }));
     }
     if (found.length) out = found;
+  }
+  return out;
+}
+
+/** Content Planner (board P9): the posts an agent wrote or put in front of the owner in this reply, newest last. */
+const PLANNER_TOOLS = new Set(['planner_save_post', 'planner_ask_review', 'planner_show']);
+export function turnPlannerPosts(parts: readonly Part[]): string[] {
+  const out: string[] = [];
+  const add = (id: string) => { const at = out.indexOf(id); if (at >= 0) out.splice(at, 1); out.push(id); };
+  for (const p of parts) if (p.kind === 'news' && p.from === 'content-planner') p.posts?.forEach(add);
+  else if (p.kind === 'tools') for (const c of p.calls) {
+    if (!PLANNER_TOOLS.has(c.name) || c.isError || !c.output) continue;
+    // The answer may be cut for the chat, so only its start is read.
+    const id = /"post":\s*\{\s*"id":\s*"([A-Za-z0-9_-]{1,80})"/.exec(c.output)?.[1];
+    if (id) add(id);
+    else if (c.name === 'planner_show') for (const m of (/^\s*\{\s*"show":\s*\[([^\]]*)/.exec(c.output)?.[1] ?? '').matchAll(/"([A-Za-z0-9_-]{1,80})"/g)) add(m[1]);
   }
   return out;
 }

@@ -13,6 +13,7 @@
  * Owner only, like the board. A chat counts for a card when the card was made from it or a
  * Continue started it (board_card_chats).
  */
+import { codingAppOf } from '../llm/provider-registry.js';
 import { randomUUID } from 'node:crypto';
 import { q } from '../repositories/sql-steps.js';
 import { BoardError, createCard } from './task-board.js';
@@ -51,9 +52,8 @@ const bump = (cardId: string) => q.run('UPDATE board_cards SET version = version
 const userName = (r: { full_name: string | null; username: string | null } | undefined) => (r?.full_name?.trim() || r?.username || 'Team member');
 /** Which app a model is: a coding app, a paid model, or a model on this computer. */
 export function appOfModel(model: string): { app: string; paid: boolean } {
-  if (model.startsWith('subscription:claude')) return { app: 'Claude Code', paid: false };
-  if (model.startsWith('subscription:codex')) return { app: 'Codex', paid: false };
-  if (model.startsWith('subscription:gemini')) return { app: 'Gemini', paid: false };
+  const codingApp = codingAppOf(model);
+  if (codingApp) return { app: codingApp.app.taskName, paid: false };
   if (/^(claude-|gpt-|o\d|gemini-)/.test(model)) return { app: model.split(/[:/]/)[0], paid: true };
   return { app: 'On this computer', paid: false };
 }

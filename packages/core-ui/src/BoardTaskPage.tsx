@@ -8,6 +8,7 @@
 // Every change saves by itself; Esc goes back to the board.
 // STORE-MAP-01 P8 (switch on): T-n is the link hub — "Linked to T-n" in the side (Chats and
 // Task file move there from Work), "Latest handoff" in place of "From the task file".
+import { codingApps } from './provider-list.js';
 import { AgentFace, faceSize } from './AgentFace';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {ComputerCardPanel} from './ComputerCardPanel';
@@ -36,7 +37,7 @@ type Filter = 'all' | 'comments' | 'replies' | 'changes';
 /** "2 people and 1 agent", leaving out a zero. */
 const onIt = (people: TaskPageData['people']) => { const u = people.filter(p => p.kind === 'user').length, a = people.length - u; return u && a ? tr('board-task-page.peopleAndAgents', { people: tr('board-task-page.peopleCount', { count: u }), agents: tr('board-task-page.agentCount', { count: a }) }) : u ? tr('board-task-page.peopleCount', { count: u }) : a ? tr('board-task-page.agentCount', { count: a }) : ''; };
 const APPS: ReadonlyArray<{ model: string; name: string }> = [
-  { model: '', get name() { return tr('board-task-page.itsOwnModel'); } }, { model: 'subscription:claude', name: 'Claude Code' }, { model: 'subscription:codex', name: 'Codex' }, { model: 'subscription:gemini', name: 'Antigravity' },
+  { model: '', get name() { return tr('board-task-page.itsOwnModel'); } }, ...codingApps.map(a => ({ model: a.id, name: a.name })),
 ];
 
 function Face({ name, agent, size = 24 }: { name: string; agent?: boolean; size?: number }) {

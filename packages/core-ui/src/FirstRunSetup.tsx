@@ -1,3 +1,4 @@
+import { ProviderMark } from './providers';
 import {JoinStart, NameThisComputer, SetupRoad, quietDiscovery, readSetupEntry, writeSetupEntry, setupRoad, type QuietDiscoveryProgress} from './ComputerStart';
 import {useAccountStatus} from './ComputerJoin';
 import {UnlockSheet} from './SettingsDatabase';
@@ -5,8 +6,8 @@ import { DiscoveryStream } from './DiscoveryStream';
 import { SetupOrb } from './SetupOrb';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { SessionClient } from './session';
+import { BuildingStep } from './CompanyBuilding';
 import { UiIcon } from './ui-icons';
-import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import { TerminalPane } from './TerminalPane';
 import { TerminalPrefsController, TerminalTabs } from './terminal';
 import { CompanyController } from './company';
@@ -19,7 +20,7 @@ import { SetupHelperPill, ollamaRow, useMemoryHelper } from './MemoryHelper';
 import { useI18n } from './i18n';
 
 /** FIRSTRUN-01 (boards FR2–FR3): the steps after the owner account, in the one setup window. */
-export type FirstRunStep = 'discovery' | 'tools' | 'model' | 'team' | 'phone';
+export type FirstRunStep = 'discovery' | 'tools' | 'model' | 'team' | 'building' | 'phone';
 const ALL_STEPS = ['Account', 'Your files', 'AI tools', 'Team', 'Phone'] as const;
 /** The Phone step is hidden in setup for now (owner, 2026-12-01); pairing stays in Settings › Phone. Set true to bring it back. */
 export const SETUP_PHONE_STEP = false;
@@ -173,7 +174,7 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
   const entry = alone ? null : chosen ?? setupRoad(account);
   const [joined, setJoined] = useState<{ from: string; comes: string; name: string } | null>(null);
   const [named, setNamed] = useState(false);
-  const [teamCompleted, setTeamCompleted] = useState(initialStep === 'phone');
+  const [teamCompleted, setTeamCompleted] = useState(initialStep === 'building' || initialStep === 'phone');
   const finishing = useRef(false);
   const [preparing, setPreparing] = useState(false);
   const [scan, setScan] = useState<QuietDiscoveryProgress | null>(null);
@@ -236,8 +237,10 @@ export function FirstRunSetup({ client, initialStep, workspaceType: initialType,
     <SetupSteps current={step === 'discovery' ? 'Your files' : step === 'tools' || step === 'model' ? 'AI tools' : step === 'phone' ? 'Phone' : 'Team'}/>
     {stepNotice && <p className="setup-note" role="alert">{stepNotice}</p>}
     {step === 'discovery' && <DiscoveryStep client={client} onNext={() => go('tools')}/>}
-    {(step === 'tools' || step === 'model') && <ToolsStep client={client} terminal={terminal} onNext={() => teamCompleted ? (SETUP_PHONE_STEP ? void go('phone') : void finish()) : void go('team')}/>}
-    {step === 'team' && <TeamStep client={client} workspaceType={workspaceType} companyKind={workspaceType === 'company' ? kind : undefined} onReady={() => { setTeamCompleted(true); if (SETUP_PHONE_STEP) void go('phone'); else void finish(); }} onBack={() => go('tools')}/>}
+    {(step === 'tools' || step === 'model') && <ToolsStep client={client} terminal={terminal} onNext={() => void go(teamCompleted ? 'building' : 'team')}/>}
+    {step === 'team' && <TeamStep client={client} workspaceType={workspaceType} companyKind={workspaceType === 'company' ? kind : undefined} onReady={() => { setTeamCompleted(true); void go('building'); }} onBack={() => go('tools')}/>}
+    {/* D1 and D2 (approved 2026-12-25): the company's own building, already chosen; skipped when GenVR is not on this computer. */}
+    {step === 'building' && <BuildingStep client={client} company={workspaceType === 'company'} onBack={() => void go('team')} onDone={() => { if (SETUP_PHONE_STEP) void go('phone'); else void finish(); }}/>}
     {step === 'phone' && !SETUP_PHONE_STEP && <FinishHiddenPhone onFinish={finish}/>}
     {step === 'phone' && SETUP_PHONE_STEP && <PhoneSetupStep client={client} onBack={() => setStep('tools')} onDone={finish}/>}
     </>}
@@ -324,7 +327,7 @@ function ToolsStep({ client, terminal, onNext, transferSource }: { client: Sessi
     <h2>{t('setup.toolsTitle')}</h2>
     <p>{none ? t('setup.toolsNone') : t('setup.toolsChoose')}</p>
     {!tools ? (failed ? <p role="alert">{t('setup.toolsCheckFailed')}</p> : <p role="status">{t('setup.lookingAtComputer')}</p>) : <ul className="setup-rows">{tools.map(tool => <li key={tool.id} className="setup-row" data-active={(terminal.open && terminal.label === tool.name) || undefined}>
-      <span className="setup-mark" data-tool={tool.id} aria-hidden="true">{tool.id === 'claude' ? <ClaudeCodeIcon size={18}/> : tool.id === 'codex' ? <CodexIcon size={18}/> : <GeminiIcon size={18}/>}</span>
+      <span className="setup-mark" data-tool={tool.id} aria-hidden="true"><ProviderMark id={`subscription:${tool.id}`} size={18}/></span>
       <span className="setup-row-text"><b>{tool.name}</b><small data-state={tool.signedIn ? 'ok' : tool.installed ? 'warn' : undefined}>
         {tool.signedIn ? t('setup.toolSignedIn') : tool.installed ? t('setup.toolNotSignedIn') : tool.needs === 'node' ? t('setup.toolNeedsNode') : tool.needs === 'native' ? t('setup.toolNeedsNative') : tool.needs === 'app' ? t('setup.toolNeedsApp', { name: tool.name }) : t('setup.toolNotInstalled')}</small></span>
       {tool.signedIn ? <UiIcon name="check" size={16}/>

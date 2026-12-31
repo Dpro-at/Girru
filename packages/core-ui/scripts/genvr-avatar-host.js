@@ -17,6 +17,7 @@ async function recipeFor(sdk,body){
 }
 // The pinned SDK keeps the character stage in this chunk (Avatar Live imports it the same way).
 const STAGE_CHUNK='character-GDVRLYQL.js';
+const framingOf=value=>['full','bust','face'].includes(value)?value:'full';
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function voice(body){
  if(!token||!/^[a-f0-9]{64}$/.test(token))throw Error('The local voice service is not available.');
@@ -44,7 +45,7 @@ window.addEventListener('message',event=>{
    if(typeof sdk.mountAvatarFilePreview!=='function'){send({operation:'unavailable',reason:'old'});return;}
    const box=document.getElementById('avatar');
    document.body.style.background=/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827';
-   const preview=await sdk.mountAvatarFilePreview(box,{data:data.data,name:typeof data.name==='string'?data.name.slice(0,100):undefined,framing:'full'});
+   const preview=await sdk.mountAvatarFilePreview(box,{data:data.data,name:typeof data.name==='string'?data.name.slice(0,100):undefined,framing:framingOf(data.framing)});
    const clips=[...preview.clips].filter(c=>typeof c==='string').slice(0,200);
    live={file:preview,setRecipe(){},setHost(){},execute(){},speak:async()=>{}};
    if(clips.includes('Idle'))preview.play('Idle');
@@ -53,6 +54,7 @@ window.addEventListener('message',event=>{
   return;
  }
  if(live?.file&&data.operation==='play'&&typeof data.clip==='string'){live.file.play(data.clip);return;}
+ if(data.operation==='frame'&&live&&(live.file||live.frame)){(live.file??live).frame?.(framingOf(data.framing));return;}
  if(live?.file&&data.operation==='turn'&&Number.isFinite(data.degrees)){live.file.turnView(Math.max(-180,Math.min(180,data.degrees)));return;}
  if(live?.file&&data.operation==='zoom'&&Number.isFinite(data.factor)){live.file.zoomView(Math.max(.5,Math.min(2,data.factor)));return;}
  if(data.operation==='start'&&!live&&data.bare===true){
@@ -66,11 +68,11 @@ window.addEventListener('message',event=>{
    const box=document.getElementById('avatar');
    document.body.style.background=/^#[0-9a-f]{6}$/i.test(data.color??'')?data.color:'#101827';
    const stage=await createCharacterStage({container:box,recipe:recipe??(await recipeFor(sdk,'robot')),viewCube:false,forceWebGL:true});
-   const framing=['full','bust','face'].includes(data.framing)?data.framing:'full';
+   let framing=framingOf(data.framing);
    const frame=()=>{stage.lookFrom('front');stage.frameAvatar(framing,0.5);};
    stage.setGrid(false);frame();
    let shape='';stage.onChange(info=>{const next=`${info.body}:${info.ready}:${info.height}`;if(next!==shape){shape=next;frame();}});
-   live={setRecipe:next=>{stage.setRecipe(next);frame();},setHost(){},execute(){},speak:async()=>{}};
+   live={frame:next=>{framing=next;frame();},setRecipe:next=>{stage.setRecipe(next);frame();},setHost(){},execute(){},speak:async()=>{}};
    send({operation:'mounted'});
   }).catch(error=>send({operation:'unavailable',error:String(error?.message||error).slice(0,300)}));
   return;

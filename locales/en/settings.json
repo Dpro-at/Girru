@@ -335,5 +335,7 @@
   "giphyKeyRemoved": "GIFs come through Girru again.",
   "giphyKeyRemove": "Remove my GIPHY key",
   "giphyKeyInvalid": "This does not look like a GIPHY key.",
-  "giphyKeyNotSaved": "It could not be saved. Try again."
+  "giphyKeyNotSaved": "It could not be saved. Try again.",
+  "sshKeyNoun_one": "key",
+  "sshKeyNoun_other": "keys"
 }

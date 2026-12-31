@@ -221,6 +221,7 @@ button.st-part:not(:disabled){cursor:pointer}button.st-part:not(:disabled):hover
 .dl-icon{flex:none;display:inline-grid;place-items:center;inline-size:36px;block-size:36px;border-radius:9px;background:var(--secondary);color:var(--text-2)}
 .dl-icon-big{inline-size:52px;block-size:52px;border-radius:12px}
 .dl-row .st-row-main>span:last-child{flex:1}
+.dl-row .st-row-main>.dl-icon{display:inline-grid}
 .dl-list .st-list-head{flex-direction:column;align-items:stretch;gap:10px;padding:14px}
 .dl-guide,.as-pack p{font-size:13px;line-height:1.5;color:var(--text-2);margin:0}
 .dl-list .st-seg{flex-wrap:wrap;gap:3px}

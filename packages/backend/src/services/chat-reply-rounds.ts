@@ -13,7 +13,7 @@ const MAX_PARTICIPANTS = 20;
 type Participant = { id: string; runId: string };
 type Row = { id: string; owner_id: string; session_id: string; participants: string; cursor: number; state: string; active_run_id: string; model: string | null };
 type Result = { code: number; body: Record<string, unknown>; retryAfter?: string };
-export type RoundTurn = { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; model?: string; agentId?: string; images?: string[]; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean> };
+export type RoundTurn = { userId: string; role: string; c: Conversation; runId: string; message: string; queuedKey?: string; fromPhone?: true; model?: string; agentId?: string; images?: string[]; continuationMessageId?: string; onFinished?: (status: string) => Promise<void>; participantReply?: boolean; participantContext?: string; canStart?: () => Promise<boolean> };
 type Starter = (input: RoundTurn) => Promise<Result>;
 const locks = new Map<string, Promise<unknown>>();
 const starting = new Set<string>();

@@ -10,7 +10,8 @@ export type AgentLoopEvent =
   | { type: 'tool_start'; step: number; tools: { id: string; name: string; input: string }[] }
   | { type: 'tool_result'; step: number; results: { id: string; name: string; output: string; isError: boolean; ms: number }[] }
   | { type: 'done'; done: true; steps: number }
-  | { type: 'notice'; code: 'local_model_slow' };
+  | { type: 'notice'; code: 'local_model_slow' }
+  | { type: 'notice'; code: 'rate_limited'; waitSec: number };
 
 export interface AgentToolDefinition { name: string; description: string; input_schema: unknown }
 

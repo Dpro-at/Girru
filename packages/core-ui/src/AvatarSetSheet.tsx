@@ -10,12 +10,15 @@ import { UiIcon } from './ui-icons';
 import { IconButton, useMenu, ContextMenu } from './desktop-ui';
 import { tr } from './i18n';
 import { AVATAR_SETS_PATH, avatarSetInstallPath, avatarSetJobPath, avatarSetPicturePath, avatarSetPreviewPath } from './avatar-sets-contract.js';
-import type { AvatarSet, AvatarSetCharacter, AvatarSetError, AvatarSetJob, AvatarSetOption } from './avatar-sets-contract.js';
+import type { AvatarSet, AvatarSetCharacter, AvatarSetError, AvatarSetJob, AvatarSetLicence, AvatarSetOption } from './avatar-sets-contract.js';
 
 const ERROR_KEY: Record<AvatarSetError, string> = {
   offline: 'avatar-sets.errOffline', store_unavailable: 'avatar-sets.errStore', file_mismatch: 'avatar-sets.errMismatch', too_large: 'avatar-sets.errTooLarge',
   no_space: 'avatar-sets.errNoSpace', too_old: 'avatar-sets.errTooOld', not_allowed: 'avatar-sets.errNotAllowed', genvr_missing: 'avatar-sets.errGenvr',
   not_found: 'avatar-sets.errNotFound', busy: 'avatar-sets.errBusy',
+};
+const LICENCE_KEY: Record<AvatarSetLicence, string> = {
+  'CC0-1.0': 'avatar-sets.licenceText', 'CC-BY-4.0': 'avatar-sets.licenceCredit', 'own-art': 'avatar-sets.licenceOwn', 'private-preview': 'avatar-sets.licencePreview',
 };
 export const avatarSetError = (code: string | undefined) => tr(ERROR_KEY[code as AvatarSetError] ?? 'avatar-sets.errStore');
 const megabytes = (bytes: number) => `${Math.max(0.1, Math.round(bytes / 104857.6) / 10)} MB`;
@@ -127,10 +130,12 @@ type Busy = { state: 'working'; job: string; step: AvatarSetJob } | { state: 'fa
 
 /** AS2: the set sheet. `agent` set → "Use for <agent>"; none → "Get" (adds it to the owner's avatars). */
 type AgentRef = { id: string; name: string };
-export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClose, onDone }: {
+export function AvatarSetSheet({ client, set, agent: fixed, useName, agents, inUse, onClose, onDone }: {
   client: SessionClient; set: AvatarSet;
   /** Settings › Avatar: the agent is fixed. */
   agent?: AgentRef | null;
+  /** GenVR › Change: who the choice is for. It is added to the avatars and handed back; no agent changes in Settings. */
+  useName?: string;
   /** Store: the owner picks which agent uses the choice (or none: only add it to the avatars). */
   agents?: readonly (AgentRef & { main?: boolean })[];
   inUse?: string | null;
@@ -177,6 +182,8 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
   };
 
   async function get() {
+    // Already here: GenVR only needs to know which one.
+    if (useName && installed) { onDone({ text: tr('avatar-sets.nowUses', { agent: useName, name }), libraryId: installed.libraryId }); return; }
     cancelled.current = false;
     let job: string;
     try {
@@ -193,7 +200,7 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
       if (!('state' in j)) { setBusy({ state: 'failed', code: j.code ?? 'store_unavailable' }); return; }
       if (j.state === 'done') {
         setBusy(null);
-        onDone({ text: agent ? tr('avatar-sets.nowUses', { agent: agent.name, name }) : tr('avatar-sets.added', { name }), libraryId: j.libraryId, ...(j.usedBy ? { usedBy: j.usedBy } : {}) });
+        onDone({ text: agent || useName ? tr('avatar-sets.nowUses', { agent: agent?.name ?? useName!, name }) : tr('avatar-sets.added', { name }), libraryId: j.libraryId, ...(j.usedBy ? { usedBy: j.usedBy } : {}) });
         return;
       }
       if (j.state === 'failed') { setBusy({ state: 'failed', code: j.code }); return; }
@@ -211,12 +218,13 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
 
   const step = busy?.state === 'working' ? busy.step : null;
   const percent = step?.state === 'downloading' && step.total ? Math.round(step.received / step.total * 100) : null;
-  const usedHere = !!agent && !!installed && inUse === installed.libraryId;
+  const usedHere = !!(agent || useName) && !!installed && inUse === installed.libraryId;
   const mainLabel = step ? (step.state === 'checking' ? tr('avatar-sets.checking') : step.state === 'installing' ? tr('avatar-sets.installing') : tr('avatar-sets.downloading'))
-    : usedHere ? tr('avatar-sets.inUse') : agent ? tr('avatar-sets.useFor', { name: agent.name }) : installed ? tr('avatar-sets.inYourAvatars') : tr('avatar-sets.get');
-  const mainOff = !!step || usedHere || (!agent && !!installed);
-  const moves = [option.moves.idle, option.moves.walk, option.moves.run, ...option.clips.filter(c => ![option.moves.idle, option.moves.walk, option.moves.run].includes(c))];
-  const ability = set.abilities.bodyMoves ? tr('avatar-sets.abilityBody') : tr('avatar-sets.abilityNone');
+    : usedHere ? tr('avatar-sets.inUse') : agent || useName ? tr('avatar-sets.useFor', { name: agent?.name ?? useName! }) : installed ? tr('avatar-sets.inYourAvatars') : tr('avatar-sets.get');
+  const mainOff = !!step || usedHere || (!agent && !useName && !!installed);
+  const defaults = option.moves ? [option.moves.idle, option.moves.walk, option.moves.run] : [];
+  const moves = [...defaults, ...option.clips.filter(clip => !defaults.includes(clip))];
+  const ability = set.abilities.expressions ? (set.abilities.bodyMoves ? 'Body moves · Expressions and speech' : 'Head only · Expressions and speech') : set.abilities.bodyMoves ? tr('avatar-sets.abilityBody') : tr('avatar-sets.abilityNone');
   const more = (e: Parameters<typeof at>[0]) => at(e, [
     { label: tr('avatar-sets.openSource'), icon: 'open', run: () => { window.open(set.source.url, '_blank', 'noopener'); } },
     { label: tr('avatar-sets.licence'), icon: 'info', run: () => setLicence(true) },
@@ -241,7 +249,7 @@ export function AvatarSetSheet({ client, set, agent: fixed, agents, inUse, onClo
       <header className="as-head"><b>{set.name}</b><small>{tr('avatar-sets.byMakerLong', { maker: set.maker })}</small><span className="as-spacer" />
         <IconButton icon="more" label={tr('avatar-sets.more')} onClick={more} /><IconButton icon="close" label={tr('avatar-sets.close')} onClick={() => done.current()} /></header>
     <div className="as-sheet" onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !mainOff) { e.preventDefault(); void get(); } }}>
-      {licence && <p className="as-licence" role="note">{tr('avatar-sets.licenceText', { maker: set.source.designer })}</p>}
+      {licence && <p className="as-licence" role="note">{tr(LICENCE_KEY[set.license], { maker: set.source.designer })}</p>}
       <div className="as-body">
         <div className="as-chars" role="listbox" aria-label={tr('avatar-sets.characters')} ref={list} onKeyDown={onListKey}>
           {set.characters.map(c => <button key={c.id} type="button" role="option" data-id={c.id} aria-selected={c.id === char.id} tabIndex={c.id === char.id ? 0 : -1} className="as-char" title={characterLabel(c)} onClick={() => pick(c)}>

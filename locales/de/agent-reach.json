@@ -1,0 +1,23 @@
+{
+  "whatReads": "Was {name} vor jeder Aufgabe liest",
+  "editInLibrary": "In der Bibliothek bearbeiten",
+  "rulesCouldNotBeRead": "Die Regeln konnten nicht gelesen werden.",
+  "noRuleReaches": "Für diesen Agenten gelten noch keine Regeln.",
+  "projectsItCanReach": "Zugängliche Projekte",
+  "reading": "Wird gelesen…",
+  "noProjects": "Noch kein Projekt.",
+  "why": "Grund: {why}",
+  "levelIn": "Zugriff in {project}",
+  "none": "Keine",
+  "hint": "Wenn Sie einen Agenten einem Projekt hinzufügen, erhält er dort automatisch Lesezugriff. Bewegen Sie den Mauszeiger über ein Projekt, um den Grund zu sehen.",
+  "noLonger": "{name} liest das Gedächtnis von {project} nicht mehr",
+  "nowReads": "{name} hat jetzt die Berechtigung „{access}“ in {project}",
+  "whyException": "Von Ihnen festgelegte Ausnahme",
+  "whyInProject": "In diesem Projekt",
+  "whyNotInProject": "Nicht in diesem Projekt",
+  "whyDepartment": "Abteilungsregel",
+  "whyCompany": "Unternehmensregel: Alle dürfen lesen",
+  "whyCompanyNo": "Unternehmensregel: Niemand darf lesen",
+  "whyRole": "Rolle: {name}",
+  "whyDefault": "Standardmäßig dürfen alle lesen"
+}

@@ -137,6 +137,7 @@ import { approvalsListTool } from './approvals-list.js';
 import { girruUpdateCheckTool, girruUpdateInstallTool } from './app-update.js';
 import { companyInviteCancelTool, companyInviteTool, companyPeopleTool } from './company.js';
 import { chatTasksTool, uiOpenPanelTool } from './chat-tasks.js';
+import { scheduleTaskTool } from './tasks/schedule-task.js';
 import { chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool } from './chat-agents.js';
 import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
 
@@ -191,6 +192,7 @@ const CORE_TOOLS: Tool[] = [
   ruleSuggestTool, // RULES-01: suggests a rule; only the owner turns it into one (self-only, no grant)
   boardCardPeopleTool, // CARD-ROLES-01: the main agent sets who does or checks a card, in the owner's Auto chat only
   boardCardRunTool, // M44: the agent runs a card like the owner's Run button (owner's Auto chat only)
+  scheduleTaskTool, // AGENT-SCHEDULE-01: tasks that repeat, asked for in the owner's Auto chat; results come back into it (self-only, no grant)
   boardSuggestCardTool, // CHAT-PRO-02 I step 2: suggests a board card; only the owner creates it (self-only, no grant)
   computerOfferTool, // CP11a: offers steps for other computers; only the owner sends them (self-only, no grant)
   projectProposeTool, // PROJECT-CHAT-01: proposes a project for a folder; only the owner's Confirm creates it (self-only, owner chat only)

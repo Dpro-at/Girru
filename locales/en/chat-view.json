@@ -316,5 +316,9 @@
   "runningSession": "session · {title}",
   "runningReplyHere": "replies here",
   "whatShouldWeBuildHere": "What should we build here?",
-  "askTheAgentToBuildHere": "Ask the agent to build, change or move things in this place."
+  "askTheAgentToBuildHere": "Ask the agent to build, change or move things in this place.",
+  "waitVerb_one": "waits",
+  "waitVerb_other": "wait",
+  "queuedPronoun_one": "it",
+  "queuedPronoun_other": "them"
 }

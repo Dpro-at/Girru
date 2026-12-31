@@ -18,6 +18,7 @@
  * five minutes unused), on request and when the computer sleeps (the desktop app asks).
  * Nothing here logs a key, a passphrase, a code or a secret.
  */
+import { providerApiHost } from '../llm/provider-registry.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
@@ -90,7 +91,7 @@ function readVault(): VaultFile | null {
   if (!v || v.v !== 1 || typeof v.id !== 'string' || typeof v.passWrap !== 'string' || !v.items || typeof v.items !== 'object') throw new VaultError('damaged', 'The Vault file is damaged');
   return v;
 }
-function writeVault(v: VaultFile): void { writeAtomic(vaultFile(), JSON.stringify(v)); }
+function writeVault(v: VaultFile): void { writeAtomic(vaultFile(), JSON.stringify(v)); onWriteHooks.forEach((f) => { try { f(); } catch { /* ignore */ } }); }
 
 // ------------------------------------------------------------------------- passphrases
 let kdfOverride: Partial<Omit<PasswordKeyParams, 'salt'>> = {};
@@ -240,7 +241,14 @@ function enter(v: VaultFile, vk: Buffer): void {
   state = { vk: new SealingKey('vk', vk), vaultId: v.id, details: new Map(), lastUse: clock() };
   vk.fill(0);
   loadAll(state, v);
+  onUnlockHooks.forEach((f) => { try { f(); } catch { /* ignore */ } });
 }
+const onUnlockHooks: Array<() => void> = [];
+/** Called each time the Vault was opened. */
+export function onUnlock(fn: () => void): void { onUnlockHooks.push(fn); }
+const onWriteHooks: Array<() => void> = [];
+/** Called after an item, a grant or a setting was saved. */
+export function onVaultWrite(fn: () => void): void { onWriteHooks.push(fn); }
 
 export async function unlockVault(passphrase: unknown): Promise<void> {
   const v = readVault(); if (!v) throw new VaultError('no_vault', 'There is no Vault yet');
@@ -402,8 +410,7 @@ export function hostOf(site: string | undefined): string {
   if (!site) return '';
   try { return new URL(/^[a-z]+:\/\//i.test(site) ? site : `https://${site}`).hostname.toLowerCase(); } catch { return ''; }
 }
-const PROVIDER_HOSTS: Record<string, string> = { openai: 'api.openai.com', anthropic: 'api.anthropic.com', claude: 'api.anthropic.com', gemini: 'generativelanguage.googleapis.com', google: 'generativelanguage.googleapis.com', openrouter: 'openrouter.ai', groq: 'api.groq.com', mistral: 'api.mistral.ai', deepseek: 'api.deepseek.com', xai: 'api.x.ai' };
-export const providerHost = (p: string | undefined) => PROVIDER_HOSTS[(p ?? '').toLowerCase()] ?? '';
+export const providerHost = providerApiHost;
 /** The one host this item may be sent to (exact match only). */
 export function worksWithHost(d: ItemDetails): string {
   return hostOf(d.fields.site) || (d.kind === 'aikey' ? providerHost(d.fields.provider) : '') || (d.kind === 'ssh' || d.kind === 'database' ? (d.fields.host ?? '').toLowerCase() : '');
@@ -411,7 +418,8 @@ export function worksWithHost(d: ItemDetails): string {
 function hintOf(d: ItemDetails, secret: Record<string, string>): string {
   const s = secret[SECRET_FIELDS[d.kind][0]] ?? '';
   if (d.kind === 'card') return s ? `·· ${s.replace(/\D/g, '').slice(-4)}` : '';
-  if (d.kind === 'note' || d.kind === 'ssh' || !s) return '';
+  // A company's sign-in is kept as JSON: its last characters tell the owner nothing.
+  if (d.kind === 'note' || d.kind === 'ssh' || !s || (d.kind === 'token' && s.startsWith('{'))) return '';
   return `…${s.slice(-3)}`;
 }
 
@@ -528,6 +536,32 @@ export function getDetails(id: unknown): ItemDetails { return current(id).d; }
 export function readSecret(id: unknown): Record<string, string> {
   const c = current(id); touch();
   return openSecret(c.o, c.id, c.s, c.d.kind);
+}
+
+/** Writes a new secret into one item, also while the Vault is locked. */
+export interface SecretKeeper { save(secret: Record<string, string>): boolean; drop(): void }
+/**
+ * For a sign-in that the other side renews: the new one replaces the old one, which stops working, and
+ * that can happen after the idle lock. The keeper holds this one item's key and nothing else, so it can
+ * neither read nor change another item. It stops when the item is in the Trash, deleted or has a new key.
+ */
+export function secretKeeper(id: unknown): SecretKeeper {
+  const c = current(id), ik = itemKey(c.o, c.id, c.s), vaultId = c.o.vaultId, wrapped = c.s.key, kind = c.d.kind;
+  return {
+    save(input) {
+      const secret = cleanFields(kind, input, SECRET_FIELDS[kind], 20_000);
+      try {
+        const v = readVault(), s = v?.items[c.id];
+        if (!v || !s || v.id !== vaultId || s.key !== wrapped) return false;
+        const d = JSON.parse(open(() => ik, s.details, { ...detailScope(vaultId, c.id), allow: ALLOW }).toString('utf8')) as ItemDetails;
+        if (d.trashedAt) return false;
+        v.items[c.id] = { ...s, secret: seal(ik, JSON.stringify(secret), secretScope(vaultId, c.id, kind)) };
+        writeVault(v);
+        return true;
+      } catch { return false; }
+    },
+    drop() { ik.destroy(); },
+  };
 }
 
 // ------------------------------------------------------------------------- sealed extras (identity, people)

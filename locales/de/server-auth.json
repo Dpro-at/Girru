@@ -1,0 +1,19 @@
+{
+  "missingCredentials": "Zugangsdaten fehlen",
+  "emailAndPasswordAreRequired": "E-Mail-Adresse und Passwort erforderlich",
+  "tooManyAttempts": "Zu viele Versuche",
+  "tooManyFailedSignIn": "Zu viele fehlgeschlagene Anmeldeversuche. Bitte versuchen Sie es später erneut. Wartezeit in Minuten: {minutes}{value}.",
+  "forbidden": "Verboten",
+  "thisAccountUsesADefault": "Dieses Konto verwendet ein Standardpasswort und ist deaktiviert. Setzen Sie das Passwort über die CLI zurück.",
+  "tooManyVerificationChallenges": "Zu viele Verifizierungsanfragen",
+  "signInIsNotAvailable": "Anmeldung momentan nicht verfügbar",
+  "unauthorized": "Nicht autorisiert",
+  "missingOrInvalidAuthorizationHeader": "Authorization-Header fehlt oder ist ungültig",
+  "sessionExpired": "Sitzung abgelaufen",
+  "invalidSession": "Ungültige Sitzung",
+  "invalidOrExpiredSession": "Ungültige oder abgelaufene Sitzung",
+  "missingFields": "Felder fehlen",
+  "currentpasswordAndNewpasswordAreRequired": "currentPassword und newPassword sind erforderlich",
+  "weakPassword": "Schwaches Passwort",
+  "currentPasswordIsIncorrect": "Aktuelles Passwort ist falsch"
+}

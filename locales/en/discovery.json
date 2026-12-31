@@ -8,7 +8,6 @@
   "foldersGirruMayRead": "Folders Girru may read",
   "tickFoldersThenAllowThem": "Tick folders, then allow them at once. Everything inside is read, also new subfolders. Untick to stop.",
   "listingFolders": "Listing folders…",
-  "allowFolder": "Allow {length} folder{value}",
   "saveFolders": "Save folders",
   "folderOrDrivePath": "Folder or drive path",
   "allow": "Allow",
@@ -234,5 +233,9 @@
   "resultMerged": "Shown as one project: {name}. The folders stay where they are.",
   "resultSeparated": "Shown apart again.",
   "resultNotSuggested": "Not suggested again.",
-  "newMessagesSince": " · new messages since"
+  "newMessagesSince": " · new messages since",
+  "allowFolder_one": "Allow {count} folder",
+  "allowFolder_other": "Allow {count} folders",
+  "pendingChanges_one": "{count} change",
+  "pendingChanges_other": "{count} changes"
 }

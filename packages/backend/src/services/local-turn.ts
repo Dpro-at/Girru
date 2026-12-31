@@ -5,6 +5,7 @@
  * its one-piece paths) so every local provider gets the same turn.
  */
 
+import { LOCAL_PROVIDERS } from '../llm/provider-registry.js';
 import { OLLAMA_URL } from '../llm/ollama.js';
 import { lmStudioApiUrl, lmStudioModelName } from '../llm/lmstudio.js';
 import { openAiLocalModelName, openAiLocalUrl } from '../llm/openai-local.js';
@@ -16,8 +17,8 @@ import type { ToolDef } from '../tools/tool-doors.js';
 import type { ToolResult } from '../tools/types.js';
 import { storeP2bEnabled } from './store-p2b.js';
 
-export const LOCAL_TURN_PROVIDERS = ['ollama', 'lmstudio', 'openai-local'] as const;
-export const isLocalTurnProvider = (provider: string | null | undefined): boolean => (LOCAL_TURN_PROVIDERS as readonly string[]).includes(String(provider));
+export const LOCAL_TURN_PROVIDERS = LOCAL_PROVIDERS;
+export const isLocalTurnProvider = (provider: string | null | undefined): boolean => LOCAL_TURN_PROVIDERS.includes(String(provider));
 
 /** P2b applies to this turn: the switch is on and the model runs on this computer. */
 export const p2bLocalTurn = (provider: string | null | undefined): boolean => storeP2bEnabled() && isLocalTurnProvider(provider);
@@ -102,10 +103,13 @@ export function fitSystem(head: string, index: string, tail: string, tokens: num
   // The index shrinks by losing descriptions first (the last tools keep only their names); every tool stays listed.
   const lines = index ? index.split('\n') : [];
   const intro = lines.slice(0, 2);
+  // Small models can already have a names-only suffix. Keep each name when compacting again.
   const items = lines.slice(2);
+  const suffix = items.at(-1)?.startsWith('- Also: ') ? items.pop()!.slice(8).split(', ') : [];
   const nameOf = (l: string) => l.slice(2).split(':')[0];
-  const build = (full: number, named = items.length - full) => {
-    const rest = items.slice(full, full + named).map(nameOf);
+  const names = [...items.map(nameOf), ...suffix];
+  const build = (full: number, named = names.length - full) => {
+    const rest = names.slice(full, full + named);
     const body = [...items.slice(0, full), ...(rest.length ? [`- Also: ${rest.join(', ')}`] : [])];
     return body.length ? [...intro, ...body].join('\n') : '';
   };
@@ -114,7 +118,7 @@ export function fitSystem(head: string, index: string, tail: string, tokens: num
   }
   // Then the core text is cut by section (pinned facts, owner rules, the summary and the model stay whole),
   // leaving room for the names-only index; only if even that cannot fit do the last names go.
-  let named = items.length;
+  let named = names.length;
   while (named > 0 && estimateTokens(join('', build(0, named), '')) > tokens / 2) named--;
   const idx = build(0, named);
   const room = Math.max(256, tokens - estimateTokens(join('', idx, '')) - 8);

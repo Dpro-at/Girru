@@ -15,7 +15,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { CHARACTER_PACK, CHARACTER_ZIP } from './downloads/characters.js';
+import { CHARACTER_PACK, CHARACTER_SETS, CHARACTER_ZIP, CHARACTER_ZIPS_BEFORE } from './downloads/characters.js';
 import { dataPath } from '../config/data-root.js';
 import { readRegularFile } from './read-regular-file.js';
 import { MAX_TALK_BYTES } from './avatar-talk.js';
@@ -40,6 +40,16 @@ export const GENVR_LIBRARY: LibraryAvatar[] = ([
   madeWithAI: false, expressions: [], usable: true, body, format: 'GenVR',
 }));
 const COVER_BYTES = 1024 * 1024;
+
+interface FromSet { id: string; name: string; option: string; character: string; style: string | null }
+
+function avatarSetOrigin(raw: unknown): FromSet | undefined {
+  const x = raw as FromSet | null;
+  if (!x || typeof x !== 'object' || !ID.test(x.id ?? '') || !ID.test(x.option ?? '') ||
+      !ID.test(x.character ?? '') || (x.style !== null && !ID.test(x.style ?? '')) ||
+      typeof x.name !== 'string' || !x.name.trim() || x.name.length > 80) return;
+  return {id:x.id,name:x.name,option:x.option,character:x.character,style:x.style};
+}
 
 export interface LibraryAvatar {
   id: string; name: string; summary: string; version: string; updated: string | null; maker: string;
@@ -70,6 +80,7 @@ export interface LibraryAvatar {
   motion?: MotionSpec;
   /** AVATAR-2D-MOTION-01: one choice of a collection (Shapes, Stick Figures, ASCII Souls): the gallery shows one card for it. */
   collection?: { id: string; name: string };
+  fromSet?: FromSet;
 }
 
 export const libraryRoot = () => dataPath('avatar-library', 'avatars');
@@ -127,7 +138,9 @@ export function parseAvatarManifest(raw: unknown, folderId: string, lang = 'en')
     if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !std.has(e.id)) return [];
     return [{ id: e.id, label: words(e.label, lang, 40) || e.id, talk: e.talk === true }];
   }).filter((e, i, all) => all.findIndex(x => x.id === e.id) === i);
+  const fromSet = type === '3d' && own && storeOwner(m.owner)?.id === 'girru' ? avatarSetOrigin(m.fromSet) : undefined;
   return {
+    ...(fromSet ? { fromSet } : {}),
     id: folderId, name, summary: words(m.summary, lang, 200), version: text(m.version, 40) || '1.0.0',
     updated: typeof m.updated === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.updated) ? m.updated : null,
     maker: text(m.maker, 80), type, gender: pick(m.gender, GENDERS, 'none'), framing: pick(m.framing, FRAMINGS, 'head'),
@@ -156,7 +169,7 @@ async function readFile(dir: string, name: string, limit: number): Promise<Buffe
 // Downloads installs a verified ZIP by renaming the whole folder. Forget/Restore
 // moves the same folder, so the gallery never needs to copy the pack.
 let checkedReceipt: string | undefined;
-async function packRoot(): Promise<string | null> {
+export async function packRoot(): Promise<string | null> {
   const parent = dataPath('downloads');
   const dir = path.join(parent, CHARACTER_PACK);
   if (!await realDir(parent) || !await realDir(dir)) return null;
@@ -170,12 +183,20 @@ async function packRoot(): Promise<string | null> {
     if (!receipt) return null;
     try {
       const record = JSON.parse(receipt.toString('utf8'));
-      if (record.id !== CHARACTER_PACK || record.sha256 !== CHARACTER_ZIP.sha256 || record.bytes !== CHARACTER_ZIP.bytes) return null;
+      if (record.id !== CHARACTER_PACK || ![CHARACTER_ZIP, ...CHARACTER_ZIPS_BEFORE].some(zip => zip.sha256 === record.sha256 && zip.bytes === record.bytes)) return null;
       checkedReceipt = stamp;
     } catch { return null; }
   }
   const files = path.join(dir, 'files');
   return await realDir(files) ? files : null;
+}
+
+/** The 3D avatar sets that came with the characters, or null when they are not on this computer. */
+export async function packSetsRoot(): Promise<string | null> {
+  const files = await packRoot();
+  if (!files) return null;
+  const dir = path.join(files, CHARACTER_SETS);
+  return await realDir(dir) ? dir : null;
 }
 
 async function readEntry(root: string, id: string, lang: string, packed: boolean) {
@@ -267,7 +288,9 @@ export async function previewRig(id: string) {
 }
 
 /** The card picture of a library avatar (or of a Store avatar not on this computer yet). */
-export async function libraryCover(id: unknown): Promise<{ type: string; data: string }> {
+/** A library card's picture. */
+type Cover = { type: string; data: string; /** Where the head is in a 3D character's full-body picture. */ box?: NonNullable<NonNullable<AvatarInfo['views']>['head']> };
+export async function libraryCover(id: unknown): Promise<Cover> {
   if (typeof id !== 'string' || !ID.test(id)) throw new AvatarError(400, 'invalid_avatar');
   const found = await lookup(id);
   if (!found) return (await store()).storeAvatarCover(id);
@@ -275,9 +298,67 @@ export async function libraryCover(id: unknown): Promise<{ type: string; data: s
   for (const name of ['cover.webp', 'cover.png', 'cover.jpg']) {
     const bytes = await readFile(dir, name, COVER_BYTES);
     const type = bytes && sniffAvatarImage(bytes);
-    if (bytes && type) return { type, data: bytes.toString('base64') };
+    if (bytes && type) return { type, data: bytes.toString('base64'), ...await headIn(dir, found.avatar) };
   }
+  const set = found.avatar.fromSet;
+  if (set) return { ...await setCover(dir, set.id), ...await headIn(dir, found.avatar) };
   throw new AvatarError(404, 'no_picture');
+}
+
+/** Where a full figure starts and how much of the picture it fills: the pictures of the avatar sets, and GenVR's portraits. */
+const SET_FIGURE = [.087, .828] as const, GENVR_FIGURE = [.071, .893] as const;
+const modelHeads = new Map<string, number | null>();
+/** The head of a 3D character in its full-body picture: the box its set gives, else worked out from its head joint. */
+async function headIn(dir: string, avatar: LibraryAvatar): Promise<{ box?: NonNullable<NonNullable<AvatarInfo['views']>['head']> }> {
+  if (avatar.type !== '3d' || avatar.framing === 'head') return {};
+  if (avatar.views?.head) return { box: avatar.views.head };
+  const file = path.join(dir, 'model.glb');
+  if (!modelHeads.has(file)) {
+    if (modelHeads.size > 200) modelHeads.clear();
+    modelHeads.set(file, headJointHeight(await readFile(dir, 'model.glb', MAX_MODEL_BYTES)));
+  }
+  const joint = modelHeads.get(file);
+  if (!joint) return {};
+  const [top, tall] = avatar.fromSet ? SET_FIGURE : GENVR_FIGURE;
+  const side = Math.min(.5, ((1 - joint) * tall + .042) * 1.18), r = (n: number) => Math.round(n * 1000) / 1000;
+  return { box: { x: r(.5 - side / 2), y: r(Math.max(0, top - .012 - side * .03)), w: r(side), h: r(side) } };
+}
+
+/** How high the head joint of a GLB sits, as a part of the figure's height; null when the file does not say it clearly. */
+export function headJointHeight(bytes: Buffer | null): number | null {
+  try {
+    if (!bytes || bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(16) !== 0x4e4f534a) return null;
+    const g = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12))) as { nodes?: any[]; meshes?: any[]; accessors?: any[] };
+    const nodes = g.nodes ?? [], head = nodes.findIndex(n => /(^|[:_])Head$/.test(String(n?.name ?? '')));
+    if (head < 0) return null;
+    let point = [0, 0, 0], at = head;
+    for (let step = 0; at >= 0; step++) {
+      if (step > 64 || nodes[at].matrix) return null;
+      const n = nodes[at], s = n.scale ?? [1, 1, 1], [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], t = n.translation ?? [0, 0, 0];
+      const [a, b, c] = point.map((v, i) => v * s[i]) as [number, number, number];
+      const u = 2 * (y * c - z * b), v = 2 * (z * a - x * c), q = 2 * (x * b - y * a);
+      point = [a + w * u + y * q - z * v + t[0], b + w * v + z * u - x * q + t[1], c + w * q + x * v - y * u + t[2]];
+      const child = at; at = nodes.findIndex(p => p?.children?.includes(child));
+    }
+    let low = Infinity, high = -Infinity;
+    for (const p of (g.meshes ?? []).flatMap(m => m.primitives ?? [])) {
+      const box = g.accessors?.[p.attributes?.POSITION];
+      if (box?.min && box?.max) { low = Math.min(low, box.min[1]); high = Math.max(high, box.max[1]); }
+    }
+    const part = (point[1]! - low) / (high - low);
+    return part > .4 && part < .95 ? part : null;
+  } catch { return null; }
+}
+
+/** A character of an avatar set has no picture of its own: the set's picture of it, checked like every set file, kept beside the model. */
+async function setCover(dir: string, setId: string): Promise<{ type: string; data: string }> {
+  try {
+    const manifest = JSON.parse((await readFile(dir, 'avatar.json', 64 * 1024))!.toString('utf8')) as { fromSet?: { option?: unknown } };
+    const { avatarSetOptionPicture } = await import('./store-avatar-sets.js');
+    const picture = await avatarSetOptionPicture(setId, String(manifest.fromSet?.option));
+    await fs.writeFile(path.join(dir, 'cover.png'), Buffer.from(picture.data, 'base64'), { flag: 'wx', mode: 0o600 }).catch(() => {});
+    return picture;
+  } catch { throw new AvatarError(404, 'no_picture'); }
 }
 
 /**
@@ -291,7 +372,11 @@ export async function agentFace(agentId: string): Promise<{ version: string; typ
   if (!v) throw new AvatarError(404, 'no_avatar');
   // A 3D model has no picture of its own: its library card's cover (GenVR's portrait, full body) stands in.
   if (v.kind === 'model') {
-    if (v.info?.source) { try { return { version: v.id, ...(await libraryCover(v.info.source)), crop: 'body' }; } catch { /* no portrait yet */ } }
+    if (v.info?.source) {
+      try {
+        return { version: v.id, ...await libraryCover(v.info.source), crop: 'body' };
+      } catch { /* no portrait yet */ }
+    }
     throw new AvatarError(404, 'no_picture');
   }
   // A kit's face.* is a full-canvas layer, not a head crop: only a picture or a preview.* is shown as it is.
@@ -331,7 +416,7 @@ export async function useLibraryAvatar(agentId: string, id: unknown, lang = 'en'
     const { readStoreAvatars, installedFromStore, installStoreAvatar } = await store();
     const here = await lookup(id, lang);
     const installed = here && installedFromStore(id);
-    const listed = installed ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
+    const listed = installed && !here.avatar.fromSet ? (await readStoreAvatars().catch(() => [])).find(a => a.id === id) : null;
     if (!here || (listed && installed && installed.version !== listed.version)) await installStoreAvatar(id);
   }
   const { dir, avatar } = built ? { dir: '', avatar: built } : await entry(id, lang);
@@ -381,6 +466,47 @@ export function gltfHasSkin(data: Buffer): boolean {
     const gltf = JSON.parse(data.subarray(20, 20 + len).toString('utf8'));
     return Array.isArray(gltf.skins) && gltf.skins.some((s: any) => Array.isArray(s?.joints) && s.joints.length > 0);
   } catch { return false; }
+}
+
+/** The licences a set's maker may choose, the same three as for the Store's other avatars. */
+export const SET_LICENSES = ['own-art','CC0-1.0','CC-BY-4.0'] as const;
+export type SetLicense = typeof SET_LICENSES[number] | 'private-preview';
+const LICENSE_WORDS: Record<SetLicense,string> = {
+  'own-art': "The designer's own art. You may use it for your own agents in Girru and GenVR. You may not sell it or publish it on its own.",
+  'CC0-1.0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'CC-BY-4.0': 'https://creativecommons.org/licenses/by/4.0/ (name the designer)',
+  'private-preview': 'Private local preview. Redistribution is pending rights verification.',
+};
+
+/** Install a checked Store option through the same library layout that the GLB player uses. */
+export async function importStoreSetModel(id: string, bytes: Buffer, metadata: {
+  name: string; maker: string; version: string; updated: string; fromSet: FromSet;
+  source: {designer: string; url: string; license: SetLicense};
+  portrait?: boolean; madeWithAI?: boolean;
+  /** Where the head is in the card picture: left, top and side, in parts of a square picture. */
+  head?: readonly [number, number, number];
+}) {
+  if (!OWN_ID.test(id) || !avatarSetOrigin(metadata.fromSet) ||
+      bytes.length > MAX_MODEL_BYTES || !isBinaryGltf(bytes)) throw new AvatarError(400,'invalid_avatar');
+  const root = libraryRoot();
+  await fs.mkdir(root,{recursive:true});
+  if (!await realDir(root)) throw new AvatarError(503,'avatar_unavailable');
+  const temporary = await fs.mkdtemp(path.join(root,'.incoming-set-'));
+  const manifest = {schema:1,kind:'avatar',id,type:'3d',name:metadata.name,maker:metadata.maker,own:true,
+    version:metadata.version,updated:metadata.updated,fromSet:metadata.fromSet,source:metadata.source,
+    owner:{id:'girru',name:'Girru'},figure:'person',portrays:'fictional',license:metadata.source.license,
+    madeWithAI:metadata.madeWithAI === true,style:'painted-3d',framing:metadata.portrait ? 'head' : 'full-body',format:'GLB',moves:!metadata.portrait,expressions:[],
+    ...(metadata.head ? {canvas:[1000,1000],crops:{head:[metadata.head[0],metadata.head[1],metadata.head[2],metadata.head[2]].map(v => Math.round(v*1000))}} : {})};
+  const credit = `# Attribution and license\n\nOriginal designer: ${metadata.source.designer}\n\nSource: ${metadata.source.url}\n\nLicense: ${LICENSE_WORDS[metadata.source.license]}\n\nPublisher: Girru.\n`;
+  try {
+    await fs.writeFile(path.join(temporary,'model.glb'),bytes,{flag:'wx',mode:0o600});
+    await fs.writeFile(path.join(temporary,'avatar.json'),JSON.stringify(manifest,null,2),{flag:'wx',mode:0o600});
+    await fs.writeFile(path.join(temporary,'LICENSE.md'),credit,{flag:'wx',mode:0o600});
+    await fs.rename(temporary,path.join(root,id));
+  } catch (error) {
+    await fs.rm(temporary,{recursive:true,force:true}).catch(() => {});
+    throw error;
+  }
 }
 
 export async function importToLibrary(input: AddInput): Promise<LibraryAvatar> {

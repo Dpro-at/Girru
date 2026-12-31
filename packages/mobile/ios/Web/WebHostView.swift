@@ -15,11 +15,24 @@ struct WebHostView: UIViewRepresentable {
     var opening: PageOpening? = nil
     /// P58: this phone's language; a change reloads the page with it.
     var language: String = "system"
+    /// The demo's own script: the page runs on sample data from the app, without a computer.
+    var demoScript: String? = nil
+
+    /// The page (the computer's, or the demo's) loads; without either only the fallback page does.
+    private var hasPage: Bool { computer != nil || demoScript != nil }
+
+    private func addScripts(to content: WKUserContentController) {
+        // Lets core-ui pick the phone layout and know the bridge exists.
+        // P58: it also carries this phone's appearance and language.
+        for source in [PhoneLook.shellScript(language: language, demo: demoScript != nil), demoScript].compactMap({ $0 }) {
+            content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+    }
 
     static var fallbackPage: URL? { Bundle.main.url(forResource: "NotPaired", withExtension: "html") }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(policy: NavigationPolicy(paired: computer != nil, fallbackPage: Self.fallbackPage), bridge: bridge, opening: opening)
+        Coordinator(policy: NavigationPolicy(paired: hasPage, fallbackPage: Self.fallbackPage), bridge: bridge, opening: opening, demo: demoScript != nil)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -35,10 +48,7 @@ struct WebHostView: UIViewRepresentable {
 
         let content = WKUserContentController()
         content.addScriptMessageHandler(WeakReplyHandler(context.coordinator), contentWorld: .page, name: "girru")
-        // Lets core-ui pick the phone layout and know the bridge exists.
-        // P58: it also carries this phone's appearance and language.
-        content.addUserScript(WKUserScript(source: PhoneLook.shellScript(language: language),
-                                           injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        addScripts(to: content)
         config.userContentController = content
 
         let web = WKWebView(frame: .zero, configuration: config)
@@ -61,12 +71,12 @@ struct WebHostView: UIViewRepresentable {
     }
 
     func updateUIView(_ web: WKWebView, context: Context) {
-        let paired = computer != nil
+        let paired = hasPage
         if language != context.coordinator.language {
             context.coordinator.language = language
             let content = web.configuration.userContentController
             content.removeAllUserScripts()
-            content.addUserScript(WKUserScript(source: PhoneLook.shellScript(language: language), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            addScripts(to: content)
             web.reload()
         }
                 if paired != context.coordinator.policy.paired {
@@ -88,10 +98,14 @@ struct WebHostView: UIViewRepresentable {
         /// The language the page was loaded with.
         var language = "system"
 
-        init(policy: NavigationPolicy, bridge: WebBridge, opening: PageOpening?) {
+        /// Sample data: the page gets no microphone, scanner, Face ID or notifications.
+        let demo: Bool
+
+        init(policy: NavigationPolicy, bridge: WebBridge, opening: PageOpening?, demo: Bool) {
             self.policy = policy
             self.bridge = bridge
             self.opening = opening
+            self.demo = demo
         }
 
         private var pageWatch: NSObjectProtocol?
@@ -170,7 +184,7 @@ struct WebHostView: UIViewRepresentable {
         /// never the camera; iOS asks the person once (NSMicrophoneUsageDescription).
         func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType, decisionHandler: @escaping (WKPermissionDecision) -> Void) {
             let ours = origin.protocol == CoreUIOrigin.scheme && origin.host == CoreUIOrigin.host && frame.isMainFrame
-            decisionHandler(ours && type == .microphone ? .grant : .deny)
+            decisionHandler(ours && !demo && type == .microphone ? .grant : .deny)
         }
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
@@ -187,6 +201,12 @@ struct WebHostView: UIViewRepresentable {
             }
             let request: BridgeRequest
             do { request = try BridgeMessageParser.parse(message.body) } catch { return replyHandler(nil, "bad request") }
+            if demo {
+                switch request {
+                case .lockState, .openSettings: break
+                default: return replyHandler(nil, "not in the demo")
+                }
+            }
             Task { @MainActor in
                 if let reply = await bridge.handle(request) {
                     replyHandler(reply, nil)

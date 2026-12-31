@@ -42,3 +42,22 @@ test('a stop names who stopped the reply; the owner\'s own stop keeps "you stopp
   byOwner.noteStopReason();
   assert.equal(byOwner.parts.find((p) => p.kind === 'notice')?.text, 'Stopped: you stopped this reply.');
 });
+
+test('a company that asks to wait shows at once (live), and why it stopped has its own words', async () => {
+  const run = new ChatRun('run-wait', 'owner', 'session', 0, () => 0);
+  const live = []; run.emitter.on('preview', p => live.push(p));
+  run.push({ type: 'notice', code: 'rate_limited', waitSec: 18 });
+  assert.equal(live.length, 1, 'it does not wait for the finished reply');
+  assert.equal(live[0].type, 'preview');
+  assert.equal(live[0].waitSec, 18);
+  assert.equal(run.livePreview().waitSec, 18, 'a screen that opens later still gets the seconds that are left');
+  run.push({ type: 'error', code: 'provider_no_credit' });
+  assert.equal(run.error, 'provider_no_credit');
+  assert.ok(KEPT_ERROR_CODES.includes('provider_no_credit'));
+  const { runStopText } = await import('../src/services/chat-reply-text.ts');
+  const model = runStopText('model_unavailable', false);
+  for (const code of ['provider_no_credit', 'provider_key_refused', 'provider_vault_locked', 'provider_busy', 'provider_timeout']) {
+    assert.match(runStopText(code, false), /^Stopped: /);
+    assert.notEqual(runStopText(code, false), model);
+  }
+});

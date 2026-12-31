@@ -70,6 +70,10 @@ export interface DownloadCentreOptions {
   parallel?: number;
   /** Handlers for `handler` items, by handler id. */
   handlers?: Record<string, DownloadHandler>;
+  /** True when another part of Girru already has this item outside the Downloads folder (a voice model from Settings › Voice). */
+  elsewhere?: (row: DownloadItem) => Promise<boolean>;
+  /** Looks for new rows (avatar sets of the Store) and adds them to the end of `list`; called before the list is read. */
+  refresh?: () => Promise<void>;
 }
 
 interface Job {
@@ -196,9 +200,17 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     await writeFile(temp, JSON.stringify(saved, null, 2), { mode: 0o600 });
     await rename(temp, inside('state.json'));
   }
+  /** The record of a kept item; none when one of its files was removed or cut short outside Girru. */
   async function kept(id: string): Promise<Kept | null> {
-    try { return JSON.parse(await readFile(inside(id, 'item.json'), 'utf8')) as Kept; } catch { return null; }
+    try {
+      const record = JSON.parse(await readFile(inside(id, 'item.json'), 'utf8')) as Kept;
+      const whole = await Promise.all(record.files.map(file => stat(inside(id, 'files', file.path)).then(s => s.size === file.bytes, () => false)));
+      return whole.every(Boolean) ? record : null;
+    } catch { return null; }
   }
+  const elsewhere = async (row: DownloadItem) => !!options.elsewhere && await options.elsewhere(row).catch(() => false);
+  /** Our own pack in an earlier version: its files keep working, and the new version can be got. */
+  const outdated = (row: DownloadItem, record: Kept) => defaults.has(row.id) && !!row.file && record.sha256 !== row.file.sha256;
   const partPath = (id: string) => inside('.incoming', `${id}.part`);
   const partNote = (id: string) => inside('.incoming', `${id}.json`);
   async function partSize(row: DownloadItem): Promise<number> {
@@ -245,8 +257,10 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     if (job) return { ...base, state: 'downloading', received: job.received };
     if (queue.includes(row.id)) return { ...base, state: 'waiting', received: await partSize(row) };
     const record = await kept(row.id);
-    if (record) return { ...base, state: 'added', addedAt: record.addedAt };
+    if (record && !outdated(row, record)) return { ...base, state: 'added', addedAt: record.addedAt };
     if (!here(row)) return { ...base, state: 'not-here' };
+    // The part that put it here also removes it (Settings › Voice): no Forget on this page.
+    if (await elsewhere(row)) return { ...base, state: 'added', managed: true };
     if (!row.file && !row.set) return { ...base, state: 'checking' };
     if (failed.has(row.id)) return { ...base, state: 'failed', reason: failed.get(row.id), received: await partSize(row) };
     const part = await partSize(row);
@@ -270,7 +284,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
         job.received = 0;
         hash = createHash('sha256');
       } else if (!(response.status === 200 || (start > 0 && response.status === 206))) {
-        throw new Error(`The publisher answered ${response.status}.`);
+        throw new Error([404, 410].includes(response.status) ? 'not-published' : `The publisher answered ${response.status}.`);
       }
       await writeBody(partPath(row.id), job, response, [hash], start > 0, file.bytes);
     }
@@ -312,7 +326,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
           sha = createHash('sha256');
           git = gitHash(file.bytes);
         } else if (!(response.status === 200 || (start > 0 && response.status === 206))) {
-          throw new Error(`The publisher answered ${response.status}.`);
+          throw new Error([404, 410].includes(response.status) ? 'not-published' : `The publisher answered ${response.status}.`);
         }
         await writeBody(part, job, response, [sha, git], start > 0, before + file.bytes);
       }
@@ -422,15 +436,17 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
     setup.automatic = false;
     clearTimeout(setup.retry);
     await mkdir(folder, { recursive: true });
-    await writeFile(setup.marker, 'done', { mode: 0o600 });
+    await writeFile(setup.marker, find(id).file?.sha256 ?? 'done', { mode: 0o600 });
   }
 
   async function startDefault(id: string) {
     const setup = defaults.get(id);
     const row = list.find(r => r.id === id);
     if (!setup || !row?.file || row.licence.accept || !here(row) || jobs.has(id) || queue.includes(id)) return;
-    if (await stat(setup.marker).catch(() => null)) return;
-    if (await kept(id)) return finishSetup(id);
+    const marker = await readFile(setup.marker, 'utf8').catch(() => null), record = await kept(id);
+    // A computer that kept an earlier version gets the new one once; a pause, stop or Forget of this version stays.
+    if (marker !== null && !(record && outdated(row, record) && marker !== row.file.sha256)) return;
+    if (record && !outdated(row, record)) return finishSetup(id);
     if ((await readdir(inside('.forgotten')).catch(() => [])).some(name => name.startsWith(id + '-'))) return finishSetup(id);
     setup.automatic = true;
     try { await begin(row, true); } catch { failed.set(id, 'unavailable'); }
@@ -472,7 +488,8 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
   async function begin(row: DownloadItem, fromSetup = false): Promise<DownloadRow['state']> {
     if (jobs.has(row.id)) return 'downloading';
     if (queue.includes(row.id)) return 'waiting';
-    if (await kept(row.id)) return 'added';
+    const record = await kept(row.id);
+    if ((record && !outdated(row, record)) || await elsewhere(row)) return 'added';
     const zip = row.file?.kind === 'zip' ? row.file.bytes : 0;
     if (zip > ZIP_MAX_BYTES) throw new DownloadError('This ZIP is larger than we unpack.', 'not-ready');
     const need = spaceNeeded(row, await partSize(row));
@@ -491,6 +508,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Owner's Downloads page only. No hostname, serial number or local path. */
     async overview() {
+      await options.refresh?.();
       const [rows, free] = await Promise.all([this.list(), freeBytes(folder).catch(() => NaN)]);
       const device = {
         platform, arch, cpu: cpus()[0]?.model.trim().slice(0, 100) ?? '', ram: totalmem(),
@@ -506,6 +524,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Every listed item with its state here (the Downloads place and downloads_list). */
     async list(): Promise<DownloadRow[]> {
+      await options.refresh?.();
       const state = await load();
       return Promise.all(list.map(row => rowOf(row, state)));
     },
@@ -516,6 +535,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Owner only. Accepting the publisher's terms is recorded once; the download starts or waits. */
     async add({ id, accept = false, by = 'owner' }: { id: string; accept?: boolean; by?: string }) {
+      await options.refresh?.();
       const row = find(id);
       if (!here(row)) throw new DownloadError('This is not for this computer.', 'not-here');
       const handler = row.handler ? handlers[row.handler.id] : undefined;
@@ -598,8 +618,9 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Agents suggest; the owner sees it under "Needs you" and decides (DL2). */
     async suggest({ id, why = '', by = 'An agent' }: { id: string; why?: string; by?: string }) {
+      await options.refresh?.();
       const row = find(id);
-      if (await kept(row.id)) return { id: row.id, state: 'added' as const, asked: false };
+      if (await kept(row.id) || await elsewhere(row)) return { id: row.id, state: 'added' as const, asked: false };
       const state = await load();
       const entry = { id: row.id, why: String(why).slice(0, 200), by: String(by).slice(0, 60), at: now().toISOString() };
       state.suggestions = [entry, ...state.suggestions.filter(other => other.id !== row.id)].slice(0, MAX_SUGGESTIONS);

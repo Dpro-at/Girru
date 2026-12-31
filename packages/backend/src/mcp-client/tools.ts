@@ -28,8 +28,8 @@ import { MAX_DESCRIPTION_CHARS, NO_MCP_AGENTS, qualifiedToolName } from './confi
 import { callServerTool, mapMcpError, serverSecretValues, type RawCallResult } from './connection.js';
 import { validateArguments } from './schema.js';
 import { isTrustedBundledLaunch } from './bundled-genvr.js';
-import { markTrustedBundledTool } from '../tools/exec-policy.js';
-import { getServerRow, getToolRowStep, isLaunchApproved, isServerActive, parseObject, toolRequiresApproval, type McpServerRow, type McpToolRow } from './store.js';
+import { markTrustedBuildTool, markTrustedBundledTool, markTrustedReadTool } from '../tools/exec-policy.js';
+import { bundledToolKind, getServerRow, getToolRowStep, isLaunchApproved, isServerActive, parseObject, toolRequiresApproval, type McpServerRow, type McpToolRow } from './store.js';
 
 const OUTPUT_OPEN = '<mcp_tool_output>';
 const OUTPUT_CLOSE = '</mcp_tool_output>';
@@ -105,12 +105,17 @@ function buildTool(server: McpServerRow, row: McpToolRow, schema: Record<string,
     description,
     input_schema: schema as ToolParameters,
     execClass: server.transport === 'stdio',
-    requiresApproval: toolRequiresApproval(row),
+    requiresApproval: !bundledToolKind(server, row) && toolRequiresApproval(row),
     mcp: { serverId: server.id, serverName: server.name, toolName: row.tool_name, qualifiedName },
     execute: (params, context) => executeMcpTool(server.id, row.tool_name, params, context),
   };
   // GenVR's bundled server (bundled-genvr.ts) is the one stdio server allowed without AGENT_EXEC_TOOLS.
-  return isTrustedBundledLaunch(server) ? markTrustedBundledTool(tool) : tool;
+  if (!isTrustedBundledLaunch(server)) return tool;
+  // Its reading tools never ask, and its building tools run in the owner's own Auto chat (store.ts › bundledToolKind).
+  const kind = bundledToolKind(server, row);
+  if (kind === 'read') markTrustedReadTool(tool);
+  if (kind === 'build') markTrustedBuildTool(tool);
+  return markTrustedBundledTool(tool);
 }
 
 function failure(qualifiedName: string, code: string, message: string): ToolResult {

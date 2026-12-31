@@ -15,6 +15,7 @@
  * identical.
  */
 
+import { PROVIDER_CODES } from '../llm/provider-registry.js';
 import { EventEmitter } from 'node:events';
 import type { FastifyReply } from 'fastify';
 import { addAssistantMessage, type ToolCallPart, type TurnPart, type TurnStatus } from '../repositories/chat-conversations.js';
@@ -79,6 +80,7 @@ export type RunStatus = 'running' | TurnStatus;
 /** Notices a turn may show (CHAT-BUILD-01). */
 export const NOTICE_SUMMARY_CHARS = 2400;
 export const NOTICE_CODES = new Set(['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped', 'claim_unchecked']);
+export { PROVIDER_CODES };
 /** Notices kept with the stored reply (CH10): the owner sees them again when the chat opens. */
 const KEPT_NOTICES = new Set(['injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped', 'claim_unchecked']);
 /** Runs one user may have running at the same time. */
@@ -89,6 +91,11 @@ export const FINISHED_TTL_MS = 10 * 60_000;
 export const MAX_EVENTS = 20_000;
 /** Stored answer text cap (the stream itself is not cut). */
 export const MAX_ANSWER_CHARS = 1_000_000;
+
+/** Untaken messages of others come back through the owner's window: they stay marked as not the owner's words. */
+const foreignTexts = new Map<string, string[]>();
+function rememberForeign(sessionId: string, text: string) { const l = foreignTexts.get(sessionId) ?? []; l.push(text); foreignTexts.set(sessionId, l.slice(-50)); }
+export const holdsForeignText = (sessionId: string, message: string): boolean => (foreignTexts.get(sessionId) ?? []).some((t) => message.includes(t));
 
 export class ChatRun {
   /** Only checked frames are visible to SSE readers. */
@@ -127,8 +134,12 @@ export class ChatRun {
   /** CHAT-BUILD-01 stage 5 (CH10 Steer now): messages the owner sent while the agent works; the loop takes them at its next step. */
   private steers: string[] = [];
   private steerStep = 0;
-  steer(text: string): boolean {
+  /** False as soon as somebody else's words (another agent, Girru) joined this reply: then it is no longer only the owner speaking. */
+  onlyOwner = true;
+  private foreign = new Set<string>();
+  steer(text: string, byOwner = false): boolean {
     if (this.status !== 'running' || this.stopRequested || this.steers.length >= 5) return false;
+    if (!byOwner) { this.onlyOwner = false; this.foreign.add(text); }
     this.steers.push(text);
     return true;
   }
@@ -176,7 +187,7 @@ export class ChatRun {
       if (type === 'text' && frame.content) this.addText('text', String(frame.content));
       return; // the run's own 'end' event closes the stream
     }
-    if (type === 'error') { this.error = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'usage_limit', 'subscription_org_blocked'].includes(String(frame.code)) ? String(frame.code) : 'failed'; return; }
+    if (type === 'error') { this.error = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'usage_limit', 'subscription_org_blocked', ...PROVIDER_CODES].includes(String(frame.code)) ? String(frame.code) : 'failed'; return; }
     if (type === 'text' || type === 'reasoning') {
       const content = typeof frame.content === 'string' ? frame.content : '';
       if (!content) return;
@@ -191,6 +202,11 @@ export class ChatRun {
       const text = typeof frame.text === 'string' ? redactImportText(frame.text.slice(0, code === 'summarized' ? NOTICE_SUMMARY_CHARS : 300)).text : undefined;
       if (KEPT_NOTICES.has(code) && !this.parts.some((p) => p.kind === 'notice' && p.code === code)) this.parts.push({ kind: 'notice', code, ...(text ? { text } : {}) });
       this.emit({ type: 'notice', code, ...(Number.isFinite(frame.waitSec) ? { waitSec: Number(frame.waitSec) } : {}), ...(typeof frame.model === 'string' ? { model: frame.model.slice(0, 100) } : {}), ...(text ? { text } : {}) });
+      // Events wait until the reply is checked; a wait is only useful while it lasts, so it also goes out live (numbers only).
+      if (code === 'rate_limited' && Number.isFinite(frame.waitSec) && !this.published && this.status === 'running') {
+        this.waitUntil = this.clock() + Math.max(0, Math.min(600, Number(frame.waitSec))) * 1000;
+        this.emitter.emit('preview', this.livePreview());
+      }
       return;
     }
     // Unknown frames (provider notes, metadata) are not shown or stored.
@@ -228,6 +244,13 @@ export class ChatRun {
   private lastPreview = 0;
   /** CHAT-LIVE-01: the newest preview, sent at once to a reader that (re)attaches while the run works. */
   latestPreview?: Record<string, unknown>;
+  /** When the model's company may be asked again (it asked to wait); cleared by the next work. */
+  private waitUntil?: number;
+  /** What a reader sees when it (re)attaches: the newest preview, with the seconds still to wait. */
+  livePreview(): Record<string, unknown> | undefined {
+    const left = this.waitUntil === undefined ? 0 : Math.ceil((this.waitUntil - this.clock()) / 1000);
+    return left > 0 ? { ...(this.latestPreview ?? { type: 'preview', content: '' }), waitSec: left } : this.latestPreview;
+  }
   private previewTimer?: ReturnType<typeof setTimeout>;
   private previewSoon() {
     if (this.previewTimer || this.published) return;
@@ -235,7 +258,7 @@ export class ChatRun {
     this.previewTimer = setTimeout(() => {
       this.previewTimer = undefined;
       if (this.published || this.status !== 'running') return;
-      this.lastPreview = this.clock();
+      this.lastPreview = this.clock(); this.waitUntil = undefined;
       const last = this.parts.at(-1);
       const tool = [...this.parts].reverse().find((p): p is Extract<TurnPart, { kind: 'tools' }> => p.kind === 'tools');
       this.latestPreview = { type: 'preview', content: last?.kind === 'text' ? previewText(last.text) : '', ...(tool && last?.kind === 'tools' ? { tool: tool.calls.at(-1)?.name ?? '' } : {}), ...liveWork(this.parts) };
@@ -325,6 +348,7 @@ export class ChatRun {
     this.endedAt = now;
     // Steer now: messages the run never took go back to the owner's window, which sends them as the next message (never lost).
     const unused = this.steers.splice(0);
+    for (const text of unused) if (this.foreign.has(text)) rememberForeign(this.sessionId, text);
     const event = { seq: ++this.seq, frame: { type: 'end', status, ms: now - this.startedAt, at: now - this.startedAt, ...(this.error ? { code: this.error } : {}), ...(unused.length ? { unusedSteers: unused } : {}) } };
     this.status = status;
     this.events.push(event);

@@ -8,7 +8,7 @@ The GDPR/DSGVO and EU AI Act PNG badges reuse the existing Dpro brand artwork. T
 
 Source registries: https://simpleicons.org/ and https://www.svgrepo.com/. Dpro maintains the combined artwork; third-party marks are used only to identify integrations.
 
-Mobile and smartwatch glyphs are original Dpro documentation artwork, distributed under the repository MIT licence. They identify roadmap companion devices, not currently verified device support.
+Mobile and smartwatch glyphs are original Dpro documentation artwork, distributed under the repository MIT licence. The mobile glyph links to the iPhone app on the App Store; the smartwatch glyph identifies a roadmap companion device, not currently verified device support.
 
 ## Operating system marks
 
@@ -17,3 +17,7 @@ Vendored from https://thesvg.org/icons/{slug}/default.svg (theSVG registry). App
 ## Application screenshots
 
 `avatar-picker.png` is an actual screenshot of the Girru desktop app (Settings › Avatar, avatar picker) taken from a local build with a test workspace. The avatars shown are Girru's own artwork.
+
+## App and Setup covers
+
+`apps/*-light.webp`, `apps/*-dark.webp` and `setups/*.webp` are original Dpro artwork, distributed under the repository MIT licence. The README shows the light or dark version to match the reader's theme.

@@ -1,0 +1,22 @@
+{
+  "memoryNotFound": "لم يتم العثور على الذاكرة",
+  "invalidMemoryCursor": "مؤشر ذاكرة غير صالح",
+  "titleIsRequiredUpTo": "title مطلوب (حتى 500 حرف)",
+  "typeAndContentAreRequired": "type وcontent مطلوبان",
+  "invalidMemoryType": "نوع ذاكرة غير صالح",
+  "invalidContent": "محتوى غير صالح",
+  "importanceMustBe110": "يجب أن تكون importance بين 1 و10",
+  "invalidMetadata": "بيانات وصفية غير صالحة",
+  "expectedversionMustBeAWhole": "يجب أن يكون expectedVersion عددًا صحيحًا",
+  "queryIsRequired": "query مطلوب",
+  "invalidDrawerScope": "نطاق درج غير صالح",
+  "agentNotFound": "لم يتم العثور على الوكيل",
+  "textIsRequired": "text مطلوب",
+  "memoryidAndTargetlayerAreRequired": "memoryId وtargetLayer مطلوبان",
+  "failedToPromoteMemoryTo": "تعذر ترقية الذاكرة إلى طبقة {targetLayer}",
+  "memoryidAndImportancescoreAreRequired": "memoryId وimportanceScore مطلوبان",
+  "confirmReadingChatsAgain": "أكّد قراءة المحادثات مرة أخرى",
+  "noOwner": "لا مالك",
+  "changeMindReachInApp": "غيّر هذا من Girru › الإعدادات › الأذونات",
+  "sendMindReachLevel": "أرسل المستوى: المشاريع، أو القراءة، أو التغيير"
+}

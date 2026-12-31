@@ -1,0 +1,23 @@
+{
+  "ownersCompany": "Unternehmen von {name}",
+  "theCompany": "Das Unternehmen",
+  "theOwner": "der Eigentümer",
+  "noLongerIn": "Sie gehören nicht mehr zu {company}",
+  "removedText": "Die zugehörigen Projekte wurden von diesem Computer entfernt.",
+  "backToMyWork": "Zurück zu meiner Arbeit",
+  "passwordWrong": "Dieses Passwort ist falsch.",
+  "couldNotConnect": "Verbindung fehlgeschlagen. Versuchen Sie es gleich noch einmal.",
+  "connectTo": "Mit {company} verbinden",
+  "connect": "Verbinden",
+  "yourPassword": "Ihr Girru-Passwort",
+  "cantReach": "{company} ist nicht erreichbar. Ihre Änderungen warten und werden gesendet, sobald die Verbindung wieder besteht.",
+  "upToDate": "{company} · aktuell",
+  "myWork": "Meine Arbeit",
+  "workspaces": "Arbeitsbereiche",
+  "workIsRunning": "Laufende Arbeiten ({count})",
+  "stay": "Bleiben",
+  "switchAndStop": "Wechseln und Arbeiten anhalten",
+  "workIsRunningText": "Die Arbeiten laufen in {place}. Beim Wechsel werden sie angehalten.",
+  "opening": "{place} wird geöffnet…",
+  "readOnly": "Sie können dieses Projekt lesen. {name} entscheidet, wer schreiben darf."
+}

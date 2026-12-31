@@ -98,7 +98,7 @@ test('pick at random: collection choices only when their collection is the set',
 });
 
 test('downloaded characters need a matching receipt, follow Forget and never shadow a local avatar', async () => {
-  const { CHARACTER_PACK, CHARACTER_ZIP, characterDownloads } = await import('../src/services/downloads/characters.ts');
+  const { CHARACTER_PACK, CHARACTER_ZIP, CHARACTER_ZIPS_BEFORE, characterDownloads } = await import('../src/services/downloads/characters.ts');
   const { parseDownloadList } = await import('../src/services/downloads/download-list.ts');
   const [row] = parseDownloadList(characterDownloads());
   assert.equal(row.group, 'characters');
@@ -120,6 +120,8 @@ test('downloaded characters need a matching receipt, follow Forget and never sha
   assert.deepEqual(await matches(), []);
   await fs.writeFile(receipt, JSON.stringify({ id: CHARACTER_PACK, ...CHARACTER_ZIP }));
   assert.equal((await matches()).length, 1);
+  await fs.writeFile(receipt, JSON.stringify({ id: CHARACTER_PACK, ...CHARACTER_ZIPS_BEFORE[0] }));
+  assert.equal((await matches()).length, 1, 'an earlier version keeps working until the new one is here');
   assert.equal((await lib.libraryCover(id)).data, PNG.toString('base64'));
   assert.deepEqual((await lib.useLibraryAvatar('agent-pack', id)).version.info.motion, motion);
   await fs.rename(pack, pack + '-away');

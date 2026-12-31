@@ -2,7 +2,7 @@ import {requireReviewerQuorumStep,quorumRequestHash} from '../auth/verification/
 import {claimApprovalWithReceiptStep,claimApprovalWithoutReceiptStep} from '../auth/verification/approval-proof.js';
 import type {OperationContext} from '../auth/verification/operation-proof.js';
 import { redactImportText } from '../memory/import/redact.js';
-import {isToolExecClass} from './exec-policy.js';
+import {isToolExecClass, isTrustedReadTool } from './exec-policy.js';
 import {isDeciderKind, type DeciderKind} from './argv-gate.js';
 export type {DeciderKind} from './argv-gate.js';
 /**
@@ -132,6 +132,7 @@ export const APPROVAL_TTL_HOURS = 24;
 
 /** Category when the tool needs approval, else null. A tool cannot opt out. */
 export function approvalCategory(tool: Pick<Tool, 'name'> & { requiresApproval?: boolean;execClass?:boolean }): ApprovalCategory | null {
+  if(isTrustedReadTool(tool))return null;
   if(isToolExecClass(tool))return 'other';
   const known = APPROVAL_REQUIRED_TOOLS[tool.name];
   if (known) return known;
@@ -341,6 +342,12 @@ export interface ApprovalRecord {
   editedAt: string | null;
 }
 
+/** What an approved call answered, kept for the agent that asked; the owner's pages show only its beginning. */
+const RESULT_KEPT = 8000;
+export function keptResult(text: string): string | null {
+  return text.length <= RESULT_KEPT ? text || null : `${text.slice(0, RESULT_KEPT)}\n[The result was longer; the rest was not kept.]`;
+}
+
 function toRecord(row: any): ApprovalRecord {
   let preview: Record<string, unknown> | null = null;
   try { preview = row.params_preview ? JSON.parse(row.params_preview) : null; } catch { preview = null; }
@@ -363,7 +370,7 @@ function toRecord(row: any): ApprovalRecord {
     decidedBy: row.decided_by,
     decidedByKind: isDeciderKind(row.decided_by_kind) ? row.decided_by_kind : null,
     executedAt: row.executed_at,
-    resultPreview: row.result_preview,
+    resultPreview: row.result_preview ? String(row.result_preview).slice(0, 500) : row.result_preview,
     error: row.error,
     editedAt: row.edited_at ?? null,
   };
@@ -433,6 +440,7 @@ export async function requestApproval(
         `the owner must approve it once before it runs. Do not call this tool again for the same action; ` +
         `tell the owner in one plain sentence why you need it. The owner sees the request with its exact details in a box above ` +
         `the message box (and in Approvals › Waiting for me), so do not repeat the question, the command or the details in your reply. ` +
+        `The owner answers with its button, or by writing "approve" or "موافق" in this chat. ` +
         `You never approve it yourself.`,
     }],
     details: { status: 'pending_approval', approvalId: id, tool: tool.name, category },
@@ -696,6 +704,6 @@ export async function approveAndRun(id: string, ownerId: string, expectedHash: u
   // CH6: the agent that asked learns the owner changed its request (the text that ran is in the hand-off's result).
   if (row.edited_at && EDITABLE_REQUESTS[row.tool_name]) result = { ...result, content: [{ type: 'text', text: 'The owner changed the task before allowing it; this is the result of the changed task.' }, ...(result.content || [])] };
   const text = (result.content || []).filter((b) => b.type === 'text').map((b) => b.text || '').join('\n');
-  await finish(result.error ? 'failed' : 'executed', text.slice(0, 500) || null, result.error ? String(result.error).slice(0, 300) : null);
+  await finish(result.error ? 'failed' : 'executed', keptResult(text), result.error ? String(result.error).slice(0, 300) : null);
   return { record: (await getApproval(id))!, result };
 }

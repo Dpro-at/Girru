@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import type { SessionClient } from './session';
 import { initial, tileColour } from './memory-desktop';
 import { avatarPath } from './agent-avatar-contract.js';
-import { AVATAR_CHANGED, AvatarFace } from './AvatarFace';
+import { AVATAR_CHANGED, AvatarFace, boxStyle, loadAvatar, type Box } from './AvatarFace';
 import { speech } from './lip-sync';
 import { WORK_GESTURES, WORK_TIMING, useAgentWorking } from './agent-work';
 
@@ -37,7 +37,6 @@ export function useAgentName(agentId: string | null | undefined): string | null 
 export const FACE_SIZES = [24, 32, 44, 72] as const;
 export const faceSize = (n: number) => FACE_SIZES.find(s => n <= s) ?? Math.round(n);
 
-type Box = { x: number; y: number; w: number; h: number };
 type Face = { src: string; crop: 'head' | 'body'; box?: Box };
 const faces = new Map<string, Promise<Face | null>>();
 function loadFace(client: SessionClient, agentId: string, fresh: boolean): Promise<Face | null> {
@@ -45,15 +44,17 @@ function loadFace(client: SessionClient, agentId: string, fresh: boolean): Promi
   const work = (async () => {
     const r = await client.request({ method: 'GET', path: avatarPath(agentId, '/face') } as never);
     const b = r.body as { type?: string; data?: string; crop?: string; box?: Box } | null;
+    if (r.status === 404) {
+      // One of GenVR's own bodies: GenVR has its picture, the agent's folder does not.
+      const a = await loadAvatar(client, agentId, fresh);
+      return a.version?.body && a.images.picture ? { src: a.images.picture, crop: 'body' as const, ...(a.head ? { box: a.head } : {}) } : null;
+    }
     return r.status === 200 && b?.type?.startsWith('image/') && b.data ? { src: `data:${b.type};base64,${b.data}`, crop: b.crop === 'body' ? 'body' as const : 'head' as const, ...(b.box ? { box: b.box } : {}) } : null;
   })();
   faces.set(agentId, work); if (faces.size > 120) faces.delete(faces.keys().next().value as string);
   work.catch(() => faces.delete(agentId));
   return work;
 }
-
-/** Places the picture so the kit's own head box fills the circle (AV14 boxes are fractions of the canvas). */
-const boxStyle = (b: Box) => ({ position: 'absolute' as const, inlineSize: `${100 / b.w}%`, blockSize: `${100 / b.h}%`, maxInlineSize: 'none', insetInlineStart: `${-b.x / b.w * 100}%`, insetBlockStart: `${-b.y / b.h * 100}%`, objectFit: 'fill' as const });
 
 /** The agent a face belongs to: the id given, else the one agent with this name. */
 export function useFaceAgent(name: string, agentId?: string | null): string | null {

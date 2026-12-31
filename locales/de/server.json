@@ -1,0 +1,10 @@
+{
+  "validation": "Ungültige Eingabedaten",
+  "boardClosedAfterReview": "Nach der Prüfung automatisch geschlossen. Die Aufgabe wurde akzeptiert und alle Punkte der Checkliste sind erledigt. Verschieben Sie sie zurück, falls noch etwas fehlt.",
+  "authentication": "Anmeldung erforderlich",
+  "authorization": "Zugriff verweigert",
+  "notFound": "Ressource nicht gefunden",
+  "conflict": "Ressourcenkonflikt",
+  "rateLimit": "Zu viele Anfragen",
+  "internal": "Interner Serverfehler"
+}

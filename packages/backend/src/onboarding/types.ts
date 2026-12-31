@@ -4,6 +4,8 @@
  * Interactive setup wizard for first-time users
  */
 
+import type { SetupProvider } from '../llm/provider-registry.js';
+
 export interface OnboardingState {
   completed: boolean;
   currentStep: number;
@@ -17,7 +19,7 @@ export interface OnboardingState {
 
   // AI Provider
   aiProvider?: {
-    provider: 'anthropic' | 'openai' | 'google' | 'ollama';
+    provider: SetupProvider;
     apiKey?: string;
     configured: boolean;
   };

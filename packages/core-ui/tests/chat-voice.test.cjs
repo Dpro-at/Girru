@@ -57,3 +57,24 @@ test('opening history is silent; only a newly observed live reply is read exactl
  assert.equal(takeVoiceReply({...turn,status:'running',runId:'off',key:'run:off'},seen,pending,false),false);
  assert.equal(takeVoiceReply({...turn,runId:'off',key:'saved-off'},seen,pending,true),false);
 });
+
+test('a long spoken piece reaches the chat; one over the limit is told as too long, never as done without sound',async t=>{
+ const {MAX_SPEECH_BYTES}=require('../src/chat-voice-contract.js');
+ const wav=n=>{const b=Buffer.alloc(n);b.write('RIFF',0);b.write('WAVE',8);return b;};
+ const long=wav(3350408).toString('base64'); // 38 seconds at 44.1 kHz: a real reply that used to be dropped
+ assert.equal(chatVoiceResponse(200,{id,status:'done',audio:long}).audio,long);
+ assert.ok(chatVoiceResponse(200,{id,status:'done',audio:wav(MAX_SPEECH_BYTES).toString('base64')}).audio);
+ assert.deepEqual(chatVoiceResponse(200,{id,status:'done',audio:wav(MAX_SPEECH_BYTES+3).toString('base64')}),{id,status:'failed',code:'voice_too_long'});
+ assert.deepEqual(chatVoiceResponse(200,{id,status:'failed',code:'voice_too_long',error:'/private'}),{id,status:'failed',code:'voice_too_long'});
+ assert.deepEqual(chatVoiceResponse(200,{id,status:'failed',code:'other'}),{id,status:'failed'});
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'girru-voice-long-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ const voices=path.join(root,'voices');await fs.mkdir(voices);await fs.mkdir(path.join(root,'scripts'));await fs.writeFile(path.join(root,'scripts/chat-voice-worker.py'),'');
+ await fs.writeFile(path.join(voices,'library.json'),JSON.stringify({voices:[{id,name:'A',language:'en',model:'chatterbox-multilingual-v3',authorization:'synthetic-design'}]}));
+ await fs.writeFile(path.join(voices,'chatterbox-multilingual-v3.installed.json'),'{}');await fs.writeFile(path.join(voices,id+'.wav'),'x');
+ let size=3350408;const {EventEmitter}=require('node:events');
+ const spawnWorker=()=>{const c=new EventEmitter();c.kill=()=>{};c.stdin=Object.assign(new EventEmitter(),{end:text=>void fs.writeFile(JSON.parse(text).output,wav(size)).then(()=>c.emit('close',0))});return c;};
+ const voice=createChatVoice({packageRoot:root,spawnWorker,env:{DPRO_GENVR_VOICES:voices,DPRO_VOICE_PYTHON:process.execPath}});t.after(()=>voice.close());
+ const speak=async()=>{let j=await voice.call('owner',{action:'speak',text:'hello',language:'en',voiceId:id});for(let i=0;i<200&&j.status==='working';i++){await new Promise(r=>setTimeout(r,20));j=await voice.call('owner',{action:'job',id:j.id});}return j;};
+ const fine=await speak();assert.equal(fine.status,'done');assert.equal(Buffer.from(fine.audio,'base64').length,size);
+ size=MAX_SPEECH_BYTES+1;const over=await speak();assert.equal(over.status,'failed');assert.equal(over.code,'voice_too_long');
+});

@@ -1,0 +1,12 @@
+{
+  "ownerOnly": "Nur der Eigentümer kann hier das Gedächtnis öffnen.",
+  "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
+  "needName": "Geben Sie dem Projekt, der Aufgabe oder der Person einen kurzen Namen.",
+  "badDrawer": "Prüfen Sie den Namen der Schublade. Zulässig sind nur Buchstaben, Ziffern, Bindestriche und Unterstriche.",
+  "saveFailed": "Die Erinnerung wurde nicht gespeichert.",
+  "saveOffline": "Die Erinnerung wurde nicht gespeichert (keine Verbindung).",
+  "changeFailed": "Die Änderung wurde nicht gespeichert.",
+  "changeOffline": "Die Änderung wurde nicht gespeichert (keine Verbindung).",
+  "forgetFailed": "Die Erinnerung wurde nicht vergessen.",
+  "forgetOffline": "Die Erinnerung wurde nicht gelöscht (keine Verbindung)."
+}

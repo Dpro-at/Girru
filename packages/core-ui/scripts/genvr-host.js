@@ -13,13 +13,14 @@ window.addEventListener('message',async event=>{
    if(typeof data.storageNamespace!=='string'||!data.storageNamespace)throw Error();
    await isolateBrowserCache(data.storageNamespace);
    const sdk=await import('/genvr/dist/studio.js');mountStudio=sdk.mountStudio;
-   // GV1 B: Girru's create page made the choices; the package makes the space, Girru saves it, the Studio opens on it.
+   // Girru's New pages made the choices; the package makes the work, Girru saves it, the Studio opens on it.
    let projectId=data.projectId;if(data.create)projectId=await createFromSpec(data.create);
+   if(typeof data.importFile==='string'){try{projectId=await importFile(data.importFile);}catch{send({operation:'import-failed'});return;}}
    const host=await studioHost(typeof data.privateLibrary==='string'&&/^[a-f0-9]{64}$/.test(data.privateLibrary)?data.privateLibrary:null);
    // A space opens as it is: the example film is only for the Studio opened without a space (Mohamed, 2026-11-12).
    studio=mountStudio(document.getElementById('studio'),{showCreateFlow:!projectId && !data.lab,filmLookExamples:false,filmExample:typeof projectId==='string'||data.lab===true?false:'/film-examples/island-languages.genvrfilm',forceWebGL:true,
     // Girru keeps the place list: My projects (after saving) goes back to it; Motion lab opens the lab itself.
-    onHome:()=>send({operation:'home'}),desktopLayout:true,...(typeof data.placeItem==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.placeItem)&&typeof projectId==='string'?{placeItem:data.placeItem}:{}),...(data.lab===true&&typeof projectId!=='string'?{openLab:true}:{}),initialProjectId:projectId,...host,...(data.chat===true?hostChat():{}),agents:id=>request('agents',id),catalog:{list:()=>request('catalog-list'),asset:id=>request('catalog-asset',id)},storage:{list:()=>request('list'),read:id=>request('read',id),write:project=>request('write',project)}});
+    onHome:()=>send({operation:'home'}),desktopLayout:true,...(typeof data.placeItem==='string'&&/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(data.placeItem)&&typeof projectId==='string'?{placeItem:data.placeItem}:{}),...(data.lab===true&&typeof projectId!=='string'?{openLab:true}:{}),initialProjectId:projectId,...host,...(data.chat===true?hostChat():{}),agents:id=>request('agents',id),onAgentChat:agentId=>send({operation:'open-agent-chat',agentId}),catalog:{list:()=>request('catalog-list'),asset:id=>request('catalog-asset',id)},storage:{list:()=>request('list'),read:id=>request('read',id),write:project=>request('write',project)}});
    send({operation:'mounted',...(data.chat===true&&studio?.chatBeside===true?{chatBeside:true}:{})});
   }catch{send({operation:'unavailable'});}
  }
@@ -110,17 +111,23 @@ async function studioHost(ticket){
  if(!ticket)return options;
  // A16: for the owner the Avatar Voice tab is a picker of Girru's voice library; making and copying voices stay in Settings › Voice.
  options.voiceSettings=()=>send({operation:'open-voice-settings'});
+ // One finished film for the Content Planner; the owner picks the accounts there and nothing is sent.
+ options.sendFilm=(blob,name)=>send({operation:'send-film',blob,name});
+ options.recordings=filmRecordings(token,ticket);
  const listeners=new Set(),changed=()=>{for(const l of listeners)try{l();}catch{}};
  options.userLibrary={scope:'dpro-owner',storage:{
   // AV19: one avatar library with Girru Settings › Avatar: Forget with Undo, 2D face cards, Settings uploads converted once.
   source:'In your Girru avatar library',
   restore:async id=>{await call('restore',{id});changed();},
   faces:async()=>(await call('faces')).faces,
+  people:async()=>(await call('people')).people,
+  store:()=>send({operation:'open-downloads'}),
   waiting:async()=>(await call('waiting')).waiting,
   waitingFile:avatar=>call('waiting-file',{avatar},true),
   // My character › Change opens Girru's avatar window; a picked library avatar becomes its GenVR character id
   // (a 3D file GenVR has not converted yet comes back as the avatar id; the Studio converts it once).
-  choose:async({target,name})=>{const picked=await ask('choose-avatar',{target,name});if(typeof picked!=='string')return null;if(/^builtin:[a-z][a-z-]{0,39}$/.test(picked))return picked;if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(picked))return null;
+  choose:async({target,name,current})=>{const using=current&&!current.startsWith('builtin:')?(await call('list')).assets.find(a=>a.id===current):null;
+   const picked=await ask('choose-avatar',{target,name,...(using?.avatar?{current:using.avatar}:typeof current==='string'?{current:/^user\.(?:mixamo|file)\.([a-f0-9]{64})\.character$/.test(current)?'own-'+/\.([a-f0-9]{64})\./.exec(current)[1].slice(0,10):current}:{})});if(typeof picked!=='string')return null;if(/^builtin:[a-z][a-z-]{0,39}$/.test(picked))return picked;if(!/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(picked))return null;
    const own=id=>{const m=/^user\.(?:mixamo|file)\.([a-f0-9]{64})\.character$/.exec(id);return m?'own-'+m[1].slice(0,10):null;};
    const hit=(await call('list')).assets.find(a=>a.kind==='character'&&(a.avatar===picked||own(a.id)===picked));return hit?hit.id:picked;},
   // AV19: Save in the avatar editor writes the library item; Undo brings the previous version back.
@@ -140,14 +147,34 @@ async function studioHost(ticket){
  return options;
 }
 
-const CREATE_STYLES=['realistic','blocky','anime','voxel'],CREATE_SIZES=['small','medium','large','huge','max'],CREATE_DEVICES=['phone','tablet','computer','tv','vr'];
-/** GV1 B: a new private space from the create page: empty land of the chosen size, look and play settings. */
+/** Recordings of a film are files in the folder of its work. The folder is known a moment after the work opened, so the first calls wait for it. */
+function filmRecordings(token,ticket){
+ const PIECE=16*1024*1024,headers={Authorization:'Bearer '+token,'X-Studio-Library':ticket};
+ const post=async(route,init)=>{for(let tries=0;;tries++){const r=await fetch('/studio-library/film-'+route,{method:'POST',...init});if(r.ok||r.status===404)return r;let e={};try{e=await r.json();}catch{}if(e.code==='not_open'&&tries<40){await new Promise(done=>setTimeout(done,250));continue;}throw Error(e.error||'The folder of this work could not be used.');}};
+ const call=(route,body)=>post(route,{headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ return {
+  async put(project,id,blob){const upload=crypto.randomUUID();
+   for(let offset=0;offset<blob.size;offset+=PIECE){const meta=btoa(JSON.stringify({project,id,type:String(blob.type||'').slice(0,100),upload,offset,size:blob.size})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const r=await post('put',{headers:{...headers,'Content-Type':'application/octet-stream','X-Library-Metadata':meta},body:blob.slice(offset,offset+PIECE)});if(!r.ok)throw Error('The recording could not be saved.');if((await r.json()).done)return;}},
+  async get(project,id){const r=await call('get',{project,id});return r.ok?r.blob():null;},
+  async list(project){const r=await call('list',{project});return r.ok?(await r.json()).ids:[];},
+  async remove(project,id){await call('remove',{project,id});},
+ };
+}
+
+/** The choices of New game, New film and New series: the package checks them and makes the work, Girru saves it. */
 async function createFromSpec(spec){
- if(!spec||typeof spec!=='object'||typeof spec.title!=='string'||!spec.title.trim()||spec.title.length>120||!CREATE_STYLES.includes(spec.style)||!CREATE_SIZES.includes(spec.sizeTier)||!['free','side'].includes(spec.view)||!['landscape','portrait','any'].includes(spec.orientation)||!Array.isArray(spec.devices)||!spec.devices.length||!spec.devices.every(d=>CREATE_DEVICES.includes(d)))throw Error('create');
- const {createStudioProject,readStudioProject}=await import('/genvr/dist/studio-project.js');
- const play={orientation:spec.orientation,view:spec.view,moves:[],devices:CREATE_DEVICES.filter(d=>spec.devices.includes(d))};
- const made=createStudioProject(spec.style,'empty',play);
- const project=readStudioProject({...made,title:spec.title.trim(),world:{...made.world,sizeTier:spec.sizeTier}});
+ const {createWork}=await import('/genvr/dist/studio-project.js');
+ // Copies of the person's own games as worlds of a film: read here, the games stay as they are.
+ const sources=await Promise.all((Array.isArray(spec?.worlds)?spec.worlds:[]).map(id=>request('read',id)));
+ const project=createWork(spec,sources);
+ await request('write',project);
+ return project.id;
+}
+/** Open a saved file: a copy with its own id, checked by the package. */
+async function importFile(text){
+ const {importStudioProject}=await import('/genvr/dist/studio-project.js');
+ const project={...importStudioProject(text),id:crypto.randomUUID()};
  await request('write',project);
  return project.id;
 }

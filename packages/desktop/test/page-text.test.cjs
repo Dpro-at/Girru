@@ -17,6 +17,15 @@ function tempLocales(files) {
   return root;
 }
 
+test('Arabic system locales load the real right-to-left desktop catalogue', () => {
+  for (const tag of ['ar-IQ', 'ar-EG', 'ar-SA']) {
+    const page = pageText(LOCALES, [tag, 'en-US']);
+    assert.equal(page.lang, 'ar');
+    assert.equal(page.dir, 'rtl');
+    assert.equal(page.messages['desktop.cancel'], 'إلغاء');
+  }
+});
+
 test('the computer language is used only for a reviewed translation; English stays underneath', () => {
   const root = tempLocales({
     'en/meta.json': { name: 'English', nativeName: 'English', dir: 'ltr', status: 'reviewed' }, 'en/desktop.json': { cancel: 'Cancel', next: 'Next' },

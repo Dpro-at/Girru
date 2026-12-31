@@ -67,5 +67,7 @@
   "turnOffName": "إيقاف · {name}",
   "currentRule": "القاعدة الحالية",
   "turnOnName": "تفعيل · {name}",
-  "thisDraft": "هذه المسودة"
+  "thisDraft": "هذه المسودة",
+  "ofReviewers": "من",
+  "may": "يجوز له"
 }

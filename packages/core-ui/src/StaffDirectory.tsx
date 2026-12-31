@@ -17,7 +17,7 @@ import {ExportAgentSheet,ImportAgentSheet,useAgentPackages} from './AgentNotes';
 import {AddSubAgentSheet} from './AgentSubAgents';
 import {canMoveUnder,underOf} from './org-chart';
 import {CHART_PREFS_PATH,type ChartPrefs} from './chart-prefs-contract.js';
-import { tr, trn } from './i18n';
+import { tr, trn, joinNames } from './i18n';
 import {isPhoneShell} from './phone-terminal-keys';
 
 type Toast={id:number;text:string;undo:boolean}|null;
@@ -162,7 +162,7 @@ function RemoveEffects({agent,agents}:{agent:PublicAgent;agents:readonly PublicA
  const people=agents.filter(a=>a.manager===agent.id&&a.placed!=='sub'),subs=agents.filter(a=>a.subAgentOf===agent.id);
  const up=agents.find(a=>a.id===agent.manager)?.name??tr('staff-directory.itsManager');
  if(!people.length&&!subs.length)return null;
- return <ul className="oc-effects">{people.length>0&&<li>{people.length===1?tr('staff-directory.nameMoves', { name: String(people[0].name??tr('staff-directory.oneAgentName')) }):tr('staff-directory.agentsMove', { length: String(people.length) })} {trn('staff-directory.upTo', { up: up })}</li>}{subs.length>0&&<li>{tr('staff-directory.itsSubAgent')}{subs.length>1?'s':''} {subs.map(x=>x.name??'helper').join(', ')} {subs.length>1?'are':'is'} {tr('staff-directory.removedWithIt')}</li>}</ul>;
+ return <ul className="oc-effects">{people.length>0&&<li>{people.length===1?tr('staff-directory.nameMoves', { name: String(people[0].name??tr('staff-directory.oneAgentName')) }):tr('staff-directory.agentsMove', { length: String(people.length) })} {trn('staff-directory.upTo', { up: up })}</li>}{subs.length>0&&<li>{tr('staff-directory.itsSubAgentsGoToo', { count: subs.length, names: joinNames(subs.map(x=>x.name??tr('staff-directory.oneAgentName'))) })}</li>}</ul>;
 }
 
 /** OC2: the short "Reports to" picker (inspector, ⌘R). Agents under it are left out: that would be a circle. */

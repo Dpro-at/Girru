@@ -1,0 +1,22 @@
+{
+  "avatarNotFound": "找不到虛擬角色",
+  "useridIsRequired": "請提供 userId",
+  "textIsRequired": "請提供 text",
+  "audioFileNotFoundAfter": "語音合成後找不到音訊檔",
+  "audioFileNotFound": "找不到音訊檔",
+  "noFileProvided": "沒有提供檔案",
+  "onlyImageFilesAreAllowed": "只能使用圖片檔",
+  "invalidFilename": "檔名無效",
+  "notFound": "找不到資源",
+  "failedToServeLogo": "無法提供標誌圖片",
+  "glburlIsRequired": "請提供 glbUrl",
+  "onlyGlbGltfOrFbx": "只能使用 .glb、.gltf 或 .fbx 檔案",
+  "alreadyLocal": "已經在本機上",
+  "noRemoteUrlToDownload": "沒有可下載的遠端網址",
+  "avatarModelCouldNotBe": "無法從這個網址下載虛擬角色模型",
+  "glburlMustBeAString": "glbUrl 必須是字串",
+  "unsupportedFileType": "不支援的檔案類型：{ext}",
+  "onlyGlbOrFbxAnimation": "只能使用 .glb 或 .fbx 動畫檔",
+  "animationNotFound": "找不到動畫",
+  "noAudioFileProvided": "沒有提供音訊檔"
+}

@@ -1,3 +1,4 @@
+import {modelProvider} from './provider-list.js';
 import {useEffect,useState} from 'react';
 import {modelDisplayName} from './model-names';
 import type {SessionClient} from './session';
@@ -15,7 +16,7 @@ export function PrimaryReplySettings({client,onAgents}:{client:SessionClient;onA
  const choose=async(chosen:string)=>{if(!agent||busy||chosen===agent.model||!models.some(m=>m.id===chosen))return;setBusy(true);setNotice('');try{
   setAgent(await savePrimaryReply(client,agent,models,chosen));setNotice(tr('reply.savedChatsThatChoseTheir'));
  }catch{setNotice(tr('reply.couldNotSaveLookAgain'));}finally{setBusy(false);}};
- const local=models.filter(m=>m.provider==='local'||m.provider==='ollama');
+ const local=models.filter(m=>modelProvider(m.provider)?.id==='ollama');
  const current=agent?.model??'';
  return <><PreferenceGroup title={tr('reply.mainAgent')} note={tr('reply.toolAccessFollowsThisAgent')}><PreferenceRow title={tr('reply.answersWith', { value: String(agent?.name??'Main agent') })} description={tr('reply.eachAgentCanChooseIts')} icon="cpu"><select aria-label={tr('reply.mainAgentAnswersWith')} value={current} disabled={!agent||busy} onChange={e=>void choose(e.target.value)}>{!models.some(m=>m.id===current)&&<option value={current}>{modelDisplayName(current)||tr('reply.noMainAgent')}</option>}{models.map(m=><option key={m.id} value={m.id}>{m.label??m.name??m.id}</option>)}</select>{onAgents&&<button type="button" className="tool" aria-label={tr('reply.openAgents')} title={tr('reply.openAgents')} onClick={onAgents}><UiIcon name="users" size={14}/></button>}</PreferenceRow>{notice&&<p role="status" className="preference-inline-notice">{notice}</p>}</PreferenceGroup>
   <PreferenceGroup title={tr('reply.modelsOnThisComputer')}>{!loaded&&!notice?<PreferenceRow title={tr('reply.lookingForModels')}><span/></PreferenceRow>:local.map(m=><PreferenceRow key={m.id} title={m.label??m.name??m.id} icon="screen"><span className="preference-status">{tr('reply.ready')}</span></PreferenceRow>)}<PreferenceRow title={loaded&&!local.length?tr('reply.noModelsFoundOnThis'):tr('reply.ollamaMustBeRunningTo')} description={loaded&&!local.length?tr('reply.startOllamaThenLookAgain'):undefined}><button type="button" className="tool" aria-label={tr('reply.lookAgain')} title={tr('reply.lookAgain')} disabled={busy} onClick={()=>setRefresh(n=>n+1)}><UiIcon name="refresh" size={14}/></button></PreferenceRow></PreferenceGroup></>;

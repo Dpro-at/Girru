@@ -1,0 +1,10 @@
+{
+  "micStopped": "Das Mikrofon ist ausgefallen. Prüfen Sie die Berechtigung und heben Sie die Stummschaltung auf, um es erneut zu versuchen.",
+  "noMic": "Kein Mikrofon angeschlossen. Schließen Sie ein Mikrofon an und versuchen Sie es erneut. Sie können weiterhin tippen und Antworten hören.",
+  "micDenied": "Der Mikrofonzugriff wurde abgebrochen oder verweigert. Erlauben Sie den Zugriff und heben Sie die Stummschaltung auf, um es erneut zu versuchen.",
+  "tooLong": "Der Sprachbeitrag war zu lang. Heben Sie die Stummschaltung auf und versuchen Sie es mit einem kürzeren Beitrag.",
+  "notTranscribed": "Die Sprache konnte nicht in Text umgewandelt werden. Heben Sie die Stummschaltung auf und versuchen Sie es erneut. Es wurde keine Nachricht gesendet.",
+  "noSpeech": "Keine Sprache erkannt. Sprechen Sie bitte erneut.",
+  "notSent": "Der Sprachbeitrag konnte nicht gesendet werden.",
+  "micSilent": "Das Mikrofon liefert keinen Ton. Aktivieren Sie auf einem Mac unter „Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon“ die Option für Girru. Heben Sie dann die Stummschaltung auf und versuchen Sie es erneut."
+}

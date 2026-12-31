@@ -199,19 +199,19 @@ async function readOptionalFile(get: Fetch, name: string): Promise<string | null
 
 // QSL-01 Q2: the last signed statement this computer accepted (sequence number + digest).
 const SIG_STATE_KEY = 'store.girru-store.signature';
-async function readSignatureState(): Promise<StoreSignatureState | null> {
+export async function readSignatureState(key = SIG_STATE_KEY): Promise<StoreSignatureState | null> {
   const { q } = await import('../repositories/sql-steps.js');
   await q.run(APP_SETTINGS_SQL);
-  const row = await q.one<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', SIG_STATE_KEY);
+  const row = await q.one<{ value: string }>('SELECT value FROM app_settings WHERE key = ?', key);
   if (!row) return null;
   const v = JSON.parse(row.value) as { seq?: unknown; digest?: unknown };
   if (!Number.isSafeInteger(v.seq) || typeof v.digest !== 'string' || !HEX.test(v.digest)) throw new Error('store signature state');
   return { seq: v.seq as number, digest: v.digest };
 }
-async function writeSignatureState(state: StoreSignatureState) {
+export async function writeSignatureState(state: StoreSignatureState, key = SIG_STATE_KEY) {
   const { q } = await import('../repositories/sql-steps.js');
   await q.run(APP_SETTINGS_SQL);
-  await q.run('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at', SIG_STATE_KEY, JSON.stringify(state), Date.now());
+  await q.run('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at', key, JSON.stringify(state), Date.now());
 }
 
 /**

@@ -90,6 +90,11 @@ struct PairingView: View {
             Button("Type the code instead") { typing = true }
                 .frame(maxWidth: .infinity)
                 .foregroundStyle(Theme.accent)
+            if DemoPage.shared != nil {
+                Button("Try the demo") { scanning = false; model.showsDemo = true }
+                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(Theme.accent)
+            }
             Text("Your chats stay on your computer. You approve this phone there.")
                 .font(.footnote)
                 .foregroundStyle(Theme.secondaryText)

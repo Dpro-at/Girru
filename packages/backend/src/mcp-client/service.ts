@@ -30,6 +30,7 @@ import {
   parseList, serverView, serverViewStep, writeSecrets, type McpServerRow, type McpServerView,
 } from './store.js';
 import { invalidateMcpTools } from './tools.js';
+import { genvrUpdateSettledStep, isGenvrUpdate, keepGenvrGrantsStep, restoreGenvrGrantsStep } from './genvr-kept-grants.js';
 import { grantedNamesWithPrefixStep, revokeMcpGrantsStep, toolFingerprint, type RevokedGrant } from './grant-binding.js';
 import { dialect, one, run, sql, type Step } from '../repositories/sql-steps.js';
 import { forUpdate, isParam, nowText } from '../db/pg/dialect.js';
@@ -229,9 +230,12 @@ export async function updateServer(id: string, input: ServerInput, ownerId: stri
   const hash = row.transport === 'stdio' ? launchHash({ command: command!, args, envNames: secrets.envNames }) : null;
   const targetChanged = row.transport === 'stdio' ? hash !== row.launch_hash : (url !== row.url || allowRemote !== (row.allow_remote === 1));
   const disable = targetChanged && row.enabled === 1;
+  // An update of GenVR's own bundled server gives the owner's grants back once its tools are found again.
+  const genvrUpdate = targetChanged && isGenvrUpdate(row, { command, args: JSON.stringify(args), env_names: JSON.stringify(secrets.envNames), description });
   const d = sql().dialect;
   const revokedGrants = await sql().tx(() => (function* () {
     yield* lockUnchanged(row);
+    if (genvrUpdate) yield* keepGenvrGrantsStep(row);
     yield* run(`
       UPDATE mcp_servers SET description = ?, command = ?, args = ?, url = ?, allow_remote = ?, env_names = ?, header_names = ?,
         secret_credential_id = ?, launch_hash = ?, timeout_ms = ?, max_result_bytes = ?, startup_timeout_ms = ?,
@@ -265,8 +269,11 @@ export async function enableServer(id: string, input: { launchHash?: unknown }, 
     execRequired(row);
     if (!row.launch_hash || input.launchHash !== row.launch_hash) throw launchApprovalError(row);
     // Conditional on the approved hash: a launch change meanwhile approves nothing.
-    await sql().read(run(`UPDATE mcp_servers SET enabled = 1, approved_launch_hash = launch_hash, approved_by = ?, approved_at = ${nowText(d)},
-                status = 'enabled', last_error = NULL, updated_at = ${nowText(d)} WHERE id = ? AND launch_hash = ?`, ownerId, id, row.launch_hash));
+    await sql().tx(() => (function* () {
+      yield* run(`UPDATE mcp_servers SET enabled = 1, approved_launch_hash = launch_hash, approved_by = ?, approved_at = ${nowText(d)},
+                status = 'enabled', last_error = NULL, updated_at = ${nowText(d)} WHERE id = ? AND launch_hash = ?`, ownerId, id, row.launch_hash);
+      yield* genvrUpdateSettledStep(id);
+    })());
   } else {
     checkServerUrl(row.url, row.allow_remote === 1);
     // Conditional on the checked URL: a target change meanwhile enables nothing.
@@ -280,7 +287,11 @@ export async function enableServer(id: string, input: { launchHash?: unknown }, 
 export async function disableServer(id: string): Promise<McpServerView> {
   const row = await getServerRow(id);
   if (!row) throw notFound();
-  await sql().read(run(`UPDATE mcp_servers SET enabled = 0, status = 'disabled', updated_at = ${nowText(sql().dialect)} WHERE id = ?`, id));
+  const d = sql().dialect;
+  await sql().tx(() => (function* () {
+    yield* run(`UPDATE mcp_servers SET enabled = 0, status = 'disabled', updated_at = ${nowText(d)} WHERE id = ?`, id);
+    yield* genvrUpdateSettledStep(id);
+  })());
   await closeConnection(id);
   invalidateMcpTools();
   return serverView((await getServerRow(id))!);
@@ -385,6 +396,7 @@ export async function refreshServer(id: string, actor: string | null = null): Pr
   // generation the fingerprints were computed for; grants of tools that
   // vanished or changed are removed (a changed tool needs a fresh grant)
   // together with the old tool rows, and the new rows are stored.
+  let givenBack: RevokedGrant[] = [];
   const revokedGrants = await sql().tx(() => (function* () {
     const d = yield* dialect();
     yield* lockUnchanged(row);
@@ -400,9 +412,17 @@ export async function refreshServer(id: string, actor: string | null = null): Pr
       id, k.tool, k.registry, k.title, k.description, k.schema, k.annotations, overrides.get(k.tool) ?? null, fingerprints.get(k.registry) ?? null);
     }
     yield* run(`UPDATE mcp_servers SET status = 'ready', last_error = NULL, last_discovered_at = ${nowText(d)}, updated_at = ${nowText(d)} WHERE id = ?`, id);
+    givenBack = yield* restoreGenvrGrantsStep(row);
     return revoked;
   })());
   auditRevoked(row, revokedGrants, 'tools_changed_on_refresh', actor);
+  if (givenBack.length) {
+    logAudit({
+      event_type: 'authz.permission.change', event_category: 'authorization', severity: 'info',
+      user_id: actor ?? undefined, resource_type: 'mcp_server', resource_id: row.id,
+      action: 'agent_tool_grants.kept_after_genvr_update', success: true, metadata: { server: row.name, kept: givenBack },
+    });
+  }
   invalidateMcpTools();
   return { server: await serverView((await getServerRow(id))!), discovered: keep.length, skipped, truncated: listed.truncated, revokedGrants };
 }

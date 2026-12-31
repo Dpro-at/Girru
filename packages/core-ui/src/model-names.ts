@@ -5,6 +5,8 @@
 export function modelDisplayName(id: string | null | undefined): string {
   const raw = (id ?? '').trim();
   if (!raw) return '';
+  // A model of a company from the Store: `provider:<company>/<model>` reads as its last part.
+  if (/^provider:[a-z0-9-]+\//.test(raw)) return raw.split('/').pop()!;
   const cap = (w: string) => w ? w[0].toUpperCase() + w.slice(1) : w;
   const family = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i.exec(raw);
   if (family) return `Claude ${cap(family[1].toLowerCase())} ${family[2]}${family[3] ? '.' + family[3] : ''}`;

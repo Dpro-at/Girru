@@ -4,3 +4,5 @@
 .swiftpm/
 DerivedData/
 xcuserdata/
+# The demo page, copied from the core-ui build by ../demo/prepare.mjs.
+DemoPage/

@@ -1,0 +1,8 @@
+{
+  "blocked": "Der Mikrofonzugriff ist gesperrt. Erlauben Sie ihn für diese Seite und versuchen Sie es erneut.",
+  "tooLong": "Die Aufnahme ist zu lang.",
+  "noSpeech": "Keine Sprache erkannt.",
+  "busy": "Die letzte Aufnahme wird noch verarbeitet. Versuchen Sie es gleich noch einmal.",
+  "failed": "Die Aufnahme konnte nicht in Text umgewandelt werden.",
+  "offline": "Die Aufnahme konnte nicht in Text umgewandelt werden (keine Verbindung)."
+}

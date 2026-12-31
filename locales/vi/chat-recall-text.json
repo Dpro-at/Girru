@@ -1,0 +1,20 @@
+{
+  "correctionSent": "Đã gửi nội dung sửa đến Bộ nhớ › Xem lại. Ghi nhớ sẽ thay đổi sau khi bạn phê duyệt ở đó.",
+  "correctionNotSentOffline": "Chưa gửi được nội dung sửa (không có kết nối).",
+  "notTrashed": "Chưa chuyển được vào Thùng rác.",
+  "trashed": "Đã chuyển vào Thùng rác. Từ giờ không agent nào đọc mục này nữa.",
+  "notTrashedOffline": "Chưa chuyển được vào Thùng rác (không có kết nối).",
+  "restoreComing": "Tính năng khôi phục sẽ có trong bản cập nhật máy chủ tiếp theo, ở mục Bộ nhớ › Thùng rác.",
+  "notRestored": "Không khôi phục được.",
+  "restored": "Đã đưa về chỗ cũ.",
+  "notRestoredOffline": "Không khôi phục được (không có kết nối).",
+  "forgotten": "Đã quên vĩnh viễn.",
+  "notForgottenOffline": "Chưa quên được ghi nhớ này (không có kết nối).",
+  "handoffTooLong": "Viết mỗi mục thành một dòng ngắn (tối đa 8 mục mỗi danh sách).",
+  "noteNotSaved": "Chưa lưu được ghi chú.",
+  "noteNotSavedOffline": "Chưa lưu được ghi chú (không có kết nối).",
+  "notInTrace": "Câu trả lời này không dùng ghi nhớ đó.",
+  "notFound": "Ghi nhớ hoặc câu trả lời này không còn tồn tại.",
+  "invalidContent": "Hãy viết thông tin đúng trước.",
+  "failed": "Chưa thực hiện được."
+}

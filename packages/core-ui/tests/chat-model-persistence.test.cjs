@@ -30,7 +30,7 @@ test('failed model persistence blocks sending instead of silently using another 
 test('model wire contract accepts bounded ids/default reset and strips unreviewed fields',()=>{
  assert.equal(allowedConversation('PUT',`/api/chat/conversations/${id}`,{model:'subscription:codex'}),true);
  assert.equal(allowedConversation('PUT',`/api/chat/conversations/${id}`,{model:''}),true);
- for(const model of [null,{},'x\nsecret','x'.repeat(101)])assert.equal(allowedConversation('PUT',`/api/chat/conversations/${id}`,{model}),false);
+ for(const model of [null,{},'x\nsecret','x'.repeat(161)])assert.equal(allowedConversation('PUT',`/api/chat/conversations/${id}`,{model}),false);
  const conversation={id,title:'Trial',agentId:null,projectId:null,pinned:false,preview:'',createdAt:'',updatedAt:'',model:'subscription:codex',private:'hidden'};
  const out=conversationResponse('/api/chat/conversations',200,{conversations:[conversation]});assert.equal(out.conversations[0].model,'subscription:codex');assert.equal(out.conversations[0].private,undefined);
 });

@@ -230,6 +230,12 @@ export function hasModel(installed: readonly string[], wanted: string): boolean 
   return installed.includes(full) || installed.includes(wanted);
 }
 
+/** Is the helper's model on this computer? `null` when the runtime does not answer, so nobody can tell. */
+export async function memoryModelHere(): Promise<boolean | null> {
+  if (!isLoopbackUrl(deps.baseUrl())) return null;
+  try { return hasModel(await installedModels(), embeddingModel()); } catch { return null; }
+}
+
 /** host:port of a loopback URL, for OLLAMA_HOST (bound to 127.0.0.1). */
 function loopbackHostPort(url: string): string {
   try { return `127.0.0.1:${new URL(url).port || '11434'}`; } catch { return '127.0.0.1:11434'; }

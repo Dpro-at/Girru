@@ -302,5 +302,10 @@
   "worldGenerationFailedTheModel": "World generation failed: the model provider did not answer",
   "worldGenerationIsNotAvailable": "World generation is not available: the local model did not answer (a paid model is used only when world_generator is in BACKGROUND_PAID_PURPOSES and the daily paid cap allows it)",
   "failedToParseAiResponse": "Failed to parse AI response",
-  "nameAndGlbFileId": "name and glb_file_id are required"
+  "nameAndGlbFileId": "name and glb_file_id are required",
+  "noSuchCompany": "No such company",
+  "noCompanyLogo": "No logo",
+  "unknownCompanyAction": "Unknown action",
+  "companyCannotAnswer": "The model provider cannot answer now",
+  "companyNoPictures": "This model cannot see pictures"
 }

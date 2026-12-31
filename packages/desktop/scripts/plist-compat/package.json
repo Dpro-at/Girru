@@ -1,0 +1,9 @@
+{
+  "name": "@girru/plist-compat",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.cjs",
+  "dependencies": {
+    "plist-modern": "npm:plist@5.0.1"
+  }
+}

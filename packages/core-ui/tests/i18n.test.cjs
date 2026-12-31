@@ -26,10 +26,39 @@ test('English comes from locales/en, falls back per key, fills placeholders and 
   assert.equal(i18n.translate({}, 'en', 'setup.scanProgress', { files: 1234, projects: '5', notes: '6' }), '1,234 files looked at · 5 projects · 6 notes');
 });
 
+test('German loads by explicit choice and renders localized counts and controls', async () => {
+  const language = i18n.pickLanguage('de', ['en'], i18n.availableLanguages());
+  assert.equal(language.nativeName, 'Deutsch');
+  const messages = await i18n.loadLanguage(language.code);
+  const t = (key, vars) => i18n.translate(messages, language.code, key, vars);
+  assert.equal(t('signin.signInTitle'), 'Anmelden');
+  assert.equal(t('files.proposedChange', { count: 1 }), '1 vorgeschlagene Änderung');
+  assert.equal(t('files.proposedChange', { count: 2 }), '2 vorgeschlagene Änderungen');
+  assert.equal(t('memory.usedIn', { count: 0 }), ' · in 0 Antworten verwendet');
+  assert.equal(t('memory.usedIn', { count: 1 }), ' · in 1 Antwort verwendet');
+  assert.equal(t('runs.theDetailsI', { value: t('runs.hideTheDetails') }), 'Details ausblenden (⌥⌘I)');
+  assert.equal(t('board-task-links.agentsRemember', { count: 3 }), '3 Einträge im Gedächtnis der Agenten');
+});
+
 test('withNodes puts links and code into translated text without HTML', () => {
   const html = renderToStaticMarkup(React.createElement('p', null, i18n.withNodes('Run {command} there, not {other}.', { command: React.createElement('code', null, 'girru setup') })));
   assert.equal(html, '<p>Run <code>girru setup</code> there, not {other}.</p>');
   assert.equal(renderToStaticMarkup(React.createElement('p', null, i18n.withNodes('<b>x</b> {a}', { a: 'y' }))), '<p>&lt;b&gt;x&lt;/b&gt; y</p>', 'translated text is never HTML');
+});
+
+test('system languages select reviewed Arabic and German while explicit choices take precedence', () => {
+  const metas = Object.fromEntries(fs.readdirSync(path.resolve(__dirname, '../../../locales')).filter(d => fs.existsSync(path.resolve(__dirname, '../../../locales', d, 'meta.json')))
+    .map(d => [`../../../locales/${d}/meta.json`, JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../locales', d, 'meta.json'), 'utf8'))]));
+  const list = i18n.availableLanguages(metas);
+  for (const tag of ['de', 'de-DE', 'de-AT', 'de-CH']) assert.equal(i18n.pickLanguage('system', [tag, 'en-US'], list).code, 'de', tag);
+  assert.equal(i18n.pickLanguage('en', ['de-AT'], list).code, 'en', 'a chosen language stays');
+  for (const tag of ['ar', 'ar-IQ', 'ar-SA', 'ar-EG']) {
+    const language = i18n.pickLanguage('system', [tag, 'en-US'], list);
+    assert.equal(language.code, 'ar', tag);
+    assert.equal(language.dir, 'rtl');
+    assert.equal(i18n.pickLanguage('en', [tag], list).code, 'en');
+  }
+  for (const tag of ['fr-FR', 'zh-TW']) assert.equal(i18n.pickLanguage('system', [tag], list).code, 'en', `${tag} is not finished yet`);
 });
 
 test('language choice: a chosen language wins; "system" follows the computer only to reviewed translations', () => {

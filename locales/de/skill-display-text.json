@@ -1,0 +1,21 @@
+{
+  "untitled": "Unbenannter Skill",
+  "blockedSsh": "SSH-Identität gefunden. Pfad und öffentlicher Fingerabdruck werden zur Orientierung angezeigt. Der private Schlüssel bleibt auf diesem Computer und wird nicht importiert.",
+  "blockedNameTaken": "Girru enthält bereits einen anderen Skill mit diesem Namen. Er wird hier nicht ersetzt. Vergleichen Sie beide unter „Skills“.",
+  "blockedUnsupported": "Die Einstellungen verwenden ein Format, das Girru noch nicht ausführen kann. Daher ist das Hinzufügen nicht möglich.",
+  "blockedOther": "Hinzufügen ist hier nicht möglich ({code}).",
+  "sourceWorkspace": "In diesem Arbeitsbereich erstellt",
+  "sourceBundled": "In Girru enthalten",
+  "sourceGenvr": "Aus GenVR",
+  "sourceCatalogue": "Aus dem Girru-Katalog",
+  "sourceClaude": "Aus Claude Code",
+  "sourceCodex": "Aus Codex",
+  "sourceShared": "Aus gemeinsamen Agenten-Skills",
+  "sourceProject": "Aus einem Projektordner",
+  "sourceOtherGroup": "Andere Orte",
+  "sourceOtherLine": "Von einem anderen Ort",
+  "appShared": "Gemeinsame Agenten-Skills",
+  "appProject": "Ein Projektordner",
+  "mainGuide": "Hauptanleitung",
+  "officialPlugins": "Offizielle Plugins für Claude Code"
+}

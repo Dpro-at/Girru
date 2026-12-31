@@ -79,6 +79,8 @@ The first start on a new computer can take a few minutes (Windows antivirus scan
 
 ## Local app build
 
+Use the repository's Node 24 toolchain and install from the desktop lockfile. The local `scripts/plist-compat` adapter exposes the patched plist parser to both CommonJS and default ESM imports used by the macOS packaging tools. Keep it with the package manifests when staging a clean install. Run `node --test test/build-dependencies.test.cjs` after packaging dependency updates.
+
 ```sh
 npm run stage      # compiles the backend and copies Node, runtime modules, UI and the server/desktop language files into payload/
 npm run stage:code # optional: bundles the Code editor (Nabu, ../../../nabu-code) into nabu-runtime/

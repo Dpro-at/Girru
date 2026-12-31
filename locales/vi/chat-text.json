@@ -1,0 +1,16 @@
+{
+  "deadline": "Đã hết thời gian chờ trả lời (tối đa 120 giây). Chưa rõ kết quả; máy chủ có thể vẫn đang xử lý.",
+  "retryDisabled": "Không thể thử lại: khóa chỉ nằm trong bộ nhớ của máy chủ tối đa 10 phút và có thể mất khi máy chủ khởi động lại hoặc giải phóng bộ nhớ. Gửi lại có thể khiến lượt này chạy hai lần.",
+  "cancelled": "Đã ngừng nhận câu trả lời và xóa tin nhắn trên máy này. Máy chủ có thể vẫn đang xử lý; chưa rõ kết quả. {retry}",
+  "conversationLimit": "Cuộc trò chuyện đã đạt giới hạn (64 tin nhắn / 128 KiB mỗi yêu cầu). Chưa có gì được gửi; Girru không tự ý bỏ bớt lịch sử trò chuyện.",
+  "noSecureKey": "Không tạo được khóa an toàn cho yêu cầu. Chưa có gì được gửi.",
+  "keyRunning": "Yêu cầu dùng khóa này vẫn đang chạy trên máy chủ.",
+  "keyReused": "Máy chủ từ chối vì khóa này đã được dùng cho một yêu cầu khác.",
+  "notConfirmed": "Chưa xác nhận được tin nhắn (HTTP {status}).",
+  "notConfirmedCode": "Chưa xác nhận được tin nhắn (HTTP {status}, {code}).",
+  "incomplete": "Dữ liệu trả về không đầy đủ hoặc bị cắt ngang. {retry}",
+  "modelUnavailable": "Mô hình không khả dụng hoặc không kết nối được. Chưa kiểm tra lại những thay đổi mà công cụ có thể đã tạo ra; chưa rõ kết quả. {retry}",
+  "typedError": "Máy chủ trả về lỗi có phân loại: Yêu cầu trò chuyện thất bại. Chưa kiểm tra lại những thay đổi mà công cụ có thể đã tạo ra; chưa rõ kết quả. {retry}",
+  "streamCompleted": "Máy chủ đã gửi xong dữ liệu. Tin nhắn chỉ có văn bản không phải là kết luận thành công hay lỗi có phân loại.",
+  "interrupted": "Dữ liệu bị gián đoạn, sai định dạng hoặc vượt giới hạn kích thước/thời gian (tối đa 120 giây). Chưa rõ kết quả; phần văn bản đã nhận chưa được xác nhận và máy chủ có thể vẫn đang xử lý. {retry}"
+}

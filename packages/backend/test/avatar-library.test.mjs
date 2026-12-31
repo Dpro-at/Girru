@@ -205,3 +205,15 @@ test('avatar lookup requires the exact on-disk directory name and rejects direct
   await fs.symlink(join(lib.libraryRoot(), 'Mixed-Case'), alias, 'junction');
   await assert.rejects(lib.useLibraryAvatar('agent-link', 'linked-avatar'), { code: 'no_avatar' });
 });
+
+test('the head of a 3D file is found from its head joint, turned and scaled as the file says', () => {
+  const glb = (nodes, box) => { const j = Buffer.from(JSON.stringify({ nodes, meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [box] })), b = Buffer.alloc(20 + j.length); b.write('glTF'); b.writeUInt32LE(2, 4); b.writeUInt32LE(b.length, 8); b.writeUInt32LE(j.length, 12); b.write('JSON', 16); j.copy(b, 20); return b; };
+  const box = { min: [-1, 0, -1], max: [1, 2, 1] };
+  assert.ok(Math.abs(lib.headJointHeight(glb([{ name: 'Hips', children: [1], translation: [0, 1, 0] }, { name: 'mixamorig:Head', translation: [0, .2, 0] }], box)) - .6) < 1e-6);
+  // A quarter turn round x lays z on -y… the file's own turn counts, not the raw number.
+  const h = Math.SQRT1_2;
+  assert.ok(Math.abs(lib.headJointHeight(glb([{ name: 'Root', children: [1], rotation: [-h, 0, 0, h], scale: [2, 2, 2] }, { name: 'Head', translation: [0, 0, .7] }], box)) - .7) < 1e-6);
+  assert.equal(lib.headJointHeight(glb([{ name: 'Hips' }], box)), null);
+  assert.equal(lib.headJointHeight(glb([{ name: 'Head', translation: [0, 90, 0] }], box)), null, 'another unit: no guess');
+  assert.equal(lib.headJointHeight(Buffer.from('nope')), null);
+});

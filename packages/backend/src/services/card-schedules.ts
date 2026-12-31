@@ -19,7 +19,7 @@ export interface CardRunOptions { notify: Notify; newChat: boolean; thinking: Th
 export interface CardSchedule extends CardRunOptions { every: Every; at: string; weekday: number | null; agentId: string | null; model: string; paused: boolean; nextRun: string; lastRun: string | null; lastResult: 'started' | 'busy' | 'failed' | null }
 interface Row { card_id: string; user_id: string; every: Every; at_time: string; weekday: number | null; agent_id: string | null; model: string; paused: number; next_run: string; last_run: string | null; last_result: string | null; notify?: string | null; new_chat?: number | null; thinking?: string | null; project_id?: string | null }
 const AT = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,99}$/;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:@/-]{0,127}$/;
 const bad = (m: string) => new BoardError(400, 'invalid_board', m);
 const toSchedule = (r: Row): CardSchedule => ({ every: r.every, at: r.at_time, weekday: r.weekday ?? null, agentId: r.agent_id, model: r.model ?? '', paused: !!r.paused, nextRun: r.next_run, lastRun: r.last_run,
   lastResult: r.last_result === 'started' || r.last_result === 'busy' || r.last_result === 'failed' ? r.last_result : null, ...runOptions(r) });
@@ -83,9 +83,9 @@ async function event(cardId: string, ownerId: string, kind: string, detail: stri
 }
 
 export type StartRun = (ownerId: string, boardId: string, cardId: string, agentId: string | null, model: string, runKey: string, options: CardRunOptions) => Promise<'started' | 'busy' | 'failed'>;
-/** One tick: every due, unpaused card schedule starts its Continue. Archived cards wait (nothing runs). */
+/** One tick: every due, unpaused card schedule starts its Continue. Archived cards wait (nothing runs), and so does a task whose chat the owner silenced: it runs once they write there again. */
 export async function runDueCardSchedules(start: StartRun, now: Date = new Date()): Promise<number> {
-  const due = await q.all<Row & { board_id: string; archived: number }>('SELECT s.*, c.board_id, c.archived FROM card_schedules s JOIN board_cards c ON c.id = s.card_id WHERE s.paused = 0 AND s.next_run <= ?', now.toISOString());
+  const due = await q.all<Row & { board_id: string; archived: number }>('SELECT s.*, c.board_id, c.archived FROM card_schedules s JOIN board_cards c ON c.id = s.card_id WHERE s.paused = 0 AND s.next_run <= ? AND NOT EXISTS (SELECT 1 FROM chat_sessions h WHERE h.id = s.report_chat AND h.quiet = 1)', now.toISOString());
   let started = 0;
   for (const r of due) {
     const next = nextRun(r.every, r.at_time, r.weekday, now).toISOString();

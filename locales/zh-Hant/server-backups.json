@@ -1,0 +1,19 @@
+{
+  "kindMustBeManualOr": "kind 必須是 manual 或 before-update",
+  "yourWorkIsAlreadyKept": "你的工作已經存放在線上",
+  "thatIsNotARecovery": "這不是復原金鑰。復原金鑰有 13 組，每組 4 個英文字母或數字。",
+  "thisRecoveryKeyDoesNot": "這組復原金鑰無法開啟那台伺服器上的工作。",
+  "noWorkIsKeptOnline": "那個伺服器資料夾裡沒有存放在線上的工作。",
+  "startGirruAgainToFinish": "請重新啟動 Girru，完成開啟你的工作。",
+  "chooseYourServer": "選擇你的伺服器",
+  "openThisOnTheComputer": "請在那台電腦本機上開啟。",
+  "yourOtherComputerCouldNot": "無法連到你的另一台電腦。請再試一次。",
+  "signInFirst": "請先登入",
+  "notYourGirruPassword": "這不是你的 Girru 密碼。",
+  "tooManyTriesWait15": "嘗試次數過多。請等 15 分鐘後再試一次。",
+  "tooManyTriesToday": "今天嘗試次數過多。請明天再試一次。",
+  "setGirruPasswordFirst": "請先設定你的 Girru 密碼。",
+  "signInGirruAccountFirst": "請先在這台電腦上登入你的 Girru 帳號。",
+  "typeGirruPasswordAgain": "請再輸入一次你的 Girru 密碼",
+  "giveServerPasswordOrKey": "請輸入伺服器密碼或它的金鑰"
+}

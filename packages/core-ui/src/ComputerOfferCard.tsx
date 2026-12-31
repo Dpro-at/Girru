@@ -5,7 +5,7 @@ import {useComputerOverview} from './ComputerDevices';
 import {ComputerTaskRequest} from './ComputerTaskRequest';
 import {computerName, useComputerLook} from './ComputerLook';
 import {UiIcon} from './ui-icons';
-import { tr, trn } from './i18n';
+import { tr, trn, joinNames } from './i18n';
 
 /**
  * CP11a: “Send 2 steps to other computers?” under the agent's reply. Send sends each step through the
@@ -37,7 +37,7 @@ export function ComputerOfferCard({client, offer, conversationId, onKeepHere}: {
     if (sent === plan.length) setState('sent');
     else { setState('open'); setNotice(sent ? tr('computer.ofSentUseChangeFor', { sent: String(sent), length: String(plan.length) }) : tr('computer.nothingCouldBeSentUse')); }
   };
-  if (state === 'sent') return <p className="moment-line"><UiIcon name="check" size={12}/>{tr('computer.sentTo')} {[...new Set(plan.map(p => p.device ? computerName(look, p.device.id, p.device.name) : p.computer))].join(' and ')}{tr('computer.eachComputerAllowsItThere')}</p>;
+  if (state === 'sent') return <p className="moment-line"><UiIcon name="check" size={12}/>{tr('computer.sentTo')} {joinNames([...new Set(plan.map(p => p.device ? computerName(look, p.device.id, p.device.name) : p.computer))])}{tr('computer.eachComputerAllowsItThere')}</p>;
   if (state === 'kept') return <p className="moment-line"><UiIcon name="screen" size={12}/>{tr('computer.keptOnThisComputer')}</p>;
   return <div className="cp-offer" role="group" aria-label={tr('computer.sendStepsToOtherComputers')}>
     <b>{tr('computer.send')} {plan.length === 1 ? tr('computer.thisStep') : tr('computer.stepCount', { count: plan.length })} {tr('computer.toOtherComputers')}</b>

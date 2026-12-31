@@ -1,0 +1,27 @@
+# Asks girru.dev to rebuild as soon as a Girru release is published, so the
+# download page shows the new version within minutes instead of waiting for the
+# website's own scheduled check (which GitHub can delay for hours).
+name: Refresh the website
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start the website build
+        env:
+          GH_TOKEN: ${{ secrets.SITE_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SITE_DEPLOY_TOKEN is not set; the website picks up the release on its next scheduled check."
+            exit 0
+          fi
+          gh workflow run deploy.yml --repo Dpro-at/dpro-bot-website --ref main
+          echo "Website build started."

@@ -1,0 +1,16 @@
+{
+  "deadline": "Zeitlimit für den Chat erreicht (maximal 120 Sekunden). Ergebnis unbekannt. Die Ausführung auf dem Server läuft möglicherweise weiter.",
+  "retryDisabled": "Wiederholung deaktiviert: Schlüssel bleiben höchstens 10 Minuten im Backend-Speicher und können bei einem Neustart oder einer Verdrängung aus dem Speicher verloren gehen. Erneutes Senden könnte die Anfrage zweimal ausführen.",
+  "cancelled": "Lesen abgebrochen und lokale Nachrichten gelöscht. Die Ausführung auf dem Server läuft möglicherweise weiter. Ergebnis unbekannt. {retry}",
+  "conversationLimit": "Gesprächslimit erreicht (64 Nachrichten / 128 KiB pro Anfrage). Es wurde nichts gesendet und kein Verlauf stillschweigend entfernt.",
+  "noSecureKey": "Kein sicherer Anfrageschlüssel verfügbar. Es wurde nichts gesendet.",
+  "keyRunning": "Die Anfrage mit diesem Schlüssel läuft noch auf dem Server.",
+  "keyReused": "Der Server hat die Wiederverwendung des Schlüssels für eine andere Anfrage abgelehnt.",
+  "notConfirmed": "Chat nicht bestätigt (HTTP {status}).",
+  "notConfirmedCode": "Chat nicht bestätigt (HTTP {status}, {code}).",
+  "incomplete": "Der empfangene Datenstrom ist unvollständig oder abgeschnitten. {retry}",
+  "modelUnavailable": "Modell nicht verfügbar oder nicht erreichbar. Die Auswirkungen der Werkzeugaufrufe wurden nicht abgeglichen. Ergebnis unbekannt. {retry}",
+  "typedError": "Der Server hat einen typisierten Fehler gemeldet: Chatanfrage fehlgeschlagen. Die Auswirkungen der Werkzeugaufrufe wurden nicht abgeglichen. Ergebnis unbekannt. {retry}",
+  "streamCompleted": "Datenstrom des Servers abgeschlossen. Reiner Nachrichtentext ist keine typisierte Erfolgs- oder Fehlermeldung.",
+  "interrupted": "Datenstrom unterbrochen, fehlerhaft oder über dem Größen- oder Zeitlimit (maximal 120 Sekunden). Ergebnis unbekannt. Der Teiltext ist unbestätigt und die Ausführung auf dem Server läuft möglicherweise weiter. {retry}"
+}

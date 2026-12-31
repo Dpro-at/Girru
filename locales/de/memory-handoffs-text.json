@@ -1,0 +1,12 @@
+{
+  "loadFailed": "Die Übergabenotizen konnten nicht geladen werden.",
+  "openFailed": "Diese Notiz konnte nicht geöffnet werden.",
+  "invalidHandoff": "Schreiben Sie mindestens einen Eintrag. Verwenden Sie pro Eintrag eine kurze Zeile, höchstens acht pro Liste.",
+  "scopeGone": "Diese Unterhaltung oder Aufgabe existiert nicht mehr.",
+  "saveFailed": "Die Notiz wurde nicht gespeichert.",
+  "blockersUnavailable": "Hindernisse können noch nicht bearbeitet werden.",
+  "blockersFailed": "Die Hindernisse wurden nicht gespeichert.",
+  "blockersSaved": "Hindernisse gespeichert.",
+  "saveOffline": "Die Notiz wurde nicht gespeichert (keine Verbindung).",
+  "savedAsVersion": "Als Version {version} gespeichert."
+}

@@ -4,14 +4,16 @@ const { existsSync } = require('node:fs');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const dialects = require('./voice-dialects.cjs');
+const { MAX_SPEECH_BYTES } = require('../src/chat-voice-contract.js');
 /** Reuses the installed GenVR worker and synthetic voice library; never downloads or changes either. */
 function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, blocked = () => false } = {}) {
  const directory = path.resolve(env.DPRO_GENVR_VOICES || path.join(os.homedir(), '.genvr/voices'));
  const worker = path.join(packageRoot, 'scripts/chat-voice-worker.py');
- const python = spawnWorker!==spawn ? (env.DPRO_VOICE_PYTHON||env.GENVR_VOICE_PYTHON) : require('./voice-runtime.cjs').voicePython(env);
+ // Read each time: the owner may set the engine up while Girru is open.
+ const pythonNow = () => spawnWorker!==spawn ? (env.DPRO_VOICE_PYTHON||env.GENVR_VOICE_PYTHON) : require('./voice-runtime.cjs').voicePython(env);
  const cache = path.resolve(env.DPRO_GENVR_VOICE_MODELS || path.join(os.homedir(), '.genvr/voice-models'));
  const jobs = new Map(); let busy = null;
- const configured = () => !!python && path.isAbsolute(python) && existsSync(python) && existsSync(worker) && (existsSync(path.join(directory, 'chatterbox-multilingual-v3.installed.json')) || downloadedNow);
+ const configured = () => { const python = pythonNow(); return !!python && path.isAbsolute(python) && existsSync(python) && existsSync(worker) && (existsSync(path.join(directory, 'chatterbox-multilingual-v3.installed.json')) || downloadedNow); };
  // DOWNLOADS-01: the Natural voice may be kept by App Store › Downloads instead of the voice-models cache.
  let downloadedNow = false; const readDownloaded = async () => { const folders = await require('./apple-voice-models.cjs').downloadedModel('chatterbox-multilingual-v3', env); downloadedNow = !!folders; return folders ?? {}; };
  const voices = async () => {
@@ -28,7 +30,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
   if (input.action !== 'speak') {
    const j = jobs.get(input.id); if (!j || j.owner !== userId) return error('forbidden');
    if (input.action === 'cancel' && j.status === 'working') { j.status = 'cancelled'; j.finished = Date.now(); j.child?.kill('SIGTERM'); }
-   return { id:j.id, status:j.status, ...(j.status === 'done' ? {audio:j.audio} : {}) };
+   return { id:j.id, status:j.status, ...(j.status === 'done' ? {audio:j.audio} : {}), ...(j.status === 'failed' && j.code ? {code:j.code} : {}) };
   }
   if (!configured()) return error('voice_unavailable');
   if (busy) return error('voice_busy');
@@ -51,7 +53,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
    try {
     temp = await fs.mkdtemp(path.join(os.tmpdir(), 'girru-voice-')); const output = path.join(temp,'reply.wav');
     await new Promise((resolve,reject) => {
-     const child = spawnWorker(python,[worker], {env:{...env,HF_HUB_CACHE:cache,HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',GIRRU_MODEL_FOLDERS:JSON.stringify(folders)},stdio:['pipe','ignore','ignore']}); j.child = child;
+     const child = spawnWorker(pythonNow(),[worker], {env:{...env,HF_HUB_CACHE:cache,HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',GIRRU_MODEL_FOLDERS:JSON.stringify(folders)},stdio:['pipe','ignore','ignore']}); j.child = child;
      const timer = setTimeout(() => { child.kill('SIGKILL'); reject(Error('timeout')); },180000);
      child.once('error', e => {clearTimeout(timer);reject(e);}); child.once('close', code => {clearTimeout(timer);code === 0 ? resolve() : reject(Error('worker'));});
      child.stdin.on('error', () => {});
@@ -61,9 +63,9 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
     if (j.status === 'cancelled') return;
     const file = await fs.open(output,'r'); let audio;
     try {
-     const buffer=Buffer.alloc(2*1024*1024+1);let length=0;
+     const buffer=Buffer.alloc(MAX_SPEECH_BYTES+1);let length=0;
      while(length<buffer.length){const {bytesRead}=await file.read(buffer,length,buffer.length-length,null);if(!bytesRead)break;length+=bytesRead;}
-     if(length<44||length>2*1024*1024)throw Error('size');audio=buffer.subarray(0,length);
+     if(length>MAX_SPEECH_BYTES){j.code='voice_too_long';throw Error('size');}if(length<44)throw Error('size');audio=buffer.subarray(0,length);
     } finally {await file.close();}
     if (audio.toString('ascii',0,4) !== 'RIFF' || audio.toString('ascii',8,12) !== 'WAVE') throw Error('format');
     j.audio = audio.toString('base64'); j.status = 'done';

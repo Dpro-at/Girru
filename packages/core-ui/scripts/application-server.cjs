@@ -1,6 +1,7 @@
 const {marketingOAuth}=require('./marketing-oauth.cjs');
 const {reportsRoute,allowedReports,reportsResponse}=require('../src/reports-contract.js');
 const {hostAppRoute,allowedHostApp,hostAppResponse}=require('../src/store-host-app-contract.js');
+const {plannerRoute,rewriteRoute,allowedRewrite,rewriteResponse,PLANNER_PART_PATH,PLANNER_PART_LIMIT}=require('../src/content-planner-contract.js');
 const {storeAppAsset}=require('./store-app-assets.cjs');
 const path = require('node:path');
 const {BROWSER_APP_PATH,allowedBrowserApp,browserAppResponse}=require('../src/browser-app-contract.js');
@@ -64,6 +65,7 @@ const { allowedDocIndex, docIndexResponse, docIndexRoute, READ_PDF_BASE64 } = re
 const { allowedProjectTrust, projectTrustResponse, projectTrustRoute } = require('../src/project-trust-contract.js');
 const { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } = require('../src/store-switches-contract.js');
 const { allowedBackups, backupsRoute, backupsResponse } = require('../src/backups-contract.js');
+const { allowedProviders, providersResponse, providersRoute } = require('../src/providers-contract.js');
 const { allowedVault, vaultRoute, vaultResponse } = require('../src/vault-contract.js');
 const { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } = require('../src/security-status-contract.js');
 const { allowedBotChat, botChatRoute, botChatResponse } = require('../src/bot-chat-contract.js');
@@ -128,7 +130,7 @@ const profile = x => ({
   ...(typeof x.description === 'string' ? { description: x.description.slice(0, 1000) } : {}),
   ...(typeof x.emoji === 'string' && [...x.emoji].length <= 4 ? { emoji: x.emoji } : {}),
   ...(typeof x.isPrimary === 'boolean' ? { isPrimary: x.isPrimary } : {}),
-  ...(typeof x.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:\/-]{0,99}$/.test(x.model) ? { model: x.model } : {}),
+  ...(typeof x.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:\/-]{0,127}$/.test(x.model) ? { model: x.model } : {}),
   ...(typeof x.provider === 'string' && /^[a-z][a-z-]{0,19}$/.test(x.provider) ? { provider: x.provider } : {}),
   ...orgFields(x),
 });
@@ -173,6 +175,7 @@ function allowed(method, target, body) {
   if(coverageRoute(target))return allowedCoverage(method,target,body);
   if(workspaceAppsRoute(target))return allowedWorkspaceApps(method,target,body);
   if(appsCatalogueRoute(target))return allowedAppsCatalogue(method,target,body);
+  if(rewriteRoute(target))return allowedRewrite(method,target,body);
   if(hostAppRoute(target))return allowedHostApp(method,target,body);
   if(storeRoute(target))return allowedStore(method,target,body);
   if(chatAddonsRoute(target))return allowedChatAddons(method,target,body);
@@ -192,6 +195,7 @@ function allowed(method, target, body) {
   if (projectTrustRoute(target)) return allowedProjectTrust(method, target, body);
   if (storeSwitchesRoute(target)) return allowedStoreSwitches(method, target, body);
   if (backupsRoute(target)) return allowedBackups(method, target, body);
+  if (providersRoute(target)) return allowedProviders(method, target, body);
   if (vaultRoute(target)) return allowedVault(method, target, body);
   if (securityStatusRoute(target)) return allowedSecurityStatus(method, target, body);
   if (botChatRoute(target)) return allowedBotChat(method, target, body);
@@ -285,6 +289,7 @@ function project(target, status, body) {
   if(coverageRoute(target))return coverageResponse(status,body);
   if(workspaceAppsRoute(target))return workspaceAppsResponse(status,body);
   if(appsCatalogueRoute(target))return appsCatalogueResponse(status,body);
+  if(rewriteRoute(target))return rewriteResponse(target,status,body);
   if(hostAppRoute(target))return hostAppResponse(target,status,body);
   if(storeRoute(target))return storeResponse(target,status,body);
   if(chatAddonsRoute(target))return chatAddonsResponse(status,body);
@@ -311,6 +316,7 @@ function project(target, status, body) {
   if (projectTrustRoute(target)) return projectTrustResponse(target, status, body);
   if (storeSwitchesRoute(target)) return storeSwitchesResponse(status, body);
   if (backupsRoute(target)) return backupsResponse(target, status, body);
+  if (providersRoute(target)) return providersResponse(target, status, body);
   if (vaultRoute(target)) return vaultResponse(target, status, body);
   if (securityStatusRoute(target)) return securityStatusResponse(target, status, body);
   if (botChatRoute(target)) return botChatResponse(target, status, body);
@@ -432,12 +438,15 @@ function createApplicationServer({ healthCheck = null, browserController = null,
   if (!['candidate', 'current'].includes(channel) || !(typeof upstreamPort === 'function' || validPort(upstreamPort)) || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10000) throw Error('Invalid launch configuration');
   if (!Number.isInteger(streamTimeoutMs) || streamTimeoutMs < 1 || streamTimeoutMs > CHAT_DEADLINE_MS || !Number.isInteger(streamIdleMs) || streamIdleMs < 1 || streamIdleMs > CHAT_IDLE_MS) throw Error('Invalid stream limits');
   if (!Number.isInteger(runStreamMs) || runStreamMs < 1 || runStreamMs > RUN_STREAM_MS || !Number.isInteger(runIdleMs) || runIdleMs < 1 || runIdleMs > RUN_IDLE_MS) throw Error('Invalid run stream limits');
+  // This program's own data folder: the avatar library and the voice models of App Store › Downloads live there.
+  // Only the backend process gets AGENT_PLAYER_DATA_DIR, so the parts that run here are told where it is.
+  const localEnv = storeAppsDataDir ? { ...process.env, AGENT_PLAYER_DATA_DIR: storeAppsDataDir } : process.env;
   // Live bridge (MCP + local voice) and the owner's private library for the GenVR frame.
   const genvrRuntime = resolveGenvrRuntime({ runtimesDir:typeof genvrRuntimesDir==='string'&&path.isAbsolute(genvrRuntimesDir)?genvrRuntimesDir:undefined, bundledRoot:process.env.GIRRU_GENVR_BUNDLED==='0'?undefined:path.join(packageRoot,'vendor/genvr') });
-  const studio = createStudioHost({ packageRoot, runtimePackage:genvrRuntime?.packageDir??null, voiceProvider:generated=>voiceLibrary.shared(generated) });
-  const chatVoice = createChatVoice({ packageRoot, blocked:()=>voiceLibrary.isBusy() });
+  const studio = createStudioHost({ env: localEnv, packageRoot, runtimePackage:genvrRuntime?.packageDir??null, voiceProvider:generated=>voiceLibrary.shared(generated) });
+  const chatVoice = createChatVoice({ env: localEnv, packageRoot, blocked:()=>voiceLibrary.isBusy() });
   const voiceEncoder = createVoiceEncoder();
-  const voiceLibrary=createVoiceLibrary({packageRoot,blocked:()=>chatVoice.isBusy()});
+  const voiceLibrary=createVoiceLibrary({env:localEnv,packageRoot,blocked:()=>chatVoice.isBusy()});
   let studioToken = null, genvrRetired = false;
   void studio.token().then(t => { if(!genvrRetired)studioToken = t; }, () => {});
   const serveGenVR = createGenVRAssets(packageRoot, () => studioToken, {runtime:genvrRuntime,dataDir:storeAppsDataDir});
@@ -587,7 +596,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
     const audio = req.method === 'POST' && raw === '/api/chat/transcribe';
     // Agent files are up to 1 MB of text; JSON escaping can double it.
     // KNOW-INDEX-01: a Knowledge PDF or a chat's PDF comes as base64 (10 MB of PDF).
-    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : (req.method === 'POST' && avatarRoute(raw)) ? AVATAR_BODY_LIMIT : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
+    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : raw===PLANNER_PART_PATH ? PLANNER_PART_LIMIT : plannerRoute(raw) ? 512_000 : (req.method === 'POST' && avatarRoute(raw)) ? AVATAR_BODY_LIMIT : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
     if (!Number.isSafeInteger(length) || length < 0 || length > limit) return send(413);
     if (req.headers['content-type'] && !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'])) return send(415);
     try {
@@ -620,6 +629,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
             return send(200, chatVoiceResponse(200, await voiceLibrary.chatCall(user.id, body, chatVoice))); }
           catch (e) { const code = ['voice_busy','voice_unavailable','invalid_input','forbidden'].includes(e.code) ? e.code : 'voice_failed'; return send(code === 'forbidden' ? 403 : code === 'voice_busy' ? 409 : 503, {code}); }
         }
+        voiceLibrary.setStudioOwner(user.id);
         return send(200, studio.issueTicket(user.id));
       }
       const headers = { ...(launchToken ? { [LAUNCH_HEADER]: launchToken } : {}), Host: `${HOST}:${port}`, Accept: chat || runEvents || termStream ? 'text/event-stream' : 'application/json', ...(chat ? { 'Idempotency-Key': req.headers['idempotency-key'] } : {}), ...(auth ? { Authorization: auth } : {}), ...(raw === '/api/auth/login' ? { [DEVICE_LABEL_HEADER]: deviceLabel(req.headers['user-agent']) } : {}), ...(req.headers.origin ? { Origin: origin } : {}), ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': payload.length } : {}) };
@@ -711,6 +721,8 @@ function createApplicationServer({ healthCheck = null, browserController = null,
         response.on('end', () => {
           try {
             const projected = project(raw, status, JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(parts))));
+            // The owner opened a GenVR work: its films keep their recordings in this folder.
+            if(status===200&&req.method==='POST'){const work=GENVR_WORLD.exec(raw);if(work?.[2]==='open')studio.workOpened(work[1],projected?.path);}
             if(raw==='/api/auth/login'&&status===200){
               if(body.recovery===true&&typeof projected?.token==='string')throw Error();
               if(projected?.recovered===true&&!(body.recovery===true&&body.verification))throw Error();

@@ -73,6 +73,9 @@ Delete agent
 | `POST /api/agents/:id/personality/rollback` | `{ version }` → a new version with that version's content |
 | `GET /api/agents/:id/personality/proposals` | suggestions and outside edits of `PERSONALITY.md`, with the text before and after |
 | `POST /api/agents/:id/personality/proposals/:pid/approve` · `…/reject` | `{ expectedReviewHash }` |
+| `GET /api/agents/:id/permissions` | also `always`: the tools the owner pressed "Always allow" for |
+| `DELETE /api/agents/:id/always-allowed/:tool` | takes one back; the tool asks again → `{ always }` |
+| `POST /api/approvals/:id/approve` | `{ paramsHash, always? }`; `always: true` also stops asking for this tool in the owner's own chat. Only where `GET /api/approvals/:id` says `canAlways: true`, else `400 always_not_possible` |
 | `GET /api/agents/:id/personality` · `PUT …` | the `PERSONALITY.md` file; with `GIRRU_STORE_P4` the `PUT` needs `{ content, expectedVersion }` |
 
 ### Agent notes (MEMORY.md, owner only)
@@ -262,11 +265,21 @@ Store package paths must resolve consistently on Linux, macOS and Windows. Case-
 | `GET /api/apps/code` | `{ state, platform, version, update, available, job }`; `state` is `installed`, `missing`, `unsupported` (no archive for this platform), `bundled` (a developer build that includes Code) or `unavailable`; `update` names a newer version when there is one; `job` is a running install |
 | `GET /api/apps/genvr` | Owner-only, loopback-only runtime/install metadata: `{ state, platform, version, update, available, job }`; same state vocabulary as Code; only the SDK version pinned by this Girru build can be installed |
 | `GET /api/genvr/runtime` | Local UI bridge only: `{ state: "installed" \| "bundled" \| "missing", version }` describes the runtime loaded by this bridge; no account, paths or job details; GET without query/body |
+| `GET /api/genvr/company` | The company building: `{ place: { id, title } \| null, agents, departments }`; `409 genvr_unavailable` without a runtime that can build it |
+| `POST /api/genvr/company` | `{ rooms?, shape? }` makes it once: `{ id, made }`. While nobody has opened it, new choices replace the first ones; after that it is never changed here |
+| `GET /api/genvr/company/picture?rooms=&shape=` | The boxes and seats of the building as it stands, or as it would look with these choices |
 | `POST /api/store/install` | `{ id: "girru:genvr" \| "girru:code", hash }` adds the reviewed app runtime using the exact catalogue consent hash (download, size and SHA-256 check, unpack); follow `GET /api/store/install/:job`; existing job progress reports whether a restart is automatic or manual |
 | `POST /api/store/uninstall` | `{ id: "girru:genvr" }` removes only the managed runtime and closes its managed MCP connection; worlds, projects and account settings remain; removal retains grants, but re-adding or moving the managed launch resets agent grants for review; a restart may be required |
 | `GET /api/store/setups/:id` | Owner only. A Setup (`kind: "setup"` in `GET /api/store`) as it stands for this owner: `state` (`available`, `adding`, `added`), `company`, `addedAt`, `version`, the running `job` and `parts` (`kind` agent/skill/note/task/app, `name`, `sub`, `state` `as-added`/`changed`/`gone`/`had`, `on` for regular tasks). |
 | `POST /api/store/setups/:id/add` | Owner only. `{ hash, company (1–80), offer (≤200), startWork }` with the `hash` the Store showed (it covers the Setup and what its apps ask for). Adds the apps, hires the team from their specialties (linked), gives them their skills, saves one company note and creates the regular tasks (paused unless `startWork`); follow `GET /api/store/setups/jobs/:job`. A failed step takes back everything the add made. Refused when apps cannot be added on this computer. |
 | `POST /api/store/setups/:id/remove` | Owner only. `{ confirm: true }`. Makes a backup first (stops if it fails), then removes only the parts that are as they were added; parts the owner changed, apps that keep data and apps another Setup uses stay. |
+| `GET /api/providers` | Owner only. The model companies of the Store with their state (`available`, `ready`, `off`, `locked`, `needs_key`, `changed`, `gone`), what the company says about price and privacy, changed rules to read, their first models and whether the Vault is open. `way` says how the owner is connected (`key`, `signin` or null), `info.signIn` whether the company offers a sign-in (`browser`, `code` or null). `?fresh=1` reads the list again. Keys and sign-ins are never returned. |
+| `GET /api/providers/:id/logo/:size` | Owner only. The checked logo (`small` or `large`) as base64 PNG, with a `dark` one when the company has it. |
+| `PUT /api/providers/:id` | Owner only. `{ action }`: `turn_on` (`version`, `key`; sends one very short paid test message, then saves the key in the Vault), `change_key` (`key`), `sign_in` (`version`; opens the company's page, or answers with a short code), `sign_in_page` (opens that page again), `sign_in_finish` (once it is `ready`: sends the test message and saves the sign-in in the Vault), `on`, `off`, `agree` (`version`), `undo_remove`. |
+| `GET /api/providers/:id/sign-in` | Owner only. `{ signIn: { state, code } }` of the sign-in being made: `waiting`, `ready` or `failed`; `code` is what to type on the company's page, or null. |
+| `DELETE /api/providers/:id/sign-in` | Owner only. Stops the sign-in being made; nothing is kept. |
+| `PUT /api/providers/:id/favourite` | Owner only. `{ model, on }` marks a model as a favourite in the model lists. |
+| `DELETE /api/providers/:id` | Owner only. Removes the company; its key or sign-in goes to the Vault's Trash, so `undo_remove` brings both back. After a minute a sign-in is also ended at the company, when it offers that. |
 
 ### Open in Code (owner only)
 

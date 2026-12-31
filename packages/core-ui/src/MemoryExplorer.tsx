@@ -81,8 +81,8 @@ export function Explorer({ c, agents, onMove }: { c: MemoryExplorerController; a
         <option value="">{tr('memory-explorer.you')}</option>
         {Object.entries(agents).sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <span>{s.searchInfo?.as ? tr('memory-explorer.asFindsIt', { name: String(s.searchInfo.as.name), length: String(s.items.length), value: String(s.items.length === 1 ? 'memory' : 'memories'), value2: String(s.docs.length ? ` · ${s.docs.length} file ${s.docs.length === 1 ? 'part' : 'parts'}` : '') })
-        : tr('memory-explorer.foundBy', { length: String(s.items.length), value: String(s.searchInfo?.mode === 'words' ? 'words only' : 'meaning'), value2: String(s.meaningIn ? ` in ${drawerName(`project:${s.meaningIn}`)}` : '') })}
+      <span>{s.searchInfo?.as ? tr('memory-explorer.asFindsIt', { name: String(s.searchInfo.as.name), length: String(s.items.length), value: tr('memory.entryNoun', { count: s.items.length }), value2: s.docs.length ? tr('memory-explorer.fileParts', { count: s.docs.length }) : '' })
+        : tr('memory-explorer.foundBy', { length: String(s.items.length), value: s.searchInfo?.mode === 'words' ? tr('memory-explorer.wordSearch') : tr('memory-explorer.semanticSearch'), value2: String(s.meaningIn ? ` in ${drawerName(`project:${s.meaningIn}`)}` : '') })}
         {s.searchInfo && <> · <span className="mem-search-time" title={tr('memory-explorer.timeTheSearchTookOn')}>{searchTime(s.searchInfo)}</span></>}</span>
       {s.searchInfo?.mode === 'words' && <span>{tr('memory-explorer.meaningSearchIsOffThe')}</span>}
     </div>}

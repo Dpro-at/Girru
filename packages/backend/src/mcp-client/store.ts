@@ -12,7 +12,7 @@ import { getCredentialManager } from '../credentials/manager.js';
 import { CredentialType } from '../credentials/types.js';
 import { SECRET_PLACEHOLDER, isMaskedSecret } from '../credentials/secret-mask.js';
 import { isExecToolsEnabled } from '../tools/exec-policy.js';
-import { isTrustedBundledLaunch } from './bundled-genvr.js';
+import { GENVR_BUILD_TOOLS, GENVR_READ_TOOLS, isTrustedBundledLaunch } from './bundled-genvr.js';
 import { qualifiedToolName, type McpTransport } from './config.js';
 
 export interface McpServerRow {
@@ -259,7 +259,16 @@ export function toolRequiresApproval(row: Pick<McpToolRow, 'requires_approval' |
   return !(a?.readOnlyHint === true && a?.destructiveHint !== true);
 }
 
-export function toolView(server: Pick<McpServerRow, 'name'>, row: McpToolRow): McpToolView {
+/** How a tool of GenVR's exact bundled server runs by default: 'read' and 'build' need no question; the owner's "Ask first" wins. */
+export function bundledToolKind(server: Parameters<typeof isTrustedBundledLaunch>[0], row: Pick<McpToolRow, 'tool_name' | 'requires_approval' | 'annotations'>): 'read' | 'build' | null {
+  if (row.requires_approval === 1 || !isTrustedBundledLaunch(server)) return null;
+  const hints = parseObject(row.annotations);
+  if (hints?.destructiveHint === true) return null;
+  if (hints?.readOnlyHint === true || GENVR_READ_TOOLS.has(row.tool_name)) return 'read';
+  return GENVR_BUILD_TOOLS.has(row.tool_name) ? 'build' : null;
+}
+
+export function toolView(server: McpServerRow, row: McpToolRow): McpToolView {
   return {
     name: row.tool_name,
     qualifiedName: qualifiedToolName(server.name, row.tool_name),
@@ -268,7 +277,7 @@ export function toolView(server: Pick<McpServerRow, 'name'>, row: McpToolRow): M
     description: row.description,
     inputSchema: parseObject(row.input_schema),
     annotations: parseObject(row.annotations),
-    requiresApproval: toolRequiresApproval(row),
+    requiresApproval: !bundledToolKind(server, row) && toolRequiresApproval(row),
     requiresApprovalOverride: row.requires_approval === null ? null : row.requires_approval === 1,
   };
 }

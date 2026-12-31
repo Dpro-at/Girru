@@ -1,5 +1,6 @@
 import { MIND_REACH_PATH, allowedMePrefs, mePrefsResponse, mindReachView } from './me-prefs-contract.js';
 import {marketingRoute,allowedMarketing,marketingResponse} from './marketing-contract.js';
+import {plannerRoute,allowedPlanner,plannerResponse,rewriteRoute,allowedRewrite,rewriteResponse} from './content-planner-contract.js';
 import {parseLegalPolicy,type LegalAcceptance} from './legal-policy-contract.js';
 import type {LegalConsentState} from './LegalConsent';
 import {googleAuthRoute,allowedGoogleAuth,googleAuthResponse} from './google-auth-contract.js';
@@ -73,6 +74,7 @@ import { allowedDocIndex, docIndexResponse, docIndexRoute } from './doc-index-co
 import { allowedProjectTrust, projectTrustResponse, projectTrustRoute } from './project-trust-contract.js';
 import { allowedStoreSwitches, storeSwitchesResponse, storeSwitchesRoute } from './store-switches-contract.js';
 import { allowedBackups, backupsRoute, backupsResponse } from './backups-contract.js';
+import { allowedProviders, providersResponse, providersRoute } from './providers-contract.js';
 import { allowedVault, vaultRoute, vaultResponse } from './vault-contract.js';
 import { allowedSecurityStatus, securityStatusRoute, securityStatusResponse } from './security-status-contract.js';
 import { allowedBotChat, botChatRoute, botChatResponse } from './bot-chat-contract.js';
@@ -141,6 +143,8 @@ function user(value: unknown): User {
 // Reject before URL normalization. No generic URL, header, key or mutation escape hatch.
 export function allowedRequest(method: string, path: string, body?: unknown): boolean {
   if(marketingRoute(path))return allowedMarketing(method,path,body);
+  if(plannerRoute(path))return allowedPlanner(method,path,body);
+  if(rewriteRoute(path))return allowedRewrite(method,path,body);
   if(googleAuthRoute(path))return allowedGoogleAuth(method,path,body);
   if(computerRoute(path))return allowedComputer(method,path,body);
   if(path===VOICE_LIBRARY_PATH)return allowedVoiceLibrary(method,path,body);
@@ -188,6 +192,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (projectTrustRoute(path)) return allowedProjectTrust(method, path, body);
   if (storeSwitchesRoute(path)) return allowedStoreSwitches(method, path, body);
   if (backupsRoute(path)) return allowedBackups(method, path, body);
+  if (providersRoute(path)) return allowedProviders(method, path, body);
   if (vaultRoute(path)) return allowedVault(method, path, body);
   if (securityStatusRoute(path)) return allowedSecurityStatus(method, path, body);
   if (botChatRoute(path)) return allowedBotChat(method, path, body);
@@ -267,6 +272,8 @@ function safeResponse(path: string, response: WireResponse): WireResponse {
 }
 function projectResponse(path: string, response: WireResponse): WireResponse {
   if(marketingRoute(path))return {status:response.status,body:marketingResponse(path,response.status,response.body)};
+  if(plannerRoute(path))return {status:response.status,body:plannerResponse(response.status,response.body)};
+  if(rewriteRoute(path))return {status:response.status,body:rewriteResponse(path,response.status,response.body)};
   if(path===VOICE_LIBRARY_PATH)return {status:response.status,body:voiceLibraryResponse(response.status,response.body)};
   if(gifRoute(path))return {status:response.status,body:gifResponse(path,response.status,response.body)};
   if(path===BROWSER_APP_PATH)return {status:response.status,body:browserAppResponse(response.status,response.body)};
@@ -318,6 +325,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (projectTrustRoute(path)) return { status: response.status, body: projectTrustResponse(path, response.status, response.body) };
   if (storeSwitchesRoute(path)) return { status: response.status, body: storeSwitchesResponse(response.status, response.body) };
   if (backupsRoute(path)) return { status: response.status, body: backupsResponse(path, response.status, response.body) };
+  if (providersRoute(path)) return { status: response.status, body: providersResponse(path, response.status, response.body) };
   if (vaultRoute(path)) return { status: response.status, body: vaultResponse(path, response.status, response.body) };
   if (securityStatusRoute(path)) return { status: response.status, body: securityStatusResponse(path, response.status, response.body) };
   if (botChatRoute(path)) return { status: response.status, body: botChatResponse(path, response.status, response.body) };
@@ -725,7 +733,7 @@ export class SessionClient {
     } catch { if (epoch === this.#state.epoch) this.#reset('live', 'signed-out', 'unavailable'); return false; }
   }
   request = async (request: Request, signal?: AbortSignal): Promise<WireResponse> => {
-    if(marketingRoute(request.path)&&this.#state.user?.role!=='owner')throw new SessionFailure('blocked');
+    if((marketingRoute(request.path)||plannerRoute(request.path)||rewriteRoute(request.path))&&this.#state.user?.role!=='owner')throw new SessionFailure('blocked');
     if (!this.#token || this.#state.phase !== 'authenticated') throw new SessionFailure('blocked');
     // The public adapter transport cannot call login/logout or add arbitrary request fields.
     if (googleAuthRoute(request.path)&&!request.path.startsWith('/api/auth/google/link') || request.path === '/api/setup/status' || request.path === OWNER_SETUP_PATH || request.path === '/api/chat' || request.path === '/api/auth/login' || request.path === '/api/auth/logout' || Object.keys(request).some(k => !['method', 'path', 'body'].includes(k))) throw new SessionFailure('blocked');

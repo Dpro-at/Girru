@@ -13,11 +13,12 @@ import type {WireChanges} from './conversation-contract.js';
 import type { SessionClient } from './session';
 import { ChatOrb } from './ChatOrb';
 import { ChatStoreCard } from './ChatStoreCard';
+import { ChatPlannerCard, useTellPlannerCards } from './ChatPlannerCard';
 import { ChatVoiceSetupCard } from './ChatVoiceSetupCard';
 import type { ChoiceAsk, StoreSuggestion, VoiceSetupOffer, Part, PlanStep, StartedSession, ToolCall, Turn } from './turns';
 import { duration, planOf, toolView } from './turns';
 import { UiIcon } from './ui-icons';
-import { ContextMenu, useMenu } from './desktop-ui';
+import { Avatar, ContextMenu, useMenu } from './desktop-ui';
 import type { MenuItem } from './desktop-ui';
 import { ApprovalVerificationSheet } from './ApprovalVerificationSheet';
 import { handOffTask, paramView, requestTitle } from './ApprovalPage';
@@ -42,6 +43,8 @@ export type Moments = {
   onAnswer?: (text: string) => void;
   /** STORE-SUGGEST-01: open a Store item's page (owner only), where Get shows what it asks for. */
   onOpenStoreItem?: (id: string) => void;
+  /** Content Planner: open one of its posts (owner only); without it no post card shows. */
+  onOpenPlannerPost?: (id: string, edit?: boolean) => void;
   /** CHAT-STORE-01: the window's client, so a Store card installs in the chat (through the Store's own route). */
   storeClient?: SessionClient;
   /** CHAT-STORE-01: "Show all in the Store" — the Store's search with these words (owner only). */
@@ -162,7 +165,7 @@ export function NoticeCard({ part }: { part: Extract<Part, { kind: 'notice' }> }
 
 /** CH1/CH6: an agent waits for you — review what it wants, then Allow once / Deny right in the chat (also in Approvals).
  * The stored request must be this call's tool in this chat; its parameters are shown before Allow once. */
-type Detail = { id: string; toolName: string; sessionId?: string; status: string; paramsHash: string; params: unknown; maskedFields?: string[]; verificationRequired?: boolean; agentId?: string | null; category?: string | null; editedAt?: string };
+type Detail = { id: string; toolName: string; sessionId?: string; status: string; paramsHash: string; params: unknown; maskedFields?: string[]; verificationRequired?: boolean; agentId?: string | null; category?: string | null; editedAt?: string; canAlways?: boolean; changes?: readonly ApprovalChange[]; changesComplete?: boolean };
 /** CH6: a waiting hand-off's task (its `request`), or null when the request has none. */
 export function taskOf(d: Pick<Detail, 'toolName' | 'params'> | null): string | null { return handOffTask(d); }
 /** CH6/CH10: after Deny, how long "You said no" offers Allow now before the no is sent (a sent no is final). */
@@ -183,6 +186,9 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   const [verify, setVerify] = useState(false);
   const [task, setTask] = useState<string | null>(null);
   const [taskError, setTaskError] = useState('');
+  // ALWAYS-ALLOW-01: the owner pressed Always allow (a code may still be asked first); Undo makes the tool ask again.
+  const wantAlways = useRef(false);
+  const [standing, setStanding] = useState<'' | 'on' | 'busy' | 'off' | 'failed'>('');
   const id = call.approvalId ?? '';
   const send = async (path: string, body?: unknown) => client!.request(body === undefined ? { method: 'POST', path } as never : { method: 'POST', path, body } as never);
   const review = async () => {
@@ -196,11 +202,13 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
       setDetail(v); setState('review');
     } catch { setState('waiting'); setNotice(tr('chat-moments.noConnectionTryAgain')); }
   };
-  const allow = async (receipt?: string) => {
+  const allow = async (receipt?: string, always = wantAlways.current) => {
+    wantAlways.current = false;
     if (!detail) return;
     setState('busy');
     try {
-      const r = await send(`/api/approvals/${id}/approve`, { paramsHash: detail.paramsHash, ...(receipt ? { verificationReceipt: receipt } : {}) });
+      const r = await send(`/api/approvals/${id}/approve`, { paramsHash: detail.paramsHash, ...(receipt ? { verificationReceipt: receipt } : {}), ...(always ? { always: true } : {}) });
+      if (r.status === 200 && always && (r.body as { result?: { ok?: boolean } })?.result?.ok) setStanding('on');
       if (r.status === 200) { setState('allowed'); onDecided?.(); return; }
       // Decided in another place first (Approvals, another window): show what really happened.
       const d = await client!.request({ method: 'GET', path: `/api/approvals/${id}` } as never);
@@ -229,6 +237,17 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   };
   // The request is read at once, so its details and Allow once show without an extra step (what is shown is what is allowed).
   useEffect(() => { if (client && id && state === 'waiting' && !detail) void review(); }, [id]);
+  // APPROVE-BY-WORD-01: answered elsewhere (typed in the chat, the phone, Approvals): the card follows by itself.
+  useEffect(() => {
+    if (!client || !id || state !== 'review') return;
+    const t = setInterval(() => void client.request({ method: 'GET', path: `/api/approvals/${id}` } as never).then(r => {
+      const s = r.status === 200 ? ((r.body as any)?.approval as Detail | undefined)?.status : undefined;
+      if (!s || s === 'pending') return;
+      setState(now => now !== 'review' ? now : s === 'denied' ? 'denied' : s === 'expired' ? 'gone' : 'allowed');
+      if (s !== 'denied' && s !== 'expired') onDecided?.();
+    }, () => {}), 3000);
+    return () => clearInterval(t);
+  }, [client, id, state]);
   const sendDeny = async () => { denyTimer.current = null; setState('busy'); try { const r = await send(`/api/approvals/${id}/deny`); setState(r.status === 200 ? 'denied' : 'waiting'); if (r.status === 200) onDecided?.(); } catch { setState('waiting'); } };
   // CH6/CH10 "You said no": a reviewed request waits a few seconds before the no is sent, so Allow now can still allow it
   // (with the owner's click and the same Allow once request; nothing is allowed by itself). Leaving the chat sends the no at once.
@@ -253,6 +272,11 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
       {have && onRemoveFolder && <button type="button" className="link-button" disabled={folderUndo === 'busy'} onClick={() => { setFolderUndo('busy'); onRemoveFolder(have.path).then(ok => setFolderUndo(ok ? 'done' : 'failed'), () => setFolderUndo('failed')); }}>{folderUndo === 'failed' ? tr('chat-moments.undoFailedRetry') : tr('chat-moments.undo')}</button>}</p>;
   }
   if (askedFolder && state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>{trn('chat-moments.youSaidNo', { folderName: folderName })} {who ?? tr('chat-moments.theAgent')} {tr('chat-moments.goesOnWithoutIt')}</p>;
+  if (state === 'allowed' && standing) {
+    const undo = () => { setStanding('busy'); void client.request({ method: 'DELETE', path: `/api/agents/${detail?.agentId}/always-allowed/${call.name}` } as never).then(r => setStanding(r.status === 200 ? 'off' : 'failed'), () => setStanding('failed')); };
+    return <p className="moment-line" role="status"><UiIcon name="check" size={12}/>{standing === 'off' ? tr('chat-moments.itAsksAgain', { title }) : tr('chat-moments.alwaysAllowedNow', { title })}
+      {standing !== 'off' && <button type="button" className="link-button" disabled={standing === 'busy'} onClick={undo}>{standing === 'failed' ? tr('chat-moments.undoFailedRetry') : tr('chat-moments.undo')}</button>}</p>;
+  }
   if (state === 'allowed') return <p className="moment-line"><UiIcon name="check" size={12}/>{trn('chat-moments.allowedTheChatCarriesOn', { title: title })}</p>;
   // CH16-6: after the answer the chat keeps one line; a command said “not now”, anything else “no”; the agent goes on without it.
   if (state === 'denied') return <p className="moment-line"><UiIcon name="close" size={12}/>{commandText !== null ? tr('chat-moments.youSaidNotNow', { slice: String(commandText.split('\n')[0].slice(0, 80)) }) : tr('chat-moments.youSaidNo2', { said: String(said) })} — {who ?? tr('chat-moments.theAgent')} {tr('chat-moments.goesOnWithoutIt')}</p>;
@@ -260,9 +284,9 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   if (state === 'gone') return <p className="moment-line">{notice || tr('chat-moments.thisRequestIsNoLonger')}</p>;
   const view = detail ? paramView(detail.params, detail.maskedFields ?? []) : null;
   const fileReview=detail?editReview(detail.toolName,detail.params,detail.maskedFields??[]):null;
-  const reviewComplete=!!fileReview||!!view?.complete;
-  const sheet = verify && detail && <ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/>;
-  const codeInBox = verify && detail ? <ApprovalVerificationSheet inline client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => setVerify(false)} onApprove={receipt => { setVerify(false); void allow(receipt); }}/> : undefined;
+  const changes=detail?.changes??[];const reviewComplete=!!fileReview||!!view?.complete||!!(changes.length&&detail?.changesComplete);
+  const sheet = verify && detail && <ApprovalVerificationSheet client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => { setVerify(false); wantAlways.current = false; }} onApprove={receipt => { setVerify(false); void allow(receipt); }}/>;
+  const codeInBox = verify && detail ? <ApprovalVerificationSheet inline client={client} id={detail.id} paramsHash={detail.paramsHash} toolName={title} onClose={() => { setVerify(false); wantAlways.current = false; }} onApprove={receipt => { setVerify(false); void allow(receipt); }}/> : undefined;
   if(nativeCode&&fileReview&&detail)return <><NativeFileReview value={{id,path:fileReview.path,before:(detail.params as Record<string,string>).before,after:(detail.params as Record<string,string>).after}} onDecision={decision=>{if(state==='review'){if(decision==='approve'){if(detail.verificationRequired)setVerify(true);else void allow();}else void sendDeny();}}}/>{sheet}</>;
   const command = call.name === 'run_command_owner' ? (() => { const p = (detail?.params ?? (() => { try { return JSON.parse(call.input); } catch { return {}; } })()) as { command?: unknown }; return typeof p.command === 'string' ? p.command : null; })() : null;
   const who_ = who ?? tr('chat-moments.theAgent2');
@@ -274,7 +298,7 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   // CH15: a folder ask names the full path and the agent's reason; "Read only instead" narrows a write ask (server-checked).
   const folderAsk = call.name === 'chat_add_folder' && detail && !(detail.maskedFields ?? []).length ? folderOfAsk(detail.params) : null;
   const upgrade = !!folderAsk?.write && !!projectFolders?.some(f => f.path === folderAsk.path && !f.write);
-  const ask = folderAsk ? folderWords(who_, folderAsk, upgrade) : calmAsk({ who: who_, what: said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
+  const ask = folderAsk ? folderWords(who_, folderAsk, upgrade) : calmAsk({ who: who_, what: changes.length ? changesWords(changes) : said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
   const changeAccess = async (access: 'read' | 'write') => {
     if (!detail || state !== 'review') return;
     setState('busy');
@@ -287,7 +311,8 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   };
   const canAnswer = state === 'review' && (command !== null || reviewComplete);
   const main = () => { if (canAnswer) { if (detail?.verificationRequired) setVerify(true); else void allow(); } };
-  const menuItems: MenuItem[] = onOpenApprovals ? [{ label: tr('chat-moments.openInApprovals'), icon: 'open', run: onOpenApprovals }, alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))] : [];
+  const mainAlways = () => { if (canAnswer) { wantAlways.current = true; if (detail?.verificationRequired) setVerify(true); else void allow(undefined, true); } };
+  const menuItems: MenuItem[] = onOpenApprovals ? [{ label: tr('chat-moments.openInApprovals'), icon: 'open', run: onOpenApprovals }, ...(detail?.canAlways ? [] : [alwaysAllow(detail, onOpenRules ?? (() => onOpenApprovals()))])] : [];
   // The command is never folded away: its first lines always show before Run; the whole text when it is longer.
   const lines = command !== null ? command.split('\n') : [];
   const shortCmd = command !== null && lines.length <= 3 && command.length <= 240;
@@ -295,10 +320,11 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   const changed = fileReview ? fileReview.rows.filter(r => r.kind !== 'context') : [];
   const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre>
     : fileReview ? <div className="approval-file-first"><pre className="tool-cmd" dir="ltr"><code>{changed.slice(0, 6).map(r => `${r.kind === 'del' ? '-' : '+'} ${r.text}`).join('\n')}</code></pre>
-      <span className="moment-hint">{changed.length > 6 ? tr('chat-moments.more', { value: String(changed.length - 6), value2: String(changed.length - 6 === 1 ? 'line' : 'lines') }) : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>{tr('chat-moments.openInChanges')}</button>}</span></div> : undefined;
+      <span className="moment-hint">{changed.length > 6 ? tr('chat-moments.more', { value: String(changed.length - 6), value2: tr('chat-moments.lineNoun', { count: changed.length - 6 }) }) : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>{tr('chat-moments.openInChanges')}</button>}</span></div> : changes.length ? <ChangeList changes={changes} short/> : undefined;
   if (command !== null && !shortCmd) ask.recap += ` The command is longer: ${lines.length} line${lines.length === 1 ? '' : 's'}; open it before you run it.`;
   const details = command !== null ? (shortCmd ? null : <pre className="tool-cmd" dir="ltr"><code>{command}</code></pre>)
     : fileReview ? <FileEditReview review={fileReview}/>
+    : changes.length && detail?.changesComplete ? <ChangeList changes={changes}/>
     : view ? (view.complete ? <dl className="approval-plain">{view.rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd dir="auto">{v}</dd></div>)}</dl>
       : <p className="moment-hint">{tr('chat-moments.theFullRequestIsToo')}</p>) : <p className="moment-hint">{tr('chat-moments.readingTheRequest')}</p>;
   const folderLink = folderAsk && !upgrade && state === 'review' ? <button type="button" className="link-button" onClick={() => void changeAccess(folderAsk.write ? 'read' : 'write')}>{folderAsk.write ? tr('chat-moments.readOnlyInstead') : tr('chat-moments.readAndWriteInstead')}</button> : null;
@@ -309,7 +335,7 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   })();
   const index = dock ? dock.ids.indexOf(id) : -1;
   const box = <ApprovalBox recap={ask.recap} question={folderLink ? <>{ask.question} {folderLink}</> : ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
-    onMain={main} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
+    onMain={main} onAlways={detail?.canAlways ? mainAlways : undefined} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
     show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">{tr('chat-moments.addedToThisChatS')}</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
@@ -326,6 +352,20 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   </>;
 }
 
+/** What a team request changes, in names. The server writes it from the stored request, never the model. */
+export type ApprovalChange = { agent: string; field: string; from: string; to: string };
+const FIELD_KEYS: Record<string, string> = { name: 'chat-moments.fieldName', description: 'chat-moments.fieldDescription', emoji: 'chat-moments.fieldIcon', system_prompt: 'chat-moments.fieldInstructions', department: 'chat-moments.fieldDepartment', role: 'chat-moments.fieldRole', model: 'chat-moments.fieldModel', allow: 'chat-moments.fieldNewTools', take_away: 'chat-moments.fieldToolsTaken', delete: 'chat-moments.fieldDelete' };
+const fieldName = (f: string) => FIELD_KEYS[f] ? tr(FIELD_KEYS[f]) : f.replace(/^mode_/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+const agentsIn = (changes: readonly ApprovalChange[]) => [...new Set(changes.map(c => c.agent))];
+export function changesWords(changes: readonly ApprovalChange[]): string {
+  const names = agentsIn(changes);
+  return names.length === 1 ? tr('chat-moments.changeOneAgent', { name: names[0] }) : tr('chat-moments.changeAgents', { count: names.length });
+}
+/** short = one line per value (the whole text is under Show details). */
+export function ChangeList({ changes, short }: { changes: readonly ApprovalChange[]; short?: boolean }) {
+  return <ul className="approval-changes" data-short={short || undefined}>{agentsIn(changes).map(name => <li key={name}><Avatar name={name} size={20}/><div><b dir="auto">{name}</b>
+    {changes.filter(c => c.agent === name).map(c => <p key={c.field}><span>{fieldName(c.field)}</span>{c.from && <><del dir="auto">{c.from}</del> <UiIcon name="arrow-right" size={11}/> </>}{(c.to || c.from) && <ins dir="auto">{c.to || tr('chat-moments.empty')}</ins>}</p>)}</div></li>)}</ul>;
+}
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
 /** CHAT-FOLDER-ASK-01: the folder, access and reason of a chat_add_folder request, or null. */
 export function folderOfAsk(p: unknown): { path: string; write: boolean; reason: string } | null {
@@ -377,8 +417,8 @@ export const SETTLE_MS = 600;
 /** APPROVAL-CALM-01 (CH16): one calm box for every ask — two sentences, one question, the recommended answer light and
  * first, the other dark, X = later (never a no), the exact details folded under “Show …”, 1 of N when several wait.
  * ⌘↩ answers with the light button; Esc is later. */
-export function ApprovalBox({ recap, question, main, other, onMain, onOther, onLater, details, always, code, show, ready = true, busy, count, notice, onMenu }: {
-  recap: ReactNode; question: ReactNode; main: string; other: string; onMain: () => void; onOther: () => void; onLater?: () => void;
+export function ApprovalBox({ recap, question, main, other, onMain, onAlways, onOther, onLater, details, always, code, show, ready = true, busy, count, notice, onMenu }: {
+  recap: ReactNode; question: ReactNode; main: string; other: string; onMain: () => void; /** ALWAYS-ALLOW-01: allow, and never ask for this kind again; only when the server says the kind may stand. */ onAlways?: () => void; onOther: () => void; onLater?: () => void;
   details?: ReactNode; always?: ReactNode; code?: ReactNode; show?: string; ready?: boolean; busy?: boolean; count?: { at: number; of: number; step: (by: number) => void }; notice?: string; onMenu?: (e: React.MouseEvent) => void;
 }) {
   // CH16 rule 5: once “Show …” is opened for a kind of ask (the command, the change, the task), it stays open for that kind.
@@ -401,7 +441,7 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
       {onMenu && <button type="button" className="dk-icon" aria-label={tr('chat-moments.moreForThisRequest')} title={tr('chat-moments.moreForThisRequest')} onClick={onMenu}><UiIcon name="more" size={14}/></button>}
       {onLater && <button type="button" className="dk-icon" aria-label={tr('chat-moments.later')} title={tr('chat-moments.laterItStaysInApprovals')} onClick={onLater}><UiIcon name="close" size={13}/></button>}
     </div>
-    <p className="approval-box-recap" dir="auto">{recap}</p>
+    <p className="approval-box-recap">{recap}</p>
     {always}
     {details && show && <div className="approval-box-details">
       <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? tr('chat-moments.hide', { show: String(show) }) : tr('chat-moments.show', { show: String(show) })}</button>
@@ -411,6 +451,7 @@ export function ApprovalBox({ recap, question, main, other, onMain, onOther, onL
       <b dir="auto">{question}</b>
       <span className="approval-box-buttons">
         <button type="button" className="approval-main" disabled={!ready || busy} title={`${main} (⌘↩)`} onClick={onMain}>{main}</button>
+        {onAlways && <button type="button" className="approval-other" disabled={!ready || busy} title={tr('chat-moments.alwaysAllowHint')} onClick={onAlways}><UiIcon name="check" size={13}/>{tr('chat-moments.alwaysAllow')}</button>}
         <button type="button" className="approval-other" disabled={busy} onClick={onOther}>{other}</button>
       </span>
     </div>}
@@ -441,7 +482,7 @@ function HandOffMoment({ why, name, agentId, request }: { why: HandOffFailure; n
   const act = timed ? (onDraft && request ? { label: tr('chat-moments.handItAgain'), run: () => onDraft(`Hand this to ${name} again: ${request}`) } : null)
     : onOpenAgent && agentId ? { label: tr('chat-moments.setAModel'), run: () => onOpenAgent(agentId) } : null;
   return <div className="moment-card team-moment" data-tone="needs" role="note">
-    <p><UiIcon name={timed ? 'clock' : 'cpu'} size={14}/>{timed ? tr('chat-moments.ranOutOfTime', { name: String(name) }) : tr('chat-moments.cannotAnswer', { name: String(name), value: String(why === 'no_model' ? 'no model is set' : 'its model is not available') })}</p>
+    <p><UiIcon name={timed ? 'clock' : 'cpu'} size={14}/>{timed ? tr('chat-moments.ranOutOfTime', { name: String(name) }) : tr('chat-moments.cannotAnswer', { name: String(name), value: why === 'no_model' ? tr('chat-moments.noModelSet') : tr('chat-moments.modelUnavailable') })}</p>
     {act && <div className="moment-actions"><button type="button" className="moment-main" onClick={act.run}>{act.label}</button></div>}
   </div>;
 }
@@ -527,7 +568,7 @@ export function ChangesLine({ turn, messageId }: { turn: Turn; messageId: string
   const n = turn.changes.files;
   // CH10: one card — what changed, then Review (main) and Undo.
   return <div className="moment-card changes" role="note">
-    <p><UiIcon name="undo" size={15}/><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: String(n === 1 ? 'file is' : 'files are') }) : tr('chat-moments.changed', { n: String(n), value: String(n === 1 ? 'file' : 'files') })}
+    <p><UiIcon name="undo" size={15}/><span>{undone ? tr('chat-moments.undoneBackAsBefore', { n: String(n), value: tr('chat-moments.restoredFiles', { count: n }) }) : tr('chat-moments.changed', { n: String(n), value: tr('chat-moments.fileNoun', { count: n }) })}
       {!undone && turn.changes?.added !== undefined && <> · <span className="diff-add">+{turn.changes.added}</span> <span className="diff-del">−{turn.changes.removed}</span></>}</span></p>
     {files&&<ul className="reply-change-files" aria-label={tr('chat-moments.filesChangedInThisReply')}>{files.changes.map(file=><li key={file.path}><button type="button" disabled={!onReviewFile} title={file.path} onClick={()=>onReviewFile?.(messageId,file.path,files)}><span className="reply-change-path" dir="ltr">{file.path}</span><span className="reply-change-count">{file.added===null||file.removed===null?<span>{tr('chat-moments.binary')}</span>:<><span className="diff-add">+{file.added}</span><span className="diff-del">−{file.removed}</span></>}</span></button></li>)}</ul>}
     {files?.truncated&&<p className="moment-hint">{tr('chat-moments.onlyTheFirst1000Files')}</p>}
@@ -666,6 +707,13 @@ export function StoreCards({ items, query = '' }: { items: readonly StoreSuggest
   const { onOpenStoreItem, storeClient, onSearchStore } = useContext(MomentsContext);
   if (!items.length || !storeClient) return null;
   return <ChatStoreCard client={storeClient} items={items} owner={!!onOpenStoreItem} onOpen={onOpenStoreItem} {...(query && onSearchStore ? { onShowAll: () => onSearchStore(query) } : {})}/>;
+}
+
+/** Content Planner (board P9): the posts this reply wrote, approved here by the owner's press. */
+export function PlannerPosts({ ids }: { ids: readonly string[] }) {
+  const { storeClient, onOpenPlannerPost } = useContext(MomentsContext);
+  useTellPlannerCards();
+  return ids.length && storeClient && onOpenPlannerPost ? <ChatPlannerCard client={storeClient} ids={ids} onOpen={onOpenPlannerPost}/> : null;
 }
 
 /** CHAT-ORCH-01 (LW4): the sessions a reply started, each with its live state and Open. */

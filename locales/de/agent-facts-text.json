@@ -1,0 +1,13 @@
+{
+  "browsing": "Surfen",
+  "goingOnline": "Online gehen",
+  "sending": "Senden",
+  "deleting": "Löschen",
+  "installing": "Installieren",
+  "spending": "Geld ausgeben",
+  "changingSettings": "Einstellungen ändern",
+  "couldNotRead": "Konnte nicht gelesen werden",
+  "never": "Nie: {list}",
+  "worksAlone": "Arbeitet selbstständig",
+  "asksBefore": "Fragt vor: {list}"
+}

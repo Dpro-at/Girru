@@ -36,6 +36,7 @@ export const calledVoiceTool=(t:Turn)=>t.parts.some(p=>p.kind==='tools'&&p.calls
 const askedByVoice=(t:Turn,turns:readonly Turn[])=>askedByOwnerVoice(t,turns)||(!!t.runId&&calledVoiceTool(t));
 const base64=(b:Uint8Array)=>{let bin='';for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode(...b.subarray(i,i+0x8000));return btoa(bin);};
 /** The longest spoken answer kept as a voice message (the backend keeps 6 MB / 3 minutes). */
+const TOO_LONG='This part is too long to speak. The answer remains in the chat as text.';
 const MAX_SPOKEN_CHARS=2400, MAX_VOICE_BYTES=6*1024*1024;
 /** Explicit local talk mode. Historical replies are never read on opening a chat. */
 export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client:SessionClient;controller:ConversationsController;active:boolean;onOpenVoiceSettings?:()=>void}) {
@@ -116,7 +117,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
     if(token!==epoch.current){void request({action:'cancel',id}).catch(()=>{});return;} job.current=id;
     while(b.status==='working') {await new Promise(r=>setTimeout(r,700));if(token!==epoch.current)return;b=await request({action:'job',id});}
     if(token!==epoch.current)return;
-    job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. Your reply remains in the chat.');
+    job.current=null;if(b.code==='voice_too_long')throw Error(TOO_LONG);if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. Your reply remains in the chat.');
     const bytes=Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0));const src=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));if(url.current)URL.revokeObjectURL(url.current);url.current=src;
     const audio=new Audio(src);player.current=audio;speech.attach(audio,talkerRef.current?.id??null,piece,bytes);setPhase('chat.speakingEllipsis');
     await new Promise<void>((resolve,reject)=>{audio.onended=()=>resolve();audio.onpause=()=>resolve();audio.onerror=()=>reject(Error('Audio playback failed.'));audio.play().catch(reject);});
@@ -136,7 +137,7 @@ export function ChatVoice({client,controller,active,onOpenVoiceSettings}:{client
    if(typeof b.id!=='string')throw Error('Voice could not start.');
    const id=b.id;if(token!==epoch.current){void request({action:'cancel',id}).catch(()=>{});return null;}job.current=id;
    while(b.status==='working'){await new Promise(r=>setTimeout(r,700));if(token!==epoch.current)return null;b=await request({action:'job',id});}
-   job.current=null;if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. The answer remains in the chat as text.');
+   job.current=null;if(b.code==='voice_too_long')throw Error(TOO_LONG);if(b.status!=='done'||typeof b.audio!=='string')throw Error('Voice generation failed. The answer remains in the chat as text.');
    wavs.push(Uint8Array.from(atob(b.audio),c=>c.charCodeAt(0)));
   }
   return joinWav(wavs);

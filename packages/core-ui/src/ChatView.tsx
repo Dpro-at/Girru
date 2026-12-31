@@ -1,3 +1,7 @@
+import { CompanyProblemCard, CompanyWaitCard } from './CompanyChat';
+import { CompanyMark, companyModel, companyParts } from './company-marks';
+import { PROVIDER_CODES, type ProviderCode } from './providers-contract.js';
+import { CODING_APPS, ProviderMark } from './providers';
 import { ReadOnlyLine, useCompanyHere } from './TeamCompany';
 import {ComputerTaskRequest} from './ComputerTaskRequest';
 import { AgentFace } from './AgentFace';
@@ -25,7 +29,7 @@ import { reviewDiff } from './edit-review';
 import { ChatAudio } from './ChatAudio';
 import { ChatGif } from './ChatGif';
 import { ChatTasksPanel, OpenCardContext, StepCard, sessionTasks, tasksOfTurns, type ChatRunningRow, type TaskView } from './ChatTasks';
-import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, VoiceSetupCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
+import { ApprovalCard, useApprovalDock, ChangesLine, ChoiceCard, StoreCards, PlannerPosts, VoiceSetupCard, DelegationCard, FileChips, MomentsContext, replyFiles, NoticeCard, SessionsCard, StartedByLine, SteerLine, TitleFaces, chatPeople, redoTarget, FolderRefused, folderOfAsk, familyOf, familyAsks } from './ChatMoments';
 import { ScheduleSheet } from './ScheduleSheet';
 import { KeysSheet, ModeButton, ModelButton, PlusButton, ProjectChip, ProjectSheet, SlashList, WhoButton, slashMatches } from './ChatComposerControls';
 import { modelDisplayName } from './model-names';
@@ -57,9 +61,8 @@ import { Markdown, MarkdownActionsContext, terminalLine } from './markdown';
 import { fileMenu, openFile as openInCodeFile } from './CodeOpen';
 import { joinPath } from './code-open';
 import { UiIcon } from './ui-icons';
-import { ClaudeCodeIcon, CodexIcon, GeminiIcon } from './brand-icons';
 import type { UiIconName } from './ui-icons';
-import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnStoreQuery, turnVoiceSetup, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
+import { approxTokens, duration, groupLabel, liveCalls, livePhase, planOf, splitWork, toolCount, toolView, turnChoice, turnStoreCards, turnPlannerPosts, turnStoreQuery, turnVoiceSetup, turnOutputs, turnOffer, turnProjectAsk, turnSessions, turnSuggestions, withoutPlan, workGroups, workSegments, type WorkItem } from './turns';
 import type { CardSuggestion, ComputerOffer, ProjectAsk } from './turns';
 import { ComputerOfferCard } from './ComputerOfferCard';
 import { ProjectProposalCard } from './ProjectProposalCard';
@@ -128,7 +131,7 @@ export type WorldSide = { label: string };
 export type BrowserSide = { pageTitle: string; attach: boolean; onAttach: (on: boolean) => void; readPage: () => Promise<{ name: string; text: string } | null>; onClose: () => void; onNewChat: () => void };
 /** Clears what is typed on the shell's line first (Ctrl+U; Esc in PowerShell). */
 const SIGN_IN_CLEAR = typeof navigator !== 'undefined' && /win/i.test(navigator.platform) ? '\u001b' : '\u0015';
-export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenProjectMemory, onOpenProjectRules, onOpenAgentMemory, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, onOpenStoreItem, onSearchStore, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; worldSide?: WorldSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; /** STORE-SUGGEST-01: open a Store item's page (owner only). */ onOpenStoreItem?: (id: string) => void; /** CHAT-STORE-01: the Store's search with these words (owner only). */ onSearchStore?: (query: string) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CH18: Memory at this chat's project. */ onOpenProjectMemory?: (project: { id: string; slug: string }) => void; /** CH18: Library › Rules for this chat's project and agent. */ onOpenProjectRules?: (projectId: string | null, agentId: string | null) => void; /** CH18: an agent's page › Memory. */ onOpenAgentMemory?: (agentId: string) => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
+export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCode, controller, mode, productName = 'Girru', client, onAddConnector, onOpenCard, onOpenMemory, onOpenMemoryPage, onOpenProjectMemory, onOpenProjectRules, onOpenAgentMemory, onOpenRuns, onChooseContext, onSetUpModel, onOpenVoiceSettings, onOpenAvatarSettings, onOpenApprovals, onOpenMemoryQuestion, onMemoryDecided, onOpenAgent, onOpenRules, onOpenStoreItem, onSearchStore, onOpenPlannerPost, terminalRequest = 0, boardRequest = 0, placeRequest = 0, active = true, titleSlot = null }: { embeddedCode?:boolean; browserSide?: BrowserSide; worldSide?: WorldSide; onOpenCode?:(folder:string,file?:string)=>void; titleSlot?: HTMLElement | null; placeRequest?: number; controller: ConversationsController; mode: 'live' | 'mock'; productName?: string; terminalRequest?: number; boardRequest?: number; client?: SessionClient; onChooseContext?:()=>void; onAddConnector?: () => void; onSetUpModel?: () => void; onOpenVoiceSettings?: () => void; /** AV12: Settings › Avatar. */ onOpenAvatarSettings?: () => void; onOpenApprovals?: () => void; /** NEEDS-ONE-01: Approvals › Memory questions at one item. */ onOpenMemoryQuestion?: (item: string) => void; onMemoryDecided?: () => void; onOpenAgent?: (agentId: string) => void; onOpenRules?: (agentId: string, category: string) => void; /** STORE-SUGGEST-01: open a Store item's page (owner only). */ onOpenStoreItem?: (id: string) => void; /** CHAT-STORE-01: the Store's search with these words (owner only). */ onSearchStore?: (query: string) => void; onOpenPlannerPost?: (id: string, edit?: boolean) => void; onOpenCard?: (boardId: string, cardId: string) => void; onOpenMemory?: (drawerId: string, memoryId: string) => void; onOpenMemoryPage?: () => void; /** CH18: Memory at this chat's project. */ onOpenProjectMemory?: (project: { id: string; slug: string }) => void; /** CH18: Library › Rules for this chat's project and agent. */ onOpenProjectRules?: (projectId: string | null, agentId: string | null) => void; /** CH18: an agent's page › Memory. */ onOpenAgentMemory?: (agentId: string) => void; /** CHAT-BG-01: Runs filtered to one chat. */ onOpenRuns?: (chat: { id: string; title: string }) => void; active?: boolean }) {
   const s = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const [meetingMeta, setMeetingMeta] = useState<MeetingRecord | null>(null);
   // Mohamed: New meeting lives in the chat's ⋯ menu; the meeting bar shows only while a meeting is on.
@@ -249,6 +252,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   const choose = (name: string) => { if (!mention) return; controller.edit(`${s.draft.slice(0, s.draft.length - mention[2].length - 1)}@${name} `); setPick(0); input.current?.focus(); };
   // CHAT-BUILD-01 stage 3 (CH3): the composer's popovers, the chat's keys and "/" commands.
   const [popover, setPopover] = useState<'who' | 'model' | 'mode' | null>(null);
+  // "Other model" on a company's card: the kept message goes out again with the model picked next.
+  const resend = useRef(false);
+  const otherModel = () => { resend.current = true; setPopover('model'); };
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [projectSheet, setProjectSheet] = useState<{ id: string | null; folder?: string } | null>(null);
   const slashQuery = /^\/[a-z]*$/.test(s.draft) ? s.draft : null;
@@ -309,6 +315,8 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   };
 
   const lastUser = [...s.turns].reverse().find(t => t.role === 'user');
+  // News Girru wrote is not an answer: a question above it stays open.
+  const lastReplyAt = s.turns.length - 1 - Math.max(0, [...s.turns].reverse().findIndex(t => !isNews(t)));
   const agentName = s.agents.find(a => a.id === (meetingMeta ? s.replyAgent || s.agentId : s.agentId))?.name;
   const who = whoAnswers(s.model, s.models);
   const activeConv = s.conversations.find(c => c.id === s.activeId);
@@ -361,6 +369,17 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   const [maximized, setMaximized] = useState(false);
   useEffect(() => { if (!client) return; const p = new PanesController(client); setPanes(p); const t = { tabs: new TerminalTabs(client), prefs: new TerminalPrefsController(client) }; setTerminal(t); return () => { p.dispose(); t.tabs.dispose(); t.prefs.dispose(); }; }, [client]);
   const owner = client?.getSnapshot().user?.role === 'owner';
+  // The company from the Store behind the next reply (its card says why a reply did not come).
+  const answering = controller.answeringModel(), companyOf = { id: companyParts(answering)?.company ?? null, name: companyModel(answering, s.models)?.name ?? tr('model-providers.theCompany') };
+  /** Phone: the Vault was opened on the computer, and nothing was written in this chat since. */
+  const companyReady = async () => {
+    const id = s.activeId, last = s.turns.at(-1)?.runId;
+    if (!client || !id || !companyOf.id) return false;
+    const models = await client.request({ method: 'GET', path: '/api/models' } as never), list = (models.body as { models?: readonly ModelOption[] } | null)?.models;
+    if (models.status !== 200 || !list?.some(m => m.company === companyOf.id && m.companyState === 'ready')) return false;
+    const saved = await client.request({ method: 'GET', path: `/api/chat/conversations/${id}/messages?limit=1` } as never), messages = (saved.body as { messages?: readonly { runId: string | null }[] } | null)?.messages;
+    return saved.status === 200 && messages?.at(-1)?.runId === last;
+  };
   // REPO-TRUST-01 (board R1 · R2): the first chat in a project Girru found to be someone else's says so once.
   const trust = useOutsideProjects(owner ? client : null);
   // Shown only while the verdict is Girru's own: either answer is the owner's choice (kept on the server), so it never comes back.
@@ -675,7 +694,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     // CHAT-TIDY-01: the JSON render's AudioPlayer plays a file from this chat's folder (owner only, never by itself).
     ...(owner && client && s.activeId ? { renderAudio: (file: string, title: string) => <ChatAudio client={client} chatId={s.activeId!} file={file} title={title}/> } : {}),
     // GIF-01: the GifCard part, drawn through Girru's own server by its GIPHY id.
-    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}) };
+    ...(client ? { renderGif: (id: string, title: string) => <ChatGif client={client} id={id} title={title}/> } : {}),
+    // Content Planner posts are a JSON render part of the message, like the ones above.
+    ...(owner && client ? { renderPosts: (ids: readonly string[]) => <PlannerPosts ids={ids}/> } : {}) };
   useEffect(()=>{panes?.clearReply();},[panes,s.activeId]);
   // APPROVAL-CALM-01 (CH16 D1): what waits for you shows above the message box, one calm box at a time (1 of N).
   const [dockEl, setDockEl] = useState<HTMLElement | null>(null);
@@ -699,7 +720,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
   const moments = { client, conversationId: s.activeId, onOpenApprovals, steps, changeCards, onOpenProposed: panes ? (r: import('./edit-review').EditReview) => { const d = reviewDiff(r); panes.openProposed({ path: r.path, diff: d.diff, truncated: false, binary: false, hidden: false }, d.added, d.removed); setPane('changes'); } : undefined, onOpenTasks: openTasks, taskFor: (key: string) => tasks.find(t => t.id === key), stepSlot, setStepSlot, nativeCode:embeddedCode, folder, dock: approvalDock, projectFolders: project?.folders, onRemoveFolder: removeFolder,
     ...(folder ? { onOpenFile: openBeside } : {}), ...(folder && client ? { onFileMenu: (e: React.MouseEvent, rel: string) => fileCtl.at(e, fileMenu(client, joinPath(folder, rel), null, say)) } : {}),
     // CH6/CH10 team moments: Hand it again adds to the box (never sends), Set a model opens the agent, Always allow opens What agents may do.
-    onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); }, ...(onOpenStoreItem ? { onOpenStoreItem } : {}), ...(onSearchStore ? { onSearchStore } : {}), storeClient: client,
+    onOpenAgent, onOpenRules, onAnswer: (text: string) => { void controller.send(text); }, ...(onOpenStoreItem ? { onOpenStoreItem } : {}), ...(onSearchStore ? { onSearchStore } : {}), ...(onOpenPlannerPost ? { onOpenPlannerPost } : {}), storeClient: client,
     onOpenChat: (id: string) => { void controller.open(id); }, onStopChat: (id: string) => { void controller.stopChat(id); },
     chatState: (id: string) => { const x = s.conversations.find(c => c.id === id) as (typeof s.conversations[number] & { running?: boolean; waiting?: number }) | undefined; return x ? { running: x.running === true, waiting: x.waiting ?? 0, title: x.title ?? undefined } : undefined; }, onDraft: (text: string) => { const d = controller.getSnapshot().draft.trim(); controller.edit(d ? `${d}\n\n${text}` : text); },
     agentAbout: (id?: string) => s.agents.find(a => a.id === id)?.about, subAgentOf: (id?: string) => s.agents.find(a => a.id === id)?.subAgentOf, onStop: () => void controller.stopAll(), agentName: (id?: string) => (id ? s.agents.find(a => a.id === id)?.name ?? id : nameOf(convAgentId)),
@@ -773,9 +794,9 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
           ? <AutoLine key={t.key} turn={t}/>
           : t.role === 'user'
           ? <UserMessage key={t.key} turn={t} tagNames={tagNames} highlight={flash === t.key} onKey={client ? setKeysOpen : undefined} onEdit={running ? undefined : text => { controller.edit(text); input.current?.focus(); }} onRemember={canRemember && messageRef(t) ? () => openRemember(t, t.content) : undefined}/>
-          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} key={t.key} turn={t} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === s.turns.length - 1} onRetry={lastUser ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
-            projectCard={owner && i === s.turns.length - 1 ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
-            offerCard={owner && client && i === s.turns.length - 1 ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
+          : <AssistantTurn recovery={t.code === 'run_interrupted' && client && s.activeId ? <RecoveryApprovals key={`${s.activeId}:${client.getSnapshot().epoch}`} client={client} conversationId={s.activeId}/> : undefined} /* One reply per run: the saved copy takes the live one's place without closing what is open in it. */ key={t.runId ? `reply:${t.runId}` : t.key} turn={t} company={companyModel(t.model ?? (t.status === 'running' || isCompanyCode(t.code) ? answering : ''), s.models)} problem={client && owner && i === lastReplyAt && isCompanyCode(t.code) ? retry => <CompanyProblemCard client={client} code={t.code as ProviderCode} company={companyParts(t.model ?? '')?.company ?? companyOf.id} name={companyModel(t.model ?? '', s.models)?.name ?? companyOf.name} phone={phone} onOther={otherModel} onRetry={retry} waiting={companyReady}/> : undefined} highlight={flash === t.key} writer={nameOf(t.agentId ?? convAgentId)} writerDepartment={departmentOf(t.agentId ?? convAgentId)} writerRole={s.agents.find(a => a.id === (t.agentId ?? convAgentId))?.primary || (!(t.agentId ?? convAgentId) && s.agents.some(a => a.primary)) ? tr('chat-view.mainAgentLower') : undefined} last={i === lastReplyAt} onRetry={lastUser && !isNews(t) ? () => void controller.send(t.code === 'run_interrupted' ? 'Continue the interrupted work from the saved checkpoints. Review what is already done and inspect unknown outcomes before repeating any action. Ask me to approve each tool call.' : lastUser.content) : undefined}
+            projectCard={owner && i === lastReplyAt ? (a => <ProjectProposalCard controller={controller} ask={a}/>) : undefined}
+            offerCard={owner && client && i === lastReplyAt ? (o => <ComputerOfferCard client={client} offer={o} conversationId={s.activeId} onKeepHere={() => void controller.send('Keep it here: do this work on this computer.')}/>) : undefined}
             onSuggest={owner && cardsCtl && s.activeId ? openCardForm : undefined} onOpenCard={owner ? onOpenCard : undefined} onRemember={canRemember && messageRef(t) ? text => openRemember(t, text) : undefined}
             proposals={t.runId && memCtl ? <MemoryProposals controller={memCtl} items={byRun.get(t.runId) ?? []}/> : null} recall={recallCtl} onWrongPlace={moveCtl ? m => void moveCtl.open(m) : undefined}/>)}
         {moveCtl && <MoveDialog c={moveCtl} from="From a reply’s “wrong place”"/>}
@@ -791,6 +812,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
     {longDraft&&<DocumentEditor title={tr('chat-view.messageDraft')} files={[{id:'message',name:'message.md',content:s.draft}]} maxLength={100000} onChange={(_,text)=>controller.edit(text)} onClose={()=>setLongDraft(false)}/>}
     {/* CH13: while the "@" or "/" list is open the dock must not clip it (it scrolls otherwise). */}
     <div className="chat-dock" data-popup={(mentionShown && s.agents.length > 0) || slash.length > 0 || undefined}>
+      {s.companyWait && s.runId && <CompanyWaitCard name={companyOf.name} until={s.companyWait} onOther={() => { void controller.stop(); otherModel(); }}/>}
       {s.notice && <p className="chat-notice" role="status">{s.notice}</p>}
       {mem?.notice && !remember && <p className="chat-notice" role="status">{mem.notice} <button type="button" className="link-button" onClick={() => memCtl?.clearNotice()}>OK</button></p>}
       <ContextMenu menu={moreMenu.menu} onClose={moreMenu.close}/>
@@ -804,7 +826,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
       {cardForm && cardsCtl && <ChatCardForm key={cardForm.key} controller={cardsCtl} seed={cardForm} agents={s.agents} onClose={() => setCardForm(null)}/>}
       {catchingUp && <p className="chat-notice" role="status">{tr('chat-view.catchingUp')}</p>}
       {s.elsewhere && s.queue.length > 0 && !s.queuePaused && <p className="chat-notice" role="status">{tr('chat-view.thisChatIsWorkingIn')}</p>}
-      {s.queuePaused && s.queue.length > 0 && <p className="chat-notice" role="status">{tr('chat-view.stoppedTheWaiting')} {s.queue.length === 1 ? tr('chat-view.messageStays') : tr('chat-view.messagesStay')} {tr('chat-view.hereUntilYouSend')} {s.queue.length === 1 ? 'it' : 'them'}.</p>}
+      {s.queuePaused && s.queue.length > 0 && <p className="chat-notice" role="status">{tr('chat-view.stoppedTheWaiting')} {s.queue.length === 1 ? tr('chat-view.messageStays') : tr('chat-view.messagesStay')} {tr('chat-view.hereUntilYouSend')} {tr('chat-view.queuedPronoun', { count: s.queue.length })}.</p>}
       {s.queue.length > 0 && <ul className="chat-queue" aria-label={tr('chat-view.waitingToSend')}>
         {s.queue.map((q, i) => <li key={q.key}>
           <span className="chat-queue-n">{i === 0 ? tr('chat-view.next') : `${i + 1}.`}</span>
@@ -851,7 +873,7 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
             agents={s.agents.filter(a => s.activeId ? (a.id !== convAgentId && !(a.primary && !convAgentId)) : !a.primary).map(a => ({ id: a.id, name: a.name, department: a.department }))}
             value={s.activeId ? s.replyAgent : s.agentId} label={s.activeId ? convAgentName : tr('chat-view.team')}
             onChange={id => (s.activeId ? controller.setReplyAgent(id) : controller.selectAgent(id))} open={popover === 'who'} setOpen={v => setPopover(v ? 'who' : null)}/>}
-          {owner && <ModelButton controller={controller} open={popover === 'model'} setOpen={v => setPopover(v ? 'model' : null)}/>}
+          {owner && <ModelButton controller={controller} client={phone ? null : client} open={popover === 'model'} setOpen={v => { if (!v) resend.current = false; setPopover(v ? 'model' : null); }} onPicked={() => { if (resend.current && lastUser) { resend.current = false; void controller.send(lastUser.content); } }}/>}
           {/* CHAT-VOICE-01: in a chat with Main Agent the microphone records voice messages (right-click dictates); elsewhere it dictates. */}
           {/* P57: on the phone the mic takes the send button's place while the box is empty (no dictation: the keyboard has its own). */}
           {mic && (client && owner && mode === 'live' && !meetingMeta && (!phone || (!running && !s.draft.trim() && !s.attachments.length)) ? <VoiceRecordButton controller={controller} mic={mic} disabled={running || s.starting}/> : phone ? null : <MicButton mic={mic}/>)}
@@ -895,13 +917,8 @@ export function ChatView({ embeddedCode=false, browserSide, worldSide, onOpenCod
 }
 
 const PHONE_OFF = /^(Open in a new window|Open in Code|Continue in another folder)/;
-const TERMINAL_APPS = [{ id: 'subscription:claude', get label() { return tr('chat-view.claudeCode'); } }, { id: 'subscription:codex', label: 'Codex' }, { id: 'subscription:gemini', get label() { return tr('chat-view.googleGemini'); } }] as const;
+const TERMINAL_APPS = CODING_APPS.map(a => ({ id: a.id, get label() { return a.words.chatName; } }));
 type TerminalApp = (typeof TERMINAL_APPS)[number];
-
-function AppIcon({ id, size }: { id: string; size: number }) {
-  if(id === 'subscription:gemini')return <GeminiIcon size={size}/>;
-  return id === 'subscription:claude' ? <ClaudeCodeIcon size={size}/> : <CodexIcon size={size}/>;
-}
 
 /** Which coding app answers (if any), with its chosen model: `subscription:<app>[:<session>][/<model>]`. */
 export function whoAnswers(model: string, models: readonly ModelOption[]): { app: TerminalApp | null; base: string; variant: string; text: string } {
@@ -1067,7 +1084,7 @@ function ExportMenu({ client, conversationId, disabled, openKey = 0, bare = fals
 function PaneSwitch({ items, pane, onPane }: { items: { name: PaneName; icon: UiIconName; label: string; badge?: number; dot?: boolean }[]; pane: PaneName | null; onPane: (p: PaneName) => void }) {
   return <div className="pane-switch" role="radiogroup" aria-label={tr('chat-view.sidePanelView')}>{items.map(b =>
     <button key={b.name} type="button" role="radio" aria-checked={pane === b.name} title={b.name === 'tasks' ? 'Tasks (⌥⌘T)' : b.label} onClick={() => onPane(b.name)}>{b.label}
-      {b.badge ? <span className="pane-badge" aria-label={tr('chat-view.forYou', { badge: String(b.badge), value: String(b.badge === 1 ? 'waits' : 'wait') })}>{b.badge}</span> : b.dot ? <span className="pane-dot" aria-label={tr('chat-view.workIsRunning')}/> : null}</button>)}</div>;
+      {b.badge ? <span className="pane-badge" aria-label={tr('chat-view.forYou', { badge: String(b.badge), value: tr('chat-view.waitVerb', { count: b.badge }) })}>{b.badge}</span> : b.dot ? <span className="pane-dot" aria-label={tr('chat-view.workIsRunning')}/> : null}</button>)}</div>;
 }
 
 
@@ -1120,20 +1137,24 @@ function SecretChip({ type, id, onOpen }: { type: string; id: string; onOpen?: (
     : <span className="secret-chip" title={tr('chat-view.storedEncryptedInTheKey2')}>{body}</span>;
 }
 
+const isCompanyCode = (code: string | undefined): code is ProviderCode => (PROVIDER_CODES as readonly string[]).includes(code ?? '');
 /** One assistant turn: live parts in order while running; work folded once finished. */
-function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRole, recovery, onSuggest, onOpenCard, onRemember, proposals, highlight, recall, onWrongPlace, offerCard, projectCard }: { onOpenCard?: (boardId: string, cardId: string) => void; offerCard?: (offer: ComputerOffer) => ReactNode; projectCard?: (ask: ProjectAsk) => ReactNode; turn: Turn; last: boolean; onRetry?: () => void; writer?: string; writerDepartment?: string | null; writerRole?: string; recovery?: ReactNode; onSuggest?: (s: CardSuggestion) => void; onRemember?: (text: string) => void; proposals?: ReactNode; highlight?: boolean; recall?: ChatRecallController | null; onWrongPlace?: (m: { id: string; text: string; drawerId: string }) => void }) {
+function AssistantTurn({ turn, company, problem, last, onRetry, writer, writerDepartment, writerRole, recovery, onSuggest, onOpenCard, onRemember, proposals, highlight, recall, onWrongPlace, offerCard, projectCard }: { onOpenCard?: (boardId: string, cardId: string) => void; offerCard?: (offer: ComputerOffer) => ReactNode; projectCard?: (ask: ProjectAsk) => ReactNode; turn: Turn; /** The company from the Store that wrote it. */ company?: ReturnType<typeof companyModel>; /** The card of a company from the Store that could not answer. */ problem?: (retry?: () => void) => ReactNode; last: boolean; onRetry?: () => void; writer?: string; writerDepartment?: string | null; writerRole?: string; recovery?: ReactNode; onSuggest?: (s: CardSuggestion) => void; onRemember?: (text: string) => void; proposals?: ReactNode; highlight?: boolean; recall?: ChatRecallController | null; onWrongPlace?: (m: { id: string; text: string; drawerId: string }) => void }) {
   const live = turn.status === 'running';
   const plan = planOf(turn);
   const suggestions = turnSuggestions(turn.parts);
   const choice = turnChoice(turn.parts);
   const storeCards = turnStoreCards(turn.parts);
+  const plannerPosts = turnPlannerPosts(turn.parts);
   const voiceSetup = turnVoiceSetup(turn.parts);
   const sessions = turnSessions(turn.parts);
   const { onOpenTasks, taskFor, setStepSlot } = useContext(MomentsContext);
   const taskView = taskFor?.(turn.key);
   const offer = turnOffer(turn.parts);
   const projectAsk = turnProjectAsk(turn.parts);
-  const allParts = plan || suggestions.length || choice || sessions.length || offer || projectAsk ? withoutPlan(turn.parts) : turn.parts;
+  // The company's card already says why it stopped; the stop line would say it twice.
+  const own = problem ? turn.parts.filter(p => p.kind !== 'notice' || p.code !== 'run_stopped') : turn.parts;
+  const allParts = plan || suggestions.length || choice || sessions.length || offer || projectAsk ? withoutPlan(own) : own;
   // CHAT-TIDY-01: the question card says it waits; the backend's stand-in line "Waiting for your choice." is not shown too.
   const parts = choice ? allParts.filter(p => !(p.kind === 'text' && p.text.trim() === 'Waiting for your choice.')) : allParts;
   // CHAT-LIVE-01 (LW1): while it runs, the steps so far come from the live preview (the checked parts replace them at the end).
@@ -1149,7 +1170,7 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
   const [quiet, since] = useQuiet(turn, live);
   return <article className="chat-assistant" aria-busy={live || undefined} data-message-id={turn.key} data-highlight={highlight || undefined}>
     {/* CH1/CH2: who wrote it, their role and the time, beside their face. */}
-    {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}</p> : <p className="sr-only">{tr('chat-view.agent')}</p>}
+    {writer ? <p className="reply-writer"><AgentFace className="avatar" name={writer} agentId={turn.agentId} size={32} live={last}/><span className="reply-writer-name">{writer}</span><DepartmentBadge department={writerDepartment}/>{(writerRole || turn.at) && <span className="reply-meta">{[writerRole, turn.at ? clockTime(turn.at) : ''].filter(Boolean).map(x => ` · ${x}`).join('')}</span>}{company && <span className="reply-company"><CompanyMark id={company.company} size={14}/>{company.name} · {company.label}</span>}</p> : <p className="sr-only">{tr('chat-view.agent')}</p>}
     {live
       ? <>{parts.map((p, i) => <PartView key={i} part={p} live last={i === parts.length - 1}/>)}
         {/* CHAT-BUILD-01 stage 5: the reply as it is written (checked text replaces it at the end). */}
@@ -1174,7 +1195,8 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
           : answer.map((p, i) => <PartView key={`a${i}`} part={p}/>)}
         {!spoken && voiceState && <div className="voice-reply-state" data-kind={voiceState.kind} role="status"><UiIcon name={voiceState.kind === 'making' ? 'mic' : 'alert'} size={13}/><span>{voiceState.kind === 'making' ? tr('chat.makingTheVoice') : voiceState.message ?? tr('chat.voiceFailed')}</span></div>}
         {turn.changes && <ChangesLine turn={turn} messageId={turn.key}/>}
-        {turn.status === 'error' && <div className="chat-error" role="alert">
+        {turn.status === 'error' && problem?.(last ? onRetry : undefined)}
+        {turn.status === 'error' && !problem && !isCompanyCode(turn.code) && <div className="chat-error" role="alert">
           <span className="chat-state-mark" data-kind="fail" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/><path d="M7 7l6 6M13 7l-6 6"/></svg></span>
           <strong>{turn.code === 'run_interrupted' ? tr('chat-view.workInterruptedByRestart') : turn.code === 'subscription_org_blocked' ? tr('chat-view.claudeSubscriptionAccessIsDisabled') : turn.code === 'usage_limit' ? tr('chat-view.theCodingAppHitIts') : turn.code === 'lmstudio_not_running' ? tr('chat-view.lmStudioIsNotRunning') : turn.code === 'local_model_missing' ? tr('chat-view.theLocalModelIsNot') : turn.code === 'model_unavailable' ? tr('chat-view.theModelDidNotAnswer') : tr('chat-view.thisReplyDidNotFinish')}</strong>
           <span>{turn.code === 'usage_limit' ? tr('chat-view.yourPlanSUsageLimit') : turn.code === 'run_interrupted' ? tr('chat-view.yourRequestAndToolCheckpoints') : turn.code === 'subscription_org_blocked' ? tr('chat-view.yourOrganizationHasDisabledClaude') : turn.code === 'lmstudio_not_running' ? tr('chat-view.openLmStudioLoadThe') : turn.code === 'local_model_missing' ? tr('chat-view.thisAgentAnswersWithA') : turn.code === 'model_unavailable' ? tr('chat-view.theModelOrCodingApp') : tr('chat-view.somethingWentWrongBeforeThe')}</span>
@@ -1185,14 +1207,15 @@ function AssistantTurn({ turn, last, onRetry, writer, writerDepartment, writerRo
         {sessions.length > 0 && <SessionsCard sessions={sessions}/>}
         {choice && <ChoiceCard choice={choice} open={last}/>}
         {storeCards.length > 0 && <StoreCards items={storeCards} query={turnStoreQuery(turn.parts)}/>}
+        {plannerPosts.length > 0 && !live && <PlannerPosts ids={plannerPosts}/>}
         {voiceSetup && !live && <VoiceSetupCard offer={voiceSetup}/>}
         {suggestions.map((g, i) => <CardSuggestionView key={i} suggestion={g} onCreate={onSuggest} onOpenCard={onOpenCard}/>)}
         {offer && offerCard?.(offer)}
         {projectAsk && projectCard?.(projectAsk)}
         {proposals}
         {recovery}
-        <TurnFooter text={answerText || turn.content} ms={turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
-          onAgain={last && turn.status === 'complete' ? onRetry : undefined}/>
+        <TurnFooter text={isNews(turn) ? answerText.replace(/```spec\n[\s\S]*?\n```/g, '').trim() : answerText || turn.content} ms={isNews(turn) ? null : turn.durationMs} stopped={turn.status === 'stopped'} onRemember={onRemember} recall={recall ? <RecallChip c={recall} turn={turn}/> : null}
+          onAgain={last && turn.status === 'complete' && !isNews(turn) ? onRetry : undefined}/>
         {recall && <RecallPanel c={recall} turnKey={turn.key} onWrongPlace={onWrongPlace}/>}
       </>}
   </article>;
@@ -1331,11 +1354,28 @@ function useQuiet(turn: Turn, live: boolean): [boolean, number] {
   return [quiet, since];
 }
 
+/** News Girru wrote itself: what happened, in the owner's language; the run behind it is one click away. */
+const isNews = (t: Turn) => t.parts[0]?.kind === 'news';
+const NEWS_ICON: Record<string, UiIconName> = { ready: 'eye', working: 'hourglass', posted: 'check', needs: 'alert', due: 'clock', done: 'check', stopped: 'close', failed: 'alert' };
+function newsText(p: Extract<Part, { kind: 'news' }>): string {
+  const title = p.title ?? '', count = p.count ?? 0;
+  if (p.from === 'content-planner') return p.code === 'ready' ? tr('chat-moments.newsPostsReady', { count }) : p.code === 'working' ? tr('chat-moments.newsPostsWorking', { count, total: p.total ?? count }) : p.code === 'posted' ? tr('chat-moments.newsPostsOut', { count }) : p.code === 'due' ? tr('chat-moments.newsTimeToPost') : tr('chat-moments.newsPostsNeedYou');
+  if (p.from === 'reminder') return tr('chat-moments.newsReminder', { title });
+  if (p.from === 'schedule') return p.code === 'done' ? tr('chat-moments.newsTaskDone', { title }) : p.code === 'needs' ? tr('chat-moments.newsTaskNeedsYou', { title }) : p.code === 'stopped' ? tr('chat-moments.newsTaskStopped', { title }) : tr('chat-moments.newsTaskFailed', { title });
+  return title;
+}
+function NewsLine({ part }: { part: Extract<Part, { kind: 'news' }> }) {
+  const text = newsText(part), warn = part.code === 'needs' || part.code === 'failed';
+  return text ? <p className="chat-news" data-warn={warn || undefined}><UiIcon name={part.from === 'reminder' ? 'clock' : NEWS_ICON[part.code] ?? 'info'} size={14}/><b dir="auto">{text}</b>
+    {part.chatId && <button type="button" className="chat-store-btn" onClick={() => window.dispatchEvent(new CustomEvent('girru:open-place', { detail: { place: 'chat', id: part.chatId } }))}><UiIcon name="message" size={12}/>{tr('chat-moments.newsOpenItsChat')}</button>}</p> : null;
+}
+
 function PartView({ part, live = false, last = false }: { part: Part; live?: boolean; last?: boolean }) {
   if (part.kind === 'text') return part.text ? <div className="chat-prose turn-text md-host"><Markdown text={meetingSummaryText(part.text) ?? part.text}/></div> : null;
   if (part.kind === 'reasoning') return part.text.trim() ? <Thinking part={part} live={live && last && part.endedAt === undefined}/> : null;
   if (part.kind === 'steer') return <SteerLine part={part}/>;
   if (part.kind === 'notice') return <NoticeCard part={part}/>;
+  if (part.kind === 'news') return <NewsLine part={part}/>;
   // AVATAR-MAKE-01: pictures the agent shows, read from the chat like the owner's own, each with its name under it.
   if (part.kind === 'images') return part.images.length ? <div className="user-images reply-images">{part.images.map(img => <figure key={img.id}><ChatImage id={img.id} name={img.name}/><figcaption dir="auto">{img.name}</figcaption></figure>)}</div> : null;
   if (part.kind === 'voice') return null;

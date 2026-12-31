@@ -34,12 +34,12 @@
   "meeting2": "اجتماع · {value}",
   "fromBrowser": "من المتصفح ·",
   "workingNow": "يعمل الآن",
-  "approvalsWaitForYou_many": "{count} موافقة بانتظارك",
-  "approvalsWaitForYou_one": "{count} موافقة بانتظارك",
   "approvalsWaitForYou_zero": "{count} موافقة بانتظارك",
+  "approvalsWaitForYou_one": "{count} موافقة بانتظارك",
+  "approvalsWaitForYou_two": "موافقتان بانتظارك ({count})",
   "approvalsWaitForYou_few": "{count} موافقات بانتظارك",
+  "approvalsWaitForYou_many": "{count} موافقة بانتظارك",
   "approvalsWaitForYou_other": "{count} موافقة بانتظارك",
-  "approvalsWaitForYou_two": "{count} موافقة بانتظارك",
   "waitingForYou": "{waiting} بانتظارك",
   "recents": "الأحدث",
   "projects": "المشاريع",
@@ -74,7 +74,7 @@
   "dragToMove": "اسحب للنقل (⌥↑ ⌥↓)",
   "memoryCount_zero": "{count} ذكرى",
   "memoryCount_one": "{count} ذكرى",
-  "memoryCount_two": "{count} ذكرى",
+  "memoryCount_two": "ذكريان ({count})",
   "memoryCount_few": "{count} ذكريات",
   "memoryCount_many": "{count} ذكرى",
   "memoryCount_other": "{count} ذكرى",
@@ -94,5 +94,7 @@
   "showSection": "إظهار {name}",
   "timeNow": "الآن",
   "timeMinutes": "{n} د",
-  "timeHours": "{n} س"
+  "timeHours": "{n} س",
+  "meetingReview": "قيد المراجعة",
+  "meetingActive": "جارٍ"
 }

@@ -115,6 +115,21 @@ xcodegen generate          # writes Girru.xcodeproj
 open Girru.xcodeproj
 ```
 
+### The demo
+
+"Try the demo" on the pairing screen opens the same Chat, Approvals, Board, Agents
+and terminal pages on a made-up company, without a computer and without a network.
+Its files come from the core-ui build and are not committed. Make them **before**
+`xcodegen generate`, also for every store build; an app built without them has no
+demo button:
+
+```sh
+(cd packages/core-ui && npm run build -- --candidate --live-entry)
+node packages/mobile/demo/prepare.mjs     # writes packages/mobile/ios/DemoPage
+```
+
+How it works and how to change the sample company: [`../demo/README.md`](../demo/README.md).
+
 Without XcodeGen: create an iOS App project named Girru in Xcode, add the
 folders above to it, add a Notification Service Extension target named
 GirruNotificationService with the files listed under that target in

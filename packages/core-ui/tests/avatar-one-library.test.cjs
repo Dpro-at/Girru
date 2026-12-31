@@ -72,3 +72,40 @@ test('AV17 (D4): the voice action passes all three gates only with a plain voice
  assert.equal(c.avatarResponse(p,200,{current:null,view:'half',voice:'../bad',versions:[],forgotten:[]}).voice,null);
  assert.equal(c.avatarResponse(p,200,{previousVoice:'voice-ar_1',status:{current:null,view:'half',voice:null,versions:[],forgotten:[]}}).previousVoice,'voice-ar_1');
 });
+
+test('an agent with its own 3D file gets the GenVR view, its card picture on small faces and its own moves',async()=>{
+ const {GenVRAvatar,firstClip}=require('../src/GenVRAvatar.tsx'),{loadAvatar}=require('../src/AvatarFace.tsx');
+ assert.equal(firstClip(['Idle','Talk'],['Talk','Idle']),'Talk');assert.equal(firstClip(['Idle'],['Think','Type','Idle']),'Idle');assert.equal(firstClip([],['Idle']),'');
+ const asked=[],client={request:async r=>{asked.push(r.path);return r.path.endsWith('/face')?{status:200,body:{version:V,type:'image/png',data:'iVBORw0KGgo=',crop:'body'}}:{status:200,body:{current:{id:V,kind:'model',format:'GLB'},view:'half'}};}};
+ const a=await loadAvatar(client,'raven');
+ assert.equal(a.images.picture,'data:image/png;base64,iVBORw0KGgo=');assert.deepEqual(asked,[c.avatarPath('raven'),c.avatarPath('raven','/face')]);
+ const none=await loadAvatar({request:async r=>r.path.endsWith('/face')?{status:404,body:{code:'no_picture'}}:{status:200,body:{current:{id:V,kind:'model',format:'GLB'}}}},'no-picture');
+ assert.deepEqual(none.images,{});
+ const html=renderToStaticMarkup(React.createElement(GenVRAvatar,{file:{client,agentId:'raven'},picture:a.images.picture,name:'Raven',size:200}));
+ assert.match(html,/src="\/genvr\/avatar\.html#/);assert.match(html,/genvr-avatar-still/);assert.doesNotMatch(html,/next update/);
+});
+
+test('the big view takes the focus once, not on every render (a 3D frame made the window lose and get it without end)',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/AvatarStage.tsx'),'utf8');
+ const effect=/back\.current = document\.activeElement[\s\S]*?\n  \}, (\[[^\]]*\])\);/.exec(src);
+ assert.equal(effect?.[1],'[]');
+});
+
+test('a small face of a 3D character shows only its head, wherever the picture came from',async()=>{
+ const {loadAvatar,boxStyle}=require('../src/AvatarFace.tsx'),{GENVR_BODY_PICTURES}=require('../src/genvr-bodies.ts'),{GENVR_BODIES}=require('../src/agent-avatar-contract.js');
+ const box={x:.3,y:.1,w:.4,h:.4};
+ const cover=c.avatarResponse('/api/avatar-library/own-0123456789/cover',200,{type:'image/png',data:'iVBORw0KGgo=',box:{...box,extra:1}});
+ assert.deepEqual(cover.box,box);
+ assert.equal('box' in c.avatarResponse('/api/avatar-library/own-0123456789/cover',200,{type:'image/png',data:'iVBORw0KGgo=',box:{x:2,y:0,w:1,h:1}}),false);
+ const client={request:async r=>r.path.endsWith('/face')?{status:200,body:{version:V,type:'image/png',data:'iVBORw0KGgo=',crop:'body',box}}:{status:200,body:{current:{id:V,kind:'model',format:'GLB'},view:'full'}}};
+ assert.deepEqual((await loadAvatar(client,'boxed')).head,box);
+ const s=boxStyle(box);assert.equal(Math.round(parseFloat(s.inlineSize)),250);assert.equal(Math.round(parseFloat(s.insetInlineStart)),-75);
+ for(const body of GENVR_BODIES)assert.ok(GENVR_BODY_PICTURES[body]?.head,body);
+});
+
+test('Show (Head, Half, Full) is there for 3D characters too',()=>{
+ const read=f=>require('node:fs').readFileSync(require('node:path').join(__dirname,'..',f),'utf8');
+ assert.match(read('src/AvatarSettings.tsx'),/cur\?\.kind==='layers'\|\|cur\?\.kind==='model'\)&&/);
+ assert.match(read('src/AgentFaceCard.tsx'),/info\?\.kind === 'layers' \|\| info\?\.kind === 'model'/);
+ assert.match(read('scripts/genvr-avatar-host.js'),/operation==='frame'/);
+});

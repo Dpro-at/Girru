@@ -9,13 +9,16 @@ import type { AgentLoopResult } from '../contracts/execution.js';
 
 export type LocalTurnCommand =
   | { provider: 'ollama'; options: OllamaLoopOptions }
-  | { provider: 'lmstudio' | 'openai-local'; options: LmStudioLoopOptions };
+  | { provider: 'lmstudio' | 'openai-local'; options: LmStudioLoopOptions }
+  /** A model provider from the Store: the same loop, with its own bound client. */
+  | { provider: 'provider'; options: LmStudioLoopOptions & Required<Pick<LmStudioLoopOptions, 'online'>> };
 
 export function executeLocalTurn(command: LocalTurnCommand): Promise<AgentLoopResult> {
   switch (command.provider) {
     case 'ollama': return runOllamaAgentLoop(command.options);
     case 'lmstudio':
-    case 'openai-local': return runLmStudioAgentLoop(command.options);
+    case 'openai-local':
+    case 'provider': return runLmStudioAgentLoop(command.options);
     default: throw new Error('unsupported_local_provider');
   }
 }

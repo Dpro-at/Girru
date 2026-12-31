@@ -216,6 +216,8 @@
   "toastEngineRemoved": "تم نسيان {name}",
   "installEngineWords": "ينزّل Girru {size} مرة واحدة من مصدره المثبّت. وبعد ذلك يعمل دون إنترنت، ويُستخدم فورًا.",
   "installEngineWordsWithRuntime": "ينزّل Girru {size} مرة واحدة من مصدره المثبّت، مع البرنامج الصغير الذي يشغّله. وبعد ذلك يعمل دون إنترنت، ويُستخدم فورًا.",
+  "finishSetup": "أكمل الإعداد",
+  "finishSetupWords": "الصوت موجود. ينزّل Girru الآن البرنامج الصغير الذي يشغّله. وبعد ذلك يعمل دون إنترنت، ويُستخدم فورًا.",
   "toastEngineReadyInUse": "{name} جاهز وقيد الاستخدام",
   "toastEngineReady": "{name} جاهز",
   "toastSaved": "حُفظ {name}",

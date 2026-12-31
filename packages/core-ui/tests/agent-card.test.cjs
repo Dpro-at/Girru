@@ -176,7 +176,7 @@ test('model choice: chat picks a model for the next reply; the card saves a defa
   assert.equal(c.getSnapshot().agent.model, 'qwen-fiction:7b');
   assert.equal(c.getSnapshot().agent.provider, 'ollama');
   const html = renderToStaticMarkup(React.createElement(CardView, { card: c, onBack: () => {} }));
-  assert.match(html, /On this computer/);
+  assert.match(html, /class="ag-model"[^>]*aria-label="Answers with: [^"]+"/, 'the picker shows the model; its menu opens on click');
 });
 
 test('chat agent panel shows tool groups, permissions and memory, and saves a group switch', async t => {

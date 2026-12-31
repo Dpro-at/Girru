@@ -1,0 +1,9 @@
+{
+  "showAll": "عرض كل الذكريات",
+  "showAllCount_zero": "عرض كل الذكريات ({count})",
+  "showAllCount_one": "عرض كل الذكريات ({count})",
+  "showAllCount_two": "عرض كل الذكريات ({count})",
+  "showAllCount_few": "عرض كل الذكريات ({count})",
+  "showAllCount_many": "عرض كل الذكريات ({count})",
+  "showAllCount_other": "عرض كل الذكريات ({count})"
+}

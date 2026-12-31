@@ -1,3 +1,4 @@
+import { PROVIDER_CODES } from './providers-contract.js';
 import { approvalPath, allowedApproval, approvalResponse } from './recovery-approvals-contract.js';
 // CHAT-REBUILD-01 wire contract: saved conversations and resumable chat runs.
 // Shared by the browser boundary and the local bridge: a strict allow-list of
@@ -239,7 +240,7 @@ export function allowedConversation(method, path, body) {
     && typeof body.seconds === 'number' && Number.isFinite(body.seconds) && body.seconds > 0 && body.seconds <= 180 && (body.messageId === undefined || uuid(body.messageId)) && (body.runId === undefined || (validRunId(body.runId) && body.messageId === undefined)) && (body.language === undefined || STT_LANGUAGES.includes(body.language));
   if (method === 'GET' && p.kind === 'voice') return body === undefined;
   if (method === 'POST' && p.kind === 'runs') return record(body) && onlyKeys(body, ['runId', 'message', 'model', 'agentId', 'images', 'voice', 'queuedKey']) && (body.voice === undefined || (typeof body.voice === 'string' && VOICE_ID.test(body.voice))) && (body.queuedKey === undefined || (validRunId(body.queuedKey) && body.queuedKey === body.runId)) && (body.images === undefined || (Array.isArray(body.images) && body.images.length <= MAX_IMAGES && body.images.every(x => typeof x === 'string' && IMAGE_ID.test(x)))) && (body.agentId === undefined || agentId(body.agentId)) && validRunId(body.runId) && text(body.message, MAX_MESSAGE) && body.message.trim().length > 0
-    && (body.model === undefined || (typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(body.model)));
+    && (body.model === undefined || (typeof body.model === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(body.model)));
   if (method === 'POST' && p.kind === 'stop') return body === undefined;
   if (method === 'POST' && p.kind === 'steer') return record(body) && onlyKeys(body, ['message']) && Object.keys(body).length === 1 && text(body.message, 4000) && body.message.trim().length > 0;
   if (method === 'PUT' && p.kind === 'one') return record(body) && Object.keys(body).length > 0 && onlyKeys(body, ['title', 'pinned', 'projectId', 'model', 'archived', 'mode', 'thinking', 'queued']) && (body.projectId === undefined || body.projectId === null || uuid(body.projectId)) && (body.title === undefined || body.title === null || title(body.title)) && (body.pinned === undefined || typeof body.pinned === 'boolean') && (body.archived === undefined || typeof body.archived === 'boolean') && savedModel(body.model)
@@ -247,7 +248,7 @@ export function allowedConversation(method, path, body) {
   return false;
 }
 
-const savedModel=x=>x===undefined||x===''||(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,99}$/.test(x));
+const savedModel=x=>x===undefined||x===''||(typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:@\/-]{0,127}$/.test(x));
 export function browserOrigin(o) {
   if (!record(o) || o.kind !== 'browser' || typeof o.title !== 'string' || typeof o.url !== 'string' || o.title.length > 200 || o.url.length > 2048) return null;
   try { const u = new URL(o.url); if (u.protocol !== 'https:' && u.protocol !== 'http:') return null; } catch { return null; }
@@ -277,6 +278,8 @@ function call(x) {
 /** CHAT-BUILD-01 stage 5: notices kept with a reply, and their codes. */
 const KEPT_NOTICES = ['injection', 'summarized', 'plan_limit', 'images_not_seen', 'choices', 'not_signed_in', 'run_stopped'];
 
+/** AGENT-SCHEDULE-01: news Girru wrote itself (a repeating task, a reminder, an app). */
+const NEWS_WORD = /^[a-z][a-z0-9_-]{0,63}$/;
 function part(x) {
   if (!record(x)) throw Error('protocol');
   if (x.kind === 'text') return { kind: 'text', text: str(x.text, 1000000) };
@@ -286,6 +289,8 @@ function part(x) {
   if (x.kind === 'images' && Array.isArray(x.images) && x.images.length <= REPLY_IMAGES) return { kind: 'images', images: x.images.filter(i => record(i) && typeof i.id === 'string' && IMAGE_ID.test(i.id) && IMAGE_TYPES.includes(i.type)).map(i => ({ id: i.id, type: i.type, name: str(i.name, 120) })) };
   if (x.kind === 'voice' && typeof x.id === 'string' && VOICE_ID.test(x.id) && (x.from === 'owner' || x.from === 'agent')) return { kind: 'voice', id: x.id, seconds: Math.min(180, num(x.seconds) ?? 0), from: x.from };
   if (x.kind === 'notice' && KEPT_NOTICES.includes(x.code)) return { kind: 'notice', code: x.code, ...(typeof x.text === 'string' ? { text: x.text.slice(0, x.code === 'summarized' ? 2400 : 300) } : {}) };
+  if (x.kind === 'news' && NEWS_WORD.test(x.from) && NEWS_WORD.test(x.code)) return { kind: 'news', from: x.from, code: x.code, ...(typeof x.title === 'string' ? { title: x.title.slice(0, 200) } : {}), ...(uuid(x.chatId) ? { chatId: x.chatId } : {}),
+    ...(Array.isArray(x.posts) ? { posts: x.posts.slice(0, 60).filter(id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(id)) } : {}), ...(num(x.count) !== undefined ? { count: num(x.count) } : {}), ...(num(x.total) !== undefined ? { total: num(x.total) } : {}) };
   return null;
 }
 
@@ -295,8 +300,9 @@ function message(x) {
   return { id: str(x.id, 64), role: x.role, content: x.content.slice(0, 1000000), parts,
     status: ['complete', 'stopped', 'error'].includes(x.status) ? x.status : 'complete',
     runId: validRunId(x.runId) ? x.runId : null, durationMs: num(x.durationMs) ?? null, createdAt: str(x.createdAt, 40),
-    ...(['run_interrupted', 'model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit'].includes(x.code) ? { code: x.code } : {}),
+    ...(['run_interrupted', 'model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit', ...PROVIDER_CODES].includes(x.code) ? { code: x.code } : {}),
     ...(agentId(x.agentId) ? { agentId: x.agentId } : {}),
+    ...(typeof x.model === 'string' && x.model.startsWith('provider:') && x.model.length <= 160 && savedModel(x.model) ? { model: x.model } : {}),
     ...(record(x.changes) && num(x.changes.files) ? { changes: { files: num(x.changes.files), undone: x.changes.undone === true, ...(Number.isSafeInteger(x.changes.added) && x.changes.added >= 0 && Number.isSafeInteger(x.changes.removed) && x.changes.removed >= 0 ? { added: x.changes.added, removed: x.changes.removed } : {}) } } : record(x.changes) && x.changes.unavailable === true ? { changes: { files: 0, undone: false, unavailable: true } } : {}) };
 }
 
@@ -450,7 +456,7 @@ export function projectRunEvent(x) {
   return e && num(x.at) !== undefined ? { ...e, at: num(x.at) } : e;
 }
 /** Typed reasons a run may end with (CHAT-PRO-02 G: LM Studio not running). */
-const END_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit'];
+const END_CODES = ['model_unavailable', 'local_model_missing', 'lmstudio_not_running', 'subscription_org_blocked', 'usage_limit', ...PROVIDER_CODES];
 /** Notices a running turn may show (CHAT-BUILD-01); never part of the answer. */
 const NOTICE_CODES = ['rate_limited', 'claude_key_missing', 'local_model_slow', 'injection', 'summarized', 'plan_limit', 'images_not_seen', 'not_signed_in', 'run_stopped'];
 function projectEvent(x) {
@@ -507,7 +513,7 @@ export class RunEventParser {
             const raw = JSON.parse(this.data.join('\n'));
             this.data = []; this.size = 0;
             // CHAT-BUILD-01 stage 5: the live preview has no number; it never moves the resume point.
-            if (raw && raw.type === 'preview' && (raw.seq === undefined || raw.seq === 0)) { if (!this.ended) out.push({ seq: 0, type: 'preview', content: str(raw.content, RUN_FRAME_BYTES), ...(typeof raw.tool === 'string' ? { tool: raw.tool.slice(0, 128) } : {}), ...previewWork(raw) }); }
+            if (raw && raw.type === 'preview' && (raw.seq === undefined || raw.seq === 0)) { if (!this.ended) out.push({ seq: 0, type: 'preview', content: str(raw.content, RUN_FRAME_BYTES), ...(typeof raw.tool === 'string' ? { tool: raw.tool.slice(0, 128) } : {}), ...(Number.isSafeInteger(raw.waitSec) && raw.waitSec >= 0 && raw.waitSec <= 600 ? { waitSec: raw.waitSec } : {}), ...previewWork(raw) }); }
             const frame = raw && raw.type === 'preview' && (raw.seq === undefined || raw.seq === 0) ? undefined : projectRunEvent(raw);
             if (frame && frame.seq > this.last) {
               if (this.ended) throw Error('protocol');

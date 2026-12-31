@@ -85,7 +85,7 @@ function AskPanel({ask,text,apply,onClose}:{ask:AskAgent;text:string;apply:(valu
    <button type="button" aria-label={tr('files.closeAskAnAgent')} title="Close (Esc)" onClick={onClose}><UiIcon name="close" size={14}/></button></div>
   {error&&<p className="doc-ask-note" role="alert">{error}</p>}
   {proposal&&<div className="doc-ask-proposal">
-   <p className="doc-ask-head"><b>{trn('files.proposedChange', { length: proposal.hunks.length })}{proposal.hunks.length===1?'':'s'}</b>{open>0&&<><button type="button" onClick={()=>all(false)}>{tr('files.discard')}</button><button type="button" className="primary" onClick={()=>all(true)}>{tr('files.acceptAll')}</button></>}</p>
+   <p className="doc-ask-head"><b>{tr('files.proposedChange', { count: proposal.hunks.length })}</b>{open>0&&<><button type="button" onClick={()=>all(false)}>{tr('files.discard')}</button><button type="button" className="primary" onClick={()=>all(true)}>{tr('files.acceptAll')}</button></>}</p>
    <ul>{proposal.hunks.map((h,i)=><li key={i} data-state={proposal.state[i]}><span className="doc-ask-label">{hunkLabel(h)}</span>
     <span className="doc-ask-diff">{h.old.map((l,k)=><del key={'o'+k}>{l||' '}</del>)}{h.add.map((l,k)=><ins key={'a'+k}>{l||' '}</ins>)}</span>
     {proposal.state[i]==='open'?<span className="doc-ask-actions"><button type="button" onClick={()=>decide(i,false)}>{tr('files.discard')}</button><button type="button" onClick={()=>{const next=decide(i,true);if(next!==text)apply(next);}}>{tr('files.accept')}</button></span>

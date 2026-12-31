@@ -1,0 +1,12 @@
+export type CodingAppId = 'subscription:claude' | 'subscription:codex' | 'subscription:gemini';
+export type CodingAppEntry = Readonly<{ id: CodingAppId; tool: 'claude' | 'codex' | 'gemini'; name: string; sessions: boolean; fileNames: readonly string[] }>;
+export type ModelProviderEntry = Readonly<{ id: 'ollama' | 'lmstudio' | 'claude'; name: string; local: boolean; aliases: readonly string[]; prefix: string; agentDefault: boolean }>;
+export const codingApps: readonly CodingAppEntry[];
+export const modelProviders: readonly ModelProviderEntry[];
+export const keyServices: readonly Readonly<{ id: string; name: string }>[];
+export function codingAppChoice(model: string): { app: CodingAppEntry; base: string; variant: string | undefined } | undefined;
+export function codingAppOf(model: string): CodingAppEntry | undefined;
+export function isCodingAppModel(id: string): boolean;
+export function modelProvider(name: string): ModelProviderEntry | undefined;
+export function isLocalProvider(name: string): boolean;
+export function providerOfModel(model: string): ModelProviderEntry | undefined;
