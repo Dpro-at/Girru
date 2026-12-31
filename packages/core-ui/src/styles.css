@@ -5521,3 +5521,8 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-obs.dock{position:absolute;inset-block:42px auto;inset-inline:auto 0;margin:0;width:min(254px,75vw);max-height:calc(100% - 48px);padding:16px;z-index:5;border-radius:12px;box-shadow:0 6px 24px #0003}
 .genvr-page:has(.genvr-obs.dock[open]){position:relative}
 @media(min-width:1050px){.genvr-page:has(.genvr-obs.dock[open]) .genvr-stage{margin-inline-end:260px}}
+/* Keep the owner button in the host, aligned with the editor's reserved header slot. */
+.genvr-page:has(>.genvr-obs-trigger){position:relative}
+.genvr-page>.genvr-obs-trigger{position:absolute;top:11px;right:12px;z-index:4;max-width:164px;height:34px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;padding:0 10px;background:var(--ink,CanvasText);color:var(--surface,Canvas);border-radius:8px}
+.genvr-page>.genvr-obs-trigger svg{flex:none}
+.genvr-page>.genvr-obs.dock{inset-block-start:56px;max-height:calc(100% - 60px)}

@@ -401,6 +401,7 @@
   "obsVault": "Zuerst den Tresor entsperren.",
   "obsNoLoad": "OBS hat den Look nicht geladen. Browserquelle prüfen.",
   "obsCanvas": "OBS-Leinwand passend auf 1920 × 1080 oder 1080 × 1920 einstellen.",
+  "obsRevision": "Dieser Live-Entwurf wurde geändert. Prüfe die neue Version und bestätige sie erneut.",
   "obsSave": "Live zuerst speichern.",
   "obsFail": "Anfrage fehlgeschlagen. OBS-Verbindung prüfen.",
   "obsAir": "Auf Sendung",

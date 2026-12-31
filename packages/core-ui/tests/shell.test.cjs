@@ -141,7 +141,9 @@ test('source boundary: only injected session transport may network; no browser s
   assert.doesNotMatch(codeWithoutComments('/** A report never performs a fetch. */ const value=1;'), /\bfetch\b/);
   for (const actual of ['fetch(target)', 'const request = fetch;', 'const url = \"https://example.invalid\";']) assert.match(codeWithoutComments(actual), /\bfetch\b|https?:\/\//);
   for (const name of fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter(name => /\.(?:tsx?|c?js|css)$/.test(name) && fs.statSync(path.join(root, 'src', name)).isFile())) {
-    let source = fs.readFileSync(path.join(root, 'src', name), 'utf8');
+    // Inspect the executable source. load.cjs expands translated copy in string
+    // reads, so even the OBS menu label would be mistaken for a network API.
+    let source = fs.readFileSync(path.join(root, 'src', name)).toString('utf8');
     // Only a validated, non-sensitive theme preference may persist in browser storage.
     if (name === 'app-navigation.ts') source = source.replace("localStorage.getItem('dpro.theme')", 'undefined').replace("localStorage.setItem('dpro.theme', value)", 'undefined');
     // Only a validated, non-sensitive language preference (I18N-01) may persist too.

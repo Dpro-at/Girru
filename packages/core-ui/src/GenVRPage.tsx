@@ -47,7 +47,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  const draftLook=useRef<{id:string;prompt:string}|null>(null);
  const [obsId,setObsId]=useState('');
  const obsBridge=useRef<((action:string)=>unknown)|null>(null);
- const [liveTitle,setLiveTitle]=useState('');
+ const [liveEditing,setLiveEditing]=useState(false);
  const refreshLive=useCallback(async()=>{const {items}=await liveRequest(client,'GET');setLives(items.filter(row=>!row.template).map(liveRow))},[client]);
  const [projects,setProjects]=useState<Project[]>([]),[listing,setListing]=useState('loading'),[query,setQuery]=useState(''),[retry,setRetry]=useState(0);
  useEffect(()=>{if(active&&!channel)void refreshLive().catch(()=>setLives([]))},[active,channel,retry,refreshLive]);
@@ -115,8 +115,8 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
    say(tr(code==='live_capacity'?'genvr.liveCapacity':code==='live_size'?'genvr.liveSize':code==='live_409'?'genvr.liveConflict':'genvr.itCouldNotBeSaved'));
   }
  }
- function openLive(id?:string){setObsId(id||'');open();openingLive.current=id||true;setLiveTitle(lives.find(w=>w.id===id)?.title||tr('genvr.newLive'))}
- function open(id?:string,create?:CreateSpec,asLab=false,placeItem?:string){openingLive.current=undefined;setLiveTitle('');chatInfo.current={};createSpec.current=create;savedFile.current=undefined;openingLab.current=asLab;placing.current=id?placeItem:undefined;setFolderPath('');setConversation('');setTeam([]);selection.current=undefined;opening.current=id;place.current=null;opened.current='';shown.current={folder:'',answerer:''};setWorld(null);setAnswerer(null);setFolder('');setChatNote('');setNotice('');setStuck(false);leaveTo.current=null;setPhase('loading');setChannel(crypto.randomUUID());}
+ function openLive(id?:string){setObsId(id||'');open();openingLive.current=id||true;setLiveEditing(!!id)}
+ function open(id?:string,create?:CreateSpec,asLab=false,placeItem?:string){openingLive.current=undefined;setLiveEditing(false);chatInfo.current={};createSpec.current=create;savedFile.current=undefined;openingLab.current=asLab;placing.current=id?placeItem:undefined;setFolderPath('');setConversation('');setTeam([]);selection.current=undefined;opening.current=id;place.current=null;opened.current='';shown.current={folder:'',answerer:''};setWorld(null);setAnswerer(null);setFolder('');setChatNote('');setNotice('');setStuck(false);leaveTo.current=null;setPhase('loading');setChannel(crypto.randomUUID());}
  useEffect(()=>{
   if(!channel)return;let disposed=false;
   const send=(value:Record<string,unknown>)=>frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,...value},window.location.origin);sendRef.current=send;
@@ -159,7 +159,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
   };
   const receive=async(event:MessageEvent)=>{
    if(disposed||event.source!==frame.current?.contentWindow||event.origin!==window.location.origin||event.data?.type!=='dpro-genvr'||event.data.channel!==channel)return;
-   const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',locale:document.documentElement.lang,live:openingLive.current,theme:frame.current?.closest('.shell')?.getAttribute('data-theme'),projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(savedFile.current!==undefined?{importFile:savedFile.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
+   const data=event.data;if(data.operation==='ready'){let privateLibrary:string|undefined;if(client.getSnapshot().user?.role==='owner'){try{const t=await client.request({method:'POST',path:STUDIO_TICKET_PATH,body:{}} as never);if(t.status===200)privateLibrary=(t.body as {ticket:string}).ticket;}catch{/* library stays off */}}if(disposed)return;send({operation:'start',locale:document.documentElement.lang,live:openingLive.current,obsControl:owner||!!obsDemo,theme:frame.current?.closest('.shell')?.getAttribute('data-theme'),projectId:opening.current,storageNamespace:client.getSnapshot().user?.id,privateLibrary,chat:owner,...(createSpec.current?{create:createSpec.current}:{}),...(savedFile.current!==undefined?{importFile:savedFile.current}:{}),...(openingLab.current?{lab:true}:{}),...(placing.current?{placeItem:placing.current}:{})});return;}if(data.operation==='mounted'){setPhase('ready');setBeside(data.chatBeside===true);return;}
    if(openingLive.current&&data.operation==='live-old'){setPhase('live-old');return;}
    if(owner&&openingLive.current&&data.operation==='live-draft'){
     const v=data.value;
@@ -179,7 +179,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
     const v=data.value;
     if(typeof v?.name!=='string')return;
     const name=v.name.slice(0,80);
-    setLiveTitle(name);setObsId(v.saved===true?v.id:'');
+    setLiveEditing(true);setObsId(v.saved===true?v.id:'');
     if(owner&&v.saved===true&&typeof v.id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v.id)){
      const world={projectId:'live-'+v.id,name,tab:'live',look:String(v.kit),kind:'live'};
      if(place.current?.projectId!==world.projectId)setConversation('');
@@ -294,7 +294,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  const close=()=>{if(phase!=='ready'){drop();return;}setNotice('');setStuck(false);frame.current?.contentWindow?.postMessage({type:'dpro-genvr',channel,operation:'close'},window.location.origin);};
  const create=(spec:CreateSpec)=>{setCreating(null);open(undefined,spec);};
  const goPlace=(p:GenVRPlace)=>{setInsideId('');setCreating(null);if(channel&&p!=='lab'){leaveTo.current=p;close();return;}setGenvrPlace(p);if(p==='lab')open(lab?.id,undefined,true);};
- const studioTitle=(liveTitle||world?.name)??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??tr('genvr.studio');
+ const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??tr('genvr.studio');
  const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??tr('genvr.mainAgent')}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">{tr('genvr.noAgentYet')}</span>):null;
  const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length+lives.length,published:published.length}} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
@@ -303,7 +303,8 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  {toast&&createPortal(<Notice toast={toast} onUndo={()=>{toast.then?.();setToast(null);}} onDone={id=>setToast(t=>t?.id===id?null:t)}/>,document.querySelector('.shell')??document.body)}
  <input ref={modelFile} type="file" accept=".glb,.vrm,model/gltf-binary" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)addModel(f);}}/>
  <input ref={workFile} type="file" accept=".genvr-studio,.genvr-world,.json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void openFile(f);}}/>
- {channel?<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b>{(obsDemo||owner)&&openingLive.current&&phase==='ready'&&<LiveObs client={client} demo={obsDemo} id={obsId} key={channel} bridge={obsBridge} onScene={scene=>sendRef.current({operation:"demo-scene",scene})}/>}</header>:null}
+ {channel&&!openingLive.current&&<header className="genvr-toolbar genvr-toolbar-slim"><b>{studioTitle}</b></header>}
+ {channel&&(obsDemo||owner)&&openingLive.current&&liveEditing&&phase==='ready'&&<LiveObs client={client} demo={obsDemo} id={obsId} key={channel} bridge={obsBridge} onScene={scene=>sendRef.current({operation:"demo-scene",scene})}/>}
  {!openingLive.current&&mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
  {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}
  {!channel?<section className="genvr-library" aria-label="GenVR">
