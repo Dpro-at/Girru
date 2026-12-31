@@ -1,0 +1,42 @@
+/* Live wallpapers in GenVR › My work (boards Y1–Y6, X6–X8, L6). */
+.genvr-library:has(.genvr-work[data-inspector]) { flex:1; min-block-size:0; padding:0; overflow:hidden; container-type:inline-size; }
+.genvr-work-main { display:flex; flex-direction:column; gap:16px; min-inline-size:0; }
+.genvr-work[data-inspector] { display:grid; grid-template-columns:minmax(0,1fr) 332px; gap:0; block-size:100%; min-block-size:0; }
+.genvr-work[data-inspector] .genvr-work-main { overflow:auto; padding:16px 24px; }
+.app-shell .genvr-card[aria-pressed="true"] { background:var(--row-active); }
+.wp-choice { display:flex; } .wp-choice button { flex:1 0 auto; justify-content:center; min-block-size:28px; padding-inline:8px; white-space:nowrap; }
+.wp-problem { color:var(--danger); }
+.app-shell .wp-edit { display:flex; align-items:center; justify-content:center; gap:7px; inline-size:100%; min-block-size:32px; margin-block-end:10px; border-radius:8px; }
+.wp-get { min-block-size:min(560px,70vh); gap:10px; } .wp-get p { max-inline-size:410px; line-height:1.55; } .wp-get > div { display:flex; gap:8px; margin-block-start:12px; } .wp-get progress { inline-size:min(340px,80%); block-size:6px; margin-block:10px 2px; accent-color:var(--accent); }
+.wp-empty { block-size:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; text-align:center; color:var(--text-2); } .wp-empty h2 { margin:6px 0 0; font-size:18px; color:var(--text); } .wp-empty p { margin:0; max-inline-size:420px; }
+.wp-inspector { display:flex; flex-direction:column; min-block-size:0; border-inline-start:1px solid var(--border); background:var(--canvas); padding:14px 16px; }
+.wp-preview { position:relative; flex:none; aspect-ratio:16/9; border-radius:9px; overflow:hidden; background:#120c1d; } .wp-preview img { inline-size:100%; block-size:100%; object-fit:cover; }
+.app-shell .wp-preview .dk-icon { position:absolute; inset-block-start:8px; inset-inline-end:8px; background:#0f1014d9; color:#fff; }
+.wp-room { display:block; inline-size:100%; block-size:100%; border:0; background:#120c1d; pointer-events:none; }
+.wp-inspector header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-block-start:12px; } .wp-inspector h3 { margin:0; font-size:15px; } .wp-by { margin:2px 0 8px; }
+.wp-settings { flex:1; min-block-size:0; overflow:auto; margin-inline:-4px; padding-inline:4px; } .wp-settings h4 { margin:14px 0 4px; font-size:12px; font-weight:500; color:var(--text-2); } .wp-settings .wp-choice { margin-block:6px; }
+.wp-row { display:flex; align-items:center; gap:10px; min-block-size:33px; } .wp-row > svg { color:var(--text-2); flex:none; } .wp-row > span:not(.wp-pick) { flex:1; min-inline-size:0; } .wp-row small { display:block; color:var(--text-2); font-size:12px; line-height:1.3; }
+.app-shell .wp-pick-button { display:inline-flex; align-items:center; gap:6px; min-block-size:28px; padding:0 10px; border:0; border-radius:7px; background:color-mix(in srgb,var(--text) 7%,transparent); color:var(--text); }
+.wp-pick { position:relative; } .wp-pick [role="dialog"] { inset-inline-start:auto; inset-inline-end:0; inline-size:220px; }
+.wp-cities { display:grid; max-block-size:230px; overflow:auto; margin-block-start:6px; } .app-shell .wp-cities button { display:flex; align-items:center; gap:9px; min-block-size:30px; padding:0 8px; border:0; border-radius:6px; background:transparent; color:var(--text); text-align:start; justify-content:flex-start; } .app-shell .wp-cities button:hover { background:var(--row-hover); } .wp-cities p { margin:6px 8px; color:var(--text-2); }
+.wp-credit { margin:0 0 0 25px; font-size:11.5px; } .wp-credit a { color:var(--text-2); }
+.wp-inspector footer { display:flex; padding-block-start:12px; } .app-shell .wp-inspector footer button { flex:1; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-block-size:34px; border-radius:8px; }
+.wp-full { position:fixed; inset:0; z-index:90; background:#120c1d; } .wp-full[data-quiet] { cursor:none; }
+.wp-full > img { inline-size:100%; block-size:100%; object-fit:cover; }
+.wp-full-bar { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:44px 18px 18px; transition:opacity .4s; -webkit-app-region:no-drag; } .wp-full-bar > div:first-child { display:flex; gap:8px; } .wp-full-bar i { flex:1; } .wp-full[data-quiet] .wp-full-bar { opacity:0; }
+.app-shell .wp-full-bar > div:first-child button { display:inline-flex; align-items:center; gap:7px; min-block-size:34px; padding:0 14px; border:0; border-radius:8px; } .app-shell .wp-full-bar > div:first-child button:not(.primary) { background:#0f1014d9; color:#fff; }
+.wp-features { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px 8px; align-items:start; padding-block:4px 8px; }
+.app-shell .wp-features button { display:block; min-inline-size:0; padding:0; border:0; background:transparent; color:var(--text-2); text-align:center; }
+.wp-features button > span { position:relative; display:block; aspect-ratio:16/10; border-radius:7px; overflow:hidden; margin-block-end:4px; } .wp-features img { display:block; inline-size:100%; block-size:100%; object-fit:cover; }
+.wp-features em { position:absolute; inset:0; display:grid; place-items:center; background:#0c0d1166; color:#fff; }
+.wp-features b { display:block; font-size:12px; font-weight:500; line-height:1.25; } .app-shell .wp-features button:is(:hover,[aria-pressed="true"]) { color:var(--text); } .wp-features button[aria-pressed="true"] > span { outline:2px solid var(--accent); }
+.wp-features-row { display:flex; align-items:flex-start; overflow-x:auto; gap:6px; padding:12px; border-radius:14px; background:#0f0b17e0; } .app-shell .wp-features-row button { flex:1 0 80px; max-inline-size:150px; color:#d5d8e1; } .app-shell .wp-features-row button:is(:hover,[aria-pressed="true"]) { color:#fff; }
+.wp-note { display:flex; align-items:center; gap:10px; margin:4px 0; color:var(--text-2); }
+@media (prefers-reduced-motion:reduce) { .wp-full-bar { transition:none; } }
+@container (max-width:760px) { .wp-inspector { position:absolute; inset-block:0; inset-inline-end:0; inline-size:min(332px,92%); z-index:5; } .genvr-work[data-inspector] { grid-template-columns:minmax(0,1fr); } }
+[dir="rtl"] :is(.wp-choose-bar,.wp-get > div,.wp-full-bar > div:first-child,.genvr-new > .genvr-bar) > button:first-child svg { transform:scaleX(-1); }
+/* An English name stays on the side its line starts, also in a right-to-left window. */
+[dir="rtl"] .genvr-new .genvr-card > :is(b,small) { text-align:right; }
+
+/* New is the one blue button of My work. */
+.app-shell .wp-inspector footer .primary { background:var(--text); color:var(--canvas); }

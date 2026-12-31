@@ -19,6 +19,17 @@ test('matchStore finds apps and skills by name first and leaves out items only e
   assert.deepEqual(matchStore(items, ''), []);
 });
 
+test('matchStore leaves out an item that only shares everyday words with the need', () => {
+  const store = [
+    { id: 'girru:genvr-world-builder', kind: 'skill', name: 'Local GenVR space builder', summary: 'Build and verify local GenVR spaces through explicitly granted authoring tools', description: '', icon: null, state: 'included', category: 'creative' },
+    { id: 'girru:genvr', kind: 'app', name: 'GenVR', summary: '3D worlds for your agents.', description: 'Build a world in Girru', icon: null, state: 'installed', category: 'creative' },
+    { id: 'store:agent-connect', kind: 'app', name: 'Agent Connect', summary: 'Your messaging channels, added when you need them.', description: 'Connect Girru by adding a channel and answer in the existing chat', icon: null, state: 'available', category: 'messages' },
+  ];
+  const found = matchStore(store, 'GenVR world editor Inspect and edit the existing GenVR world in Girru by placing blocks and verifying their positions').map(x => x.id);
+  assert.deepEqual(found, ['girru:genvr-world-builder', 'girru:genvr']);
+  assert.equal(matchStore(store, 'a messaging channel for the agent')[0].id, 'store:agent-connect');
+});
+
 test('store_suggest shows cards in the chat, one line each, and asks the agent to stop', async () => {
   setStoreReader(async () => ({ items }));
   try {

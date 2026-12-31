@@ -18,6 +18,8 @@ import { tr } from './i18n';
 export type WorkKind = 'live' | 'game' | 'film' | 'series';
 export interface SpaceRow {live?:import("./genvr-live").LiveInfo;id: string; title: string; kind?: WorkKind; updatedAt?: string | null; film?: {look?: string | null; seconds?: number | null; episodes?: number | null}; agentCount?: number; /** The company's own building. */ company?: {floors: number}; style?: string | null; sizeTier?: string | null; view?: string | null; orientation?: string | null; devices?: string[]; lab?: boolean}
 export type GenVRPlace = 'spaces' | 'published' | 'market' | 'lab';
+/** What My work shows: everything, one kind of work, or the live wallpapers. */
+export type WorkFilter = 'all' | 'film' | 'series' | 'game' | 'live' | 'wallpaper';
 
 /** later: the package cannot make this look yet (its own create page shows it as coming). */
 // name/sub are getters: the words are read when shown, in the chosen language.
@@ -79,8 +81,10 @@ export const workCover = (w: SpaceRow) => w.company ? buildingRound : (w.kind ??
 export const workLook = (w: SpaceRow) => (w.kind ?? 'game') === 'game' ? styleName(w.style) : FILM_LOOKS.find(l => l[0] === w.film?.look)?.[2] ?? (w.style ? styleName(w.style) : tr('genvr.noLookYet'));
 
 /** The GenVR section's places in the app sidebar; inside a space, its settings sections instead. */
-export function GenVRSidebar({place, onPlace, counts, inside, section, onSection, onBack}: {
+export function GenVRSidebar({place, onPlace, counts, filter = 'all', kinds = [], onKind, inside, section, onSection, onBack}: {
   place: GenVRPlace; onPlace: (p: GenVRPlace) => void; counts: {spaces: number; published: number};
+  /** The kind of work My work shows; each kind has its own row. `kinds` = the ones this person can make. */
+  filter?: WorkFilter; kinds?: readonly Exclude<WorkFilter, 'all'>[]; onKind?: (kind: WorkFilter) => void;
   inside?: SpaceRow | null; section?: string; onSection?: (id: string) => void; onBack?: () => void;
 }) {
   if (inside) return <nav className="dk-sidebar genvr-places" aria-label={tr('genvr.spaceSettings', { title: String(inside.title) })}>
@@ -88,9 +92,11 @@ export function GenVRSidebar({place, onPlace, counts, inside, section, onSection
     <div className="genvr-inside-name"><Cover src={workCover(inside)} icon={KIND_ICON[inside.kind ?? 'game']} size={15}/><b>{inside.title}</b></div>
     {SECTIONS.filter(s => s.id !== 'blocks' || inside.style === 'voxel').map(s => <button key={s.id} type="button" className="nav-item dk-place" aria-current={section === s.id ? 'page' : undefined} onClick={() => onSection?.(s.id)}><Glyph d={s.icon} size={15}/><span className="dk-place-name">{s.name}</span></button>)}
   </nav>;
-  const row = (id: GenVRPlace, name: string, icon: UiIconName, count?: number) => <button type="button" className="nav-item dk-place" aria-current={place === id ? 'page' : undefined} onClick={() => onPlace(id)}><UiIcon name={icon} size={15}/><span className="dk-place-name">{name}</span>{count ? <span className="dk-count">{count}</span> : null}</button>;
+  const names = {film: tr('genvr.films'), series: tr('genvr.seriesMany'), game: tr('genvr.games'), live: tr('genvr.kindLive'), wallpaper: tr('wallpapers.liveWallpapers')};
+  const row = (id: GenVRPlace, name: string, icon: UiIconName, count?: number) => <button type="button" className="nav-item dk-place" aria-current={place === id && (id !== 'spaces' || filter === 'all') ? 'page' : undefined} onClick={() => id === 'spaces' && onKind ? onKind('all') : onPlace(id)}><UiIcon name={icon} size={15}/><span className="dk-place-name">{name}</span>{count ? <span className="dk-count">{count}</span> : null}</button>;
   return <nav className="dk-sidebar genvr-places" aria-label="GenVR">
     {row('spaces', tr('genvr.myWork'), 'folder', counts.spaces)}
+    {onKind && kinds.map(k => <button key={k} type="button" className="nav-item dk-place genvr-kind-row" aria-current={place === 'spaces' && filter === k ? 'page' : undefined} onClick={() => onKind(k)}><UiIcon name={k === 'wallpaper' ? 'image' : KIND_ICON[k]} size={14}/><span className="dk-place-name">{names[k]}</span></button>)}
     {row('published', tr('genvr.placeOnGenvr'), 'globe', counts.published)}
     {row('market', tr('genvr.placeMarket'), 'store')}
     {row('lab', tr('genvr.placeMotionLab'), 'flask')}

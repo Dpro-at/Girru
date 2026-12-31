@@ -57,6 +57,8 @@ const { allowedChatExport, chatExportRoute, chatExportResponse } = require('../s
 const { allowedChatSecrets, chatSecretsRoute, chatSecretsResponse } = require('../src/chat-secrets-contract.js');
 const { allowedTerminal, terminalPath, terminalRoute, terminalResponse, TerminalEventParser, TERMINAL_STREAM_MS } = require('../src/terminal-contract.js');
 const { allowedFooter, footerRoute, footerResponse } = require('../src/footer-contract.js');
+const { WALLPAPER_WORLDS_PATH, allowedWallpapers, wallpapersRoute, wallpapersResponse } = require('../src/wallpapers-contract.js');
+const { createLiveWallpapers } = require('./live-wallpapers.cjs');
 const { allowedNotice, noticeRoute, noticeResponse } = require('../src/notifications-contract.js');
 const { allowedMePrefs, mePrefsRoute, mePrefsResponse } = require('../src/me-prefs-contract.js');
 const { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } = require('../src/memory-helper-contract.js');
@@ -187,6 +189,7 @@ function allowed(method, target, body) {
   if (templatePath(target)) return allowedTemplates(method,target,body);
   if (skillLibraryPath(target)) return allowedSkillLibrary(method,target,body);
   if (footerRoute(target)) return allowedFooter(method, target, body);
+  if (wallpapersRoute(target)) return allowedWallpapers(method, target, body);
   if (noticeRoute(target)) return allowedNotice(method, target, body);
   if (mePrefsRoute(target)) return allowedMePrefs(method, target, body);
   if (memoryHelperRoute(target)) return allowedMemoryHelper(method, target, body);
@@ -308,6 +311,7 @@ function project(target, status, body) {
   if (cardRoute(target)) return agentCardResponse(target, status, body);
   if (terminalRoute(target)) return terminalResponse(target, status, body);
   if (footerRoute(target)) return footerResponse(status, body);
+  if (wallpapersRoute(target)) return wallpapersResponse(status, body);
   if (noticeRoute(target)) return noticeResponse(status, body, target);
   if (mePrefsRoute(target)) return mePrefsResponse(target, status, body);
   if (memoryHelperRoute(target)) return memoryHelperResponse(target, status, body);
@@ -450,6 +454,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
   let studioToken = null, genvrRetired = false;
   void studio.token().then(t => { if(!genvrRetired)studioToken = t; }, () => {});
   const serveGenVR = createGenVRAssets(packageRoot, () => studioToken, {runtime:genvrRuntime,dataDir:storeAppsDataDir});
+  const serveWallpapers = createLiveWallpapers({ dataDir: storeAppsDataDir });
   const assets = devUiPort === null ? readCurrent(packageRoot, channel) : null; // Pin validated bytes for this server lifetime.
   const devCsp = devUiPort === null ? null : HEADERS['Content-Security-Policy'].replace("connect-src 'self'", `connect-src 'self' ws://${HOST}:${devUiPort}`) + "; worker-src 'self' blob:";
   const server = http.createServer({ maxHeaderSize: 16384, requestTimeout: 10000, headersTimeout: 10000 }, async (req, res) => {
@@ -514,6 +519,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
       clearTimeout(timer);
       try { if (await studio.handle(req, res, studioPath)) return; } catch { return send(500); }
     }
+    if (await serveWallpapers(req, res, raw, send)) return;
     if (!raw.startsWith('/api/') && serveGenVR(req, res, requestPath(raw))) return;
     if (!raw.startsWith('/api/') && devUiPort !== null) {
       if (!['GET', 'HEAD'].includes(req.method)) return send(405);
@@ -596,7 +602,7 @@ function createApplicationServer({ healthCheck = null, browserController = null,
     const audio = req.method === 'POST' && raw === '/api/chat/transcribe';
     // Agent files are up to 1 MB of text; JSON escaping can double it.
     // KNOW-INDEX-01: a Knowledge PDF or a chat's PDF comes as base64 (10 MB of PDF).
-    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : raw===PLANNER_PART_PATH ? PLANNER_PART_LIMIT : plannerRoute(raw) ? 512_000 : (req.method === 'POST' && avatarRoute(raw)) ? AVATAR_BODY_LIMIT : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
+    const limit = raw===VOICE_LIBRARY_PATH ? 4_200_000 : raw===PLANNER_PART_PATH ? PLANNER_PART_LIMIT : plannerRoute(raw) ? 512_000 : (req.method === 'POST' && avatarRoute(raw)) ? AVATAR_BODY_LIMIT : (req.method === 'POST' && (/^\/api\/agents\/[^/?#]+\/library\/file$/.test(raw) || raw === '/api/memory/documents/read-pdf')) ? READ_PDF_BASE64 + 65536 : meetingsRoute(raw) ? 512 * 1024 : agentLibraryRoute(raw) ? 2_400_000 : notesRoute(raw) ? 4_300_000 : packRoute(raw) ? 2_100_000 : conversationPath(raw)?.kind === 'project-media' ? 44_739_244 + 8192 : raw===GENVR_RUNTIME ? 8192 : raw.startsWith(WALLPAPER_WORLDS_PATH+'/') ? 2_200_000 : genvrRoute(raw) ? GENVR_BYTES + 65536 : audio || (req.method === 'POST' && (/^\/api\/chat\/conversations\/[^/?#]+\/voice$/.test(raw) || raw === CHAT_VOICE_PATH)) ? AUDIO_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/images$/.test(raw) ? IMAGE_LIMIT : req.method === 'POST' && /^\/api\/chat\/conversations\/[^/?#]+\/runs$/.test(raw) ? RUN_LIMIT : raw === BROWSER_APP_PATH && req.method === 'POST' ? 1_200_000 : LIMIT;
     if (!Number.isSafeInteger(length) || length < 0 || length > limit) return send(413);
     if (req.headers['content-type'] && !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type'])) return send(415);
     try {
