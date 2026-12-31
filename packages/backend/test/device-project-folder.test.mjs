@@ -41,6 +41,7 @@ test('folder selection refuses relative paths, nonexistent paths, files, the dis
     const response = await call('folder-owner', {folder: invalid, confirmed: true});
     assert.equal(response.statusCode, 409, invalid);
     assert.doesNotMatch(response.body, /private fixture contents/);
+    if (parse(invalid).root) assert.equal(response.json().code, invalid.endsWith('missing') ? 'computer_project_folder_missing' : 'computer_project_folder_invalid', invalid);
   }
 });
 

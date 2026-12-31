@@ -14,6 +14,7 @@
  * goes through its own approvals as usual. Depth stops at 2, and at most
  * MAX_SESSIONS of one chat's family run at the same time.
  */
+import { isNewsRun } from '../../services/chat-news.js';
 import { randomUUID } from 'node:crypto';
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
 import { one, sql } from '../../repositories/sql-steps.js';
@@ -94,7 +95,7 @@ async function state(c: Conversation): Promise<{ state: 'working' | 'needs_you' 
   const run = chatRuns.activeFor(c.id);
   const waiting = (await sql().read(one<{ n: number }>("SELECT COUNT(*) AS n FROM tool_approvals WHERE session_id = ? AND status = 'pending'", c.id)).catch(() => undefined))?.n ?? 0;
   const msgs = await listConversationMessages(c.id);
-  const reply = [...msgs].reverse().find(m => m.role === 'assistant');
+  const reply = [...msgs].reverse().find(m => m.role === 'assistant' && !isNewsRun(m.runId));
   const last = (reply?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (run) return { state: waiting ? 'needs_you' : 'working', last, progress: runProgress(run) };
   if (waiting) return { state: 'needs_you', last, at: reply?.createdAt };

@@ -55,7 +55,7 @@
   "install": "Installieren",
   "hideModels": "Modelle ausblenden",
   "chooseModel": "Modell auswählen",
-  "transferNote": "Bestätigen Sie auf „{computer}“ unter „Computer“ die Übertragung. Öffnen Sie dann auf diesem Gerät „Computer“ und wählen Sie „Alle übernehmen“.",
+  "transferNote": "Bestätigen Sie auf „{computer}“ unter „Computer“ die Übertragung. Lassen Sie Girru dort geöffnet; Ihre Einrichtung kommt dann von selbst herüber.",
   "continue": "Fortfahren",
   "ollamaOptional": "Lokales Modell · optional",
   "checkNow": "Jetzt prüfen",
