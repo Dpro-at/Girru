@@ -21,9 +21,10 @@ test('live wallpaper tool opens a step of a world',async()=>{
  for(const bad of [{operation:'step',id:world},{operation:'step',id:world,step:'paint'},{operation:'step',id:'../x',step:'plan'},{operation:'read',step:'plan'}])assert.equal(await run(bad),true);
  assert.equal(calls.length,1);
 });
-test('the preview is switched by its own operation, and only a Mac has the tool',async()=>{
+test('an agent can switch the preview off, never on, and only a Mac has the tool',async()=>{
  const calls=[],backend={async request(...a){calls.push(a);return {};}},run=async input=>(await callTool('live_wallpaper',input,{backend})).isError===true;
- assert.equal(await run({operation:'preview',enabled:true}),false);assert.deepEqual(calls,[['PUT','/api/wallpapers',{enabled:true}]]);
+ assert.match((await callTool('live_wallpaper',{operation:'preview',enabled:true},{backend})).content[0].text,/Only the owner can switch/);assert.deepEqual(calls,[]);
+ assert.equal(await run({operation:'preview',enabled:false}),false);assert.deepEqual(calls,[['PUT','/api/wallpapers',{enabled:false}]]);
  for(const bad of [{operation:'preview'},{operation:'preview',enabled:'yes'},{operation:'read',enabled:true}])assert.equal(await run(bad),true);
  delete process.env.GIRRU_LIVE_WALLPAPERS;assert.deepEqual(['darwin','win32','linux'].map(p=>toolHere('live_wallpaper',p)),[true,false,false]);assert.equal(toolHere('chats','linux'),true);
  process.env.GIRRU_LIVE_WALLPAPERS='off';assert.equal(await run({operation:'read'}),true);process.env.GIRRU_LIVE_WALLPAPERS='on';assert.equal(calls.length,1);

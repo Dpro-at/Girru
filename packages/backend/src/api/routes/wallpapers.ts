@@ -93,6 +93,8 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     if (('on' in body && body.on !== null && !(typeof body.on === 'string' && ID.test(body.on))) || ('id' in body && !(typeof body.id === 'string' && ID.test(body.id) && settingsOk(body.settings)))) return invalid();
     if (typeof body.enabled === 'boolean') {
       if (!wallpapersHere()) return reply.code(404).send({ code: 'not_here' });
+      // Switching on is the owner's own step in the app; the MCP server marks its calls, and an agent may only switch off.
+      if (body.enabled && request.headers['x-girru-memory-reader'] !== undefined) return reply.code(403).send({ code: 'owner_only' });
       // Off also takes the running one from the desktop; worlds and settings stay.
       const { enabled: _was, ...rest } = saved(await getPref(user, 'wallpapers')), next: State = body.enabled ? { enabled: true, ...rest } : { ...rest, on: null };
       await setPref(user, 'wallpapers', next);

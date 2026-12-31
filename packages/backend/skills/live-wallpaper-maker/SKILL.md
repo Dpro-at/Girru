@@ -14,7 +14,7 @@ metadata:
 
 A live wallpaper is a GenVR world that runs on the desktop, behind the windows. On the desktop the person only watches it; it never shows on a page of Girru.
 
-**This is a preview, only in the Girru app for Mac, and off until the person switches it on** in Girru › Settings › General › Live wallpapers. While it is off, say where the switch is. Switch it on yourself (`live_wallpaper` `preview`, `enabled` true) only when they ask you to.
+**This is a preview, only in the Girru app for Mac, and off until the person switches it on** in Girru › Settings › General › Live wallpapers. You cannot switch it on: while it is off, say where the switch is and wait. `live_wallpaper` `preview` with `enabled` false switches it off, only when they ask.
 
 It is made in GenVR like every other world: **GenVR › My work › New › Live wallpaper**. The person chooses **A room** or **A whole world**. A whole world starts empty. A room is an empty world with one white square room in its middle: three walls 3 metres high, a window in the back one and a ceiling, open to the front, and nothing else. The person decides what goes into it, so never furnish it unasked, and keep the front open: the desktop looks in from there.
 

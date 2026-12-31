@@ -11,7 +11,7 @@ A live wallpaper is a world you build in GenVR that moves on your desktop, behin
 
 Switch it off in the same place. The desktop goes back to your usual picture at once. Your worlds and their settings stay in GenVR.
 
-Only the owner of this Girru can switch it on and use it.
+Only the owner of this Girru can switch it on and use it. When you sign out, or another person signs in, your world leaves the desktop. It comes back when you sign in again.
 
 ## Make one
 
@@ -50,7 +50,7 @@ In the Studio they are in the tab **Live wallpaper**, after Lab.
 
 ## With an agent
 
-An agent in your own chat can do the same with the tool `live_wallpaper`: `read`, `preview` (on or off), `create`, `make`, `use_world`, `use`, `set`, `step` and `stop`. While the preview is off, every change is refused with the reason. On Windows and Linux the tool is not offered.
+An agent in your own chat can do the same with the tool `live_wallpaper`: `read`, `preview` (off only), `create`, `make`, `use_world`, `use`, `set`, `step` and `stop`. An agent can never switch the preview on: only you can, in Settings. While it is off, every change is refused with the reason. On Windows and Linux the tool is not offered.
 
 ## Not in this preview
 
