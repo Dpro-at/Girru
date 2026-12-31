@@ -13,9 +13,10 @@ export const command=z.discriminatedUnion('action',[
  z.strictObject({action:z.literal('agent_show'),id:z.string().uuid(),screens:z.array(z.string().uuid()).min(1).max(2)}),
  z.strictObject({action:z.literal('agent_scene'),id:z.string().uuid(),scene:z.enum(['Starting','Live','Guest','Break','Ending'])}),
  z.strictObject({action:z.literal('scene'),scene:z.enum(scenes)}),
- z.strictObject({action:z.literal('confirm'),intent:z.enum(['start','end','remove'])}),
- z.strictObject({action:z.literal('execute'),intent:z.enum(['start','end','remove']),confirmation:z.string().uuid()}),
- z.strictObject({action:z.literal('operator'),button:z.enum(['mute','unmute','record','stop_record','cover','sound_on','sound_off'])})
+ z.strictObject({action:z.literal('confirm'),intent:z.enum(['start','end','remove','record'])}),
+ z.strictObject({action:z.literal('execute'),intent:z.enum(['start','end','remove','record']),confirmation:z.string().uuid()}),
+ z.strictObject({action:z.literal('operator'),button:z.enum(['mute','unmute','record','stop_record','cover','sound_on','sound_off'])}),
+ z.strictObject({action:z.literal('other'),id:z.string().uuid(),on:z.boolean()})
 ]);
 export type Command=z.infer<typeof command>;
 export type Host={
@@ -28,7 +29,10 @@ export type Host={
  work:(id:string,revision:number)=>Promise<Work>;
  pages:typeof makePages;
  displays?:()=>Promise<{name:string;uuid:string}[]>;
+ platform?:string;
 };
+/** A sound set in OBS's own audio settings: it plays in every scene, also outside Girru's. */
+type Everywhere={uuid:string;name:string;mic:boolean;desktop:boolean;on:boolean};
 type Input={inputUuid:string;inputName:string;inputKind:string};
 export class LiveControl {
  private state='closed';
@@ -48,8 +52,9 @@ export class LiveControl {
  /** The computer's sound: Girru's own source, or the one OBS already has for all scenes. */
  private sound='';
  private soundOn=false;
- /** Sound OBS mixes into every scene was on when the cover came; it returns with the uncovering. */
- private hushed=false;
+ private everywhere:Everywhere[]=[];
+ /** Sounds OBS mixes into every scene that were on when the cover came; they return with the uncovering. */
+ private hushed:string[]=[];
  /** A start that was given up. OBS cannot cancel while it is still connecting, so a late one is ended at once. */
  private refused=0;
  private current='';
@@ -72,6 +77,7 @@ export class LiveControl {
    if(type==='RecordStateChanged'&&d.outputActive&&!this.recording&&!this.onAir)this.resetClock(Date.now());
    if(type==='RecordStateChanged')this.recording=d.outputActive===true;
    if(type==='CurrentProgramSceneChanged')this.current=this.book.find(e=>e.sceneUuid===d.sceneUuid)?.kind||'';
+   if(type==='InputMuteStateChanged')for(const e of this.everywhere)if(e.uuid===d.inputUuid)e.on=d.inputMuted===false;
    if(type==='InputMuteStateChanged'&&this.sound&&d.inputUuid===this.sound)this.soundOn=d.inputMuted===false;
    if(type==='InputMuteStateChanged'&&this.sources.mic&&d.inputUuid===this.sources.mic)this.muted=d.inputMuted===true;
   });
@@ -85,8 +91,31 @@ export class LiveControl {
  /** What is known now, without touching OBS. */
  now(){
   const found=this.devices.list(),names=(type:string)=>found.filter(d=>d.type===type).map(d=>d.name);
-  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,mic:!!this.sources.mic,screens:(this.sources.screens??[]).map((uuid,i)=>({name:this.label(uuid,i+1),shown:!!this.sources.shown?.includes(uuid)})),...(this.sound?{sound:this.soundOn}:{}),
+  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,mic:!!this.sources.mic,screens:(this.sources.screens??[]).map((uuid,i)=>({name:this.label(uuid,i+1),shown:!!this.sources.shown?.includes(uuid)})),...(this.sound?{sound:this.soundOn}:{}),others:this.others().filter(e=>e.on).length,
    ...(this.devices.ready?{devices:{screens:names('display'),cameras:names('camera'),microphones:names('mic')}}:{})};
+ }
+ /** Sounds of OBS itself that no other switch of Girru shows. */
+ private others(){return this.everywhere.filter(e=>e.uuid!==this.sound&&e.uuid!==this.sources.mic)}
+ private async listen(){
+  const {peer}=this.host,names=await peer.call('GetSpecialInputs') as Record<string,string|null>;
+  const special=Object.entries(names).filter((e):e is [string,string]=>typeof e[1]==='string'&&!!e[1]);
+  if(!special.length){this.everywhere=[];return}
+  const inputs=(await peer.call('GetInputList')).inputs as Input[],found:Everywhere[]=[];
+  for(const [key,name] of special){
+   const uuid=inputs.find(i=>i.inputName===name)?.inputUuid;
+   if(uuid)found.push({uuid,name:name.slice(0,120),mic:key.startsWith('mic'),desktop:key==='desktop1',on:(await peer.call('GetInputMute',{inputUuid:uuid})).inputMuted!==true});
+  }
+  this.everywhere=found;
+ }
+ private async mute(uuid:string,off:boolean){
+  await this.host.peer.call('SetInputMute',{inputUuid:uuid,inputMuted:off});
+  for(const e of this.everywhere)if(e.uuid===uuid)e.on=!off;
+  if(uuid===this.sound)this.soundOn=!off;
+  if(uuid===this.sources.mic)this.muted=off;
+ }
+ private async hush(){
+  const done=await Promise.allSettled(this.everywhere.filter(e=>e.on).map(async e=>{await this.mute(e.uuid,true);if(!this.hushed.includes(e.uuid))this.hushed.push(e.uuid)}));
+  if(done.some(d=>d.status==='rejected'))throw Error('sound_not_covered');
  }
  /** When the stream or the recording began; the page counts from here. */
  private since(){return this.onAir||this.recording?{since:this.startedAt}:{}}
@@ -97,7 +126,7 @@ export class LiveControl {
   // Own OBS sources first, then the computer's devices. A chosen device shows as the device, not as Girru's source.
   const own=(uuid:string)=>this.devices.chosen(uuid)??uuid,{camera,mic,screens=[],shown=[]}=this.sources;
   const chosen={...(camera?{camera:own(camera)}:{}),...(mic?{mic:own(mic)}:{}),screens:screens.map(own),shown:shown.map(own)};
-  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,...this.since(),
+  return {state:this.state,...((this.host.platform??process.platform)==='darwin'?{}:{preview:true}),others:this.others().map(e=>({id:e.uuid,name:e.name,mic:e.mic,on:e.on})),applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,...this.since(),
    ...(vault?{vault:vault.state,saved:!!this.held||vault.kept}:{}),
    selected:chosen,...(this.sound?{sound:this.soundOn}:{}),looking:this.state==='connected'&&!this.devices.ready,
    sources:[...this.inputs.map(i=>({id:i.inputUuid,name:i.inputName.slice(0,120),slot:this.slot(i)})),...this.devices.list()]};
@@ -112,23 +141,18 @@ export class LiveControl {
  private async scene(kind:string){
   const sceneUuid=this.book.find(e=>!e.retired&&e.kind===kind)?.sceneUuid;
   if(!sceneUuid||!this.applied)throw Error('apply_first');
-  const {peer}=this.host,cover=kind==='Privacy',everywhere=!!this.sound&&!this.sources.sound;
+  const {peer}=this.host;
+  if(kind!=='Privacy'){await peer.call('SetCurrentProgramScene',{sceneUuid});await this.unhush();return}
   // The cover scene has no sound of Girru's, but a sound OBS mixes into every scene would go on behind it.
-  let failed:unknown;
-  if(cover&&everywhere&&(this.soundOn||!this.hushed))try{
-   if((await peer.call('GetInputMute',{inputUuid:this.sound})).inputMuted!==true){
-    await peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:true});
-    this.hushed=true;this.soundOn=false;
-   }
-  }catch(error){failed=error}
+  // The known ones go quiet first without holding back the picture; then OBS is asked again for all of them.
+  const quiet=this.hush().catch(()=>{});
   await peer.call('SetCurrentProgramScene',{sceneUuid});
-  if(failed)throw Error('sound_not_covered');
-  if(!cover)await this.unhush();
+  await quiet;
+  try{await this.listen();await this.hush()}catch{throw Error('sound_not_covered')}
  }
  private async unhush(){
-  if(!this.hushed||!this.sound)return;
-  await this.host.peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:false});
-  this.hushed=false;this.soundOn=true;
+  const back=this.hushed;this.hushed=[];
+  for(const uuid of back)await this.mute(uuid,false).catch(()=>{/* taken out of OBS meanwhile */});
  }
  /** The chosen screens behind the ids the page knows. */
  private async show(ids:string[]){
@@ -193,7 +217,8 @@ export class LiveControl {
      const duration=this.onAir?stream.outputDuration:this.recording?record.outputDuration:null;
      if(Number.isFinite(duration))this.resetClock(Date.now()-duration);
      if(this.sources.mic)this.muted=(await peer.call('GetInputMute',{inputUuid:this.sources.mic})).inputMuted===true;
-     if(this.sound)try{this.soundOn=(await peer.call('GetInputMute',{inputUuid:this.sound})).inputMuted===false}catch{this.sound='';this.soundOn=false;this.hushed=false}
+     if(this.sound)try{this.soundOn=(await peer.call('GetInputMute',{inputUuid:this.sound})).inputMuted===false}catch{this.sound='';this.soundOn=false}
+     await this.listen();
      this.state='connected';
     }catch(error){peer.close();throw error}
     return this.status();
@@ -232,8 +257,8 @@ export class LiveControl {
       sources.screen=sources.shown[0];
      }
      // OBS on Windows and Linux often mixes the computer's sound into every scene already: then that one is switched, never doubled.
-     const names=await peer.call('GetSpecialInputs').catch(()=>({})),all=names.desktop1?(await peer.call('GetInputList')).inputs as Input[]:[];
-     sound=all.find(i=>i.inputName===names.desktop1)?.inputUuid??'';
+     await this.listen();
+     sound=this.everywhere.find(e=>e.desktop)?.uuid??'';
      if(!sound){sound=await this.devices.sound().catch(()=>'');if(sound)sources.sound=sound}
      if(sound)soundOn=(await peer.call('GetInputMute',{inputUuid:sound})).inputMuted===false;
     }
@@ -263,17 +288,30 @@ export class LiveControl {
     }else if(c.button==='sound_on'||c.button==='sound_off'){
      if(!this.sound)throw Error('source_missing');
      if(this.current==='Privacy')throw Error('choose_scene');
-     await peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:c.button==='sound_off'});
-     this.soundOn=c.button==='sound_on';
+     await this.mute(this.sound,c.button==='sound_off');
     }else{
      if(!this.sources.mic)throw Error('source_missing');
-     await peer.call('SetInputMute',{inputUuid:this.sources.mic,inputMuted:c.button==='mute'});
+     if(c.button==='unmute'&&this.current==='Privacy')throw Error('choose_scene');
+     await this.mute(this.sources.mic,c.button==='mute');
+     // Mute means nobody hears him: a microphone OBS mixes in by itself goes quiet too. Opening opens only the chosen one.
+     if(c.button==='mute'){
+      await this.listen();
+      for(const e of this.others())if(e.mic&&e.on)await this.mute(e.uuid,true);
+      // Muted behind the cover stays muted after it.
+      this.hushed=this.hushed.filter(uuid=>uuid!==this.sources.mic&&!this.everywhere.some(e=>e.uuid===uuid&&e.mic));
+     }
     }
+   }else if(c.action==='other'){
+    if(!this.others().some(e=>e.uuid===c.id))throw Error('source_missing');
+    if(c.on&&this.current==='Privacy')throw Error('choose_scene');
+    await this.mute(c.id,!c.on);
    }else if(c.action==='confirm'){
     if(c.intent==='start'&&(!this.current||this.onAir||this.current==='Privacy'))throw Error('choose_scene');
     if(c.intent!=='end'&&!this.applied)throw Error('apply_first');
+    if(c.intent==='record'&&this.recording)throw Error('output_active');
+    if(c.intent==='start'||c.intent==='record')await this.listen();
     const id=randomUUID();
-    this.confirmation={intent:c.intent,id,until:Date.now()+15000,version:this.applied,scene:this.current};
+    this.confirmation={intent:c.intent,id,until:Date.now()+120000,version:this.applied,scene:this.current};
     return {...this.status(),confirmation:id};
    }else if(c.action==='execute'){
     const check=this.confirmation;this.confirmation=undefined;
@@ -287,8 +325,9 @@ export class LiveControl {
      }
      await this.unhush().catch(()=>{});
      for(const p of this.pages.values())p.close();
-     this.pages.clear();this.applied='';this.current='';this.sources={};this.sound='';this.soundOn=false;this.hushed=false;this.devices.removed();
-    }else{
+     this.pages.clear();this.applied='';this.current='';this.sources={};this.sound='';this.soundOn=false;this.devices.removed();
+    }else if(c.intent==='record')await peer.call('StartRecord');
+    else{
      if(c.intent==='start'&&(!this.current||this.onAir))throw Error('choose_scene');
      if(c.intent==='start')await this.started();else await peer.call('StopStream');
     }

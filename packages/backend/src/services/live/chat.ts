@@ -11,7 +11,7 @@ import { platforms } from './schema.js';
 export const LIVE_SKILL = 'genvr-live-maker';
 const LIVE_PLACE = /^live-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
 
-export interface ObsNow { state: string; applied: string; scene: string; recording: boolean; onAir: boolean; muted: boolean; mic?: boolean; sound?: boolean; screens?: { name: string; shown: boolean }[]; devices?: { screens: string[]; cameras: string[]; microphones: string[] } }
+export interface ObsNow { state: string; applied: string; scene: string; recording: boolean; onAir: boolean; muted: boolean; mic?: boolean; sound?: boolean; others?: number; screens?: { name: string; shown: boolean }[]; devices?: { screens: string[]; cameras: string[]; microphones: string[] } }
 let readObs: (owner: string) => ObsNow | null = () => null;
 /** The OBS route tells this file how to read the state it already holds; reading never connects. */
 export function obsReader(read: typeof readObs) { readObs = read; }
@@ -34,7 +34,7 @@ function obsLine(id: string, now: ObsNow | null): string {
     return `OBS: not connected to Girru${now && why[now.state] ? ` (${why[now.state]})` : ''}. The owner connects it with Connect OBS in the Studio.`;
   }
   const mine = now.applied.startsWith(`${id}@`);
-  const inside = mine ? `, microphone ${now.mic === false ? 'not chosen' : now.muted ? 'closed' : 'open'}${now.sound === undefined ? '' : `, computer sound ${now.sound ? 'on' : 'off'}`}` : '';
+  const inside = mine ? `, microphone ${now.mic === false ? 'not chosen' : now.muted ? 'closed' : 'open'}${now.sound === undefined ? '' : `, computer sound ${now.sound ? 'on' : 'off'}`}${now.others ? `, and ${now.others} other sound${now.others > 1 ? 's' : ''} set in OBS itself ${now.others > 1 ? 'are' : 'is'} heard in every scene` : ''}` : '';
   return `OBS: connected. This Live is ${mine ? `in OBS${now.scene ? `, scene ${now.scene}` : ''}` : 'not in OBS yet'}. ${now.onAir ? 'It is ON AIR now' : 'Not on air'}, ${now.recording ? 'recording' : 'not recording'}${inside}.${mine ? shownLine(now) : ''}`;
 }
 
