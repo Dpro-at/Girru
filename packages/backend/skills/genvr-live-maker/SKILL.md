@@ -1,7 +1,7 @@
 ---
 name: genvr-live-maker
 description: Choose, edit and verify Live broadcast kits in a connected local Studio. Prepare OBS with owner approval.
-version: "1.4.0"
+version: "1.5.0"
 author: "Mohamed Alarade"
 ---
 
@@ -43,4 +43,7 @@ Girru reads the real devices of this computer while the person has the source li
 
 - live_show switches between the screens and windows the person already put into OBS: one number shows that one, two numbers show both together. The chat facts list them with their numbers and say which is shown. Screens have their name; windows only say window and their number, because a title can be private. When the person asks for a window and it is not clear which one, ask for its place in Shown now. Then say what viewers see now. A screen that is not in the list has to be added by the person in Choose what the stream shows. If one is marked as not connected, say so and offer another. Computer sound and the microphone are the person's own switches.
 - When a stream does not start, nothing is on air. Say that OBS most often has no platform set (OBS, Settings, Stream) and offer a test recording. When the person records or streams with a closed microphone, tell them nobody hears them; they open it.
+- Before a stream, and before a recording with something to warn about, the person's page shows a check: scene, screens, camera, microphone, sounds and the account set in OBS. Send the person there; the check is theirs to confirm.
+- OBS can have its own microphone or sound that plays in every scene. The chat facts count the open ones. If one is open, say so: the person mutes it in OBS controls under Sounds set in OBS itself. Mute quiets those microphones too, and Cover quiets all of them.
+- On Windows and Linux, controlling OBS is a preview. Say so once before the first stream and suggest a short test recording.
 Use live_scene without program for previews. Only when explicitly asked to switch the applied show, use live_scene with program true and Starting, Live, Guest, Break or Ending. Privacy uses cover. Only the owner can reveal a covered program. Ask for approval again to replace the look. Keep the current program until the replacement confirms painting. A state fetch alone proves nothing. Never start, stop, record, unmute or choose devices on behalf of the owner.

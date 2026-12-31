@@ -104,7 +104,7 @@ test('Linux on X11 lists screens from 0, windows, cameras and microphones; Wayla
 });
 test('the page gate lets the device list through',async()=>{
  const {allowedGenVR,genvrResponse}=await import('../../core-ui/src/genvr-contract.js').then(m=>m.default??m);const route='/api/genvr/obs';
- assert.equal(allowedGenVR('POST',route,{action:'status',choosing:true}),true);assert.equal(allowedGenVR('POST',route,{action:'status',choosing:1}),false);
+ assert.equal(allowedGenVR('POST',route,{action:'status',choosing:true}),true);assert.equal(allowedGenVR('POST',route,{action:'status',choosing:1}),false);assert.equal(allowedGenVR('POST',route,{action:'other',id:randomUUID(),on:true}),true);assert.equal(allowedGenVR('POST',route,{action:'other',id:'x',on:true}),false);
  const id=randomUUID(),out=genvrResponse(route,200,{state:'connected',looking:true,sources:[{id,name:'A',slot:'screen',type:'display',x:1},{id,name:'B',slot:'screen',type:'other'}]});
  assert.equal(out.looking,true);assert.deepEqual(out.sources,[{id,name:'A',slot:'screen',type:'display'},{id,name:'B',slot:'screen'}]);
 });
@@ -144,4 +144,21 @@ test('a stream that does not start is said so and stopped, never shown as on air
  const stops=()=>peer.requests.filter(m=>m==='StopStream').length,n=stops();peer.emit('status','StreamStateChanged',{outputActive:true});assert.equal(stops(),n+1,'a late one is ended');peer.emit('status','StreamStateChanged',{outputActive:false,outputState:'OBS_WEBSOCKET_OUTPUT_STOPPED'});
  const plain=peer.call.bind(peer);peer.call=async(m,d)=>{if(m==='GetStreamStatus')throw Error('lost');return plain(m,d)};await assert.rejects(start(),/stream_unsure/);peer.call=plain;
  peer.live=true;const on=await start();assert.equal(on.onAir,true);assert.ok(Number.isInteger(on.since));c.close();
+});
+test('microphones OBS mixes into every scene are named, muted with Mute, silent under the cover and never opened by it',async()=>{
+ const peer=new Fresh(),[desk,own,second]=[randomUUID(),randomUUID(),randomUUID()],call=peer.call.bind(peer);let refuse='';
+ peer.call=async(m,d)=>{if(m==='SetInputMute'&&d.inputUuid===refuse)throw Error('no');return m==='GetSpecialInputs'?{desktop1:'Desktop Audio',desktop2:null,mic1:'Mic/Aux',mic2:'Desk mic'}:m==='GetInputList'?{inputs:[[desk,'Desktop Audio'],[own,'Mic/Aux'],[second,'Desk mic']].map(([inputUuid,inputName])=>({inputUuid,inputName,inputKind:'wasapi_input_capture'}))}:call(m,d)};
+ const {c}=make(peer);await c.run({action:'connect'});let r=await c.run({action:'apply',id:randomUUID(),revision:1,mic:own});await c.run({action:'scene',scene:'Live'});
+ assert.deepEqual(r.others,[{id:second,name:'Desk mic',mic:true,on:true}],'the chosen one and the computer sound have their own switch');assert.equal(c.now().others,1);assert.ok(!JSON.stringify(c.now()).includes('Desk mic'));
+ r=await c.run({action:'operator',button:'cover'});assert.deepEqual([desk,own,second].map(u=>peer.muted.get(u)),[true,true,true]);assert.equal(r.muted,true);
+ await assert.rejects(c.run({action:'operator',button:'unmute'}),/choose_scene/);await assert.rejects(c.run({action:'other',id:second,on:true}),/choose_scene/);
+ r=await c.run({action:'scene',scene:'Live'});assert.deepEqual([desk,own,second].map(u=>peer.muted.get(u)),[false,false,false]);
+ await c.run({action:'operator',button:'cover'});await c.run({action:'operator',button:'mute'});r=await c.run({action:'scene',scene:'Live'});assert.deepEqual([desk,own,second].map(u=>peer.muted.get(u)),[false,true,true],'muted behind the cover stays muted');
+ r=await c.run({action:'other',id:second,on:true});assert.equal(r.others[0].on,true);assert.equal((await c.run({action:'operator',button:'mute'})).others[0].on,false);await assert.rejects(c.run({action:'other',id:desk,on:true}),/source_missing/);
+ peer.muted.set(second,false);r=await c.run({action:'confirm',intent:'record'});assert.equal(r.others[0].on,true,'read again for the check');
+ r=await c.run({action:'execute',intent:'record',confirmation:r.confirmation});assert.equal(r.recording,true);await assert.rejects(c.run({action:'confirm',intent:'record'}),/output_active/);
+ refuse=second;await assert.rejects(c.run({action:'operator',button:'cover'}),/sound_not_covered/);assert.equal(c.now().scene,'Privacy','the picture is covered all the same');c.close();
+});
+test('controlling OBS is marked as a preview outside the Mac',async()=>{
+ for(const platform of ['win32','linux','darwin']){const c=new LiveControl({peer:new Fresh(),platform,read:()=>'x',save(){}});assert.equal((await c.run({action:'status'})).preview,platform==='darwin'?undefined:true);c.close()}
 });
