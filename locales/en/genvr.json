@@ -399,7 +399,7 @@
   "obsLost": "Simulate lost link",
   "obsRemove": "Remove simulated scenes",
   "livePrompt": "Make a Live look for “{game}” from {look} with {ink}. Keep the chosen background and platforms. Show me the preview.",
-  "obsVault": "Unlock the Vault first.",
+  "obsVault": "The password is not saved because the Vault is locked. Unlock the Vault to keep it for next time.",
   "obsNoLoad": "OBS did not load the look. Check its browser source and try again.",
   "obsCanvas": "Set the OBS canvas to 1920 × 1080 or 1080 × 1920 to match the look.",
   "obsRevision": "This Live changed. Review the updated version and approve again.",

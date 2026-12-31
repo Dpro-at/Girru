@@ -13,6 +13,7 @@ import { appUnavailableText, stripLeadingTags } from '../../services/chat-reply-
 import { getTranslator } from '../../i18n/index.js';
 import { RESERVED_AGENT_ID } from '../../repositories/agents-config.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
+import { liveNote } from '../../services/live/chat.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
 import { existingWorkFolderFor, workFolderFor } from '../../services/task-worktree.js';
 import { overlapsRunningApp } from '../../config/backend-root.js';
@@ -406,6 +407,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     if (out.approved) approvedResults = reviewTools ? await recoveryApprovalResults(userId, c.id) : await approvalResultsSince(userId, c.id, since).catch(() => '');
     approvedResults = [approvedResults, out.approved ? '[The owner approved the waiting request with this message; it already ran. Say what was done from its result and go on.]' : '', out.note].filter(Boolean).join('\n');
   };
+  // LIVE-GIRRU-01: beside a Live, the reply knows which one is open and what OBS does right now.
+  const liveFacts = await liveNote(userId, c.id);
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
@@ -445,7 +448,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       ...(writeFolders.length ? { writeFolders } : {}),
       ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
-      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
+      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), liveFacts, approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
     }))),
   });

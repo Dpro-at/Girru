@@ -129,6 +129,18 @@ test('owner route with a pretend peer, scoped sources, private book, event-only 
  peer.close();assert.equal((await call({action:'status'})).json().state,'closed');
 });
 
+test('a locked Vault does not block OBS: the typed password works and is only not remembered',async()=>{
+ const {LiveControl}=await import('../src/services/live/control.ts');const {PretendPeer}=await import('./live-peer.mjs');
+ let open=false,kept='';const locked=()=>{if(!open)throw Error('vault_locked')};
+ const control=new LiveControl({peer:new PretendPeer(),read:()=>{locked();return kept},save:p=>{locked();kept=p},book:async()=>[],keep:async()=>{},work:async()=>{throw Error()},pages:async()=>new Map()});
+ const first=await control.run({action:'connect'});assert.equal(first.state,'needs_password');assert.equal(first.remembered,false);
+ const typed=randomUUID(),on=await control.run({action:'connect',password:typed});
+ assert.equal(on.state,'connected');assert.equal(on.remembered,false);assert.equal(kept,'');assert.ok(!JSON.stringify(on).includes(typed));
+ control.close();
+ open=true;const two=new LiveControl({peer:new PretendPeer(),read:()=>kept,save:p=>{kept=p},book:async()=>[],keep:async()=>{},work:async()=>{throw Error()},pages:async()=>new Map()});
+ assert.equal((await two.run({action:'connect',password:typed})).remembered,true);assert.equal(kept,typed);two.close();
+});
+
 test('fade waits for the replacement browser texture outside the program canvas',async()=>{
  const {PretendPeer}=await import('./live-peer.mjs');
  const peer=new PretendPeer(),book=[];

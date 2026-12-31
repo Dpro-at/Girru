@@ -5,6 +5,7 @@ import {q} from '../../repositories/sql-steps.js';
 import {Obs} from '../../services/live/obs.js';
 import {makePages} from '../../services/live/program.js';
 import {command,LiveControl} from '../../services/live/control.js';
+import {obsReader} from '../../services/live/chat.js';
 import {record} from '../../services/live/validation.js';
 import type {SceneBook} from '../../services/live/scene-plan.js';
 const codes=new Set(['choose_scene','output_active','look_not_loading','obs_renew_failed','obs_create_failed','obs_browser_failed','obs_cleanup_failed','obs_place_failed','rollback_incomplete','canvas_size','source_missing','runtime_missing','runtime_invalid','version_changed','vault_locked','busy','confirm_again','apply_first','offline']);
@@ -41,6 +42,7 @@ function localControl(owner:string){
 }
 export async function registerObs(app:FastifyInstance,create=localControl){
  const sessions=new Map<string,LiveControl>();
+ obsReader(owner=>sessions.get(owner)?.now()??null);
  app.addHook('onClose',async()=>{for(const session of sessions.values())session.close()});
  app.post('/api/genvr/obs',{config:{access:'owner'},bodyLimit:2048,logLevel:'silent'},async(req,reply)=>{
   reply.header('Cache-Control','no-store');

@@ -42,6 +42,7 @@ export class LiveControl {
  private muted=true;
  private current='';
  private busy=false;
+ private remembered=true;
  private confirmation?:{id:string;until:number;intent:string;version:string;scene:string};
  constructor(private host:Host){
   host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[]});
@@ -57,8 +58,10 @@ export class LiveControl {
   });
  }
  close(){this.host.peer.close();for(const p of this.pages.values())p.close()}
+ /** What is known now, without touching OBS. */
+ now(){return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted}}
  private status(){
-  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,
+  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,
    selected:this.sources,sources:this.inputs.map(i=>({id:i.inputUuid,name:i.inputName.slice(0,120),slot:this.slot(i)}))};
  }
  private slot(i:Input){
@@ -81,7 +84,9 @@ export class LiveControl {
   try{
    if(c.action==='connect'){
     if(this.state==='connected')return this.status();
-    const password=c.password||this.host.read();
+    // A locked Vault never blocks OBS: the owner types the password, and it is only not remembered.
+    let password=c.password||'';
+    if(!password)try{password=this.host.read()}catch{this.remembered=false}
     if(!password){this.state='needs_password';return this.status()}
     try{await peer.connect(password)}catch(error){
      const cause=(error as Error).message;
@@ -89,7 +94,7 @@ export class LiveControl {
      return this.status();
     }
     try{
-     if(c.password)this.host.save(password);
+     if(c.password)try{this.host.save(password);this.remembered=true}catch{this.remembered=false}
      if(!this.book.length)this.book=await this.host.book();
      const listing=await peer.call('GetSceneList');
      this.current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid)?.kind||'';

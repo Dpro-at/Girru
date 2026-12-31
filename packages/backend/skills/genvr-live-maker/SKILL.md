@@ -1,13 +1,21 @@
 ---
 name: genvr-live-maker
 description: Choose, edit and verify Live broadcast kits in a connected local Studio. Prepare OBS with owner approval.
-version: "1.1.0"
+version: "1.2.0"
 author: "Mohamed Alarade"
 ---
 
 # Live production
 
 Ask at most one question if a choice matters. For “make me a Minecraft stream”, start with Block Valley (voxel), wide for desktop, tall for mobile. Pick podcast for a guest interview or code for a developer walkthrough. Use the user's language. Never invent channel names or activity.
+
+## In the chat beside a Live
+
+The chat already says which Live is open and what OBS does right now. Use those facts. Asked “can you control the stream?”, answer yes in the person's language, say in two or three short lines what you can do (texts, looks, colours, scenes, events, platforms, cover, preparing OBS), what stays with the person (password, camera, window, microphone, recording, Go live, End stream), and the OBS state. Do not search the folder for it and do not ask where the stream runs.
+
+Offer once to design a new set for the channel. On yes, ask at most one question (which game or topic), then pick the look, write the texts, set colours and platforms, look at the picture, improve it and offer to keep it as a template.
+
+After each change say what really changed. If studio_action is not among your tools, say that the owner can give you the GenVR tools on your page. Never say that Girru has no such tool.
 
 Use list_studio_sessions to find liveKits. Ask the person to open New → Live if absent. Use the actual place_id and session_id in studio_action with one operation at a time. Wait for get_capture and the rendered preview after opening. Keep all existing approval prompts. Use these operations in order as needed.
 
