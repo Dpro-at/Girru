@@ -64,6 +64,12 @@ export class LiveControl {
  private hushed:string[]=[];
  /** A start that was given up. OBS cannot cancel while it is still connecting, so a late one is ended at once. */
  private refused=0;
+ /** 'asked' until OBS says it is starting, then 'ours'. A second start in OBS is somebody else's and is never stopped. */
+ private start:''|'asked'|'ours'='';
+ /** Counts the covers. Whatever began before the newest one may not change the picture or open a sound any more. */
+ private covers=0;
+ private covering=0;
+ private get covered(){return this.current==='Privacy'||this.covering>0}
  private current='';
  private busy=false;
  private remembered=true;
@@ -73,11 +79,15 @@ export class LiveControl {
  private devices:Devices;
  constructor(private host:Host){
   this.devices=new Devices(host.peer,()=>this.book,b=>host.keep(b),host.displays);
-  host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[];this.devices.forget()});
+  host.peer.on('lost',()=>{if(this.state==='connected')this.state='closed';this.confirmation=undefined;this.inputs=[];this.refused=0;this.start='';this.devices.forget()});
   host.peer.on('status',(type,d)=>{
    if(type==='StreamStateChanged'){
-    if(d.outputActive&&Date.now()<this.refused)void host.peer.call('StopStream').catch(()=>{});
-    if(!d.outputActive&&/STOPPED$/.test(d.outputState??''))this.refused=0;
+    if(/STARTING$/.test(d.outputState??'')){
+     this.start=this.start==='asked'?'ours':'';
+     if(!this.start)this.refused=0;
+    }
+    if(d.outputActive&&this.start==='ours'&&Date.now()<this.refused)void host.peer.call('StopStream').catch(()=>{});
+    if(!d.outputActive&&/STOPPED$/.test(d.outputState??'')){this.refused=0;if(this.start==='ours')this.start=''}
     if(d.outputActive&&!this.onAir)this.resetClock(Date.now());
     this.onAir=d.outputActive===true;
    }
@@ -85,7 +95,7 @@ export class LiveControl {
    if(type==='RecordStateChanged')this.recording=d.outputActive===true;
    if(type==='CurrentProgramSceneChanged'){
     this.current=this.book.find(e=>e.sceneUuid===d.sceneUuid)?.kind||'';
-    if(this.current!=='Privacy')this.hushed=[];
+    if(this.current!=='Privacy'&&!this.covering)this.hushed=[];
    }
    if(type==='InputMuteStateChanged')for(const e of this.everywhere)if(e.uuid===d.inputUuid)e.on=d.inputMuted===false;
    if(type==='InputMuteStateChanged'&&this.sound&&d.inputUuid===this.sound)this.soundOn=d.inputMuted===false;
@@ -152,13 +162,14 @@ export class LiveControl {
  private async scene(kind:string,owner=true){
   const sceneUuid=this.book.find(e=>!e.retired&&e.kind===kind)?.sceneUuid;
   if(!sceneUuid||!this.applied)throw Error('apply_first');
-  const {peer}=this.host;
+  const {peer}=this.host,turn=this.covers;
   if(kind!=='Privacy'){
    // Only the owner's own uncovering brings sounds back, never an agent or a change made in OBS.
    const back=owner&&this.current==='Privacy'?this.hushed:[];
    await peer.call('SetCurrentProgramScene',{sceneUuid});
+   if(turn!==this.covers){this.hushed=[...new Set([...back,...this.hushed])];return}
    this.hushed=[];
-   await this.unhush(back);
+   await this.unhush(back,turn);
    return;
   }
   // The cover scene has no sound of Girru's, but a sound OBS mixes into every scene would go on behind it.
@@ -168,8 +179,17 @@ export class LiveControl {
   await quiet;
   try{await this.listen();await this.hush()}catch{throw Error('sound_not_covered')}
  }
- private async unhush(back:string[]){
-  for(const uuid of back)await this.mute(uuid,false).catch(()=>{/* taken out of OBS meanwhile */});
+ private async unhush(back:string[],turn=this.covers){
+  for(const [i,uuid] of back.entries()){
+   // Covered again meanwhile: the rest stays quiet and is remembered for the next uncovering.
+   if(turn!==this.covers){this.hushed=[...new Set([...this.hushed,...back.slice(i)])];return}
+   await this.mute(uuid,false).catch(()=>{/* taken out of OBS meanwhile */});
+  }
+ }
+ /** Works at any time, also while another action runs, and outranks it. */
+ private async cover(){
+  this.covers++;this.covering++;
+  try{await this.scene('Privacy')}finally{this.covering--}
  }
  /** The chosen screens behind the ids the page knows. */
  private async show(ids:string[]){
@@ -183,32 +203,39 @@ export class LiveControl {
  /** OBS says yes before it has reached the platform. Only a running stream counts; a late one is stopped, so nothing goes out unseen. */
  private async started(){
   const {peer}=this.host;
-  this.refused=0;
+  this.refused=0;this.start='asked';
   // A lost answer to the start is no proof that nothing started: keep looking, then stop.
-  await peer.call('StartStream').catch(()=>{});
+  const taken=await peer.call('StartStream').then(()=>true,()=>false);
   for(const until=Date.now()+this.patience;Date.now()<until;){
-   if(this.onAir||(await peer.call('GetStreamStatus').catch(()=>null))?.outputActive===true){this.onAir=true;return}
+   if(this.onAir||(await peer.call('GetStreamStatus').catch(()=>null))?.outputActive===true){this.onAir=true;this.start='';return}
    await new Promise(resolve=>setTimeout(resolve,250));
   }
-  this.refused=Date.now()+30000;
-  await peer.call('StopStream').catch(()=>{/* OBS also refuses this when nothing runs, so the state decides */});
+  // Only a start OBS itself announced after ours is stopped; one the owner made in OBS goes on.
+  const ours=(this.start as string)==='ours';
+  if(!ours)this.start='';
+  else this.refused=Date.now()+30000;
+  if(ours)await peer.call('StopStream').catch(()=>{/* OBS also refuses this when nothing runs, so the state decides */});
   const now=await peer.call('GetStreamStatus').catch(()=>null);
-  throw Error(now?.outputActive===false?'stream_not_started':'stream_unsure');
+  throw Error(now?.outputActive===false&&(ours||!taken)?'stream_not_started':'stream_unsure');
  }
  /** Builds the scenes beside the old ones and switches only when they are ready. */
  private async place(work:Work,sources:Sources){
-  const hushed=this.hushed;
+  const hushed=this.hushed,turn=this.covers;
   const pages=await this.host.pages(work,sources);
   for(const page of pages.values())page.view.startedAt=this.startedAt;
-  try{await applyScenes(this.host.peer,this.book,pages,sources,b=>this.host.keep(b))}
+  try{await applyScenes(this.host.peer,this.book,pages,sources,b=>this.host.keep(b),()=>turn===this.covers)}
   catch(e){for(const p of pages.values())p.close();await this.host.keep(this.book);throw e}
   for(const p of this.pages.values())p.close();
   this.pages=pages;
   await this.host.keep(this.book);
   const listing=await this.host.peer.call('GetSceneList');
-  this.current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid)?.kind||'';
+  const on=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid);
+  this.current=on?.kind||'';
+  // Covered while the new scenes were made: the old cover is still on air, the new one takes over.
+  const fresh=on?.retired&&on.kind==='Privacy'&&this.book.find(e=>!e.retired&&e.kind==='Privacy');
+  if(fresh)await this.host.peer.call('SetCurrentProgramScene',{sceneUuid:fresh.sceneUuid});
   // The new cover is still the cover: what it silenced comes back only when the owner uncovers.
-  if(this.current==='Privacy')this.hushed=hushed;
+  if(this.current==='Privacy')this.hushed=[...new Set([...hushed,...this.hushed])];
  }
  /** How long a platform may take to answer. */
  patience=10000;
@@ -227,7 +254,12 @@ export class LiveControl {
    if(c.choosing&&this.state==='connected'&&!this.busy)this.devices.look();
    return this.status();
   }
-  if(this.busy)throw Error('busy');
+  if(c.action==='operator'&&c.button==='cover'){
+   if(this.state!=='connected')throw Error('offline');
+   await this.cover();
+   return this.status();
+  }
+  if(this.busy||this.covering&&c.action==='scene')throw Error('busy');
   this.busy=true;
   const {peer}=this.host;
   try{
@@ -269,14 +301,14 @@ export class LiveControl {
    if(this.state!=='connected')throw Error('offline');
    if(c.action==='agent_scene'){
     if(!this.applied.startsWith(c.id+'@'))throw Error('version_changed');
-    const listing=await peer.call('GetSceneList');
+    const turn=this.covers,listing=await peer.call('GetSceneList');
     const current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid);
-    if(!current||current.kind==='Privacy'||current.retired)throw Error('choose_scene');
+    if(!current||current.kind==='Privacy'||current.retired||turn!==this.covers)throw Error('choose_scene');
     await this.scene(c.scene,false);
    }else if(c.action==='show')await this.show(c.screens);
    else if(c.action==='agent_show'){
     if(!this.applied.startsWith(c.id+'@'))throw Error('version_changed');
-    if(this.current==='Privacy')throw Error('choose_scene');
+    if(this.covered)throw Error('choose_scene');
     await this.show(c.screens);
    }else if(c.action==='update'){
     // The same screens, camera and sounds with the newest look; an open stream keeps running.
@@ -288,7 +320,7 @@ export class LiveControl {
     await this.place(work,this.sources);
     this.applied=c.id+'@'+c.revision;this.sealed=seal(work);this.confirmation=undefined;
    }else if(c.action==='apply'){
-    await this.devices.settled();
+    await this.devices.settled();await this.devices.prune();
     const picks:[Slot,string][]=[...[...new Set(c.screens??[])].map(id=>['screen',id] as [Slot,string]),...(['camera','mic'] as const).flatMap(slot=>c[slot]?[[slot,c[slot]!] as [Slot,string]]:[])];
     for(const [slot,id] of picks)if(!this.devices.has(id,slot)&&!this.inputs.some(i=>i.inputUuid===id&&this.slot(i)===slot))throw Error('source_missing');
     const work=await this.host.work(c.id,c.revision);
@@ -319,23 +351,24 @@ export class LiveControl {
     try{await this.place(work,sources)}
     catch(e){await this.devices.only(used(before));await this.host.keep(this.book);throw e}
     this.sources=sources;this.muted=muted;this.sound=sound;this.soundOn=soundOn;
+    // A cover in the meantime may have closed them.
+    for(const e of this.everywhere){if(e.uuid===sound)this.soundOn=e.on;if(e.uuid===sources.mic)this.muted=!e.on}
     await this.devices.only(used(sources));await this.devices.tidy();await this.devices.done();
     this.applied=c.id+'@'+c.revision;this.sealed=seal(work);
     this.confirmation=undefined;
     await this.host.keep(this.book);
    }else if(c.action==='scene')await this.scene(c.scene);
    else if(c.action==='operator'){
-    if(c.button==='cover')await this.scene('Privacy');
-    else if(c.button==='record'||c.button==='stop_record'){
+    if(c.button==='record'||c.button==='stop_record'){
      if(!this.applied)throw Error('apply_first');
      await peer.call(c.button==='record'?'StartRecord':'StopRecord');
     }else if(c.button==='sound_on'||c.button==='sound_off'){
      if(!this.sound)throw Error('source_missing');
-     if(this.current==='Privacy')throw Error('choose_scene');
+     if(this.covered)throw Error('choose_scene');
      await this.mute(this.sound,c.button==='sound_off');
     }else{
      if(!this.sources.mic)throw Error('source_missing');
-     if(c.button==='unmute'&&this.current==='Privacy')throw Error('choose_scene');
+     if(c.button==='unmute'&&this.covered)throw Error('choose_scene');
      await this.mute(this.sources.mic,c.button==='mute');
      // Mute means nobody hears him: a microphone OBS mixes in by itself goes quiet too. Opening opens only the chosen one.
      if(c.button==='mute'){
@@ -347,7 +380,7 @@ export class LiveControl {
     }
    }else if(c.action==='other'){
     if(!this.others().some(e=>e.uuid===c.id))throw Error('source_missing');
-    if(c.on&&this.current==='Privacy')throw Error('choose_scene');
+    if(c.on&&this.covered)throw Error('choose_scene');
     await this.mute(c.id,!c.on);
    }else if(c.action==='confirm'){
     if(c.intent==='start'&&(!this.current||this.onAir||this.current==='Privacy'))throw Error('choose_scene');
@@ -362,7 +395,7 @@ export class LiveControl {
     if(!check||check.id!==c.confirmation||check.intent!==c.intent||check.version!==this.applied||check.scene!==this.current||Date.now()>check.until)throw Error('confirm_again');
     if(c.intent==='remove'){
      if(this.onAir||this.recording)throw Error('output_active');
-     await this.devices.done();
+     await this.devices.done();await this.devices.prune();
      for(const entry of [...this.book]){
       await peer.call('RemoveScene',{sceneUuid:entry.sceneUuid});
       this.book=this.book.filter(e=>e!==entry);await this.host.keep(this.book);

@@ -37,7 +37,7 @@ const clocks=new WeakMap<SceneBook,number>();
 
 // Never reload an input behind a visible program. Stage the complete set, including
 // during restart recovery. Acknowledgements come from the painted browser frames.
-export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,ScenePage>,feeds:Feed,keep?:(book:SceneBook)=>Promise<void>){
+export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,ScenePage>,feeds:Feed,keep?:(book:SceneBook)=>Promise<void>,/** False once the owner covered the stream: then nothing is switched any more. */still:()=>boolean=()=>true){
  const fresh:Entry[]=[];
  const chosen=feeds.screens??(feeds.screen?[feeds.screen]:[]);
  const shown=(feeds.shown??chosen.slice(0,1)).filter(u=>chosen.includes(u));
@@ -112,7 +112,7 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
    await warmBrowser(peer,current.sceneUuid,target.inputUuid,width,async()=>{
     step='renew';
     const check=await list();
-    if(check.currentProgramSceneUuid!==current.sceneUuid)throw Error('scene changed');
+    if(!still()||check.currentProgramSceneUuid!==current.sceneUuid)throw Error('scene changed');
     await peer.call('SetCurrentProgramScene',{sceneUuid:target.sceneUuid});
     switched=true;
     // OBS acknowledges the command before a fade finishes. Retain the old sources throughout.
@@ -126,7 +126,7 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
    const left=await discard(fresh);
    book.push(...left);
    if(left.length)throw Error('rollback_incomplete');
-   throw Error(step==='load'?'look_not_loading':'obs_'+step+'_failed');
+   throw Error(still()&&step==='load'?'look_not_loading':'obs_'+(still()?step:'renew')+'_failed');
   }
  }
  const old=book.filter(e=>pages.has(e.kind));

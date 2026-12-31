@@ -46,7 +46,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  },[open,editing,id,client,refresh]);
  const [gate,guard]=useState<'unlock'|'setup'|null>(null),[other,change]=useState(false),touch=useTouchId();
  const typing=!report.saved||other||report.state==='wrong_password';
- const running=useRef(false),reading=useRef<Promise<unknown>|undefined>(undefined);
+ const running=useRef(false),covers=useRef(0),reading=useRef<Promise<unknown>|undefined>(undefined);
  function panel(){show(true);if(!dialog.current?.open)dialog.current?.showModal()}
  /** The password is typed once: a kept one connects by itself, a locked Vault is opened first. */
  async function start(){
@@ -68,14 +68,18 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
   if(!connected)await call({action:'connect'});else await call({action:'status'});
  }
  async function call(body:Request){
-  const poll=body.action==='status';
+  const poll=body.action==='status',cover=body.action==='operator'&&body.button==='cover';
+  // Cover never waits for anything, and a press made before it does not undo it.
+  const turn=cover?++covers.current:covers.current;
   // A press never gets lost because the page is just reading the state.
-  if(!poll&&reading.current)await reading.current;
-  if(running.current){if(!poll)warn(tr('genvr.obsFail'));return}
-  running.current=true;
+  if(!poll&&!cover&&reading.current)await reading.current;
+  if(turn!==covers.current)return;
+  if(running.current&&!cover){if(!poll)warn(tr('genvr.obsFail'));return}
+  if(!cover)running.current=true;
   let read=()=>{};
   if(poll)reading.current=new Promise<void>(done=>{read=done});
-  if(!poll){wait(true);warn('')}
+  if(!poll&&!cover)wait(true);
+  if(!poll)warn('');
   try{
    const r=await client.request({method:'POST',path:'/api/genvr/obs',body} as never);
    if(r.status!==200){
@@ -89,6 +93,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
     return;
    }
    const next=r.body as Report;
+   if(turn!==covers.current)return next;
    if(body.action==='connect'||(poll&&!connected))choose({camera:next.selected?.camera,mic:next.selected?.mic,screens:next.selected?.screens});
    set(next);
    if(body.action==='apply')configure(false);
@@ -96,7 +101,7 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
    if(body.action==='operator'&&body.button==='cover')onScene('Privacy');
    return next;
   }catch{warn(tr('genvr.obsFail'))}
-  finally{running.current=false;if(poll){reading.current=undefined;read()}else wait(false)}
+  finally{if(!cover){running.current=false;if(poll){reading.current=undefined;read()}else wait(false)}}
  }
  useEffect(()=>{
   if(!open&&!connected)return;
@@ -174,6 +179,8 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  {report.others?.map(heard)}
  {intent==='start'&&<div className="genvr-obs-row">{mark}<span><b>{tr('genvr.obsAccount')}</b><small>{tr('genvr.obsAccountHint')}</small></span></div>}
  </div>;
+ /** Outside every disabled group: covering must work while something else is still running. */
+ const shield=<button disabled={busy&&covered} onClick={()=>void call(covered?{action:'scene',scene:'Live'}:{action:'operator',button:'cover'})}><UiIcon name={covered?'eye':'shield'} size={15}/>{covered?tr('genvr.obsReveal'):tr('genvr.obsCover')}</button>;
  const main=!connected?tr('genvr.obsLink'):report.onAir?tr('genvr.obsAir'):!applied?tr('genvr.obsPut'):tr('genvr.obsPanel');
  return <>
  <button className={active?"genvr-obs-trigger active":"genvr-obs-trigger"} aria-label={active?`${tr(report.onAir?'genvr.obsAir':'genvr.obsRec')} · ${tr('genvr.obsPanel')}`:undefined} onClick={()=>void start()}>{mark}{active?<OnAir onAir={report.onAir} since={report.since}/>:demo?tr('genvr.obsDemo'):dock?(report.onAir?tr('genvr.obsAir'):tr('genvr.obsPanel')):main}</button>
@@ -185,20 +192,19 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  {report.vault&&report.vault!=='open'&&<button onClick={()=>vaultFirst(report.vault==='none'?'setup':'unlock')}><UiIcon name="lock" size={14}/>{report.vault==='none'?tr('vault.setUp'):tr('model-providers.unlockVault')}</button>}</div>}
  {silent&&!intent&&<div className="genvr-obs-silent" role="alert"><UiIcon name="mic-off" size={18}/><span><b>{tr('genvr.obsSilent')}</b><small>{tr('genvr.obsSilentHint')}</small></span>
  <button onClick={()=>leaveSilent(true)}><UiIcon name="mic-off" size={14}/>{tr('genvr.obsLeave')}</button><button className="primary" onClick={e=>{if(e.nativeEvent.isTrusted)void call({action:'operator',button:'unmute'})}}><UiIcon name="mic" size={14}/>{tr('genvr.obsOpenMic')}</button></div>}
- <fieldset disabled={busy}>
- {!connected?<><p>{tr('genvr.obsSetup')}</p>
+ {!connected?<fieldset disabled={busy}><p>{tr('genvr.obsSetup')}</p>
  {report.state==='closed'&&applied&&<p role="alert">{tr('genvr.obsDisconnect')}</p>}
  {report.state!=='closed'&&<p role="status">{report.state==='wrong_password'?tr('genvr.obsWrong'):report.state==='no_password'?tr('genvr.obsAuth'):report.state==='server_off'?tr('genvr.obsOffline'):report.saved?tr('genvr.obsKept'):tr('genvr.obsOnce')}</p>}
  {report.preview&&<p className="fine-print">{tr('genvr.obsPreview')}</p>}
  {!demo&&report.state==='closed'&&<p className="fine-print">{report.saved?tr('genvr.obsKept'):tr('genvr.obsOnce')}</p>}
  {!demo&&typing&&<label>{tr('genvr.obsPassword')}<input type="password" autoComplete="off" maxLength={256} ref={password}/></label>}
  <button className="primary" onClick={()=>void link()}><UiIcon name="link" size={15}/>{demo?tr('genvr.obsConnect'):tr('genvr.obsLink')}</button>
- {!demo&&!typing&&<button onClick={()=>change(true)}><UiIcon name="key" size={15}/>{tr('genvr.obsOther')}</button>}</>:
- intent?<><p>{intent==='remove'?tr('genvr.obsDelete'):intent==='start'?tr('genvr.obsReady'):intent==='record'?tr('genvr.obsReadyRec'):tr('genvr.obsEnd')}</p>
+ {!demo&&!typing&&<button onClick={()=>change(true)}><UiIcon name="key" size={15}/>{tr('genvr.obsOther')}</button>}</fieldset>:
+ intent?<fieldset disabled={busy}><p>{intent==='remove'?tr('genvr.obsDelete'):intent==='start'?tr('genvr.obsReady'):intent==='record'?tr('genvr.obsReadyRec'):tr('genvr.obsEnd')}</p>
  {(intent==='start'||intent==='record')&&check}
  <button onClick={()=>confirm(null)}><UiIcon name="close" size={15}/>{tr('genvr.obsCancel')}</button>
- <button className="primary" onClick={e=>{if(!e.nativeEvent.isTrusted)return;if(intent==='start'||intent==='record')leaveSilent(report.muted);void call({action:'execute',intent,confirmation:proof});confirm(null)}}><UiIcon name={intent==='start'?'broadcast':intent==='record'?'record':intent==='end'?'stop':'trash'} size={15}/>{tr(intent==='start'?'genvr.obsStart':intent==='record'?'genvr.obsRec':'genvr.obsConfirm')}</button></>:
- !applied||setup?<><p>{tr('genvr.obsInputs')}</p>
+ <button className="primary" onClick={e=>{if(!e.nativeEvent.isTrusted)return;if(intent==='start'||intent==='record')leaveSilent(report.muted);void call({action:'execute',intent,confirmation:proof});confirm(null)}}><UiIcon name={intent==='start'?'broadcast':intent==='record'?'record':intent==='end'?'stop':'trash'} size={15}/>{tr(intent==='start'?'genvr.obsStart':intent==='record'?'genvr.obsRec':'genvr.obsConfirm')}</button></fieldset>:
+ !applied||setup?<fieldset disabled={busy}><p>{tr('genvr.obsInputs')}</p>
  <h4>{tr('genvr.obsScreens')}</h4>
  {list.map((v,i)=>{const s=of(v),gone=!s||s.gone;return <div className="genvr-obs-row" key={v}><UiIcon name={iconOf(s)} size={17}/><span><b>{nameOf(s)}</b>{(gone||i===0&&list.length>1)&&<small>{tr(gone?'genvr.obsGone':'genvr.obsFirst')}</small>}</span>
  <button aria-label={`${tr('genvr.obsTakeOut')}: ${nameOf(s)}`} title={tr('genvr.obsTakeOut')} onClick={()=>choose({...sources,screens:list.filter(x=>x!==v)})}><UiIcon name="close" size={14}/></button></div>})}
@@ -212,8 +218,8 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  <p>{version?version.name+' · v'+version.revision:tr('genvr.obsSave')}</p>
  <p className="fine-print">{[...Object.keys(sceneIcon),'Privacy'].join(' · ')}</p>
  <button className="primary" disabled={!version||version.id!==id} onClick={()=>void apply()}><UiIcon name="arrow-up" size={15}/>{demo?tr('genvr.obsApply'):tr('genvr.obsPut')}</button>
- {applied&&<button onClick={()=>configure(false)}><UiIcon name="close" size={15}/>{tr('genvr.obsCancel')}</button>}</>:
- <>
+ {applied&&<button onClick={()=>configure(false)}><UiIcon name="close" size={15}/>{tr('genvr.obsCancel')}</button>}</fieldset>:
+ <><fieldset disabled={busy}>
  {report.newer&&<div className="genvr-obs-keep"><p role="status">{tr('genvr.obsOldLook')}</p>
  <button onClick={()=>void call({action:'update',id:report.applied.split('@')[0],revision:report.newer})}><UiIcon name="arrow-up" size={15}/>{tr('genvr.obsNewLook')}</button></div>}
  <h3 aria-live="polite">{report.scene||tr('genvr.obsChoose')}</h3>
@@ -223,18 +229,18 @@ export function LiveObs({bridge,onScene,id,client,demo}:Props){
  {report.sound!==undefined&&<button className="genvr-obs-sound" role="switch" disabled={covered} aria-checked={report.sound} onClick={()=>void call({action:'operator',button:report.sound?'sound_off':'sound_on'})}><UiIcon name="speaker" size={16}/><span>{tr('genvr.obsSound')}<small>{tr('genvr.obsSoundHint')}</small></span><i/></button>}
  {!!report.others?.length&&<><h4>{tr('genvr.obsOthers')}</h4>{report.others.map(heard)}</>}
  <section>{(['Starting','Live','Guest','Break','Ending'] as const).map(s=><button disabled={covered} key={s} aria-pressed={report.scene===s} onClick={()=>void call({action:'scene',scene:s})}><UiIcon name={sceneIcon[s]} size={15}/>{s}</button>)}</section>
- <section>
- <button onClick={()=>void call(covered?{action:'scene',scene:'Live'}:{action:'operator',button:'cover'})}><UiIcon name={covered?'eye':'shield'} size={15}/>{covered?tr('genvr.obsReveal'):tr('genvr.obsCover')}</button>
- <button disabled={!report.selected?.mic||covered&&report.muted} onClick={()=>void call({action:'operator',button:report.muted?'unmute':'mute'})}><UiIcon name={report.muted?'mic':'mic-off'} size={15}/>{report.muted?tr('genvr.obsUnmute'):tr('genvr.obsMute')}</button>
- <button onClick={()=>void(report.recording?call({action:'operator',button:'stop_record'}):ask('record'))}><UiIcon name={report.recording?'stop':'record'} size={15}/>{demo?(report.recording?tr('genvr.obsStop'):tr('genvr.obsRecord')):report.recording?tr('genvr.obsStopRec'):tr('genvr.obsRec')}</button>
- </section><section>
+ </fieldset><section>
+ {shield}
+ <button disabled={busy||!report.selected?.mic||covered&&report.muted} onClick={()=>void call({action:'operator',button:report.muted?'unmute':'mute'})}><UiIcon name={report.muted?'mic':'mic-off'} size={15}/>{report.muted?tr('genvr.obsUnmute'):tr('genvr.obsMute')}</button>
+ <button disabled={busy} onClick={()=>void(report.recording?call({action:'operator',button:'stop_record'}):ask('record'))}><UiIcon name={report.recording?'stop':'record'} size={15}/>{demo?(report.recording?tr('genvr.obsStop'):tr('genvr.obsRecord')):report.recording?tr('genvr.obsStopRec'):tr('genvr.obsRec')}</button>
+ </section><fieldset disabled={busy}><section>
  <button onClick={()=>configure(true)}><UiIcon name="sliders" size={15}/>{tr('genvr.obsInputs')}</button>
  {demo&&<button onClick={()=>{void demo().then(()=>call({action:'status'}))}}>{tr('genvr.obsLost')}</button>}
  <button disabled={report.onAir||report.recording} onClick={()=>void ask('remove')}><UiIcon name="trash" size={15}/>{demo?tr('genvr.obsRemove'):tr('genvr.obsDelete')}</button>
  {!demo&&<button disabled={!report.onAir&&(!report.scene||covered)} className="primary" onClick={()=>void ask(report.onAir?'end':'start')}><UiIcon name={report.onAir?'stop':'broadcast'} size={15}/>{report.onAir?tr('genvr.obsEnd'):tr('genvr.obsStart')}</button>}
- </section>
+ </section></fieldset>
  </>}
- </fieldset>
+ {active&&applied&&!covered&&(!!intent||setup)&&<section>{shield}</section>}
  </dialog>
  {gate==='unlock'&&<UnlockSheet client={client} name="OBS" onClose={()=>{guard(null);panel()}} onDone={()=>void afterVault()}/>}
  {gate==='setup'&&<SetupSheet client={client} touchAvailable={touch.available} onDone={()=>{}} onClose={()=>void afterVault()}/>}</>

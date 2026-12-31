@@ -156,6 +156,15 @@ export class Devices {
   const inputUuid=this.made.get(id);if(!inputUuid)return;
   this.made.delete(id);await this.peer.call('RemoveInput',{inputUuid}).catch(()=>{});
  }
+ /** Scenes the owner deleted in OBS leave the book, so they never block a change or the removal. */
+ async prune(){
+  const {scenes}=await this.peer.call('GetSceneList'),book=this.book();
+  const there=(uuid:string)=>scenes.some((s:{sceneUuid:string})=>s.sceneUuid===uuid),gone=book.filter(e=>!there(e.sceneUuid));
+  if(this.home&&!there(this.home))this.home='';
+  if(!gone.length)return;
+  for(const entry of gone)book.splice(book.indexOf(entry),1);
+  await this.keep(book);
+ }
  /** After new scenes are in place: device scenes of an earlier run go, with the sources only they held. */
  async tidy(){
   const book=this.book();

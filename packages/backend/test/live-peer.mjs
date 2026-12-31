@@ -65,6 +65,8 @@ export class PretendPeer extends EventEmitter{
   if(method==='SetCurrentProgramScene')this.emit('status','CurrentProgramSceneChanged',d);
   if(method==='SetInputMute')this.emit('status','InputMuteStateChanged',d);
   if(method==='GetStreamStatus')return {outputActive:false};
+  // OBS says it is starting before it reaches the platform; quiet: it never says so.
+  if(method==='StartStream'&&!this.quiet)this.emit('status','StreamStateChanged',{outputActive:false,outputState:'OBS_WEBSOCKET_OUTPUT_STARTING'});
   if(method==='StartStream'&&this.live)this.emit('status','StreamStateChanged',{outputActive:true});
   if(method==='StartRecord'||method==='StopRecord')this.emit('status','RecordStateChanged',{outputActive:method==='StartRecord'});
   if(method==='CreateInput'||method==='SetInputSettings'){

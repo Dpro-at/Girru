@@ -137,13 +137,67 @@ test('sound that OBS already mixes everywhere is switched, not doubled',async()=
  peer.close();peer.muted.set(desk,true);assert.equal((await c.run({action:'connect'})).sound,false,'read again after a lost link');peer.muted.set(desk,false);peer.close();assert.equal((await c.run({action:'connect'})).sound,true);
  c.close();
 });
+const onAir=(outputActive,outputState)=>['status','StreamStateChanged',{outputActive,outputState:'OBS_WEBSOCKET_OUTPUT_'+outputState}];
 test('a stream that does not start is said so and stopped, never shown as on air',async()=>{
  const peer=new Fresh(),{c}=make(peer);c.patience=20;await c.run({action:'connect'});await c.run({action:'apply',id:randomUUID(),revision:1});await c.run({action:'scene',scene:'Live'});
  const start=async()=>c.run({action:'execute',intent:'start',confirmation:(await c.run({action:'confirm',intent:'start'})).confirmation});
  await assert.rejects(start(),/stream_not_started/);assert.ok(peer.requests.includes('StopStream'));assert.equal(c.now().onAir,false);
- const stops=()=>peer.requests.filter(m=>m==='StopStream').length,n=stops();peer.emit('status','StreamStateChanged',{outputActive:true});assert.equal(stops(),n+1,'a late one is ended');peer.emit('status','StreamStateChanged',{outputActive:false,outputState:'OBS_WEBSOCKET_OUTPUT_STOPPED'});
+ const stops=()=>peer.requests.filter(m=>m==='StopStream').length,n=stops();peer.emit(...onAir(true,'STARTED'));assert.equal(stops(),n+1,'a late one is ended');peer.emit(...onAir(false,'STOPPED'));
  const plain=peer.call.bind(peer);peer.call=async(m,d)=>{if(m==='GetStreamStatus')throw Error('lost');return plain(m,d)};await assert.rejects(start(),/stream_unsure/);peer.call=plain;
  peer.live=true;const on=await start();assert.equal(on.onAir,true);assert.ok(Number.isInteger(on.since));c.close();
+});
+test('a stream the owner starts in OBS is never stopped by a failed start of Girru',async()=>{
+ const peer=new Fresh(),{c}=make(peer);c.patience=20;await c.run({action:'connect'});await c.run({action:'apply',id:randomUUID(),revision:1});await c.run({action:'scene',scene:'Live'});
+ const start=async()=>c.run({action:'execute',intent:'start',confirmation:(await c.run({action:'confirm',intent:'start'})).confirmation});
+ const stops=()=>peer.requests.filter(m=>m==='StopStream').length;
+ // After the failure, with and without OBS saying that the first one ended.
+ for(const said of [true,false]){
+  await assert.rejects(start(),/stream_not_started/);const n=stops();if(said)peer.emit(...onAir(false,'STOPPED'));
+  peer.emit(...onAir(false,'STARTING'));peer.emit(...onAir(true,'STARTED'));assert.equal(stops(),n);assert.equal(c.now().onAir,true);peer.emit(...onAir(false,'STOPPED'));
+ }
+ // He presses Start in OBS while Girru still waits for its own, or was first: nothing is stopped either.
+ let n=stops();c.patience=400;const wait1=start();setTimeout(()=>peer.emit(...onAir(false,'STARTING')),100);await assert.rejects(wait1,/stream_unsure/);assert.equal(stops(),n);peer.emit(...onAir(false,'STOPPED'));
+ c.patience=20;peer.quiet=true;await assert.rejects(start(),/stream_unsure/);assert.equal(stops(),n);peer.emit(...onAir(true,'STARTED'));assert.equal(stops(),n);c.close();
+});
+test('the cover works while anything else runs and nothing older brings the picture or a sound back',async()=>{
+ const peer=new Fresh(),[desk,mic]=[randomUUID(),randomUUID()],plain=peer.call.bind(peer);let hold;
+ peer.call=async(m,d={})=>{
+  if(hold&&hold.when(m,d)){const h=hold;hold=undefined;h.reached();await h.go}
+  return m==='GetSpecialInputs'?{desktop1:'Desktop Audio',mic1:'Mic/Aux'}:m==='GetInputList'?{inputs:[[desk,'Desktop Audio'],[mic,'Mic/Aux']].map(([inputUuid,inputName])=>({inputUuid,inputName,inputKind:'wasapi_input_capture'}))}:plain(m,d);
+ };
+ const stopAt=when=>{let reached,release;const at=new Promise(r=>{reached=r}),go=new Promise(r=>{release=r});hold={when,reached,go};return {at,release}};
+ const {c,book}=make(peer),id=randomUUID(),cover={action:'operator',button:'cover'};await c.run({action:'connect'});
+ await assert.rejects(c.run(cover),/apply_first/);await c.run({action:'apply',id,revision:1});await c.run({action:'scene',scene:'Live'});peer.emit(...onAir(true,'STARTED'));
+ const silent=()=>assert.deepEqual([peer.muted.get(desk),peer.muted.get(mic)],[true,true]),program=()=>book().find(e=>e.sceneUuid===peer.current)?.kind;
+ // A new look: while the scenes are made, while its picture warms up, right before the switch and during the fade.
+ let warm=false;const steps=[[m=>m==='CreateScene',true],[m=>m==='GetSourceActive',true],[m=>{if(m==='GetSourceScreenshot')warm=true;return warm&&m==='GetSceneList'},true],[m=>m==='RemoveSceneItem',false]];
+ let revision=1;
+ for(const [when,refused] of steps){
+  warm=false;const h=stopAt(when),change=c.run({action:'update',id,revision:++revision}).then(()=>'',e=>e.message);await h.at;
+  await assert.rejects(c.run({action:'show',screens:[randomUUID()]}),/busy/);
+  const r=await c.run(cover);assert.equal(r.scene,'Privacy');assert.equal(r.onAir,true);silent();
+  h.release();const said=await change;assert.ok(!refused||!said||/obs_renew_failed/.test(said),said);
+  assert.equal(program(),'Privacy','step '+revision);assert.equal(c.now().scene,'Privacy');silent();
+  await c.run({action:'scene',scene:'Live'});assert.equal(program(),'Live');assert.deepEqual([peer.muted.get(desk),peer.muted.get(mic)],[false,false],'the sounds come back only with his uncovering');
+ }
+ // A scene the agent asked for just before.
+ let h=stopAt(m=>m==='GetSceneList');const agent=c.run({action:'agent_scene',id,scene:'Guest'});await h.at;await c.run(cover);h.release();await assert.rejects(agent,/choose_scene/);assert.equal(program(),'Privacy');
+ // Covered again while uncovering opens the sounds one by one.
+ h=stopAt((m,d)=>m==='SetInputMute'&&d.inputMuted===false);const back=c.run({action:'scene',scene:'Live'});await h.at;await c.run(cover);h.release();await back;await c.run(cover);
+ assert.equal(program(),'Privacy');silent();await c.run({action:'scene',scene:'Live'});assert.deepEqual([peer.muted.get(desk),peer.muted.get(mic)],[false,false]);
+ // While a start waits for the platform.
+ peer.emit(...onAir(false,'STOPPED'));c.patience=300;const start=c.run({action:'execute',intent:'start',confirmation:(await c.run({action:'confirm',intent:'start'})).confirmation}).catch(e=>e.message);
+ await wait(20);assert.equal((await c.run(cover)).scene,'Privacy');assert.match(await start,/stream_not_started/);c.close();
+});
+test('a Girru scene deleted by hand in OBS blocks neither the next change nor the removal',async()=>{
+ const peer=new Fresh(),plain=peer.call.bind(peer);
+ // OBS refuses to remove, or to add to, a scene that is not there.
+ peer.call=async(m,d={})=>{if((m==='RemoveScene'||m==='CreateInput')&&!peer.scenes.some(s=>s.sceneUuid===d.sceneUuid))throw Error('obs-request-failed');return plain(m,d)};
+ const {c,book}=make(peer),id=randomUUID(),drop=kind=>{const e=book().find(e=>e.kind===kind);assert.ok(e,kind);peer.scenes=peer.scenes.filter(s=>s.sceneUuid!==e.sceneUuid)};
+ peer.scenes.push({sceneUuid:'his-own'});await c.run({action:'connect'});const r=await look(c),mic=r.sources.find(s=>s.name==='AirPods').id,screen=r.sources.find(s=>s.name==='32G2WG8').id;
+ await c.run({action:'apply',id,revision:1,mic});drop('Devices');await c.run({action:'apply',id,revision:2,mic,screens:[screen]});assert.equal(book().filter(e=>e.kind==='Devices').length,1);
+ drop('Guest');drop('Devices');const {confirmation}=await c.run({action:'confirm',intent:'remove'});assert.equal((await c.run({action:'execute',intent:'remove',confirmation})).applied,'');
+ assert.deepEqual(book(),[]);assert.deepEqual(peer.scenes,[{sceneUuid:'his-own'}]);c.close();
 });
 test('microphones OBS mixes into every scene are named, muted with Mute, silent under the cover and never opened by it',async()=>{
  const peer=new Fresh(),[desk,own,second]=[randomUUID(),randomUUID(),randomUUID()],call=peer.call.bind(peer);let refuse='';

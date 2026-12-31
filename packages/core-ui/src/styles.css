@@ -5523,7 +5523,7 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-obs section{margin-top:16px}
 .genvr-obs-keep{display:flex;align-items:center;justify-content:space-between;gap:12px}.genvr-obs.dock .genvr-obs-keep{flex-wrap:wrap}.genvr-obs.dock .genvr-obs-keep p{flex:1 1 100%;margin:0}.genvr-obs-keep button{flex:none;display:flex;align-items:center;gap:6px}
 .genvr-obs button[aria-pressed=true]{outline:2px solid #639afb}
-.genvr-obs fieldset{padding:0;border:0;min-width:0}
+.genvr-obs fieldset{margin:0;padding:0;border:0;min-width:0}
 .genvr-obs label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
 .genvr-obs :is(select,input){max-width:62%;padding:8px;border:1px solid #8886;border-radius:8px;color:inherit;background:transparent}
 .genvr-obs button{min-height:32px;padding:6px 12px;border-radius:8px}.genvr-obs :is(section,fieldset)>button,.genvr-obs-name{display:inline-flex;align-items:center;gap:7px}
