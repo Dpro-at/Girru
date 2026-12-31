@@ -10,7 +10,7 @@ import { useState, type FormEvent } from 'react';
 import type { SessionClient } from './session';
 import { Sheet } from './desktop-ui';
 import { tr, dateLocale } from './i18n';
-import { call, computerAccountWords, useAccountStatus } from './ComputerJoin';
+import { call, computerAccountWords, useAccountStatus, type Status } from './ComputerJoin';
 import { UiIcon } from './ui-icons';
 import { PreferenceGroup } from './Preferences';
 
@@ -77,6 +77,42 @@ export function PasswordGate({ client, enabled }: { client: SessionClient; enabl
   return needed === 'set' ? <SetPassword client={client} onSet={setRecoveryKey}/> : <OpenWithPassword client={client}/>;
 }
 
+export type PasswordStep = 'enter' | 'choose' | 'choose-elsewhere' | 'waits' | null;
+/**
+ * What still keeps the owner's computers apart. A Google sign-in alone is never trusted: each computer passes the
+ * Girru password once. Only said when the account has another computer; one computer alone needs nothing.
+ */
+export function passwordStep(status: Status | null | undefined): PasswordStep {
+  const view = status?.view;
+  if (!status?.connected || !status.password || view?.deviceStatus !== 'approved') return null;
+  const all = view.devices ?? [], others = all.filter(d => d.id !== view.deviceId && d.status === 'approved'), self = all.find(d => d.id === view.deviceId);
+  if (!others.length) return null;
+  if (status.password.needed === 'unlock') return 'enter';
+  if (status.password.needed === 'set') return self?.proven === false ? 'choose-elsewhere' : 'choose';
+  return others.some(d => d.proven === false) ? 'waits' : null;
+}
+/** Computers page: one quiet row with the step that is left, instead of a sheet over the whole window. */
+export function PasswordRow({ client, status }: { client: SessionClient; status: Status | null | undefined }) {
+  const [open, setOpen] = useState(false), [recoveryKey, setRecoveryKey] = useState<string | null>(null);
+  const step = passwordStep(status);
+  if (recoveryKey) return <RecoveryKeyShown recoveryKey={recoveryKey} onDone={() => setRecoveryKey(null)}/>;
+  if (!step) return null;
+  const names = (status?.view?.devices ?? []).filter(d => d.id !== status?.view?.deviceId && d.status === 'approved' && d.proven === false).map(d => d.label).join(', ');
+  const [title, text] = step === 'enter' ? [tr('girru-password.rowEnter'), tr('girru-password.rowEnterText')]
+    : step === 'choose' ? [tr('girru-password.rowChoose'), tr('girru-password.rowChooseText')]
+    : step === 'choose-elsewhere' ? [tr('girru-password.rowElsewhere'), tr('girru-password.rowElsewhereText')]
+    : [tr('girru-password.rowWaits', { name: names }), tr('girru-password.rowWaitsText')];
+  return <>
+    <div className="computer-task computers-state" role="status">
+      <UiIcon name={step === 'waits' || step === 'choose-elsewhere' ? 'clock' : 'lock'} size={18}/>
+      <span className="computer-task-text"><b>{title}</b><small>{text}</small></span>
+      {(step === 'enter' || step === 'choose') && <span className="computer-task-actions"><button type="button" className="primary" onClick={() => setOpen(true)}>{step === 'enter' ? tr('girru-password.rowEnterButton') : tr('girru-password.rowChooseButton')}</button></span>}
+    </div>
+    {open && step === 'choose' && <SetPassword client={client} onClose={() => setOpen(false)} onSet={key => { setOpen(false); setRecoveryKey(key); }}/>}
+    {open && step === 'enter' && <OpenWithPassword client={client} onClose={() => setOpen(false)} onDone={() => setOpen(false)}/>}
+  </>;
+}
+
 /** `words` replaces the general sentence for a code where this sheet means something more exact. */
 function useSubmit(words: Record<string, string> = {}) {
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
@@ -84,7 +120,7 @@ function useSubmit(words: Record<string, string> = {}) {
   return { busy, problem, setProblem, run };
 }
 
-export function SetPassword({ client, onSet }: { client: SessionClient; onSet: (key: string) => void }) {
+export function SetPassword({ client, onSet, onClose = noClose }: { client: SessionClient; onSet: (key: string) => void; onClose?: () => void }) {
   const [password, setPassword] = useState(''), [again, setAgain] = useState('');
   const { busy, problem, setProblem, run } = useSubmit({ account_device_unconfirmed: tr('girru-password.setNeedsConfirm') });
   const submit = (e: FormEvent) => {
@@ -92,7 +128,7 @@ export function SetPassword({ client, onSet }: { client: SessionClient; onSet: (
     if (password !== again) { e.preventDefault(); setProblem(tr('girru-password.notSame')); return; }
     void run(e, async () => { const r = await call(client, root + '/set', { password, confirmed: true }); setPassword(''); setAgain(''); onSet(String(r.recoveryKey)); });
   };
-  return <Sheet title={tr('girru-password.protectTitle')} onClose={noClose}>
+  return <Sheet title={tr('girru-password.protectTitle')} onClose={onClose}>
     <form className="pw-form" onSubmit={submit}>
       <p>{tr('girru-password.protectIntro')}</p>
       <NewPasswordFields label={tr('girru-password.password')} againLabel={tr('girru-password.again')} password={password} again={again} onPassword={setPassword} onAgain={setAgain} autoFocus/>
@@ -119,7 +155,7 @@ export function RecoveryKeyShown({ recoveryKey, onDone }: { recoveryKey: string;
   </Sheet>;
 }
 
-export function OpenWithPassword({ client }: { client: SessionClient }) {
+export function OpenWithPassword({ client, onClose = noClose, onDone = noClose }: { client: SessionClient; onClose?: () => void; onDone?: () => void }) {
   const [mode, setMode] = useState<'password' | 'recovery'>('password');
   const [password, setPassword] = useState(''), [key, setKey] = useState(''), [again, setAgain] = useState('');
   const { busy, problem, setProblem, run } = useSubmit();
@@ -127,9 +163,9 @@ export function OpenWithPassword({ client }: { client: SessionClient }) {
     const submit = (e: FormEvent) => {
       if ([...password].length < 10) { e.preventDefault(); setProblem(tr('girru-password.tooShort')); return; }
       if (password !== again) { e.preventDefault(); setProblem(tr('girru-password.notSame')); return; }
-      void run(e, async () => { await call(client, root + '/recover', { recoveryKey: key, password }); setPassword(''); setAgain(''); setKey(''); });
+      void run(e, async () => { await call(client, root + '/recover', { recoveryKey: key, password }); setPassword(''); setAgain(''); setKey(''); onDone(); });
     };
-    return <Sheet title={tr('girru-password.recoverTitle')} onClose={noClose}>
+    return <Sheet title={tr('girru-password.recoverTitle')} onClose={onClose}>
       <form className="pw-form" onSubmit={submit}>
         <p>{tr('girru-password.recoverIntro')}</p>
         <Field label={tr('girru-password.recoveryKey')} value={key} onChange={setKey} autoFocus mono/>
@@ -142,8 +178,8 @@ export function OpenWithPassword({ client }: { client: SessionClient }) {
       </form>
     </Sheet>;
   }
-  return <Sheet title={tr('girru-password.openTitle')} onClose={noClose}>
-    <form className="pw-form" onSubmit={e => void run(e, async () => { await call(client, root + '/unlock', { password }); setPassword(''); })}>
+  return <Sheet title={tr('girru-password.openTitle')} onClose={onClose}>
+    <form className="pw-form" onSubmit={e => void run(e, async () => { await call(client, root + '/unlock', { password }); setPassword(''); onDone(); })}>
       <p>{tr('girru-password.openIntro')}</p>
       <Field label={tr('girru-password.password')} value={password} onChange={setPassword} autoFocus/>
       {problem && <p role="alert" className="cp-warn">{problem}</p>}

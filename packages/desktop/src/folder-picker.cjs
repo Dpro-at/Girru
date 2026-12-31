@@ -30,7 +30,20 @@ function createFolderPicker({ dialog, app }) {
     return open;
   }
 
-  return { choose, isOpen: () => open !== null };
+  /** Pictures or films (at most 10) for a planned post; only their paths go to the page. */
+  function chooseMedia(win) {
+    toFront(win);
+    if (open) return open;
+    open = dialog.showOpenDialog(win, {
+      title: desktopText('desktop.choosePicturesOrFilms'),
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: desktopText('desktop.picturesAndFilms'), extensions: ['mp4', 'm4v', 'mov', 'webm', 'png', 'jpg', 'jpeg', 'webp', 'gif'] }],
+    }).then(result => (result.canceled ? [] : result.filePaths.slice(0, 10)), () => [])
+      .finally(() => { open = null; });
+    return open;
+  }
+
+  return { choose, chooseMedia, isOpen: () => open !== null };
 }
 
 module.exports = { createFolderPicker };

@@ -94,7 +94,7 @@ export function addJob(job: string): AddJob | null { return jobs.get(job) ?? nul
 
 /** Start adding a Store app; the window follows the job. */
 export function startAdd(app: string, options: { fetch?: Fetch; runtimeFetch?:RuntimeFetch; repo?:()=>Promise<RepoRead>; finishRuntime?:(job:AddJob,repo:RepoRead)=>Promise<void>; restart?: () => boolean; onDone?: (job: AddJob) => void } = {}): AddJob {
-  if(['agent-connect','call-center','trading','browser'].includes(app)){const active=[...jobs.values()].find(j=>j.app===app&&!j.done);if(active)return active;}
+  if(['agent-connect','call-center','trading','browser','content-planner'].includes(app)){const active=[...jobs.values()].find(j=>j.app===app&&!j.done);if(active)return active;}
   return trackJob(app, (job) => add(job, options), options.onDone);
 }
 
@@ -136,7 +136,7 @@ async function add(job: AddJob, { fetch: get = globalThis.fetch as unknown as Fe
   job.step = 'checking';
   const plugin = JSON.parse(files.find((f) => f.path === 'agentplayer.plugin.json')!.bytes.toString('utf8')) as { id?: unknown; version?: unknown; main?: unknown };
   if (plugin.id !== id || plugin.version !== item.version || typeof plugin.main !== 'string' || !files.some((f) => f.path === plugin.main)) throw new Error('the package is not this app');
-  if(['agent-connect','call-center','trading','browser'].includes(id)&&plugin.main!=='index.js')throw new Error('The app host requires its reviewed entry point.');
+  if(['agent-connect','call-center','trading','browser','content-planner'].includes(id)&&plugin.main!=='index.js')throw new Error('The app host requires its reviewed entry point.');
   const checkedMigrations = files.filter((f) => f.path.startsWith('migrations/') && f.path.endsWith('.sql'));
   const tables = appTables(id, checkedMigrations.map((f) => f.bytes.toString('utf8')));
   const migrations = checkedMigrations.filter((f) => f.path.split('/').length === 2)
@@ -148,7 +148,7 @@ async function add(job: AddJob, { fetch: get = globalThis.fetch as unknown as Fe
   const incoming = fs.mkdtempSync(path.join(root, `.incoming-${id}-`));
   try {
     for (const file of files) writeVerifiedStoreFile(incoming, file.verified);
-    if(['agent-connect','call-center','trading','browser'].includes(id)){
+    if(['agent-connect','call-center','trading','browser','content-planner'].includes(id)){
       const descriptor=files.find(f=>f.path===(id==='agent-connect'?'runtime-packages.npm':'app-host.npm'));
       if(!descriptor)throw Error('The app has no reviewed host descriptor.');
       const host=JSON.parse(descriptor.bytes.toString('utf8'));
@@ -179,7 +179,7 @@ async function add(job: AddJob, { fetch: get = globalThis.fetch as unknown as Fe
   // 5. Turn it on; its page and tools load when Girru starts again.
   job.step = 'adding';
   const db = await sql(); ensureSettings(db);
-  if(['agent-connect','call-center','trading','browser'].includes(id))db.prepare(`INSERT INTO extension_configs (extension_id,enabled,updated_at) VALUES (?,0,datetime('now')) ON CONFLICT(extension_id) DO UPDATE SET updated_at=datetime('now')`).run(id);
+  if(['agent-connect','call-center','trading','browser','content-planner'].includes(id))db.prepare(`INSERT INTO extension_configs (extension_id,enabled,updated_at) VALUES (?,0,datetime('now')) ON CONFLICT(extension_id) DO UPDATE SET updated_at=datetime('now')`).run(id);
   else db.prepare(`INSERT INTO extension_configs (extension_id, enabled, updated_at) VALUES (?, 1, datetime('now')) ON CONFLICT(extension_id) DO UPDATE SET enabled = 1, updated_at = datetime('now')`).run(id);
   db.prepare('INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(KEY(id), JSON.stringify({ name:item.name,version: item.version, packageSha256: pkg.sha256, installedAt: new Date().toISOString() }), Date.now());
   if(finishRuntime)await finishRuntime(job,repo);
@@ -220,11 +220,11 @@ export async function appData(id: string): Promise<Array<{ table: string; rows: 
 export type RemoveResult = { ok: true; copy: string | null; restart: 'auto' | 'manual' } | { ok: false; code: 'not_found' | 'has_data' | 'refused'; message: string; data?: Array<{ table: string; rows: number }> };
 /** Remove an added app. With rows in its tables, only with confirm: a copy of them is saved first. */
 export async function removeApp(id: string, options: { confirm?: boolean; restart?: () => boolean } = {}): Promise<RemoveResult> {
-  if(['agent-connect','call-center','trading','browser'].includes(id)&&[...jobs.values()].some(j=>j.app===id&&!j.done))return {ok:false,code:'refused',message:'Wait for the app to finish adding before removing it.'};
+  if(['agent-connect','call-center','trading','browser','content-planner'].includes(id)&&[...jobs.values()].some(j=>j.app===id&&!j.done))return {ok:false,code:'refused',message:'Wait for the app to finish adding before removing it.'};
   const installed=(await installedApps())[id];
   if (!ID.test(id) || !installed) return { ok: false, code: 'not_found', message: 'This app was not added to Girru.' };
   if(id==='agent-connect'){await (await import('../../extensions/shared/channel-host.js')).stopAllChannels();(await import('../../extensions/shared/channel-library.js')).retireChannelLibrary();}
-  const retained=installed.source==='store'&&['agent-connect','call-center','trading','browser'].includes(id);
+  const retained=installed.source==='store'&&['agent-connect','call-center','trading','browser','content-planner'].includes(id);
   const data = retained?[]:await appData(id);
   const rows = data.reduce((n, t) => n + t.rows, 0);
   if (rows > 0 && !options.confirm) return { ok: false, code: 'has_data', message: 'It keeps data of its own.', data };
@@ -245,7 +245,7 @@ export async function removeApp(id: string, options: { confirm?: boolean; restar
     db.prepare('DELETE FROM app_settings WHERE key = ?').run(KEY(id));
   })();
   if(retained&&id==='call-center')await (await import('./call-center-runtime.js')).stopCallCenterRuntime();
-  if(retained&&['call-center','trading','browser'].includes(id))(await import('./store-host-apps.js')).retireStoreHostApp(id as import('./store-host-apps.js').StoreHostApp);
+  if(retained&&['call-center','trading','browser','content-planner'].includes(id))(await import('./store-host-apps.js')).retireStoreHostApp(id as import('./store-host-apps.js').StoreHostApp);
   if(retained&&id==='call-center')(await import('./call-center-runtime.js')).retireCallCenterRuntime();
   const dir = installedAppDir(id);
   if (dir) fs.rmSync(dir, { recursive: true, force: true });

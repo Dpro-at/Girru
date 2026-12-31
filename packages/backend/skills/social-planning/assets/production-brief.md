@@ -7,6 +7,7 @@
 - Claim sources and valid dates:
 - Final copy and CTA destination:
 - Format, sequence and asset slots:
+- Programs named and their real icons (source, licence):
 - Source assets, rights and export requirements:
 - Accessibility text/captions:
 - Tracking requirements:

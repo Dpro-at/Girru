@@ -55,7 +55,7 @@
   "install": "نصب",
   "hideModels": "پنهان کردن مدل‌ها",
   "chooseModel": "انتخاب مدل",
-  "transferNote": "در بخش «Computers» روی {computer} انتقال را تأیید کنید. سپس در همین دستگاه بخش «Computers» را باز کنید و «Apply all» را انتخاب کنید.",
+  "transferNote": "در بخش «Computers» روی {computer} انتقال را تأیید کنید. Girru را آنجا باز نگه دارید؛ تنظیمات شما خودبه‌خود منتقل می‌شود.",
   "continue": "ادامه",
   "ollamaOptional": "مدل محلی · اختیاری",
   "checkNow": "همین حالا بررسی کنید",

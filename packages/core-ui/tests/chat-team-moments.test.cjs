@@ -111,3 +111,30 @@ test('stop asking for one person opens What agents may do for that agent and act
   assert.equal(alwaysAllow(null, () => {}).disabled, true, 'not read yet');
   assert.equal(opened.length, 1);
 });
+
+test('Always allow: only where the server says it may stand; sends always, says so, and Undo makes it ask again', async t => {
+  const upd = { id: 'u1', name: 'team_agent_update', input: '{}', approvalId: AID, running: false };
+  const changes = [{ agent: 'Synthetic One', field: 'description', from: 'Old', to: 'New' }, { agent: 'Synthetic Two', field: 'name', from: 'Two', to: 'Second' }];
+  const client = fakeClient('pending', { toolName: 'team_agent_update', category: 'settings', params: { draft: { changes: ['x'.repeat(400)] } }, canAlways: true, changes, changesComplete: true });
+  const request = client.request; client.request = async req => req.path.endsWith('/approve') ? (client.sent.push(req), { status: 200, body: { result: { ok: true } } }) : request(req);
+  const { container } = await mount(t, React.createElement(MomentsContext.Provider, { value: { client, conversationId: CID } }, React.createElement(ApprovalCard, { call: upd })));
+  assert.match(container.textContent, /change 2 agents/); assert.match(container.textContent, /Synthetic One.*Old.*New.*Synthetic Two.*Two.*Second/s);
+  assert.ok(!button(container, 'Allow').disabled, 'the complete list stands in for a long request');
+  await act(async () => { button(container, 'Always allow').click(); });
+  assert.deepEqual(client.sent.find(r => r.path.endsWith('/approve')).body, { paramsHash: HASH, always: true });
+  assert.match(container.textContent, /will not ask for this again/);
+  await act(async () => { button(container, 'Undo').click(); });
+  assert.deepEqual(client.sent.at(-1), { method: 'DELETE', path: '/api/agents/lead/always-allowed/team_agent_update' });
+  assert.match(container.textContent, /asks you again/);
+  const plain = fakeClient('pending', { toolName: 'team_agent_update', params: { a: 1 } });
+  const other = await mount(t, React.createElement(MomentsContext.Provider, { value: { client: plain, conversationId: CID } }, React.createElement(ApprovalCard, { call: upd })));
+  assert.equal(button(other.container, 'Always allow'), undefined);
+});
+
+test('the contracts let Always allow through, and nothing beside it', () => {
+  const { allowedApproval } = require('../src/approvals-contract.js'), { allowedHire } = require('../src/hire-contract.js');
+  const path = `/api/approvals/${AID}/approve`;
+  assert.equal(allowedApproval('POST', path, { paramsHash: HASH, always: true }), true); assert.equal(allowedApproval('POST', path, { paramsHash: HASH }), true);
+  assert.equal(allowedApproval('POST', path, { paramsHash: HASH, always: false }), false); assert.equal(allowedApproval('POST', path, { paramsHash: HASH, other: true }), false);
+  assert.equal(allowedHire('DELETE', '/api/agents/lead/always-allowed/team_agent_update'), true); assert.equal(allowedHire('POST', '/api/agents/lead/always-allowed/x', {}), false);
+});
