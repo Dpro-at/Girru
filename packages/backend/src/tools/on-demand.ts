@@ -126,7 +126,8 @@ export class OnDemandTools {
     // The main agent has many more tools than its everyday ones: a small model reads those by name only, so the index stays short.
     const named = this.tier === 'small' && rest.length > SMALL_DESCRIBED ? rest.filter((n) => !DEFAULT_AGENT_TOOLS.includes(n)) : [];
     const lines = rest.filter((n) => !named.includes(n)).map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
-    return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}${named.length ? `\nAlso, by name: ${named.join(', ')}` : ''}`;
+    if (named.length) lines.push(`- Also: ${named.join(', ')}`);
+    return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}`;
   }
 
   /** Mark tools as loaded (the oldest leaves when the tier's limit is reached). */
