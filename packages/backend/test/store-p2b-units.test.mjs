@@ -310,3 +310,19 @@ test('a tight system share keeps every tool in the index by name before it drops
   assert.match(out, /- Also: .*extra_tool_39/);
   assert.equal(indexNames(out).length, indexNames(t.index()).length, 'no tool vanished from the index');
 });
+
+test('a small model retains individual tool names when a compact index is shortened again', async () => {
+  const { fitSystem } = await import('../src/services/local-turn.ts');
+  const { indexNames } = await import('./helpers/p2b.mjs');
+  const extra = Array.from({ length: 65 }, (_, i) => `extra_tool_${i}`);
+  const names = ['read', ...extra, 'board_suggest_card'];
+  const index = new OD.OnDemandTools(names.map(n => tool(n, 'Read a long description of a tool')), 'small').index();
+  assert.match(index, /- Also: /);
+  for (const text of [index, fitSystem('Rules', index, 'UI '.repeat(2000), 1200)]) {
+    assert.deepEqual(indexNames(text).sort(), [...names].sort());
+  }
+  const short = fitSystem('Rules', index, '', 400);
+  assert.ok(estimateTokens(short) <= 400);
+  assert.ok(indexNames(short).includes('extra_tool_0'));
+  assert.ok(indexNames(short).every(n => names.includes(n)));
+});

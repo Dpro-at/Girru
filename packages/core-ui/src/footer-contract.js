@@ -4,15 +4,16 @@
 // Settings is not a section here: its gear always stays.
 
 export const FOOTER_PATH = '/api/me/footer';
-export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'computers', 'marketing', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
+export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
 /** FOOTER-FULL-01: sections that moved to their places (Runs and Reports in Board, Vault and Security in Settings ›
  *  Security, Computers in Settings, Marketing in App Store › My apps) and Approvals, which comes back only while
  *  something waits. They stay in ⋯ More and ⌘K and can be pinned back. */
 export const MOVED_SECTIONS = ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security'];
 /** The usual footer: Chat, Agents, Library, Board, Memory, App Store; MCP connections live in Settings. */
 export const FOOTER_LAYOUT = 2;
-export const DEFAULT_FOOTER = Object.freeze({ order: FOOTER_SECTIONS, hidden: [...MOVED_SECTIONS, 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'], iconsOnly: false, approvalsWhenWaiting: true, layout: FOOTER_LAYOUT });
-const ADDED_AFTER = { library: 'agents', runs: 'board', reports:'runs', computers:'store', marketing:'store', vault:'memory' };
+export const DEFAULT_FOOTER = Object.freeze({ order: FOOTER_SECTIONS, hidden: [...MOVED_SECTIONS, 'trading', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'], iconsOnly: false, approvalsWhenWaiting: true, layout: FOOTER_LAYOUT });
+const ADDED_AFTER = { library: 'agents', runs: 'board', reports:'runs', 'content-planner':'store', computers:'store', marketing:'store', vault:'memory', trading:'marketing' };
+const HIDDEN_WHEN_NEW = ['trading'];
 /** SA6: Apps became Store › My apps; an older saved order keeps the Store where Apps was. */
 const renamed = id => id === 'apps' ? 'store' : id;
 const KEYS = ['order', 'hidden', 'iconsOnly', 'approvalsWhenWaiting', 'layout'];
@@ -37,7 +38,8 @@ export function footerPrefs(x) {
   for (const [id, after] of Object.entries(ADDED_AFTER)) if (!known.includes(id) && known.includes(after)) { order.splice(order.indexOf(id), 1); order.splice(order.indexOf(after) + 1, 0, id); }
   // FOOTER-FULL-01: a footer saved before the six-section layout moves the moved sections into ⋯ More once.
   const saved = Array.isArray(v.hidden) ? v.hidden : null, moved = saved && v.layout !== FOOTER_LAYOUT ? [...saved, ...MOVED_SECTIONS] : saved;
-  const hidden = moved ? FOOTER_SECTIONS.filter(id => moved.includes(id)) : [...DEFAULT_FOOTER.hidden];
+  // A section Girru learned later stays out of a footer that was arranged before it (Trading); Content Planner shows once it is added.
+  const hidden = moved ? FOOTER_SECTIONS.filter(id => moved.includes(id) || (known.length > 0 && HIDDEN_WHEN_NEW.includes(id) && !known.includes(id))) : [...DEFAULT_FOOTER.hidden];
   return { order, hidden, iconsOnly: typeof v.iconsOnly === 'boolean' ? v.iconsOnly : false, approvalsWhenWaiting: typeof v.approvalsWhenWaiting === 'boolean' ? v.approvalsWhenWaiting : true, layout: FOOTER_LAYOUT };
 }
 

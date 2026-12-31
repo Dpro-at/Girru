@@ -1,7 +1,7 @@
 'use strict';
 // Buttons of the app's own local pages (permissions / starting / failed / uninstall) only.
 // Pages from a Girru server (local or remote) get nothing from here.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 if (window.location.protocol === 'file:') {
   // I18N-01: the page's words (English underneath), applied by pages/page-text.js.
@@ -59,6 +59,10 @@ contextBridge.exposeInMainWorld('dproApp', {
       return () => ipcRenderer.removeListener('dpro:nabu-state', listener);
     },
   },
+  // Where a file the person dropped here lives, so it can be linked instead of copied. Only for the page of this
+  // computer's own Girru (the app checks the page); a page from another computer gets nothing and uploads a copy.
+  mediaPath: file => { try { return ipcRenderer.sendSync('dpro:own-page') !== true ? '' : webUtils.getPathForFile(file); } catch { return ''; } },
+  chooseMediaFiles: () => ipcRenderer.invoke('dpro:choose-media-files'),
   chooseProjectFolders: options => ipcRenderer.invoke('dpro:choose-project-folders', options),
   // VAULT-01: Touch ID for the Vault (macOS only; the app checks the page) and a sign when the computer sleeps.
   vault: {

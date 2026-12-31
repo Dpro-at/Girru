@@ -73,6 +73,9 @@ Delete agent
 | `POST /api/agents/:id/personality/rollback` | `{ version }` → a new version with that version's content |
 | `GET /api/agents/:id/personality/proposals` | suggestions and outside edits of `PERSONALITY.md`, with the text before and after |
 | `POST /api/agents/:id/personality/proposals/:pid/approve` · `…/reject` | `{ expectedReviewHash }` |
+| `GET /api/agents/:id/permissions` | also `always`: the tools the owner pressed "Always allow" for |
+| `DELETE /api/agents/:id/always-allowed/:tool` | takes one back; the tool asks again → `{ always }` |
+| `POST /api/approvals/:id/approve` | `{ paramsHash, always? }`; `always: true` also stops asking for this tool in the owner's own chat. Only where `GET /api/approvals/:id` says `canAlways: true`, else `400 always_not_possible` |
 | `GET /api/agents/:id/personality` · `PUT …` | the `PERSONALITY.md` file; with `GIRRU_STORE_P4` the `PUT` needs `{ content, expectedVersion }` |
 
 ### Agent notes (MEMORY.md, owner only)

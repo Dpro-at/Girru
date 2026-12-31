@@ -28,7 +28,7 @@ after(() => { closeDatabase(); fs.rmSync(root, { recursive: true, force: true })
 
 test('portable professional pack has complete source-bound resources and no private workspace objects', () => {
  assert.deepEqual(validateWorkspacePack(pack), pack);
- assert.equal(pack.skills.length, 43); assert.equal(pack.specialties.length, 132);
+ assert.equal(pack.skills.length, 44); assert.equal(pack.specialties.length, 132);
  assert.deepEqual(pack.agents, []); assert.deepEqual(pack.personalities, []);
  const ids = new Set(pack.skills.map(skill => skill.id));
  for (const skill of pack.skills) for (const file of skill.files) {
@@ -45,11 +45,11 @@ test('full collection imports and replays without creating agents or assignments
  const count = table => db.prepare('SELECT count(*) AS n FROM '+table).get().n;
  const protectedBefore = ['agents_config', 'agent_specialties', 'central_agent_skills'].map(count);
  const preview = await store.preview(pack);
- assert.deepEqual(preview.counts, { agents: 0, personalities: 0, specialties: 132, skills: 43 });
+ assert.deepEqual(preview.counts, { agents: 0, personalities: 0, specialties: 132, skills: 44 });
  await store.import('pack-owner', pack, preview.fingerprint);
- assert.equal(count('central_skills'), 43); assert.equal(count('specialty_templates'), 132);
+ assert.equal(count('central_skills'), 44); assert.equal(count('specialty_templates'), 132);
  await store.import('pack-owner', pack, preview.fingerprint);
- assert.equal(count('central_skills'), 43); assert.equal(count('specialty_templates'), 132);
+ assert.equal(count('central_skills'), 44); assert.equal(count('specialty_templates'), 132);
  assert.deepEqual(['agents_config', 'agent_specialties', 'central_agent_skills'].map(count), protectedBefore);
  for (const row of db.prepare('SELECT id FROM specialty_templates').all()) {
   const saved = await templates.get(row.id);
