@@ -220,17 +220,23 @@ function sun(lat,lon,now=new Date()){
 const MOONLIGHT='brightness(2.9) saturate(.75)';
 /** A room with its own lamps is bright enough: lifting it too would wash out its colours and drawings. */
 const lamps=()=>(world.world.environment.lighting??[]).some(l=>l.enabled!==false);
-let shownSky='',light='none';
+let shownSky='',light='none',changing=false;
+/**
+ * The lift belongs to the picture it was made for. Set at once it lay over the last picture of the day for a moment, which
+ * flashed white at nightfall; and a resting world kept the light of the old hour. So the new light is drawn first.
+ */
+function lift(next){light=next;changing=true;run.setPaused(false);}
+function drawn(){if(!start.shown){start.shown=true;document.body.dataset.ready='';}if(!changing)return;changing=false;box.style.filter=light;if(options.rest===true)run.setPaused(true);}
 function outside(time,weather){
  // The picture of a painted room keeps its hour; its people only need a soft light. The hour and the weather show behind its window.
  if(painted){void home?.outside(time,weather);time='sunset';weather='clear';}
- const key=time+weather;if(!run||key===shownSky)return;shownSky=key;light=time==='night'&&!painted&&!lamps()?MOONLIGHT:'none';box.style.filter=light;
+ const key=time+weather;if(!run||key===shownSky)return;shownSky=key;lift(time==='night'&&!painted&&!lamps()?MOONLIGHT:'none');
  try{run.applyCommand({type:'set_sky',params:{preset:time,params:{}}});run.applyCommand({type:'set_weather',params:{preset:weather,params:{}}});}catch(e){console.warn('Weather was not changed.',e);}
 }
 let built=null;
 function ownLight(){
  if(painted){void home?.outside(null,'clear');outside(null,'clear');return;}
- shownSky='';light='none';box.style.filter=light;
+ shownSky='';lift('none');
  try{run.applyCommand({type:'set_sky',params:built.sky});run.applyCommand({type:'set_weather',params:built.weather});}catch(e){console.warn('Light was not changed.',e);}
 }
 function followWeather(){
@@ -250,17 +256,17 @@ function graphics(){run.setGraphics({quality:3,fpsCap:options.view==='turns'||op
 function apply(next){
  const before=options;options=next;
  if(before.agents!==next.agents||before.me!==next.me||before.view!==next.view){setView(world.view);plane=null;placePeople();}
- followWeather();graphics();run.setPaused(next.rest===true);
+ followWeather();graphics();run.setPaused(next.rest===true&&!changing);
 }
 async function start(){
  built=structuredClone({sky:world.world.environment.sky,weather:world.world.environment.weather});
  assets=new Map((world.assets??[]).map(a=>[a.id,a]));
  run=await createRuntime({container:box,world:world.world,terrainChunks:world.terrainChunks??[],editable:false,viewOnly:true,onFilmFrame:camera,
-  onRendered(){if(!start.shown){start.shown=true;document.body.dataset.ready='';}},
+  onRendered:drawn,
   fetchPackage:async id=>{const a=assets.get(id);if(!a)throw Error('Local asset missing.');return {id,manifest:a.manifest,files:a.files.map(f=>({path:f.path,contentType:f.contentType,size:atob(f.data).length,url:`data:${f.contentType};base64,${f.data}`}))};}});
  try{run.setMadeMoves((world.madeMoves??[]).map(({id,motion,once,slot,replaces})=>({id,motion,once,slot,replaces})));}catch{/* a world without own moves */}
  run.setControlsEnabled(false);run.setAudioVolumes({effects:0,ambience:0});setView(world.view);placePeople();
- followWeather();graphics();run.setPaused(options.rest===true);
+ followWeather();graphics();run.setPaused(options.rest===true&&!changing);
 }
 addEventListener('hashchange',()=>{if(run)apply(readOptions());else options=readOptions();});
 fetch('world.json').then(r=>{if(!r.ok)throw Error('The world is missing.');return r.json();}).then(w=>{world=w;return start();}).catch(e=>{console.error(e);document.body.dataset.failed='';});
