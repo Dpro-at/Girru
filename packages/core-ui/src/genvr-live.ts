@@ -2,6 +2,13 @@ import type {SessionClient} from './session';
 import type {SpaceRow} from './GenVRHome';
 
 export const livePath='/api/genvr/live';
+/** Some of the looks, shown before the first Live; an unknown id opens the page with every look. */
+export const liveLooks:readonly{id:string;en:string;ar:string}[]=[
+ {id:'voxel',en:'Block Valley',ar:'وادي المكعبات'},{id:'esports',en:'Arena',ar:'الساحة'},
+ {id:'podcast',en:'Velvet Podcast',ar:'بودكاست المخمل'},{id:'breaking',en:'Breaking News',ar:'خبر عاجل'},
+ {id:'code',en:'Code Studio',ar:'مختبر الكود'},{id:'anime',en:'Anime Studio',ar:'رسم الأنمي'},
+ {id:'arabic',en:'Arabic News',ar:'الأخبار العربية'},{id:'lofi',en:'Lo-Fi Room',ar:'غرفة هادئة'},
+];
 export type Management='rename'|'remove'|'restore'|'duplicate';
 export type LiveInfo={id:string;name:string;kit:string;template?:boolean;revision:number;mode:'wide'|'tall';platforms:string[];updated:number};
 export function liveRow(item:LiveInfo):SpaceRow{

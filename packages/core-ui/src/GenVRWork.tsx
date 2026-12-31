@@ -72,6 +72,7 @@ import { Cover, DEVICES, Glyph, KIND_ICON, SCREENS, SIZES, STYLES, lookCover, pi
 import { FILM_LOOKS, LOOK_GROUPS, type LookGroup } from './genvr-looks';
 import realistic from '../assets/genvr/style-realistic.webp';
 import { dateLocale, tr } from './i18n';
+import { liveLooks } from './genvr-live';
 import { BuildingImage } from './CompanyBuilding';
 import type { BuildingPicture } from './building-picture';
 import type { NewWallpaperSpec } from './wallpapers-contract.js';
@@ -130,7 +131,7 @@ const NEW_MENU: {kind: WorkTab; name: () => string; hint: () => string}[] = [
 ];
 
 /** G1, G3 and G9: all work with its kind on every card. */
-export function MyWork({works: everything, wall, filter = 'all', onFilter: setFilter = () => undefined, company, active, onInside, onOpen, onNew, onFile, onRename, onManage}: {onManage?:(w:SpaceRow,action:'duplicate'|'remove')=>void;works: SpaceRow[]; /** Live wallpapers (the owner, in the Girru program). */ wall?: Wall | null; filter?: 'all' | WorkTab; onFilter?: (f: 'all' | WorkTab) => void; /** The company's building as it stands now, for its card. */ company?: BuildingPicture | null; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkTab) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
+export function MyWork({works: everything, wall, filter = 'all', onFilter: setFilter = () => undefined, company, active, onInside, onOpen, onNew, onLook, onFile, onRename, onManage}: {/** A new Live from one look. */ onLook?: (kit: string) => void; onManage?:(w:SpaceRow,action:'duplicate'|'remove')=>void;works: SpaceRow[]; /** Live wallpapers (the owner, in the Girru program). */ wall?: Wall | null; filter?: 'all' | WorkTab; onFilter?: (f: 'all' | WorkTab) => void; /** The company's building as it stands now, for its card. */ company?: BuildingPicture | null; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkTab) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
   const [find, setFind] = useState(''), [naming, setNaming] = useState(''), [notice, setNotice] = useState('');
   // A world that is a wallpaper shows once, as a wallpaper.
   const papers = wall?.entries ?? [], works = everything.filter(w => !papers.some(p => p.id === w.id)), kinds = NEW_MENU.filter(n => n.kind !== 'wallpaper' || wall);
@@ -154,7 +155,13 @@ export function MyWork({works: everything, wall, filter = 'all', onFilter: setFi
       <b><UiIcon name={TAB_ICON[n.kind]} size={17}/>{n.name()}</b><small>{n.hint()}</small></button>)}</div>
     <button type="button" className="link-button genvr-with-icon" onClick={onFile}><UiIcon name="folder" size={14}/>{tr('genvr.openASavedFile')}</button>
   </div>;
-  if (!works.length && !papers.length && !(wall && filter === 'wallpaper')) return start;
+  const looks = <section className="genvr-looks" aria-labelledby="genvr-live-looks">
+    <h2 id="genvr-live-looks">{tr('genvr.liveStart')}</h2>
+    <div className="genvr-cards">{liveLooks.map(l => <button key={l.id} type="button" className="genvr-card" onClick={() => onLook ? onLook(l.id) : onNew('live')}>
+      <span className="genvr-pic"><Cover src={`/live/${l.id}/wide.webp`} icon="device-tv"/></span><b dir="auto">{dateLocale()?.startsWith('ar') ? l.ar : l.en}</b></button>)}</div>
+    <button type="button" className="link-button genvr-with-icon" onClick={() => onNew('live')}><UiIcon name="layers" size={14}/>{tr('genvr.liveSeeAll')}</button>
+  </section>;
+  if (!works.length && !papers.length && filter !== 'live' && !(wall && filter === 'wallpaper')) return start;
   const words = find.trim().toLowerCase();
   // The company comes first (D3).
   const shown = [...works].sort((a, b) => Number(!!b.company) - Number(!!a.company)).filter(w => filter !== 'wallpaper' && (filter === 'all' || (w.kind ?? 'game') === filter) && (!words || w.title.toLowerCase().includes(words)));
@@ -196,8 +203,8 @@ export function MyWork({works: everything, wall, filter = 'all', onFilter: setFi
       return <div key={w.id} role="listitem">{naming === w.id
         ? <div className="genvr-card">{inside}<input className="genvr-rename" autoFocus defaultValue={w.title} maxLength={w.live?80:120} aria-label={tr('genvr.name')} onFocus={e => e.target.select()} onBlur={e => void rename(w, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(w, e.currentTarget.value); if (e.key === 'Escape') { e.stopPropagation(); sending.current = w.id; setNaming(''); } }}/><small>{workLine(w)}</small></div>
         : <button type="button" className="genvr-card" title={tr(w.live?'genvr.openInStudio':w.company ? 'genvr.clickToEnter' : 'genvr.clickToSeeItsSettings')} onClick={e => w.company||w.live ? onOpen(w.id) : pick(w.id, e.detail)} onDoubleClick={w.company||w.live ? undefined : () => { clearTimeout(waiting.current); onOpen(w.id); }} onContextMenu={(e: ReactMouseEvent) => menu.at(e, items(w))} onKeyDown={e => cardKey(e, w)}>{inside}<b>{w.title}</b><small>{w.company && company ? tr('genvr.companyLine', {agents: tr('genvr.agentCount', {count: company.agents}), floors: tr('genvr.floorCount', {count: company.floors})}) : workLine(w)}</small></button>}</div>; })}{walls.map(wallCard)}</div>
-      : <div className="dk-empty"><p>{words ? tr('genvr.nothingFound') : filter === 'wallpaper' ? tr(wall?.failed ? 'wallpapers.notLoaded' : wall?.value ? 'wallpapers.emptyText' : 'wallpapers.loading') : filter==='live'?tr('genvr.liveEmpty'):filter === 'film' ? tr('genvr.noFilmsYet') : filter === 'series' ? tr('genvr.noSeriesYet') : tr('genvr.noGamesYet')}</p></div>}
-    {works.every(w => w.company) && filter !== 'wallpaper' && !papers.length && start}
+      : filter === 'live' && !words ? null : <div className="dk-empty"><p>{words ? tr('genvr.nothingFound') : filter === 'wallpaper' ? tr(wall?.failed ? 'wallpapers.notLoaded' : wall?.value ? 'wallpapers.emptyText' : 'wallpapers.loading') : filter === 'film' ? tr('genvr.noFilmsYet') : filter === 'series' ? tr('genvr.noSeriesYet') : tr('genvr.noGamesYet')}</p></div>}
+    {filter === 'live' ? !words && looks : works.every(w => w.company) && filter !== 'wallpaper' && !papers.length && start}
     <ContextMenu menu={menu.menu} onClose={menu.close}/></div>
     {chosen && <WallInspector wall={chosen} active={active}/>}{wall && <WallMenu wall={wall}/>}
   </div>;

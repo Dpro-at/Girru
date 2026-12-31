@@ -22,7 +22,7 @@ export const WALLPAPER_CITY_NAMES = ['Amman', 'Amsterdam', 'Athens', 'Baghdad', 
 const VALUES: Record<string, readonly unknown[]> = { real: [true, false], cat: [true, false], agents: [true, false], papers: [true, false], city: [null, ...WALLPAPER_CITY_NAMES], /* built = the light and weather the world was built with; only for worlds from GenVR */ time: ['day', 'sunset', 'night', 'built'], weather: ['clear', 'rain', 'snow'], feel: ['calm', 'normal', 'lively'], me: [true, false], view: ['still', 'turns', 'follows'], /* both only show while the picture stands still */ depth: ['off', 'pointer'], frame: [true, false] };
 const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 type Rec = Record<string, unknown>;
-interface State { /** A preview: the owner switched it on. */ enabled?: boolean; /** GenVR was just added for a new wallpaper: Girru opens New live wallpaper after its restart. */ resume?: boolean; on: string | null; settings: Record<string, Rec> }
+interface State { /** A preview: shown until the owner switches it off. Nothing runs before a wallpaper is chosen. */ enabled: boolean; /** GenVR was just added for a new wallpaper: Girru opens New live wallpaper after its restart. */ resume?: boolean; on: string | null; settings: Record<string, Rec> }
 const record = (x: unknown): x is Rec => typeof x === 'object' && x !== null && !Array.isArray(x);
 const name = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 80 && !/[\u0000-\u001f\u007f]/.test(v);
 const settingsOk = (x: unknown): x is Rec => record(x) && Object.keys(x).length > 0 && Object.entries(x).every(([k, v]) => Object.hasOwn(VALUES, k) && VALUES[k].includes(v));
@@ -64,7 +64,8 @@ export async function installedWallpapers(root = dataPath('wallpapers')) {
 
 function saved(x: unknown): State {
   const v = record(x) ? x : {}, all = record(v.settings) ? v.settings : {};
-  return { ...(v.enabled === true ? { enabled: true } : {}), ...(v.resume === true ? { resume: true } : {}), on: v.enabled === true && typeof v.on === 'string' && ID.test(v.on) ? v.on : null, settings: Object.fromEntries(Object.entries(all).filter((e): e is [string, Rec] => ID.test(e[0]) && settingsOk(e[1]))) };
+  const enabled = v.enabled !== false;
+  return { enabled, ...(v.resume === true ? { resume: true } : {}), on: enabled && typeof v.on === 'string' && ID.test(v.on) ? v.on : null, settings: Object.fromEntries(Object.entries(all).filter((e): e is [string, Rec] => ID.test(e[0]) && settingsOk(e[1]))) };
 }
 
 /** Adds to the settings of one wallpaper; the id is only ever data, never a name written on an object. */
@@ -81,7 +82,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
     if (!actor.userId || actor.role !== 'owner') { reply.code(403).send({ code: 'forbidden' }); return null; }
     return actor.userId;
   };
-  /** Only on a Mac, and only after the owner switched the preview on. */
+  /** Only on a Mac, and only while the owner has not switched the preview off. */
   const closed = async (user: string, reply: FastifyReply): Promise<boolean> => {
     if (!wallpapersHere()) { reply.code(404).send({ code: 'not_here' }); return true; }
     if (saved(await getPref(user, 'wallpapers')).enabled) return false;
@@ -110,7 +111,7 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
       // Switching on is the owner's own step in the app; the MCP server marks its calls, and an agent may only switch off.
       if (body.enabled && request.headers['x-girru-memory-reader'] !== undefined) return reply.code(403).send({ code: 'owner_only' });
       // Off also takes the running one from the desktop; worlds and settings stay.
-      const { enabled: _was, ...rest } = saved(await getPref(user, 'wallpapers')), next: State = body.enabled ? { enabled: true, ...rest } : { ...rest, on: null };
+      const was = saved(await getPref(user, 'wallpapers')), next: State = body.enabled ? { ...was, enabled: true } : { ...was, enabled: false, on: null };
       await setPref(user, 'wallpapers', next);
       return answer(user, next);
     }

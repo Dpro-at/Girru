@@ -1,5 +1,5 @@
 /**
- * Live Wallpapers is a preview: only on a Mac, and off until the owner switches it on in Settings › General.
+ * Live Wallpapers is a preview: only on a Mac, shown until the owner switches it off in Settings › General.
  * Everything else asks here, so the page, the tools and the skill agree.
  */
 import fs from 'node:fs/promises';

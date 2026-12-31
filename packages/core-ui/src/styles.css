@@ -4434,6 +4434,7 @@ html:has(.app-shell[data-phone]), body:has(.app-shell[data-phone]) { overflow:hi
 .genvr-cards>[role=listitem]>.genvr-card{inline-size:100%;block-size:100%}
 .genvr-card b,.genvr-card small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-inline-size:100%}
 .genvr-rename{inline-size:100%;block-size:28px;border-radius:7px;border:1px solid var(--accent);background:var(--surface);color:var(--text);padding:0 8px;font:inherit;font-weight:600}
+.genvr-looks{display:flex;flex-direction:column;align-items:center;gap:20px;padding-block:28px}.genvr-looks h2{margin:0;font-size:20px}.genvr-looks .genvr-cards{inline-size:100%}
 .genvr-first{display:flex;flex-direction:column;align-items:center;gap:20px;padding-block:40px}.genvr-first h2{margin:0;font-size:20px}
 .genvr-first-row{display:grid;grid-template-columns:repeat(3,minmax(0,250px));gap:18px}
 .genvr-first-card{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:9px;border:0;border-radius:13px;background:var(--subtle);color:var(--text);font:inherit;text-align:start;cursor:pointer}

@@ -2,16 +2,15 @@
 
 A live wallpaper is a world you build in GenVR that moves on your desktop, behind your windows and icons. You only watch it there: it takes no clicks and no keys, it makes no sound, and it never shows behind a page of Girru.
 
-**This is a preview.** It works only in the Girru app for Mac, it is off until you switch it on, and it may still change. Girru for Windows and Linux does not show it. It comes with Girru 1.8.0.
+**This is a preview.** It works only in the Girru app for Mac, nothing runs on your desktop until you choose a wallpaper, and it may still change. Girru for Windows and Linux does not show it. It comes with Girru 1.8.0.
 
-## Switch it on
+## Where it is
 
-1. Open **Settings › General**.
-2. Switch on **Live wallpapers (preview)**.
+Open **GenVR**. Live wallpapers have their own tab under **My work**, and **New** makes one.
 
-Switch it off in the same place. The desktop goes back to your usual picture at once. Your worlds and their settings stay in GenVR.
+You can switch the whole feature off in **Settings › General › Live wallpapers (preview)**. The desktop goes back to your usual picture at once. Your worlds and their settings stay in GenVR.
 
-Only the owner of this Girru can switch it on and use it. When you sign out, or another person signs in, your world leaves the desktop. It comes back when you sign in again.
+Only the owner of this Girru can use it. When you sign out, or another person signs in, your world leaves the desktop. It comes back when you sign in again.
 
 ## Make one
 
