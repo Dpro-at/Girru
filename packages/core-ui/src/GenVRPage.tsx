@@ -100,7 +100,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
   try{const r=await client.request({method:'PUT',path:`/api/genvr/worlds/${world.projectId}/agent`,body:{agentId}} as never);const next=(r.body as {answerer?:Answerer})?.answerer;if(r.status!==200||!next)throw Error();shown.current.answerer=next.id;setAnswerer(next);showChat({folder,answerer:next});setChatNote('');}
   catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
- const shelf=useWall(client,active&&owner,id=>open(id)),wall=owner&&client.getSnapshot().mode==='live'?shelf:null;
+ const shelf=useWall(client,active&&owner,id=>open(id)),wall=owner&&client.getSnapshot().mode==='live'&&shelf.value?.state.enabled?shelf:null;
  const besideChat=active&&!!channel&&beside&&conversation?conversation:null;
  useEffect(()=>{
   if(!besideChat||!draftLook.current||place.current?.projectId!=='live-'+draftLook.current.id)return;

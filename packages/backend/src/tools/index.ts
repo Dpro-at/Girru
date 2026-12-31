@@ -11,6 +11,7 @@ import {teamControlTools} from './tasks/team-control.js';
 import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import { avatarDesignTool } from './avatar-design.js';
 import { wallpaperStepTool } from './wallpaper-step.js';
+import { wallpaperPicturesOn } from '../services/wallpaper-switch.js';
 import { wallpaperPlacesTool } from './wallpaper-places.js';
 import { wallpaperPictureMakeTool, wallpaperPicturesTool } from './wallpaper-pictures.js';
 import { wallpaperMaker, wallpaperMakerSync } from '../services/wallpaper-worlds.js';
@@ -167,8 +168,6 @@ const CORE_TOOLS: Tool[] = [
   memoryBridgeTool, memoryBridgeApplyTool, // MEM-BRIDGE-01: owner-only; apply needs owner approval
   projectSyncTool, projectSyncApplyTool, // PROJECT-SYNC-01: one preview for files + handoff + facts; apply needs owner approval
   discoveryTool, discoveryApplyTool, // DISCOVER-01: what coding agents left on this computer; owner-only; apply needs owner approval
-  wallpaperPictureMakeTool, wallpaperPicturesTool, // LIVE-WALLPAPER-PICTURES-01: pictures for that wallpaper, same place
-  wallpaperPlacesTool,
   wallpaperStepTool, // LIVE-WALLPAPER-STEPS-01: the step row under a live wallpaper, only in the chat beside it
   avatarDesignTool, // AVATAR-MAKE-01: show pictures / apply the kit, only in the owner's own "Make your own…" chat
   chatAddFolderTool, chatFoldersTool, // CHAT-FOLDER-ASK-01: ask to add a folder (always the owner's Allow), read the chat's folders
@@ -337,6 +336,9 @@ function buildToolsRegistry(context: ToolExecutionContext, mcpTools: Tool[]): To
   for (const tool of [...CORE_TOOLS,...syntheticComputerTools(),computerSyncApplyTool,...computerNativeTools]) {
     registry.register(tool);
   }
+
+  // LIVE-WALLPAPER-PICTURES-01: rooms from painted pictures, not switched on for people yet.
+  if (wallpaperPicturesOn()) for (const tool of [wallpaperPictureMakeTool, wallpaperPicturesTool, wallpaperPlacesTool]) registry.register(tool);
 
   // STORE-MAP-01 P2 (AG1): skills and specialties by name, the full text on demand.
   if (storeP2Enabled()) registry.register(guideReadTool);

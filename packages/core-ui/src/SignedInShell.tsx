@@ -86,7 +86,7 @@ import { footerFor } from './footer-prefs';
 import { wallpaperSide } from './WallpaperMake';
 import { WALLPAPER_STEPS } from './wallpapers-contract.js';
 import type { WallpaperStep } from './wallpapers-contract.js';
-import { useWallpaperResume, useWallpaperWatch } from './wallpapers';
+import { useWallpaperResume, useWallpapersOn, useWallpaperWatch } from './wallpapers';
 import type { FooterSection } from './footer-prefs';
 import { ChatSearchController } from './chat-search';
 import { PaletteMemoryController } from './palette-memory';
@@ -168,6 +168,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const liveDraft=useRef<{id:string;prompt:string}|null>(null);
   const [worldChatShown,setWorldChatShown]=useState(true);
   
+  const wallpapersOn=useWallpapersOn(client);
   const [wallpaperBeside,setWallpaperBeside]=useState(false),sideWorld=page==='genvr'&&!!worldChat&&worldChatShown;
   useEffect(()=>{setWorldChatShown(true);},[worldChat]);
   /** A step under a wallpaper puts its first words into the empty message box beside it; the owner sends them. */
@@ -348,8 +349,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       const result=await client.request({method:'GET',path:GENVR_RUNTIME} as never);
       if(seq!==genvrOpenSeq.current)return;
       const here=result.status===200&&['installed','bundled'].includes((result.body as {state?:string})?.state??'');
-      // The owner's My work opens without GenVR too: ready wallpapers run, and making one offers Get GenVR.
-      if(here||(result.status===200&&user.role==='owner'&&mode==='live')){setGenvrInstalled(here);setGenvrOpened(true);setPage('genvr');return;}
+      // The owner's My work opens without GenVR too when Live Wallpapers is on: a used one still runs, and making one offers Get GenVR.
+      if(here||(result.status===200&&user.role==='owner'&&mode==='live'&&wallpapersOn)){setGenvrInstalled(here);setGenvrOpened(true);setPage('genvr');return;}
     }catch{/* The Store explains availability and offers the existing retry action. */}
     if(seq!==genvrOpenSeq.current)return;
     setStoreRequest(r=>({updates:false,item:'girru:genvr',n:(r?.n??0)+1}));setPage('store');
@@ -368,7 +369,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const openMemorySettings=(target:SettingsTarget)=>{setMemoryPane(target);setSettingsTab('memory');setSettingsVisit(n=>n+1);setPage('settings');};
   const tools=[
     {id:'genvr',label:'GenVR',icon:<Icon name="dice"/>,run:()=>void openGenvr()},
-    ...(user.role==='owner'&&mode==='live'?[{id:'wallpapers',label:tr('wallpapers.liveWallpapers'),icon:<UiIcon name="image" size={14}/>,run:()=>void openWallpapers()}]:[]),
+    ...(user.role==='owner'&&mode==='live'&&wallpapersOn?[{id:'wallpapers',label:tr('wallpapers.liveWallpapers'),icon:<UiIcon name="image" size={14}/>,run:()=>void openWallpapers()}]:[]),
     ...(user.role==='owner'?[
       {id:'terminal',label:tr('shell.terminal'),icon:<UiIcon name="terminal" size={14}/>,run:openTerminal},
       ...(nativeEditor||codeMissing?[{id:'code',label:tr('shell.code'),icon:<UiIcon name="code" size={14}/>,run:nativeEditor?openCode:openCodeInStore}]:[]),

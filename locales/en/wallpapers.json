@@ -88,7 +88,7 @@
   "makeMyOwnNote": "Tell me what it looks like",
   "makeMyOwnSend": "I want my own thing in this world. Ask me what it looks like, then make it.",
   "getTitle": "Get GenVR to make your own",
-  "getText": "Build a room or a whole world, with your own characters and things. The ready wallpapers work without it.",
+  "getText": "Build a room or a whole world, with your own characters and things.",
   "getTitleWorks": "Get GenVR to open and make worlds",
   "getTextWorks": "Build games, films and whole worlds with your own characters and things.",
   "getGenvr": "Get GenVR",
@@ -116,5 +116,8 @@
   "stepBuild": "Build the lines now as real things.",
   "stepMovement": "What could move here? Give me a few choices.",
   "stepAgents": "Where may my agents be? Give me a few choices.",
-  "stepReady": "Look at the whole wallpaper and tell me if it is ready."
+  "stepReady": "Look at the whole wallpaper and tell me if it is ready.",
+  "previewSwitch": "Live wallpapers (preview)",
+  "previewText": "A world you build in GenVR moves on your desktop, behind your windows.",
+  "previewNote": "An early version, only on the Mac. It rests on battery. When it is off, nothing runs on the desktop and your worlds stay in GenVR."
 }

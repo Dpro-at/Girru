@@ -107,6 +107,7 @@ const noToken = (srv) => {
   assert.ok(!stderr.includes(TOKEN), 'token on stderr');
 };
 
+process.env.GIRRU_LIVE_WALLPAPERS = 'on'; // a Mac only tool; the tests also run on Windows and Linux
 test('initialize and tools/list over stdio', async () => {
   const ctx = setup();
   const srv = startServer(ctx);

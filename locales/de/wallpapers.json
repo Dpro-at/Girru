@@ -88,7 +88,7 @@
   "makeMyOwnNote": "Sag mir, wie es aussieht",
   "makeMyOwnSend": "Ich möchte mein eigenes Ding in dieser Welt. Frag mich, wie es aussieht, und bau es dann.",
   "getTitle": "Hol dir GenVR und mach deinen eigenen",
-  "getText": "Bau ein Zimmer oder eine ganze Welt mit deinen eigenen Figuren und Dingen. Die fertigen Hintergründe laufen ohne GenVR.",
+  "getText": "Bau ein Zimmer oder eine ganze Welt mit deinen eigenen Figuren und Dingen.",
   "getTitleWorks": "Hol dir GenVR, um Welten zu öffnen und zu bauen",
   "getTextWorks": "Bau Spiele, Filme und ganze Welten mit deinen eigenen Figuren und Dingen.",
   "getGenvr": "GenVR holen",
@@ -116,5 +116,8 @@
   "stepBuild": "Baue die Linien jetzt als echte Dinge.",
   "stepMovement": "Was kann sich hier bewegen? Gib mir ein paar Möglichkeiten.",
   "stepAgents": "Wo dürfen meine Agenten sein? Gib mir ein paar Möglichkeiten.",
-  "stepReady": "Sieh dir das ganze Hintergrundbild an und sag mir, ob es fertig ist."
+  "stepReady": "Sieh dir das ganze Hintergrundbild an und sag mir, ob es fertig ist.",
+  "previewSwitch": "Live-Hintergründe (Vorschau)",
+  "previewText": "Eine Welt, die du in GenVR baust, bewegt sich auf deinem Schreibtisch hinter den Fenstern.",
+  "previewNote": "Eine frühe Version, nur auf dem Mac. Im Akkubetrieb ruht sie. Ist sie aus, läuft nichts auf dem Schreibtisch und deine Welten bleiben in GenVR."
 }

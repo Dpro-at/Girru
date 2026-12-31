@@ -10,7 +10,7 @@ export type WallpaperWorld = { id: string; title: string; what: 'world' | 'room'
 export type WallpaperView = { position: [number, number, number]; target: [number, number, number]; /** Height of the picture in degrees. */ fov?: number };
 /** New live wallpaper: an empty world, or a copy of an own one. */
 export type NewWallpaperSpec = { title: string; settings?: Partial<WallpaperSettings> } & ({ style: string; sizeTier: string } | { style: string; /** An empty white room; metres from wall to wall. */ room: number } | { from: string });
-export type WallpaperState = { /** Open New live wallpaper: GenVR was added for it and Girru started again. */ resume: boolean; on: string | null; settings: Record<string, WallpaperSettings> };
+export type WallpaperState = { /** This computer can run live wallpapers (a Mac). */ available: boolean; /** The owner switched the preview on. */ enabled: boolean; /** Open New live wallpaper: GenVR was added for it and Girru started again. */ resume: boolean; on: string | null; settings: Record<string, WallpaperSettings> };
 export type WallpapersValue = { wallpapers: Wallpaper[]; worlds: WallpaperWorld[]; state: WallpaperState };
 export const WEATHER_CREDIT: string;
 export const WALLPAPERS_PATH: '/api/wallpapers';

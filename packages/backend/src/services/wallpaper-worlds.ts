@@ -7,12 +7,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { dataPath } from '../config/data-root.js';
+import { getPref } from '../repositories/user-prefs.js';
 import { q, sql, sqliteSync, one, type Step } from '../repositories/sql-steps.js';
 import type { ToolExecutionContext } from '../tools/types.js';
 import { bundledSkillFolder } from './avatar-design.js';
 import { avatarStatus } from './agent-avatar.js';
 import { listLibrary } from './avatar-library.js';
 import { insertWork, workMaker } from './genvr-work.js';
+import { wallpapersHere } from './wallpaper-switch.js';
 
 export const MAKER_SKILL = 'live-wallpaper-maker';
 export type WorldWhat = 'world' | 'room';
@@ -130,8 +132,8 @@ export async function setWallpaperPlaces(userId: string, projectId: string, valu
 }
 /** The wallpaper whose own chat this run is: only the chat's agent, in the owner's own chat. */
 function* wallpaperOfChatStep(c: ToolExecutionContext): Step<string | null> {
-  if (!c.userId || !c.agentId || !c.sessionId || c.chatPlan !== true || c.toolPolicy || c.taskId || c.taskRun || c.delegation || c.delegatedFrom?.length) return null;
-  const row = yield* one<{ id: string }>("SELECT w.project_id AS id FROM genvr_worlds g JOIN genvr_wallpapers w ON w.user_id=g.user_id AND w.project_id=g.project_id JOIN chat_sessions s ON s.id=g.chat_conversation_id AND s.user_id=g.user_id JOIN users u ON u.id=g.user_id WHERE g.chat_conversation_id=? AND g.user_id=? AND u.role='owner' AND s.archived_at IS NULL AND s.agent_id=?", c.sessionId, c.userId, c.agentId);
+  if (!wallpapersHere() || !c.userId || !c.agentId || !c.sessionId || c.chatPlan !== true || c.toolPolicy || c.taskId || c.taskRun || c.delegation || c.delegatedFrom?.length) return null;
+  const row = yield* one<{ id: string }>("SELECT w.project_id AS id FROM genvr_worlds g JOIN genvr_wallpapers w ON w.user_id=g.user_id AND w.project_id=g.project_id JOIN chat_sessions s ON s.id=g.chat_conversation_id AND s.user_id=g.user_id JOIN users u ON u.id=g.user_id JOIN user_prefs f ON f.user_id=g.user_id AND f.key='wallpapers' AND json_extract(f.value,'$.enabled')=1 WHERE g.chat_conversation_id=? AND g.user_id=? AND u.role='owner' AND s.archived_at IS NULL AND s.agent_id=?", c.sessionId, c.userId, c.agentId);
   return row?.id ?? null;
 }
 export async function wallpaperOfChat(c: ToolExecutionContext) { try { return await sql().read(wallpaperOfChatStep(c)); } catch { return null; } }
@@ -139,7 +141,7 @@ export const wallpaperMaker = async (c: ToolExecutionContext) => !!await wallpap
 export function wallpaperMakerSync(c: ToolExecutionContext) { try { return !!sqliteSync(wallpaperOfChatStep(c)); } catch { return false; } }
 /** The chat beside a wallpaper works with the wallpaper skill; other places keep their chat as it is. */
 export async function wallpaperChat(userId: string, projectId: string, conversationId: string | null): Promise<void> {
-  if (!conversationId || !await isWallpaperWorld(userId, projectId)) return;
+  if (!conversationId || !wallpapersHere() || (await getPref(userId, 'wallpapers') as { enabled?: unknown } | undefined)?.enabled !== true || !await isWallpaperWorld(userId, projectId)) return;
   const row = await q.one<{ skill: string | null }>('SELECT skill FROM chat_sessions WHERE id=? AND user_id=?', conversationId, userId); if (!row || row.skill) return;
   if (!await bundledSkillFolder(MAKER_SKILL)) return; // the agent loads it with guide_read: this chat works in the world's folder
   await q.run('UPDATE chat_sessions SET skill=? WHERE id=? AND user_id=? AND skill IS NULL', MAKER_SKILL, conversationId, userId);

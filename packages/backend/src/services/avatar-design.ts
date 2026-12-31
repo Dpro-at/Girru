@@ -12,6 +12,7 @@
  * agent's avatar and used at once; the old one stays, and the usual Undo notice brings it back.
  * The owner sending the photo in this chat is the owner's OK to send it to Codex; nothing else sends it.
  */
+import { skillHere } from './wallpaper-switch.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -54,7 +55,7 @@ export class DesignError extends Error {
 
 /** A bundled skill's folder (only names of skills shipped with Girru; never a path from a caller). */
 export async function bundledSkillFolder(name: unknown): Promise<string | null> {
-  if (typeof name !== 'string' || !CHAT_SKILL.test(name)) return null;
+  if (typeof name !== 'string' || !CHAT_SKILL.test(name) || !skillHere(name)) return null;
   const root = path.resolve(backendPath('skills'));
   // The folder name comes from the skills folder's own listing; the caller's name only picks one of them.
   const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);

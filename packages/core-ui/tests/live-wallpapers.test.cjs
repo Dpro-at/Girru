@@ -81,3 +81,10 @@ test('the small people come from the downloaded character sets, and no other fil
  for(const parts of [['people','dark-wardrobe','c79.glb'],['people','dark-wardrobe','c77.glb'],['people','other','c78.glb'],['people','dark-wardrobe','..'],['people','dark-wardrobe','c78.json'],['people','c78.glb']])assert.equal(characterAsset(dir,parts),null,parts.join('/'));
  assert.equal(characterAsset('',['people','dark-wardrobe','c78.glb']),null);fs.rmSync(dir,{recursive:true});
 });
+test('the preview: only its own switch may be sent, and an old or foreign answer counts as off',()=>{
+ const put=b=>c.allowedWallpapers('PUT','/api/wallpapers',b);
+ assert.ok(put({enabled:true}));assert.ok(put({enabled:false}));
+ for(const b of [{enabled:1},{enabled:true,on:null},{enabled:null}])assert.ok(!put(b),JSON.stringify(b));
+ const state=s=>{const {available,enabled}=c.wallpapersResponse(200,{wallpapers:[],worlds:[],state:{on:null,settings:{},...s}}).state;return [available,enabled];};
+ assert.deepEqual([state({available:true,enabled:true}),state({available:true}),state({enabled:true}),state({})],[[true,true],[true,false],[false,false],[false,false]]);
+});
