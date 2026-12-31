@@ -128,3 +128,48 @@ test('owner route with a pretend peer, scoped sources, private book, event-only 
  assert.equal((await call({action:'agent_scene',scene:'Live',id:apply.id})).statusCode,409);
  peer.close();assert.equal((await call({action:'status'})).json().state,'closed');
 });
+
+test('fade waits for the replacement browser texture outside the program canvas',async()=>{
+ const {PretendPeer}=await import('./live-peer.mjs');
+ const peer=new PretendPeer(),book=[];
+ peer.requireWarm=true;
+ const apply=()=>applyScenes(peer,book,new Map(['Live','Guest'].map(kind=>[kind,{
+  url:'local',view:{width:1920,height:1080,privacy:false},async waitForLoad(){}
+ }])),{});
+ await apply();
+ assert.equal(peer.extras.size,0);
+ assert.equal(peer.draws.size,0);
+ peer.current=book[0].sceneUuid;
+ await apply();
+ assert.equal(peer.current,book[0].sceneUuid);
+ assert.equal(peer.draws.size,1);
+ assert.equal(peer.draws.get(book[0].inputUuid),3);
+ assert.equal(peer.extras.size,0);
+ const old=peer.current;
+ peer.neverDraw=true;
+ await assert.rejects(apply(),/look_not_loading/);
+ assert.equal(peer.current,old);
+ assert.equal(peer.extras.size,0);
+ assert.equal(peer.scenes.length,2);
+});
+
+test('changing the program during warmup cancels the planned cut and cleans the temporary item',async()=>{
+ const {PretendPeer}=await import('./live-peer.mjs');
+ const peer=new PretendPeer(),book=[];
+ peer.width=1080;peer.height=1920;
+ const apply=()=>applyScenes(peer,book,new Map([['Live',{url:'local',view:{width:1080,height:1920},async waitForLoad(){}}]]),{});
+ await apply();
+ const previous=peer.current=book[0].sceneUuid;
+ const call=peer.call.bind(peer);
+ peer.call=async(method,d)=>{
+  const response=await call(method,d);
+  if(method==='GetSourceScreenshot'&&peer.draws.get(d.sourceUuid)===3)peer.current='manual';
+  return response;
+ };
+ await assert.rejects(apply(),/obs_renew_failed/);
+ assert.equal(peer.current,'manual');
+ assert.equal(book[0].sceneUuid,previous);
+ assert.equal(peer.extras.size,0);
+ assert.equal(peer.scenes.length,1);
+ assert.ok(!peer.requests.includes('SetCurrentProgramScene'));
+});
