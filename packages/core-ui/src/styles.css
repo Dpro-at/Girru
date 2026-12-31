@@ -5526,7 +5526,7 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-obs fieldset{padding:0;border:0;min-width:0}
 .genvr-obs label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
 .genvr-obs :is(select,input){max-width:62%;padding:8px;border:1px solid #8886;border-radius:8px;color:inherit;background:transparent}
-.genvr-obs button{min-height:32px;padding:6px 12px;border-radius:8px}
+.genvr-obs button{min-height:32px;padding:6px 12px;border-radius:8px}.genvr-obs :is(section,fieldset)>button,.genvr-obs-name{display:inline-flex;align-items:center;gap:7px}
 .genvr-obs header b{display:flex;align-items:center;gap:8px}
 .genvr-obs section button{border:1px solid var(--border)}
 .genvr-obs.dock{position:absolute;inset-block:42px auto;inset-inline:auto 0;margin:0;width:min(254px,75vw);max-height:calc(100% - 48px);padding:16px;z-index:5;border-radius:12px;box-shadow:0 6px 24px #0003}
@@ -5550,3 +5550,15 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .icon-pick [role=option]>svg:last-child:not(:first-child){margin-inline-start:auto}
 .genvr-obs label:has(>small){flex-wrap:wrap}.genvr-obs label>small{flex-basis:100%;margin-top:-6px;opacity:.75}
 .genvr-obs .icon-pick{min-width:0;max-width:62%}
+.live-sign{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap}.live-sign time{font-variant-numeric:tabular-nums;font-weight:500}
+.live-sign.on-air{padding:3px 8px;border-radius:7px;background:#d4183d;color:#fff}.live-sign.on-air svg{animation:live-sign 1.8s ease-in-out infinite}
+@keyframes live-sign{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.live-sign.on-air svg{animation:none}}
+.genvr-obs h4{margin:14px 0 6px;font-size:12.5px;opacity:.75}
+.genvr-obs-row{display:flex;align-items:center;gap:10px;padding:6px 0}.genvr-obs-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.genvr-obs :is(.genvr-obs-row,.genvr-obs-shown,.genvr-obs-sound,.genvr-obs-silent) small{display:block;opacity:.75;font-weight:400}
+.genvr-obs-shown{display:grid;gap:4px}.genvr-obs :is(.genvr-obs-shown button,.genvr-obs-sound){display:flex;align-items:center;gap:9px;width:100%;text-align:start}
+.genvr-obs :is(.genvr-obs-shown,.genvr-obs-sound) span{flex:1;min-width:0;overflow-wrap:anywhere}.genvr-obs .genvr-obs-shown button{background:transparent}.genvr-obs .genvr-obs-shown button:is([aria-pressed=true],:hover){outline:0;background:var(--subtle)}.genvr-obs .genvr-obs-shown button[aria-pressed=true]{font-weight:600}
+.genvr-obs :is(.genvr-obs-row,.genvr-obs-shown button,.genvr-obs-sound,.genvr-obs-silent)>svg{flex:none}
+.genvr-obs-sound{margin-top:12px}.genvr-obs-sound i{flex:none;width:32px;height:19px;border-radius:10px;background:var(--control);position:relative}.genvr-obs-sound i::after{content:'';position:absolute;inset-block-start:2px;inset-inline-start:2px;width:15px;height:15px;border-radius:50%;background:#fff}
+.genvr-obs-sound[aria-checked=true] i{background:var(--accent)}.genvr-obs-sound[aria-checked=true] i::after{inset-inline-start:15px}
+.genvr-obs-silent{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:10px 0;padding:10px;border-radius:10px;background:var(--subtle)}.genvr-obs-silent>span{flex:1 1 130px}.genvr-obs-silent button{display:inline-flex;align-items:center;gap:6px}

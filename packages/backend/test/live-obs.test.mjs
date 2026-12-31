@@ -120,7 +120,7 @@ test('owner route with a pretend peer, scoped sources, private book, event-only 
  await call({action:'operator',button:'stop_record'});
  const confirmation=(await call({action:'confirm',intent:'start'})).json().confirmation;
  const start={action:'execute',intent:'start',confirmation};
- assert.equal((await call(start)).json().onAir,false);
+ peer.live=true;assert.equal((await call(start)).json().onAir,true);
  assert.equal((await call(start)).statusCode,409);
  peer.emit('status','StreamStateChanged',{outputActive:true});
  assert.equal((await call({action:'status'})).json().onAir,true);

@@ -23,7 +23,7 @@ function sample(drawn){
 export class PretendPeer extends EventEmitter{
  scenes=[];inputs=['window_capture','av_capture_input','coreaudio_input_capture'].map((inputKind,i)=>({inputKind,inputName:['Test window','Test camera','Test microphone'][i],inputUuid:randomUUID()}));
  browsers=new Map();extras=new Map();draws=new Map();requireWarm=false;neverDraw=false;
- requests=[];index=0;width=1920;height=1080;
+ requests=[];index=0;live=false;/** true: the platform answers */width=1920;height=1080;
  async connect(){}
  close(){this.emit('lost')}
  async call(method,d={}){
@@ -64,6 +64,7 @@ export class PretendPeer extends EventEmitter{
   if(method==='SetCurrentProgramScene')this.current=d.sceneUuid;
   if(method==='SetCurrentProgramScene')this.emit('status','CurrentProgramSceneChanged',d);
   if(method==='SetInputMute')this.emit('status','InputMuteStateChanged',d);
+  if(method==='StartStream'&&this.live)this.emit('status','StreamStateChanged',{outputActive:true});
   if(method==='StartRecord'||method==='StopRecord')this.emit('status','RecordStateChanged',{outputActive:method==='StartRecord'});
   if(method==='CreateInput'||method==='SetInputSettings'){
    if(this.load)await this.load(d.inputSettings.url);

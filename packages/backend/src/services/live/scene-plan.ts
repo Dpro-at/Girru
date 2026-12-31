@@ -1,13 +1,13 @@
 import {warmBrowser} from './browser-frame.js';
 import {randomUUID} from 'node:crypto';
 import type {Obs} from './obs.js';
-import {transform,type Overlay} from './overlay.js';
+import {halves,transform,type Overlay} from './overlay.js';
 
 type Peer=Pick<Obs,'call'>;
 type Slot='screen'|'camera';
 type Placement={sourceUuid:string;sceneItemId:number;box:NonNullable<Overlay['camera']>};
-type Entry={sceneUuid:string;inputUuid?:string;kind:string;slots:Partial<Record<Slot,Placement>>;retired?:boolean};
-type Feed={screen?:string;camera?:string;mic?:string};
+type Entry={sceneUuid:string;inputUuid?:string;kind:string;slots:Partial<Record<Slot,Placement>>;/** Every chosen screen or window; only the shown ones are visible. */screens?:Placement[];retired?:boolean};
+type Feed={screen?:string;screens?:string[];shown?:string[];camera?:string;mic?:string;sound?:string};
 export type SceneBook=Entry[];
 export interface ScenePage {
  url:string;
@@ -15,12 +15,32 @@ export interface ScenePage {
  view:Overlay;
 }
 
+/** One picture fills the place; two share it. */
+function places(box:Placement['box'],shown:string[]){
+ const pair=shown.length>1?halves(box):null;
+ return (uuid:string)=>{const at=shown.indexOf(uuid);return at<0?null:pair?transform(pair[at],1,true):transform(box,1)};
+}
+/** Another screen on the running program: the new picture is up before the old one goes, so nothing turns black. */
+export async function showScreens(peer:Peer,book:SceneBook,shown:string[]){
+ for(const {sceneUuid,screens=[],retired} of book){
+  if(retired||!screens.length)continue;
+  const of=places(screens[0].box,shown);
+  for(const on of [true,false])for(const {sourceUuid,sceneItemId} of screens){
+   const sceneItemTransform=of(sourceUuid);
+   if(!!sceneItemTransform!==on)continue;
+   if(sceneItemTransform)await peer.call('SetSceneItemTransform',{sceneUuid,sceneItemId,sceneItemTransform});
+   await peer.call('SetSceneItemEnabled',{sceneUuid,sceneItemId,sceneItemEnabled:on});
+  }
+ }
+}
 const clocks=new WeakMap<SceneBook,number>();
 
 // Never reload an input behind a visible program. Stage the complete set, including
 // during restart recovery. Acknowledgements come from the painted browser frames.
 export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,ScenePage>,feeds:Feed,keep?:(book:SceneBook)=>Promise<void>){
  const fresh:Entry[]=[];
+ const chosen=feeds.screens??(feeds.screen?[feeds.screen]:[]);
+ const shown=(feeds.shown??chosen.slice(0,1)).filter(u=>chosen.includes(u));
  const first=pages.values().next().value;
  const startedAt=first?.view.startedAt??clocks.get(book)??Date.now();
  for(const page of pages.values())page.view.startedAt=startedAt;
@@ -50,16 +70,24 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
    const entry:Entry={kind,sceneUuid,slots:{},retired:true};
    fresh.push(entry);
    step='place';
-   if(!page.view.privacy)for(const slot of ['screen','camera'] as const){
-    const box=page.view[slot],sourceUuid=feeds[slot];
-    if(!box||!sourceUuid)continue;
+   const put=async(sourceUuid:string,box:Placement['box'],sceneItemTransform:ReturnType<typeof transform>)=>{
     const {sceneItemId}=await peer.call('CreateSceneItem',{sceneUuid,sourceUuid,sceneItemEnabled:false});
     if(!Number.isInteger(sceneItemId))throw Error('missing item');
-    await peer.call('SetSceneItemTransform',{sceneUuid,sceneItemId,sceneItemTransform:transform(box,1)});
-    entry.slots[slot]={sourceUuid,sceneItemId,box};
+    await peer.call('SetSceneItemTransform',{sceneUuid,sceneItemId,sceneItemTransform});
+    return {sourceUuid,sceneItemId,box};
+   };
+   if(!page.view.privacy){
+    const {screen,camera}=page.view;
+    if(screen&&chosen.length){
+     const of=places(screen,shown);
+     entry.screens=[];
+     for(const uuid of chosen)entry.screens.push(await put(uuid,screen,of(uuid)??transform(screen,1)));
+     entry.slots.screen=entry.screens.find(p=>p.sourceUuid===shown[0]);
+    }
+    if(camera&&feeds.camera)entry.slots.camera=await put(feeds.camera,camera,transform(camera,1));
    }
    // OBS mixes only sources of the scene on air: the microphone belongs to every scene but the cover.
-   if(!page.view.privacy&&feeds.mic)await peer.call('CreateSceneItem',{sceneUuid,sourceUuid:feeds.mic,sceneItemEnabled:true});
+   if(!page.view.privacy)for(const sourceUuid of [feeds.mic,feeds.sound])if(sourceUuid)await peer.call('CreateSceneItem',{sceneUuid,sourceUuid,sceneItemEnabled:true});
    step='browser';
    const {inputUuid}=await peer.call('CreateInput',{sceneUuid,inputName:'Girru · '+sceneUuid,inputKind:'browser_source',inputSettings:{url:page.url,width:page.view.width,height:page.view.height,shutdown:false}});
    if(!inputUuid)throw Error('missing browser UUID');
@@ -68,7 +96,7 @@ export async function applyScenes(peer:Peer,book:SceneBook,pages:Map<string,Scen
   step='load';
   await Promise.all([...pages.values()].map(p=>p.waitForLoad()));
   step='place';
-  for(const entry of fresh)for(const item of Object.values(entry.slots)){
+  for(const entry of fresh)for(const item of [...(entry.screens??[]).filter(p=>shown.includes(p.sourceUuid)),...(entry.slots.camera?[entry.slots.camera]:[])]){
    await peer.call('SetSceneItemEnabled',{sceneUuid:entry.sceneUuid,sceneItemId:item.sceneItemId,sceneItemEnabled:true});
   }
   await keep?.([...book,...fresh]);

@@ -1,19 +1,21 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {Obs} from './obs.js';
-import {applyScenes,type SceneBook} from './scene-plan.js';
+import {applyScenes,showScreens,type SceneBook} from './scene-plan.js';
 import {Devices,PROBE,type Slot} from './devices.js';
 import {makePages,scenes,type Page,type Sources,type Work} from './program.js';
 const source=z.string().uuid().optional();
 export const command=z.discriminatedUnion('action',[
  z.strictObject({action:z.literal('status'),choosing:z.literal(true).optional()}),
  z.strictObject({action:z.literal('connect'),password:z.string().min(1).max(256).optional()}),
- z.strictObject({action:z.literal('apply'),id:z.string().uuid(),revision:z.number().int().positive(),screen:source,camera:source,mic:source}),
+ z.strictObject({action:z.literal('apply'),id:z.string().uuid(),revision:z.number().int().positive(),screens:z.array(z.string().uuid()).max(6).optional(),camera:source,mic:source}),
+ z.strictObject({action:z.literal('show'),screens:z.array(z.string().uuid()).min(1).max(2)}),
+ z.strictObject({action:z.literal('agent_show'),id:z.string().uuid(),screens:z.array(z.string().uuid()).min(1).max(2)}),
  z.strictObject({action:z.literal('agent_scene'),id:z.string().uuid(),scene:z.enum(['Starting','Live','Guest','Break','Ending'])}),
  z.strictObject({action:z.literal('scene'),scene:z.enum(scenes)}),
  z.strictObject({action:z.literal('confirm'),intent:z.enum(['start','end','remove'])}),
  z.strictObject({action:z.literal('execute'),intent:z.enum(['start','end','remove']),confirmation:z.string().uuid()}),
- z.strictObject({action:z.literal('operator'),button:z.enum(['mute','unmute','record','stop_record','cover'])})
+ z.strictObject({action:z.literal('operator'),button:z.enum(['mute','unmute','record','stop_record','cover','sound_on','sound_off'])})
 ]);
 export type Command=z.infer<typeof command>;
 export type Host={
@@ -28,6 +30,7 @@ export type Host={
  displays?:()=>Promise<{name:string;uuid:string}[]>;
 };
 type Input={inputUuid:string;inputName:string;inputKind:string};
+const found=(list:{id:string;name:string}[],id:string)=>list.find(d=>d.id===id)?.name;
 export class LiveControl {
  private state='closed';
  private pages=new Map<string,Page>();
@@ -43,6 +46,9 @@ export class LiveControl {
  }
  private onAir=false;
  private muted=true;
+ /** The computer's sound: Girru's own source, or the one OBS already has for all scenes. */
+ private sound='';
+ private soundOn=false;
  private current='';
  private busy=false;
  private remembered=true;
@@ -61,25 +67,30 @@ export class LiveControl {
    if(type==='RecordStateChanged'&&d.outputActive&&!this.recording&&!this.onAir)this.resetClock(Date.now());
    if(type==='RecordStateChanged')this.recording=d.outputActive===true;
    if(type==='CurrentProgramSceneChanged')this.current=this.book.find(e=>e.sceneUuid===d.sceneUuid)?.kind||'';
+   if(type==='InputMuteStateChanged'&&this.sound&&d.inputUuid===this.sound)this.soundOn=d.inputMuted===false;
    if(type==='InputMuteStateChanged'&&this.sources.mic&&d.inputUuid===this.sources.mic)this.muted=d.inputMuted===true;
   });
  }
  close(){this.host.peer.close();for(const p of this.pages.values())p.close()}
+ private name(uuid:string){const id=this.devices.chosen(uuid);return (id?found(this.devices.list(),id):this.inputs.find(i=>i.inputUuid===uuid)?.inputName)?.slice(0,120)??''}
  /** What is known now, without touching OBS. */
  now(){
   const found=this.devices.list(),names=(type:string)=>found.filter(d=>d.type===type).map(d=>d.name);
-  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,
+  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,mic:!!this.sources.mic,screens:(this.sources.screens??[]).map(uuid=>({name:this.name(uuid),shown:!!this.sources.shown?.includes(uuid)})),...(this.sound?{sound:this.soundOn}:{}),
    ...(this.devices.ready?{devices:{screens:names('display'),cameras:names('camera'),microphones:names('mic')}}:{})};
  }
+ /** When the stream or the recording began; the page counts from here. */
+ private since(){return this.onAir||this.recording?{since:this.startedAt}:{}}
  private status(){
   // Typed while the Vault was locked or missing: kept there as soon as it is open.
   if(this.held&&!this.remembered&&this.state==='connected'&&this.host.vault?.().state==='open')try{this.host.save(this.held);this.remembered=true}catch{/* tried again with the next status */}
   const vault=this.host.vault?.();
   // Own OBS sources first, then the computer's devices. A chosen device shows as the device, not as Girru's source.
-  const chosen=Object.fromEntries(Object.entries(this.sources).map(([slot,uuid])=>[slot,this.devices.chosen(uuid)??uuid]));
-  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,
+  const own=(uuid:string)=>this.devices.chosen(uuid)??uuid,{camera,mic,screens=[],shown=[]}=this.sources;
+  const chosen={...(camera?{camera:own(camera)}:{}),...(mic?{mic:own(mic)}:{}),screens:screens.map(own),shown:shown.map(own)};
+  return {state:this.state,applied:this.applied,scene:this.current,recording:this.recording,onAir:this.onAir,muted:this.muted,remembered:this.remembered,...this.since(),
    ...(vault?{vault:vault.state,saved:!!this.held||vault.kept}:{}),
-   selected:chosen,looking:this.state==='connected'&&!this.devices.ready,
+   selected:chosen,...(this.sound?{sound:this.soundOn}:{}),looking:this.state==='connected'&&!this.devices.ready,
    sources:[...this.inputs.map(i=>({id:i.inputUuid,name:i.inputName.slice(0,120),slot:this.slot(i)})),...this.devices.list()]};
  }
  private slot(i:Input){
@@ -94,6 +105,28 @@ export class LiveControl {
   if(!sceneUuid||!this.applied)throw Error('apply_first');
   await this.host.peer.call('SetCurrentProgramScene',{sceneUuid});
  }
+ /** The chosen screens behind the ids the page knows. */
+ private async show(ids:string[]){
+  if(!this.applied)throw Error('apply_first');
+  const uuids=ids.map(id=>this.sources.screens?.find(u=>(this.devices.chosen(u)??u)===id));
+  if(uuids.some(u=>!u)||new Set(uuids).size!==uuids.length)throw Error('source_missing');
+  await showScreens(this.host.peer,this.book,uuids as string[]);
+  this.sources={...this.sources,shown:uuids as string[],screen:uuids[0]};
+  await this.host.keep(this.book);
+ }
+ /** OBS says yes before it has reached the platform. Only a running stream counts; a late one is stopped, so nothing goes out unseen. */
+ private async started(){
+  const {peer}=this.host;
+  await peer.call('StartStream');
+  for(const until=Date.now()+this.patience;Date.now()<until;){
+   if(this.onAir||(await peer.call('GetStreamStatus')).outputActive===true){this.onAir=true;return}
+   await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  await peer.call('StopStream').catch(()=>{});
+  throw Error('stream_not_started');
+ }
+ /** How long a platform may take to answer. */
+ patience=10000;
  async run(c:Command){
   if(c.action==='status'){
    if(c.choosing&&this.state==='connected'&&!this.busy)this.devices.look();
@@ -142,17 +175,39 @@ export class LiveControl {
     const current=this.book.find(e=>e.sceneUuid===listing.currentProgramSceneUuid);
     if(!current||current.kind==='Privacy'||current.retired)throw Error('choose_scene');
     await this.scene(c.scene);
+   }else if(c.action==='show')await this.show(c.screens);
+   else if(c.action==='agent_show'){
+    if(!this.applied.startsWith(c.id+'@'))throw Error('version_changed');
+    if(this.current==='Privacy')throw Error('choose_scene');
+    await this.show(c.screens);
    }else if(c.action==='apply'){
     await this.devices.settled();
-    const picks=(['screen','camera','mic'] as Slot[]).flatMap(slot=>c[slot]?[[slot,c[slot]!] as const]:[]);
+    const picks:[Slot,string][]=[...[...new Set(c.screens??[])].map(id=>['screen',id] as [Slot,string]),...(['camera','mic'] as const).flatMap(slot=>c[slot]?[[slot,c[slot]!] as [Slot,string]]:[])];
     for(const [slot,id] of picks)if(!this.devices.has(id,slot)&&!this.inputs.some(i=>i.inputUuid===id&&this.slot(i)===slot))throw Error('source_missing');
     const work=await this.host.work(c.id,c.revision);
     const video=await peer.call('GetVideoSettings');
     const wide=work.design.mode==='wide';
     if(video.baseWidth!==(wide?1920:1080)||video.baseHeight!==(wide?1080:1920))throw Error('canvas_size');
     const sources:Sources={},before=this.sources;
-    try{for(const [slot,id] of picks)sources[slot]=this.devices.has(id,slot)?await this.devices.make(id):id}
-    catch{await this.devices.only(Object.values(before));throw Error('source_missing')}
+    const used=(s:Sources)=>[...(s.screens??[]),s.camera,s.mic,s.sound];
+    let sound='',soundOn=false;
+    try{
+     for(const [slot,id] of picks){
+      const uuid=this.devices.has(id,slot)?await this.devices.make(id):id;
+      if(slot==='screen')(sources.screens??=[]).push(uuid);else sources[slot]=uuid;
+     }
+     if(sources.screens){
+      const kept=(before.shown??[]).filter(u=>sources.screens!.includes(u));
+      sources.shown=kept.length?kept:sources.screens.slice(0,1);
+      sources.screen=sources.shown[0];
+     }
+     // OBS on Windows and Linux often mixes the computer's sound into every scene already: then that one is switched, never doubled.
+     const names=await peer.call('GetSpecialInputs').catch(()=>({})),all=names.desktop1?(await peer.call('GetInputList')).inputs as Input[]:[];
+     sound=all.find(i=>i.inputName===names.desktop1)?.inputUuid??'';
+     if(!sound){sound=await this.devices.sound().catch(()=>'');if(sound)sources.sound=sound}
+     if(sound)soundOn=(await peer.call('GetInputMute',{inputUuid:sound})).inputMuted===false;
+    }
+    catch{await this.devices.only(used(before));throw Error('source_missing')}
     const muted=sources.mic?(await peer.call('GetInputMute',{inputUuid:sources.mic})).inputMuted===true:true;
     const pages=await this.host.pages(work,sources);
     for(const page of pages.values())page.view.startedAt=this.startedAt;
@@ -160,10 +215,10 @@ export class LiveControl {
     try{
      await applyScenes(peer,this.book,pages,sources,b=>this.host.keep(b));
     }
-    catch(e){for(const p of pages.values())p.close();await this.devices.only(Object.values(before));await this.host.keep(this.book);throw e}
+    catch(e){for(const p of pages.values())p.close();await this.devices.only(used(before));await this.host.keep(this.book);throw e}
     for(const p of this.pages.values())p.close();
-    this.pages=pages;this.sources=sources;this.muted=muted;
-    await this.devices.only(Object.values(sources));await this.devices.tidy();await this.devices.done();
+    this.pages=pages;this.sources=sources;this.muted=muted;this.sound=sound;this.soundOn=soundOn;
+    await this.devices.only(used(sources));await this.devices.tidy();await this.devices.done();
     this.applied=c.id+'@'+c.revision;
     this.confirmation=undefined;
     await this.host.keep(this.book);
@@ -175,6 +230,10 @@ export class LiveControl {
     else if(c.button==='record'||c.button==='stop_record'){
      if(!this.applied)throw Error('apply_first');
      await peer.call(c.button==='record'?'StartRecord':'StopRecord');
+    }else if(c.button==='sound_on'||c.button==='sound_off'){
+     if(!this.sound)throw Error('source_missing');
+     await peer.call('SetInputMute',{inputUuid:this.sound,inputMuted:c.button==='sound_off'});
+     this.soundOn=c.button==='sound_on';
     }else{
      if(!this.sources.mic)throw Error('source_missing');
      await peer.call('SetInputMute',{inputUuid:this.sources.mic,inputMuted:c.button==='mute'});
@@ -196,10 +255,10 @@ export class LiveControl {
       this.book=this.book.filter(e=>e!==entry);await this.host.keep(this.book);
      }
      for(const p of this.pages.values())p.close();
-     this.pages.clear();this.applied='';this.current='';this.sources={};this.devices.removed();
+     this.pages.clear();this.applied='';this.current='';this.sources={};this.sound='';this.soundOn=false;this.devices.removed();
     }else{
      if(c.intent==='start'&&(!this.current||this.onAir))throw Error('choose_scene');
-     await peer.call(c.intent==='start'?'StartStream':'StopStream');
+     if(c.intent==='start')await this.started();else await peer.call('StopStream');
     }
    }
    return this.status();

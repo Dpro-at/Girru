@@ -42,10 +42,10 @@ test('Girru makes its own muted sources for the choice, keeps them on the next c
  const peer=new Fresh();peer.lists.device=[{itemName:'Test camera',itemValue:'cam'}];peer.screens.push({name:'Second',uuid:'d-2'});
  const {c,book}=make(peer);await c.run({action:'connect'});const r=await look(c);
  assert.deepEqual(names(r,'screen').slice(0,2),['32G2WG8','Second']);
- const id=n=>r.sources.find(s=>s.name===n).id,pick={screen:id('Second'),camera:id('Test camera'),mic:id('AirPods')};
+ const id=n=>r.sources.find(s=>s.name===n).id,pick={screens:[id('Second')],camera:id('Test camera'),mic:id('AirPods')};
  const apply={action:'apply',id:randomUUID(),revision:1};
  await assert.rejects(c.run({...apply,camera:pick.mic}),/source_missing/);
- const done=await c.run({...apply,...pick});assert.deepEqual(done.selected,pick);assert.equal(done.muted,true);
+ const done=await c.run({...apply,...pick});assert.deepEqual(done.selected,{...pick,shown:pick.screens});assert.equal(done.muted,true);
  assert.equal(peer.given.length,3,'the probes are gone');assert.ok(!book().some(e=>e.kind==='Probe'));
  const of=k=>peer.given.find(g=>g.inputKind===k);
  assert.deepEqual(of('screen_capture').inputSettings,{type:0,display_uuid:'d-2'});assert.deepEqual(of('macos-avcapture').inputSettings,{device:'cam',enable_audio:false});assert.deepEqual(of('coreaudio_input_capture').inputSettings,{device_id:'air'});
@@ -99,7 +99,7 @@ test('Linux on X11 lists screens from 0, windows, cameras and microphones; Wayla
  const {c}=make(peer);await c.run({action:'connect'});const r=await look(c);
  assert.deepEqual(names(r,'screen'),['HDMI-1','DP-1','Game','System']);assert.deepEqual(names(r,'camera'),['Dev']);assert.deepEqual(names(r,'mic'),['Dev']);
  assert.ok(!peer.given.some(g=>g.inputKind.startsWith('pipewire')),'the system picker opens only after his choice');
- const id=n=>r.sources.find(s=>s.name===n).id;await c.run({action:'apply',id:randomUUID(),revision:1,screen:id('HDMI-1')});
+ const id=n=>r.sources.find(s=>s.name===n).id;await c.run({action:'apply',id:randomUUID(),revision:1,screens:[id('HDMI-1')]});
  assert.deepEqual(peer.given.map(g=>[g.inputKind,g.inputSettings]),[['xshm_input_v2',{screen:0}]],'a screen without sound is fine unmuted');c.close();
 });
 test('the page gate lets the device list through',async()=>{
@@ -107,4 +107,35 @@ test('the page gate lets the device list through',async()=>{
  assert.equal(allowedGenVR('POST',route,{action:'status',choosing:true}),true);assert.equal(allowedGenVR('POST',route,{action:'status',choosing:1}),false);
  const id=randomUUID(),out=genvrResponse(route,200,{state:'connected',looking:true,sources:[{id,name:'A',slot:'screen',type:'display',x:1},{id,name:'B',slot:'screen',type:'other'}]});
  assert.equal(out.looking,true);assert.deepEqual(out.sources,[{id,name:'A',slot:'screen',type:'display'},{id,name:'B',slot:'screen'}]);
+});
+
+test('several screens: all are ready, one shows, two share the place, and one that is unplugged comes back as itself',async()=>{
+ const peer=new Fresh();peer.kinds=[...peer.kinds,'sck_audio_capture'];peer.screens.push({name:'Second',uuid:'d-2'});const {c,book}=make(peer);await c.run({action:'connect'});const r=await look(c);
+ const id=n=>r.sources.find(s=>s.name===n).id,[one,two,game]=['32G2WG8','Second','[Game] Level 1'].map(id),work=randomUUID();
+ const seen=[],call=peer.call.bind(peer);let last=0;const on=new Map(),at=new Map();
+ peer.call=async(m,d={})=>{const a=await call(m,d);if(m==='CreateSceneItem')last=a.sceneItemId;if(m==='SetSceneItemEnabled'){on.set(d.sceneItemId,d.sceneItemEnabled);seen.push(d.sceneItemEnabled)}if(m==='SetSceneItemTransform')at.set(d.sceneItemId,d.sceneItemTransform);return a};
+ const done=await c.run({action:'apply',id:work,revision:1,screens:[one,two,game]});assert.deepEqual(done.selected,{screens:[one,two,game],shown:[one]});assert.equal(done.sound,false,'computer sound starts off');assert.ok(last);
+ const live=book().find(e=>e.kind==='Live').screens,state=()=>live.map(p=>on.get(p.sceneItemId)===true);assert.deepEqual(state(),[true,false,false]);
+ seen.length=0;assert.deepEqual((await c.run({action:'show',screens:[two]})).selected.shown,[two]);assert.deepEqual(state(),[false,true,false]);assert.equal(seen[0],true,'the new one is up before the old one goes');
+ await c.run({action:'agent_show',id:work,screens:[one,game]});assert.deepEqual(state(),[true,false,true]);
+ const [a,b]=[at.get(live[0].sceneItemId),at.get(live[2].sceneItemId)];assert.ok(b.positionY>=a.positionY+a.boundsHeight||b.positionX>=a.positionX+a.boundsWidth);assert.equal(a.boundsType,'OBS_BOUNDS_SCALE_INNER');
+ await assert.rejects(c.run({action:'show',screens:[randomUUID()]}),/source_missing/);await assert.rejects(c.run({action:'agent_show',id:randomUUID(),screens:[one]}),/version_changed/);
+ assert.equal((await c.run({action:'operator',button:'sound_on'})).sound,true);
+ const again=await c.run({action:'apply',id:work,revision:2,screens:[one,game]});assert.deepEqual(again.selected.shown,[one,game],'what is shown stays through a new look');assert.equal(again.sound,true);
+ peer.screens.shift();await c.run({action:'status',choosing:true});await wait(2600);await c.run({action:'status',choosing:true});await wait(20);
+ assert.equal((await c.run({action:'status'})).sources.find(s=>s.id===one).gone,true);
+ peer.screens.unshift({name:'32G2WG8',uuid:'d-1'});await wait(2550);await c.run({action:'status',choosing:true});await wait(20);
+ assert.equal((await c.run({action:'status'})).sources.find(s=>s.id===one).gone,undefined);c.close();
+});
+test('sound that OBS already mixes everywhere is switched, not doubled',async()=>{
+ const peer=new Fresh();peer.kinds=[...peer.kinds,'wasapi_output_capture'];const desk=randomUUID(),call=peer.call.bind(peer);
+ peer.call=async(m,d)=>m==='GetSpecialInputs'?{desktop1:'Desktop Audio'}:m==='GetInputList'?{inputs:[{inputUuid:desk,inputName:'Desktop Audio',inputKind:'wasapi_output_capture'}]}:call(m,d);
+ const {c}=make(peer);await c.run({action:'connect'});const r=await c.run({action:'apply',id:randomUUID(),revision:1});assert.equal(r.sound,true);assert.ok(!peer.given.length);
+ assert.equal((await c.run({action:'operator',button:'sound_off'})).sound,false);assert.equal(peer.muted.get(desk),true);c.close();
+});
+test('a stream that does not start is said so and stopped, never shown as on air',async()=>{
+ const peer=new Fresh(),{c}=make(peer);c.patience=20;await c.run({action:'connect'});await c.run({action:'apply',id:randomUUID(),revision:1});await c.run({action:'scene',scene:'Live'});
+ const start=async()=>c.run({action:'execute',intent:'start',confirmation:(await c.run({action:'confirm',intent:'start'})).confirmation});
+ await assert.rejects(start(),/stream_not_started/);assert.ok(peer.requests.includes('StopStream'));assert.equal(c.now().onAir,false);
+ peer.live=true;const on=await start();assert.equal(on.onAir,true);assert.ok(Number.isInteger(on.since));c.close();
 });

@@ -10,7 +10,7 @@ import type {z} from 'zod';
 export type Work=z.infer<typeof record>;
 export const scenes=['Starting','Live','Guest','Break','Ending','Privacy'] as const;
 export type Scene=typeof scenes[number];
-export type Sources={camera?:string;screen?:string;mic?:string};
+export type Sources={camera?:string;/** The one shown first. */screen?:string;screens?:string[];shown?:string[];mic?:string;/** Computer sound, only when Girru had to make a source for it. */sound?:string};
 export type Page=Awaited<ReturnType<typeof overlay>>&{view:Overlay};
 export function kitFiles(){
  const runtime=genvrRuntime();

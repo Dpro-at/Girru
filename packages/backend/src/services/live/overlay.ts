@@ -3,9 +3,15 @@ import {createServer} from 'node:http';
 import {randomUUID} from 'node:crypto';
 type Box=[number,number,number,number];
 export type Overlay={startedAt?:number;width:number;height:number;screen?:Box;camera?:Box;title:string;privacy:boolean;art:Buffer};
+/** Two pictures share the hole: beside each other in a wide one, above each other in a tall one. Nothing is cut off. */
+export function halves([x,y,w,h]:Box):[Box,Box]{
+ const gap=8;
+ if(w>=h*1.2){const half=(w-gap)/2;return [[x,y,half,h],[x+half+gap,y,half,h]]}
+ const half=(h-gap)/2;return [[x,y,w,half],[x,y+half+gap,w,half]];
+}
 // A topmost browser source. The two existing sources below it show only through these holes.
-export function transform([x,y,w,h]:Box,scale:number){
- return {positionX:x*scale,positionY:y*scale,alignment:5,boundsType:'OBS_BOUNDS_SCALE_OUTER',boundsWidth:w*scale,boundsHeight:h*scale,cropToBounds:true};
+export function transform([x,y,w,h]:Box,scale:number,whole=false){
+ return {positionX:x*scale,positionY:y*scale,alignment:5,boundsType:whole?'OBS_BOUNDS_SCALE_INNER':'OBS_BOUNDS_SCALE_OUTER',boundsWidth:w*scale,boundsHeight:h*scale,cropToBounds:true};
 }
 export async function overlay(read:()=>Overlay,kit?:KitPage){
  let loaded=false;

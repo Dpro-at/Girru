@@ -11,7 +11,7 @@ import type {SceneBook} from './scene-plan.js';
 
 type Peer=Pick<Obs,'call'>;
 export type Slot='screen'|'camera'|'mic';
-export type Device={id:string;name:string;slot:Slot;type:'display'|'window'|'system'|'camera'|'mic'};
+export type Device={id:string;name:string;slot:Slot;type:'display'|'window'|'system'|'camera'|'mic';/** Chosen, but not connected now. */gone?:true};
 type Known=Device&{kind:string;settings:Record<string,unknown>};
 type Source={slot:Slot;type:Device['type'];kind:string;/** Empty: OBS must not be asked, Girru reads it from the system. */list:string;/** Screens counted from 0; elsewhere 0 means nothing. */zero?:true;empty:Record<string,unknown>;settings:(value:string|number)=>Record<string,unknown>};
 /** The camera's and the screen's own sound stay out: the microphone is chosen by itself. */
@@ -32,6 +32,8 @@ const sources:Source[]=[
  {slot:'camera',type:'camera',kind:'v4l2_input',list:'device_id',empty:{device_id:''},settings:v=>({device_id:v})},
  {slot:'mic',type:'mic',kind:'pulse_input_capture',list:'device_id',empty:{device_id:'girru-none'},settings:v=>({device_id:v})},
 ];
+/** The computer's own sound, one source for all screens. */
+const sounds=['sck_audio_capture','wasapi_output_capture','pulse_output_capture'];
 /** macOS keeps an old window list beside the screen one: only the first kind of a place is asked. */
 function offered(kinds:string[]){
  const of=(name:string)=>kinds.find(k=>k===name||k.startsWith(name+'_v')&&/^\d+$/.test(k.slice(name.length+2)));
@@ -39,6 +41,7 @@ function offered(kinds:string[]){
  return sources.flatMap(s=>{const kind=of(s.kind);return kind&&!(mac&&s.kind==='window_capture')?[{...s,kind}]:[]});
 }
 export const PROBE='Probe',DEVICES='Devices';
+const SOUND='sound';
 
 export class Devices {
  private known=new Map<string,Known>();
@@ -54,7 +57,7 @@ export class Devices {
  /** False until the first answer, so the page says "looking" instead of "nothing found". */
  ready=false;
  constructor(private peer:Peer,private book:()=>SceneBook,private keep:(book:SceneBook)=>Promise<void>,private screens:()=>Promise<Display[]>=displays){}
- list():Device[]{return [...this.known.values()].map(({id,name,slot,type})=>({id,name,slot,type}))}
+ list():Device[]{return [...this.known.values()].map(({id,name,slot,type,gone})=>({id,name,slot,type,...(gone?{gone}:{})}))}
  has(id:string,slot:Slot){return this.known.get(id)?.slot===slot}
  /** The device behind an input Girru made, so the choice still shows after it was put into OBS. */
  chosen(inputUuid:string){return [...this.made].find(([,uuid])=>uuid===inputUuid)?.[0]}
@@ -116,7 +119,10 @@ export class Devices {
     }
    }catch{this.probes.delete(s.kind)}
   }
-  if(!this.tripped)this.known=next;
+  if(this.tripped)return;
+  // A chosen device that is unplugged stays in the list as gone and keeps its id, so it is itself again when it comes back.
+  for(const id of this.made.keys()){const d=this.known.get(id);if(d&&!next.has(id))next.set(id,{...d,gone:true})}
+  this.known=next;
  }
  /** Girru's own source for a chosen device. It enters muted; an unchanged choice keeps its source. */
  async make(id:string):Promise<string>{
@@ -131,6 +137,19 @@ export class Devices {
   try{await this.peer.call('SetInputMute',{inputUuid,inputMuted:true})}catch{
    if(device.slot==='mic'||device.kind==='screen_capture'){await this.drop(id);throw Error('source_missing')}
   }
+  return inputUuid;
+ }
+ /** One muted source for the computer's sound. Empty when this OBS has no such kind. */
+ async sound():Promise<string>{
+  const existing=this.made.get(SOUND);if(existing)return existing;
+  const kinds:string[]=(await this.peer.call('GetInputKindList')).inputKinds??[];
+  const inputKind=kinds.find(k=>sounds.some(s=>k===s||k.startsWith(s+'_v')));
+  if(!inputKind)return '';
+  const home=this.home||=await this.scene(DEVICES);
+  const {inputUuid}=await this.peer.call('CreateInput',{sceneUuid:home,inputName:`Girru · Sound · ${randomUUID().slice(0,8)}`,inputKind,inputSettings:{},sceneItemEnabled:true});
+  if(!inputUuid)return '';
+  this.made.set(SOUND,inputUuid);
+  try{await this.peer.call('SetInputMute',{inputUuid,inputMuted:true})}catch{await this.drop(SOUND);return ''}
   return inputUuid;
  }
  private async drop(id:string){

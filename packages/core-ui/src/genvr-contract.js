@@ -113,16 +113,19 @@ function liveResponse(path,status,body){
 }
 
 const obsPath='/api/genvr/obs';
+const screenIds=(v,min,max)=>Array.isArray(v)&&v.length>=min&&v.length<=max&&v.every(liveId);
 function obsAllowed(method,b){
  if(method!=='POST'||!record(b))return false;
  const only=(...fields)=>Object.keys(b).every(k=>k==='action'||fields.includes(k));
  switch(b.action){
  case 'status':return only('choosing')&&(b.choosing===undefined||b.choosing===true);
  case 'connect':return only('password')&&(b.password===undefined||typeof b.password==='string'&&b.password.length>0&&b.password.length<=256);
- case 'apply':return only('id','revision','camera','screen','mic')&&liveId(b.id)&&liveRevision(b.revision)&&b.revision>0&&['camera','screen','mic'].every(k=>b[k]===undefined||liveId(b[k]));
+ case 'apply':return only('id','revision','camera','screens','mic')&&liveId(b.id)&&liveRevision(b.revision)&&b.revision>0&&['camera','mic'].every(k=>b[k]===undefined||liveId(b[k]))&&(b.screens===undefined||screenIds(b.screens,0,6));
+ case 'show':return only('screens')&&screenIds(b.screens,1,2);
+ case 'agent_show':return only('id','screens')&&liveId(b.id)&&screenIds(b.screens,1,2);
  case 'agent_scene':return only('id','scene')&&liveId(b.id)&&['Starting','Live','Guest','Break','Ending'].includes(b.scene);
  case 'scene':return only('scene')&&['Starting','Live','Guest','Break','Ending','Privacy'].includes(b.scene);
- case 'operator':return only('button')&&['mute','unmute','record','stop_record','cover'].includes(b.button);
+ case 'operator':return only('button')&&['mute','unmute','record','stop_record','cover','sound_on','sound_off'].includes(b.button);
  case 'confirm':return only('intent')&&['start','end','remove'].includes(b.intent);
  case 'execute':return only('intent','confirmation')&&liveId(b.confirmation)&&['start','end','remove'].includes(b.intent);
  default:return false;
@@ -132,5 +135,5 @@ function obsResponse(status,b){
  if(status!==200)return {code:typeof b?.code==='string'&&/^[a-z_]{2,36}$/.test(b.code)?b.code:'obs_unavailable'};
  if(!record(b)||!['connected','closed','not_installed','server_off','needs_password','no_password','wrong_password','look_not_loading'].includes(b.state)||!Array.isArray(b.sources))throw Error('protocol');
  return {state:b.state,applied:String(b.applied||'').slice(0,55),scene:String(b.scene||'').slice(0,16),muted:b.muted===true,recording:b.recording===true,onAir:b.onAir===true,...(b.remembered===false?{remembered:false}:{}),...(['open','locked','none'].includes(b.vault)?{vault:b.vault,saved:b.saved===true}:{}),...(b.looking===true?{looking:true}:{}),
- ...(liveId(b.confirmation)?{confirmation:b.confirmation}:{}),selected:Object.fromEntries(['mic','camera','screen'].filter(k=>liveId(b.selected?.[k])).map(k=>[k,b.selected[k]])),sources:b.sources.filter(i=>liveId(i?.id)&&typeof i.name==='string'&&['camera','screen','mic'].includes(i.slot)).map(i=>({id:i.id,name:i.name.slice(0,120),slot:i.slot,...(['display','window','system'].includes(i.type)?{type:i.type}:{})}))};
+ ...(liveId(b.confirmation)?{confirmation:b.confirmation}:{}),...(Number.isSafeInteger(b.since)&&b.since>0?{since:b.since}:{}),...(typeof b.sound==='boolean'?{sound:b.sound}:{}),selected:{...Object.fromEntries(['mic','camera'].filter(k=>liveId(b.selected?.[k])).map(k=>[k,b.selected[k]])),screens:screenIds(b.selected?.screens,0,6)?b.selected.screens:[],shown:screenIds(b.selected?.shown,0,2)?b.selected.shown:[]},sources:b.sources.filter(i=>liveId(i?.id)&&typeof i.name==='string'&&['camera','screen','mic'].includes(i.slot)).map(i=>({id:i.id,name:i.name.slice(0,120),slot:i.slot,...(i.gone===true?{gone:true}:{}),...(['display','window','system'].includes(i.type)?{type:i.type}:{})}))};
 }

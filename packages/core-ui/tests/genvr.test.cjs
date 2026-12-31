@@ -232,6 +232,6 @@ test('OBS controls only accept named actions and return bounded display fields',
   for(const payload of [{action:'StartStream'},{action:'execute',intent:'start'},{action:'status',raw:true},{action:'connect',port:1234},{action:'apply',id,revision:0}])assert.equal(gate('POST',route,payload),false);
  }
  const result=genvrResponse(route,200,{state:'connected',sources:[{id,name:'Camera',slot:'camera',extra:true}],selected:{camera:id,extra:true},extra:true});
- assert.deepEqual(result.selected,{camera:id});assert.equal(result.extra,undefined);
+ assert.deepEqual(result.selected,{camera:id,screens:[],shown:[]});assert.equal(result.extra,undefined);
  assert.deepEqual(result.sources,[{id,name:'Camera',slot:'camera'}]);
 });

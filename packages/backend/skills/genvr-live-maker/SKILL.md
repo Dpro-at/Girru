@@ -1,7 +1,7 @@
 ---
 name: genvr-live-maker
 description: Choose, edit and verify Live broadcast kits in a connected local Studio. Prepare OBS with owner approval.
-version: "1.3.1"
+version: "1.4.0"
 author: "Mohamed Alarade"
 ---
 
@@ -40,4 +40,7 @@ Use live_template action make with name, kit, optional world and ink for a new g
 Girru reads the real devices of this computer while the person has the source list open in Connect OBS. Nothing has to be made in OBS first: after the choice Girru makes its own sources and later removes only its own. The chat facts name the screens, cameras and microphones found. When one is missing, say which and the next step: connect a camera or bring an iPhone near a Mac, connect a microphone, or allow OBS to record the screen in the system settings. A new device appears by itself within a few seconds. The person chooses; a new microphone starts closed and only the person opens it.
 
 ## Switching an approved OBS program
+
+- live_show switches between the screens and windows the person already put into OBS: one number shows that one, two numbers show both together. The chat facts list them with their numbers and say which is shown. Do it when the person asks for a screen by name (“show the game”, “both screens”), then say what viewers see now. A screen that is not in the list has to be added by the person in Choose what the stream shows. If one is marked as not connected, say so and offer another. Computer sound and the microphone are the person's own switches.
+- When a stream does not start, nothing is on air. Say that OBS most often has no platform set (OBS, Settings, Stream) and offer a test recording. When the person records or streams with a closed microphone, tell them nobody hears them; they open it.
 Use live_scene without program for previews. Only when explicitly asked to switch the applied show, use live_scene with program true and Starting, Live, Guest, Break or Ending. Privacy uses cover. Only the owner can reveal a covered program. Ask for approval again to replace the look. Keep the current program until the replacement confirms painting. A state fetch alone proves nothing. Never start, stop, record, unmute or choose devices on behalf of the owner.
