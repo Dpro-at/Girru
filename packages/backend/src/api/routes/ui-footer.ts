@@ -11,7 +11,7 @@ import { getPref, setPref } from '../../repositories/user-prefs.js';
 import { getTranslator } from '../../i18n/index.js';
 
 // Library (Personalities, Specialties, Skills) shows by default; MCP connections live in Settings, not in the footer.
-export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'] as const;
+export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'orbit', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'] as const;
 type Section = typeof FOOTER_SECTIONS[number];
 export interface FooterPrefs { order: Section[]; hidden: Section[]; iconsOnly: boolean; approvalsWhenWaiting: boolean; layout: 2 }
 /** FOOTER-FULL-01: the footer shows Chat, Agents, Library, Board, Memory and App Store; these moved to their places
@@ -19,7 +19,7 @@ export interface FooterPrefs { order: Section[]; hidden: Section[]; iconsOnly: b
 export const MOVED_SECTIONS: Section[] = ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security'];
 const LAYOUT = 2;
 const DEFAULT_HIDDEN: Section[] = [...MOVED_SECTIONS, 'trading', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
-const ADDED_AFTER: Partial<Record<Section, Section>> = { library: 'agents', runs: 'board', reports:'runs', 'content-planner':'store', computers:'store', marketing:'store', vault:'memory', trading:'marketing' };
+const ADDED_AFTER: Partial<Record<Section, Section>> = { library: 'agents', runs: 'board', reports:'runs', 'content-planner':'store', orbit:'store', computers:'store', marketing:'store', vault:'memory', trading:'marketing' };
 const HIDDEN_WHEN_NEW: Section[] = ['trading'];
 /** SA6: Apps became Store › My apps; an older saved order keeps the Store where Apps was. */
 const renamed = (id: unknown) => id === 'apps' ? 'store' : id;

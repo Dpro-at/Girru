@@ -7,15 +7,15 @@ import {UiIcon} from './ui-icons';
 import { tr, trn } from './i18n';
 
 /**
- * People (CP17): your fixed Girru ID and nickname, adding a person by either one with a code
- * that changes every 90 seconds, their request in Needs you, and People in the sidebar.
- * A person you add only exchanges tasks with you; nothing else is shared.
+ * Friends (CP17, shown in Orbit): your fixed Girru ID and nickname, adding a friend by either one with a code
+ * that changes every 90 seconds, their request, and the tasks you send each other.
+ * A friend only exchanges messages and tasks with you; nothing else is shared.
  */
 export interface Person {publicId: string; nickname: string | null}
 /** Your own: whether this computer may exchange tasks with people, and whether the account has two-step sign-in. */
 export interface Me extends Person {confirmed?: boolean; twoFactor?: boolean}
 /** Only what delivery needs; a person's computers are never shown (names, count or system). */
-export interface PersonComputer {publicKey: string; presence: 'online' | 'unknown'; viaGoogle?: boolean}
+export interface PersonComputer {publicKey: string; presence: 'online' | 'unknown'; viaGoogle?: boolean; /** Their main computer: messages and tasks go there. */ main?: boolean}
 export interface LinkedPerson {linkId: string; person: Person; linkedAt: number; computers: PersonComputer[]}
 export interface PeopleRequest {linkId: string; person: Person; expiresAt: number; code: string; codeExpiresAt: number}
 export interface PersonTask {id: string; direction: 'out' | 'in'; linkId: string; person: {publicId: string; name: string}; text: string; state: 'waiting' | 'running' | 'review' | 'done' | 'declined' | 'failed'; answer: string; sessionId: string | null; createdAt: number}
@@ -39,12 +39,16 @@ export function peopleWords(code: string) {
     account_sign_in_required: () => tr('computer-people.signInFirst'),
     account_people_offline: () => tr('computer-people.noComputerOn'),
     account_people_task_text: () => tr('computer-people.taskLength'),
+    account_friends_text: () => tr('orbit.messageLength'),
+    account_friends_waiting_full: () => tr('orbit.tooManyWaiting'),
+    account_friends_not_main: () => tr('orbit.notMain'),
+    account_friends_key_missing: () => tr('orbit.keyMissing'),
     account_people_task_start: () => tr('computer-people.taskCouldNotStart'),
   };
   return Object.hasOwn(words, code) ? words[code]() : tr('computer-people.thatDidNotWork');
 }
 
-/** Reads your ID, people and requests every few seconds while the Computers page is shown. */
+/** Reads your ID, people and requests every few seconds while Orbit is shown. */
 export function usePeople(client: SessionClient, active: boolean, ready: boolean, accountId?: string) {
   const [state, setState] = useState<PeopleState | null>(null);
   const refresh = useCallback(async () => {
@@ -134,7 +138,7 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
     {found && <span className="people-person"><Avatar person name={personName(found.person)} size={28}/><span><b>{personName(found.person)}</b><small>{found.person.publicId}</small></span>
       {found.linked ? <span className="people-pill">{tr('computer-people.alreadyAdded')}</span> : answered ? null : sentId ? <span className="people-pill warn">{trn('computer-people.waitingFor', { personName: personName(found.person) })}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>{tr('computer-people.add')}</button>}
     </span>}
-    {sent && found && <><div className="people-code" aria-label={tr('computer-people.code')}>{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
+    {sent && found && <><div className="people-code" dir="ltr" aria-label={tr('computer-people.code')}>{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
       <p className="fine-print">{trn('computer-people.readThisCodeToCall', { personName: personName(found.person) })}</p></>}
     {answered && <p role="status" className="fine-print">{tr('computer-people.done2')} {found ? personName(found.person) : tr('computer-people.thePerson')} {tr('computer-people.answeredLookUnderPeople')}</p>}
     {!found && !sentId && <p className="fine-print">{tr('computer-people.typeThePersonSNickname')}</p>}
@@ -153,7 +157,7 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
     {incoming.map(r => <div key={r.linkId} className="computer-task people-request" role="listitem">
       <Avatar person name={personName(r.person)} size={28}/>
       <span className="computer-task-text"><b>{trn('computer-people.wantsToWorkWithYou', { personName: personName(r.person) })}</b><small>{trn('computer-people.onlyTasksAreShared', { publicId: r.person.publicId })}</small>
-        <span className="people-code" aria-label={tr('computer-people.code')}>{r.code.slice(0, 4)} {r.code.slice(4)}</span>
+        <span className="people-code" dir="ltr" aria-label={tr('computer-people.code')}>{r.code.slice(0, 4)} {r.code.slice(4)}</span>
         <small>{trn('computer-people.isItTheSameCode', { personName: personName(r.person) })}</small></span>
       <span className="computer-task-actions">
         <button type="button" className="primary" onClick={() => void act({action: 'accept', linkId: r.linkId, code: r.code, confirmed: true}, tr('computer-people.isAdded', { personName: personName(r.person) }))}>{tr('computer-people.sameCodeAdd')}</button>
@@ -165,22 +169,12 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
   </div>;
 }
 
-/** Board D: a person's page: tasks with them, and Remove person in the More menu. Their computers stay private. */
-export function PersonPage({person, tasks, onOpenChat}: {person: LinkedPerson; tasks: PersonTask[]; onOpenChat: (id: string) => void}) {
-  const name = personName(person.person), mine = tasks.filter(t => t.linkId === person.linkId);
-  return <>
-    <section aria-label={tr('computer-people.tasks')}><p className="section-label">{tr('computer-people.tasks')}</p>
-      {mine.length ? <div className="computer-list" role="list">{mine.map(t => <PersonTaskRow key={t.direction + t.id} task={t} name={name} onOpenChat={onOpenChat}/>)}</div> : <p className="fine-print">{trn('computer-people.noTaskYetSendOne', { name: name })}</p>}
-    </section>
-    <p className="fine-print">{trn('computer-people.onlyTasksAreSharedWith', { personName: personName(person.person) })}</p>
-  </>;
-}
-
 const taskWords = (t: PersonTask, name: string) => t.direction === 'out'
   ? {waiting: tr('computer-people.waitsForTheirOk', { name }), running: tr('computer-people.runningOnTheirComputer', { name }), review: tr('computer-people.runningOnTheirComputer', { name }), done: tr('computer-people.taskDone'), declined: tr('computer-people.theySaidNo', { name }), failed: tr('computer-people.didNotFinish')}[t.state]
   : {waiting: tr('computer-people.waitsForYourOk'), running: tr('computer-people.runningHere'), review: tr('computer-people.answerReady'), done: tr('computer-people.doneAnswerSent'), declined: tr('computer-people.youSaidNo'), failed: tr('computer-people.didNotFinishTheyWereTold')}[t.state];
 
-function PersonTaskRow({task, name, onOpenChat}: {task: PersonTask; name: string; onOpenChat: (id: string) => void}) {
+/** One task with a friend, in their chat. */
+export function PersonTaskRow({task, name, onOpenChat}: {task: PersonTask; name: string; onOpenChat: (id: string) => void}) {
   return <div className="computer-task" role="listitem">
     <UiIcon name={task.state === 'done' ? 'check' : task.direction === 'in' ? 'inbox' : 'send'} size={15}/>
     <span className="computer-task-text"><b>{task.text.split('\n')[0].slice(0, 120)}</b><small>{taskWords(task, name)} · {task.direction === 'out' ? tr('computer-people.sentTo', { name: String(name) }) : tr('computer-people.fromName', { name: String(name) })}</small>
@@ -195,7 +189,7 @@ export function SendToPersonSheet({client, person, onClose, onSent}: {client: Se
   const name = personName(person.person), on = person.computers.some(c => c.presence === 'online' && !c.viaGoogle);
   const send = async () => {
     setBusy(true); setNotice('');
-    try { const r = await people(client, {action: 'send', linkId: person.linkId, text: text.trim()}); onSent(`Sent to ${name}. It waits for their OK.`); onClose(); }
+    try { const r = await people(client, {action: 'send', linkId: person.linkId, text: text.trim()}); onSent(tr('orbit.taskSent', {name})); onClose(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
   return <Sheet title={tr('computer-people.sendATaskTo', { name: String(name) })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('computer-people.cancel')}</button><button type="button" className="primary" disabled={busy || !text.trim() || text.length > 4000} onClick={() => void send()}>{tr('computer-people.send')}</button></>}>
@@ -219,7 +213,7 @@ export function IncomingPersonTasks({client, tasks, onChanged, onOpenChat}: {cli
     {review.map(t => <AnswerReview key={t.id} client={client} task={t} onChanged={onChanged} onOpenChat={onOpenChat} onNotice={setNotice}/>)}
     {waiting.map(t => <div key={t.id} className="computer-task people-request" role="listitem">
       <Avatar person name={t.person.name} size={28}/>
-      <span className="computer-task-text"><b>{t.person.name} asks: {t.text.split('\n')[0].slice(0, 120)}</b>
+      <span className="computer-task-text"><b>{tr('orbit.asks', {name: t.person.name, task: t.text.split('\n')[0].slice(0, 120)})}</b>
         {t.text.length > 120 || t.text.includes('\n') ? <span className="computer-task-answer"><pre dir="auto">{t.text}</pre></span> : null}
         <small>{tr('computer-people.runsHereInANew')}</small></span>
       <span className="computer-task-actions"><button type="button" className="primary" disabled={busy === t.id} onClick={() => void act(t, true)}>{tr('computer-people.allow')}</button><button type="button" disabled={busy === t.id} onClick={() => void act(t, false)}>{tr('computer-people.decline')}</button></span>
@@ -233,7 +227,7 @@ function AnswerReview({client, task, onChanged, onOpenChat, onNotice}: {client: 
   const [text, setText] = useState(task.answer), [busy, setBusy] = useState(false);
   const act = async (send: boolean) => {
     setBusy(true);
-    try { await people(client, send ? {action: 'send-answer', taskId: task.id, text: text.trim(), confirmed: true} : {action: 'drop-answer', taskId: task.id}); onNotice(send ? `Answer sent to ${task.person.name}.` : `${task.person.name} is told it did not finish.`); onChanged(); }
+    try { await people(client, send ? {action: 'send-answer', taskId: task.id, text: text.trim(), confirmed: true} : {action: 'drop-answer', taskId: task.id}); onNotice(tr(send ? 'orbit.answerSent' : 'orbit.toldNotFinished', {name: task.person.name})); onChanged(); }
     catch (e) { onNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
   return <div className="computer-task people-request" role="listitem">

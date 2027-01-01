@@ -25,7 +25,7 @@ function SourceMark({ source, size = 16 }: { source: string; size?: number }) {
   const agentId = source.startsWith('agent:') ? source.slice(6) : null;
   const name = useAgentName(agentId);
   if (agentId) return <span className="notice-source"><AgentFace name={name ?? agentId} agentId={agentId} size={Math.max(24, size)}/></span>;
-  const icon: UiIconName = source === 'system:computers' ? 'screen' : source.startsWith('system:security') ? 'shield' : source.startsWith('app:') ? 'store' : source.startsWith('system:chat') ? 'message' : 'bell';
+  const icon: UiIconName = source === 'system:computers' ? 'screen' : source === 'system:friends' ? 'message' : source.startsWith('system:security') ? 'shield' : source.startsWith('app:') ? 'store' : source.startsWith('system:chat') ? 'message' : 'bell';
   return <span className="notice-source notice-source-icon" aria-hidden="true"><UiIcon name={icon} size={size}/></span>;
 }
 function useSourceName(source: string): string {
@@ -33,6 +33,7 @@ function useSourceName(source: string): string {
   const agent = useAgentName(agentId);
   if (agentId) return agent ?? tr('notifications.anAgent');
   if (source === 'system:computers') return tr('notifications.fromComputers');
+  if (source === 'system:friends') return tr('orbit.friends');
   if (source.startsWith('system')) return tr('notifications.fromGirru');
   if (source.startsWith('app:')) return source.slice(4).replace(/[-_.]+/g, ' ').replace(/^./, c => c.toUpperCase());
   return source.replace(/[-_.]+/g, ' ').replace(/^./, c => c.toUpperCase());
@@ -91,7 +92,7 @@ function JoinCardBody({ client, store, notice, onDone }: { client: SessionClient
   return <>
     {(step === 'pick' || (step === 'busy' && pick)) && pick ? <div className="notice-join-pick">
       <p>{tr('computer-join.whichNumberDoesItShow')}</p>
-      {pick.checkCode && <code className="computer-check-code">{pick.checkCode.slice(0, 4)} {pick.checkCode.slice(4, 8)} {pick.checkCode.slice(8, 12)}</code>}
+      {pick.checkCode && <code className="computer-check-code" dir="ltr">{pick.checkCode.slice(0, 4)} {pick.checkCode.slice(4, 8)} {pick.checkCode.slice(8, 12)}</code>}
       <span className="join-number-pick" role="group" aria-label={tr('computer-join.pickTheNumberItShows')}>{pick.choices.map(n => <button key={n} type="button" disabled={step === 'busy'} onClick={() => void choose(n)}>{n}</button>)}</span>
       <button type="button" className="link-button" disabled={step === 'busy'} onClick={() => void deny()}>{join.kind === 'add' ? tr('computer-join.noneOfTheseItS') : tr('computer-join.noneOfTheseRemoveIt')}</button>
     </div> : <div className="notice-actions">

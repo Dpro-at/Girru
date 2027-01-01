@@ -16,8 +16,8 @@ import {AllowTask, TakesNewTasks} from './ComputerTaskRules';
 import {ComputerWorksOn, ProjectCopyAsks} from './ComputerWorksOn';
 import {RenameComputerSheet, forgetComputerLater, ForgetNotice, useForgetPending} from './ComputerActions';
 import {UiIcon, type UiIconName} from './ui-icons';
-import {AddPersonSheet, IncomingPersonTasks, PeopleRequests, PersonPage, SendToPersonSheet, YouOnGirru, people as peopleCall, peopleWords, personName, personOnline, usePeople} from './ComputerPeople';
-import {Avatar} from './desktop-ui';
+import {MainComputerSheet} from './ComputerMain';
+import {useMainComputer} from './orbit-state';
 import {HOLD_MS, computersPicture, downNow, sameDay, seenAt, sendBlock, silentNow, versionGap} from './computers-state';
 import { tr, trn, dateLocale } from './i18n';
 
@@ -103,20 +103,9 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const groups = look?.groups ?? [];
   const groupOf = (id: string) => groups.find(g => g.members.includes(id));
   const menu = useMenu();
-  // CP17 people: your ID and nickname, people you work with, their requests.
-  const peopleReady = !!account?.connected && account?.view?.deviceStatus === 'approved';
-  const {state: ppl, refresh: refreshPeople} = usePeople(client, active, peopleReady, account?.mapping?.accountId);
-  const [addingPerson, setAddingPerson] = useState(false);
-  // Shown only once the account service answers (an older service has no people yet).
-  const peopleOn = peopleReady && !!ppl?.me;
-  // Your ID never disappears: the last one read stays while signed out, offline or still starting.
-  const me = peopleOn ? ppl!.me : account?.person ?? null;
-  const folk = peopleOn ? ppl!.people : [];
-  useEffect(() => { if (!active) return; const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n' && peopleOn && account?.accountReached !== false) { e.preventDefault(); setAddingPerson(true); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [active, peopleOn, account?.accountReached]);
-  const selectedPerson = selected.startsWith('person:') ? folk.find(p => p.linkId === selected.slice(7)) : undefined;
-  const incoming = peopleOn ? ppl!.incoming : [];
-  const personTasksWaiting = (peopleOn ? ppl!.tasks : []).filter(t => t.direction === 'in' && (t.state === 'waiting' || t.state === 'review')).length;
-  const [sendingPerson, setSendingPerson] = useState(false);
+  // D-ORBIT-FRIENDS: friends' messages and tasks arrive on one chosen computer. Null until the account answered.
+  const {main: mainView, refresh: refreshMain, set: setMainView} = useMainComputer(client, active, !!account?.connected && account?.view?.deviceStatus === 'approved', account?.mapping?.accountId ?? '');
+  const [makingMain, setMakingMain] = useState<{deviceId: string; name: string} | null>(null);
   // CP9c: the account knows each computer's system; its key ties it to the computer in this list.
   const accountDevice = (publicKey?: string) => account?.view?.devices?.find(d => d.publicKey && d.publicKey === publicKey);
   /** The account sees it online but the direct link is not up yet: “Connecting…”, not “Off”. */
@@ -136,7 +125,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const picture = computersPicture(stand, account, {silent, down}), {offline, onlySelf, bare, paused} = picture;
   const gapTo = (publicKey?: string) => versionGap(ownVersion, accountDevice(publicKey));
   const blockOf = (publicKey?: string) => sendBlock(picture, gapTo(publicKey));
-  const canAddPeople = peopleOn && !offline && !bare;
+  const mainOn = !!mainView && mainView.state !== 'old' && !offline && !bare;
+  const isMain = (accountId?: string) => mainOn && mainView!.state === 'set' && !!accountId && mainView!.deviceId === accountId;
   // One entry for this computer in the list and in the counts, whether the computers part or only the account knows it.
   const own = self ? {id: self.id, name: nameOf(self.id, self.name), icon: iconOf(self.id)}
     : {id: accountSelf?.id ?? account?.mapping?.deviceId ?? '', name: nameOf(accountSelf?.id ?? account?.mapping?.deviceId ?? '', accountSelf?.label ?? '').trim() || tr('computers-section.thisComputer'), icon: computerIcon(look, accountSelf?.id ?? account?.mapping?.deviceId ?? '', accountSelf?.osFamily)};
@@ -173,21 +163,19 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   };
 
   const renameItem = (id: string, name: string): MenuItem => ({label: tr('computers-section.renameAndIcon'), icon: 'pencil', shortcut: '↩', run: () => setRenaming({id, name, icon: look?.icons[id] as ComputerIconKey ?? null})});
+  /** Only a confirmed computer that is not the main one yet can become it. */
+  const mainItem = (accountId: string | undefined, name: string): MenuItem[] => mainOn && accountId && !isMain(accountId) && mainView!.computers?.includes(accountId) ? [{label: tr('orbit.makeMainMenu'), icon: 'home', run: () => setMakingMain({deviceId: accountId, name})}] : [];
   const menuFor = (d: {id: string; name: string; publicKey?: string}): MenuItem[] => [
     ...(blockOf(d.publicKey) ? [] : [{label: tr('computers-section.sendATask'), icon: 'send' as const, shortcut: '⌘↩', run: () => setSending(d.id)}]),
     {label: tr('computers-section.project'), icon: 'board', run: () => { setSelected(d.id); setInspector(true); }},
     renameItem(d.id, nameOf(d.id, d.name)),
+    ...mainItem(accountDevice(d.publicKey)?.id, nameOf(d.id, d.name)),
     ...(groups.length ? ['sep' as const, ...groups.filter(g => !g.members.includes(d.id)).map(g => ({label: tr('computers-section.moveTo', { name: String(g.name) }), icon: 'folder' as const, run: () => void group({action: 'move', id: g.id, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))})), ...(groupOf(d.id) ? [{label: tr('computers-section.removeFromGroup'), icon: 'close' as const, run: () => void group({action: 'move', id: null, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))}] : [])] : []),
     {label: tr('computers-section.checkTheCode'), icon: 'shield', run: () => { setSelected(d.id); void call(client, '/api/computers/account/devices/check-code', {deviceId: d.id}).then(setChecking).catch(e => setNotice(computerAccountWords((e as Error).message))); }},
     'sep',
     {label: tr('computers-section.forgetThisComputer'), icon: 'trash', shortcut: '⌫', danger: true, run: () => { forgetComputerLater(client, {id: d.id, name: nameOf(d.id, d.name), publicKey: d.publicKey}); setSelected(self?.id ?? ''); }},
   ];
-  const menuForPerson = (p: {linkId: string; person: {publicId: string; nickname: string | null}}): MenuItem[] => [
-    {label: tr('computers-section.copyId'), icon: 'copy', run: () => void navigator.clipboard?.writeText(p.person.publicId).catch(() => {})},
-    'sep',
-    {label: tr('computers-section.removePerson'), icon: 'trash', danger: true, run: () => { void peopleCall(client, {action: 'remove', linkId: p.linkId, confirmed: true}).then(() => { setNotice(tr('computers-section.isRemoved', { personName: String(personName(p.person)) })); setSelected(self?.id ?? ''); void refreshPeople(); }).catch(e => setNotice(peopleWords((e as Error).message))); }},
-  ];
-  const menuForSelf = (): MenuItem[] => [renameItem(self?.id ?? '', nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer'))), {label: tr('computers-section.settingsComputers'), icon: 'gear', run: onSettings}];
+  const menuForSelf = (): MenuItem[] => [renameItem(self?.id ?? '', nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer'))), ...mainItem(account?.view?.deviceId, own.name), {label: tr('computers-section.settingsComputers'), icon: 'gear', run: onSettings}];
   // CP17 E: search (name or id, as you type) and an All / Online / Offline filter with counts.
   const isOn = (d: {state?: string}) => d.state === 'available' || d.state === 'busy';
   const q = bare ? '' : query.trim().toLowerCase();
@@ -195,27 +183,26 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const filter: Place = bare || offline ? 'all' : place;
   const matches = (id: string, name: string) => !q || name.toLowerCase().includes(q) || id.toLowerCase().includes(q);
   const shown = listed.filter(d => matches(d.id, nameOf(d.id, d.name)) && (filter === 'all' || (filter === 'online') === isOn(d)));
-  const shownPeople = (offline || bare ? [] : folk).filter(p => (!q || personName(p.person).toLowerCase().includes(q) || p.person.publicId.toLowerCase().includes(q)) && (filter === 'all' || (filter === 'online') === personOnline(p)));
   // This computer is always one of them, and it is on: you are looking at it.
-  const onCount = listed.filter(isOn).length + 1 + folk.filter(personOnline).length, offCount = listed.filter(d => !isOn(d)).length + folk.filter(p => !personOnline(p)).length;
+  const onCount = listed.filter(isOn).length + 1, offCount = listed.filter(d => !isOn(d)).length;
   const selfShown = matches(own.id, own.name) && filter !== 'offline';
-  const ownWaiting = (self ? attempts.filter(a => a.targetDevice === self.id && WAITING.has(a.state)).length : 0) + incoming.length + personTasksWaiting;
+  const ownWaiting = (self ? attempts.filter(a => a.targetDevice === self.id && WAITING.has(a.state)).length : 0);
   const seenOf = (d: {publicKey?: string; lastSeenAt?: number | null}) => seenAt(accountDevice(d.publicKey), d.lastSeenAt, account?.listAt);
   const placeButton = (d: (typeof listed)[number]) => <button key={d.id} type="button" className="nav-item dk-place" aria-current={selected === d.id ? 'page' : undefined} onClick={() => setSelected(d.id)} onContextMenu={e => { setSelected(d.id); menu.at(e, menuFor(d)); }}>
-      <UiIcon name={iconOf(d.id, d.publicKey)} size={15}/><span className="dk-place-name">{nameOf(d.id, d.name)}</span>
+      <UiIcon name={iconOf(d.id, d.publicKey)} size={15}/><span className="dk-place-name">{nameOf(d.id, d.name)}</span>{isMain(accountDevice(d.publicKey)?.id) && <span className="dk-count" title={tr('orbit.mainComputer')}>{tr('orbit.mainShort')}</span>}
       {offline ? seenOf(d) !== null && <span className="dk-count" title={tr('computers-section.lastSeen', { when: whenSaid(seenOf(d)!) })}>{whenOf(seenOf(d)!)}</span>
         : <span className={`computer-dot ${d.state === 'available' || d.state === 'busy' ? 'on' : shownState(d) === 'connecting' ? 'connecting' : 'off'}`} title={stateWords(d)} aria-label={stateWords(d)}/>}
       {waitingFrom(d.id).length > 0 && <span className="dk-badge-pill" title={tr('computers-section.needsYou')}>{waitingFrom(d.id).length}</span>}
     </button>;
   const ownWord = stand === 'pending' ? tr('computers-section.waiting') : stand === 'removed' ? tr('computers-section.removedWord') : stand === 'signed-out' ? tr('computers-section.signedOutWord') : null;
   const nav = <nav className="dk-sidebar computers-places" aria-label={tr('computers-section.myComputers')}>
-    {!bare && <div className="computers-search"><input ref={searchRef} type="search" aria-label={tr('computers-section.searchComputers')} placeholder={tr('computers-section.search')} title={peopleOn ? tr('computers-section.searchComputersAndPeopleF') : tr('computers-section.searchComputersF')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}/>{canAddPeople && <button type="button" className="tool computers-add" title={tr('computers-section.addAPersonN')} aria-label={tr('computers-section.add')} onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={13}/>{tr('computers-section.add')}</button>}</div>}
+    {!bare && <div className="computers-search"><input ref={searchRef} type="search" aria-label={tr('computers-section.searchComputers')} placeholder={tr('computers-section.search')} title={tr('computers-section.searchComputersF')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}/></div>}
     {!bare && !offline && <div className="computers-filter" role="radiogroup" aria-label={tr('computers-section.show')}>
       {([['all', tr('computers-section.placeAll'), onCount + offCount], ['online', tr('computers-section.placeOnline'), onCount], ['offline', tr('computers-section.placeOffline'), offCount]] as const).map(([k, label, n]) => <button key={k} type="button" role="radio" aria-checked={place === k} onClick={() => setPlace(k)}>{label} <span>{n}</span></button>)}
     </div>}
     <p className="section-label dk-label computers-label"><span>{tr('computers-section.myComputers')}</span></p>
-    {selfShown && <button type="button" className="nav-item dk-place" aria-current={self ? isSelf ? 'page' : undefined : selectedPerson ? undefined : 'page'} title={stand === 'pending' ? tr('computers-section.waitingToBeAddedTo') : undefined} onClick={showOwn} onContextMenu={e => { showOwn(); if (self) menu.at(e, menuForSelf()); }}>
-      <UiIcon name={own.icon} size={15}/><span className="dk-place-name">{own.name}</span>{(ownWord || own.name !== tr('computers-section.thisComputer')) && <span className="dk-count">{ownWord ?? tr('computers-section.thisOne')}</span>}
+    {selfShown && <button type="button" className="nav-item dk-place" aria-current={self ? isSelf ? 'page' : undefined : 'page'} title={stand === 'pending' ? tr('computers-section.waitingToBeAddedTo') : undefined} onClick={showOwn} onContextMenu={e => { showOwn(); if (self) menu.at(e, menuForSelf()); }}>
+      <UiIcon name={own.icon} size={15}/><span className="dk-place-name">{own.name}</span>{(ownWord || own.name !== tr('computers-section.thisComputer')) && <span className="dk-count">{ownWord ?? tr('computers-section.thisOne')}</span>}{isMain(account?.view?.deviceId) && !ownWord && <span className="dk-count" title={tr('orbit.mainComputer')}>{tr('orbit.mainShort')}</span>}
       {ownWaiting > 0 && <span className="dk-badge-pill" title={tr('computers-section.needsYou')}>{ownWaiting}</span>}
     </button>}
     {shown.filter(d => !groupOf(d.id)).map(d => placeButton(d))}
@@ -226,17 +213,9 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     </div>; })}
     {bare || offline ? null : newGroup !== null ? <input className="computers-group-input" autoFocus aria-label={tr('computers-section.newGroupName')} placeholder={tr('computers-section.groupName')} maxLength={40} value={newGroup} onChange={e => setNewGroup(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && newGroup.trim()) { void group({action: 'create', name: newGroup.trim()}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe4'))); setNewGroup(null); } else if (e.key === 'Escape') setNewGroup(null); }} onBlur={() => setNewGroup(null)}/>
       : <button type="button" className="nav-item dk-place computers-new-group" onClick={() => setNewGroup('')}><UiIcon name="plus" size={14}/><span className="dk-place-name">{tr('computers-section.newGroup')}</span></button>}
-    {offline && <p className="fine-print computers-none">{onlySelf ? tr('computers-section.othersCannotBeShown') : tr('computers-section.peopleCannotBeShown')}</p>}
-    {canAddPeople && <div className="computers-group" role="group" aria-label={tr('computers-section.people')}>
-      <p className="section-label dk-label computers-label"><span>{tr('computers-section.people')}</span><button type="button" className="computers-label-add" title={tr('computers-section.addAPersonN')} aria-label={tr('computers-section.addAPerson')} onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={12}/></button></p>
-      {shownPeople.map(p => <button key={p.linkId} type="button" className="nav-item dk-place" aria-current={selected === 'person:' + p.linkId ? 'page' : undefined} onClick={() => setSelected('person:' + p.linkId)} onContextMenu={e => { setSelected('person:' + p.linkId); menu.at(e, menuForPerson(p)); }}>
-        <Avatar person name={personName(p.person)} size={16}/><span className="dk-place-name">{personName(p.person)}</span>
-        <span className={`computer-dot ${personOnline(p) ? 'on' : 'off'}`} title={personOnline(p) ? tr('computers-section.on') : tr('computers-section.off')} aria-label={personOnline(p) ? tr('computers-section.on') : tr('computers-section.off')}/>
-      </button>)}
-      {!q && <button type="button" className="nav-item dk-place computers-new-group" onClick={() => setAddingPerson(true)}><UiIcon name="user-plus" size={14}/><span className="dk-place-name">{tr('computers-section.add2')}</span></button>}
-    </div>}
-    {q && !shown.length && !selfShown && !shownPeople.length && <p className="fine-print computers-none">{peopleOn ? tr('computers-section.nothing') : tr('computers-section.noComputer')} {trn('computers-section.matches', { trim: query.trim() })}</p>}
-    {!q && filter !== 'all' && !shown.length && !selfShown && !shownPeople.length && <p className="fine-print computers-none">{filter === 'offline' ? tr('computers-section.noComputerIsOffline') : tr('computers-section.noComputerIsOnline')}</p>}
+    {offline && onlySelf && <p className="fine-print computers-none">{tr('computers-section.othersCannotBeShown')}</p>}
+    {q && !shown.length && !selfShown && <p className="fine-print computers-none">{tr('computers-section.noComputer')} {trn('computers-section.matches', { trim: query.trim() })}</p>}
+    {!q && filter !== 'all' && !shown.length && !selfShown && <p className="fine-print computers-none">{filter === 'offline' ? tr('computers-section.noComputerIsOffline') : tr('computers-section.noComputerIsOnline')}</p>}
     {olderCopies.length > 0 && !offline && <button type="button" className="nav-item dk-place computers-older" title={tr('computers-section.theSameComputersSignedIn')} onClick={() => { for (const d of olderCopies) forgetComputerLater(client, {id: d.id, name: nameOf(d.id, d.name), publicKey: d.publicKey}); }}>
       <UiIcon name="trash" size={14}/><span className="dk-place-name">{trn('computers-section.olderCopies', { length: olderCopies.length })}</span><span className="dk-count">{tr('computers-section.forget')}</span>
     </button>}
@@ -275,27 +254,13 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const state = states[stand], canTry = !choose && (stand === 'unreachable' || slow || stand === 'starting' && !!account?.startProblem);
 
   let main: ReactNode;
-  if (selectedPerson) main = <div className="computers-main">
-      <header className="computers-head">
-        <span className="computers-tile"><Avatar person name={personName(selectedPerson.person)} size={26}/></span>
-        <span className="computers-title"><h2>{personName(selectedPerson.person)}</h2><small>{selectedPerson.person.publicId} · {personOnline(selectedPerson) ? tr('computers-section.on') : tr('computers-section.off')}</small></span>
-        <button type="button" className="primary" onClick={() => setSendingPerson(true)}>{tr('computers-section.sendATask2')}</button>
-        <button type="button" className="tool" title={tr('computers-section.more')} aria-label={tr('computers-section.more')} onClick={e => menu.at(e, menuForPerson(selectedPerson))}><UiIcon name="more" size={15}/></button>
-      </header>
-      {notice && <p role="status" className="fine-print">{notice}</p>}
-      <PersonPage person={selectedPerson} tasks={ppl?.tasks ?? []} onOpenChat={onOpenChat}/>
-      {sendingPerson && <SendToPersonSheet client={client} person={selectedPerson} onClose={() => setSendingPerson(false)} onSent={text => { setNotice(text); void refreshPeople(); }}/>}
-    </div>;
-  else if (stand === 'reading' || !view && !me) main = <div className="dk-empty"><p role="status">{tr('computers-section.readingYourComputers')}</p></div>;
+  if (stand === 'reading' || !view && !account?.person) main = <div className="dk-empty"><p role="status">{tr('computers-section.readingYourComputers')}</p></div>;
   else if (stand !== 'ready' || !view) main = <div className="computers-main">
       <header className="computers-head">
         <span className="computers-tile"><UiIcon name={own.icon} size={22}/></span>
         <span className="computers-title"><h2>{own.name}</h2>{own.name !== tr('computers-section.thisComputer') && <small>{tr('computers-section.thisComputer')}</small>}</span>
       </header>
       {notice && <p role="status" className="fine-print">{notice}</p>}
-      {me && stand !== 'removed' && stand !== 'signed-out' && <YouOnGirru client={client} me={me} kept={!canAddPeople} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
-      {peopleOn && <PeopleRequests client={client} incoming={incoming} onChanged={() => void refreshPeople()}/>}
-      {peopleOn && <IncomingPersonTasks client={client} tasks={ppl!.tasks} onChanged={() => void refreshPeople()} onOpenChat={onOpenChat}/>}
       {stand === 'pending' || linking ? <>
         {stand !== 'pending' && <p><button type="button" className="link-button" onClick={() => setLinking(false)}>{tr('computers-section.notNow')}</button></p>}
         <AddThisComputer client={client} status={account} knownName={own.name === tr('computers-section.thisComputer') ? undefined : own.name}/>
@@ -332,8 +297,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
       {paused && (isSelf ? <StateRow icon="unlink" title={tr('computers-section.tasksPaused')} text={tr('computers-section.tasksPausedText')}><AgainButton label={tr('computers-section.tryAgain')} run={tryAgain}/></StateRow>
         : device && <StateRow icon="unlink" title={tr('computers-section.cannotSendNow', { from: own.name, to: name })} text={tr('computers-section.cannotSendNowText', { from: own.name })}><AgainButton label={tr('computers-section.tryAgain')} run={tryAgain}/></StateRow>)}
       <ProjectCopyAsks client={client}/>
-      {isSelf && me && <YouOnGirru client={client} me={me} kept={!canAddPeople} passwordFirst={passwordStep(account) === 'enter' || passwordStep(account) === 'choose-elsewhere'} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
       {isSelf && <PasswordRow client={client} status={account}/>}
+      {isSelf && mainOn && mainView!.state !== 'set' && account?.view?.deviceId && mainView!.computers?.includes(account.view.deviceId) && <StateRow icon="home" title={mainView!.state === 'gone' ? tr('orbit.mainGoneTitle') : tr('orbit.mainAskTitle')} text={tr('orbit.mainAskText')}><button type="button" onClick={() => setMakingMain({deviceId: account.view!.deviceId!, name: own.name})}>{tr('orbit.useThis')}</button></StateRow>}
       {isSelf && newerElsewhere && !offline && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{tr('computers-section.updateGirruOnThisComputer')}</b><small>{trn('computers-section.hasANewerGirruUntil', { label: newerElsewhere.label, appVersion: newerElsewhere.appVersion })}</small></span>{onUpdates && <span className="computer-task-actions"><button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button></span>}</div>}
       {gap && !offline && <StateRow icon="download" title={tr('computers-section.needsSameVersion', { name })} text={gap.theirsNewer ? tr('computers-section.versionTheirsNewer', { theirs: gap.theirs, mine: gap.mine, name }) : tr('computers-section.versionMineNewer', { theirs: gap.theirs, mine: gap.mine, name, when: whenSaid(gap.at) })}>
         {gap.theirsNewer && onUpdates ? <button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button> : <AgainButton label={tr('computers-section.checkAgain')} run={tryAgain}/>}</StateRow>}
@@ -341,9 +306,9 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
         intro={<>{trn('computers-section.checkTheCodeIntro', { b: <b>{nameOf(checking.deviceId, checking.label)}</b> })}</>}
         onTrusted={() => setChecking(null)}
         extra={<><button type="button" className="danger-text" onClick={() => { forgetComputerLater(client, {id: checking.deviceId, name: nameOf(checking.deviceId, checking.label), publicKey: device?.publicKey}); setChecking(null); setSelected(self?.id ?? ''); }}>{tr('computers-section.removeItFromYourAccount')}</button><button type="button" onClick={() => setChecking(null)}>{tr('computers-section.close')}</button></>}/></div>}
-      <section aria-label={tr('computers-section.needsYou')}><p className="section-label">{tr('computers-section.needsYou')}</p>{isSelf && <ComputerJoinRequests client={client} status={account}/>}{isSelf && ACCOUNT_MOVE && <ContinuityRequests client={client} status={account}/>}{isSelf && ACCOUNT_MOVE && <SameSetupArrived client={client} status={account}/>}{isSelf && <TrustRequests client={client} status={account}/>}{isSelf && <PeopleRequests client={client} incoming={incoming} onChanged={() => void refreshPeople()}/>}{isSelf && <IncomingPersonTasks client={client} tasks={ppl?.tasks ?? []} onChanged={() => void refreshPeople()} onOpenChat={onOpenChat}/>}{needs.length > 0 ? <div className="computer-list" role="list">
+      <section aria-label={tr('computers-section.needsYou')}><p className="section-label">{tr('computers-section.needsYou')}</p>{isSelf && <ComputerJoinRequests client={client} status={account}/>}{isSelf && ACCOUNT_MOVE && <ContinuityRequests client={client} status={account}/>}{isSelf && ACCOUNT_MOVE && <SameSetupArrived client={client} status={account}/>}{isSelf && <TrustRequests client={client} status={account}/>}{needs.length > 0 ? <div className="computer-list" role="list">
         {needs.map(a => (a.runWaiting ?? 0) > 0 && !WAITING.has(a.state) ? row(a, <><span className="fine-print">{tr('computers-section.aCommandWaitsForYour')}</span>{a.sessionId && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}</>) : row(a, <>{a.state === 'blocked' ? null : a.approvalId ? <AllowTask client={client} approvalId={a.approvalId} sourceName={nameOf(a.sourceDevice, a.sourceName)} onDone={setNotice} onApprovals={onApprovals}/> : <button type="button" onClick={onApprovals}>{tr('computers-section.openApprovals')}</button>}{a.state === 'blocked' ? <><TryAgain client={client} taskId={a.taskId} onDone={setNotice}/><button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button></> : <ComputerTaskTiming client={client} taskId={a.taskId} onPrepared={onApprovals}/>}</>))}
-      </div> : !(isSelf && ((account?.pairing?.addedWithCode?.length ?? 0) > 0 || (account?.pairing?.requests?.length ?? 0) > 0 || incoming.length > 0 || personTasksWaiting > 0)) && <p className="fine-print">{tr('computers-section.nothingWaitsForYou')}</p>}</section>
+      </div> : !(isSelf && ((account?.pairing?.addedWithCode?.length ?? 0) > 0 || (account?.pairing?.requests?.length ?? 0) > 0)) && <p className="fine-print">{tr('computers-section.nothingWaitsForYou')}</p>}</section>
       <section aria-label={tr('computers-section.workingOn')}><p className="section-label">{tr('computers-section.workingOn')}</p>
         {working.length ? <div className="computer-list" role="list">
           {working.map(a => row(a, <>{a.sessionId && !sentHere(a) && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}{(WORKING.has(a.state) || sentAndWaits(a)) && a.state !== 'cancel_requested' && <button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button>}</>))}
@@ -361,6 +326,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     <span className="computers-field"><small>{tr('computers-section.project2')}</small>{((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).map(o => <span key={o.id}><UiIcon name="folder" size={14}/>{o.label}</span>)}{!((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).length && <span>{isSelf ? tr('computers-section.noneYet') : tr('computers-section.noneYetChooseItsFolder')}</span>}
       {isSelf && <button type="button" className="cp-link" onClick={() => setWorksOn(true)}>{(view?.dispatchOptions ?? []).length ? tr('computers-section.change') : tr('computers-section.chooseAFolder')}</button>}</span>
     {isSelf && <TakesNewTasks client={client}/>}
+    {mainOn && mainView!.state === 'set' && <span className="computers-field"><small>{tr('orbit.mainComputer')}</small>{isMain(isSelf ? account?.view?.deviceId : theirs?.id) ? <span><UiIcon name="home" size={14}/>{tr('orbit.mainHere')}</span> : <><span>{tr('orbit.mainElsewhere', {name: account?.view?.devices?.find(d => d.id === mainView!.deviceId)?.label ?? tr('orbit.anotherComputer')})}</span>{mainItem(isSelf ? account?.view?.deviceId : theirs?.id, '').length > 0 && <button type="button" className="cp-link" onClick={() => setMakingMain({deviceId: (isSelf ? account!.view!.deviceId : theirs!.id)!, name: isSelf ? own.name : nameOf(device!.id, device!.name)})}>{tr('orbit.makeMainMenu')}</button>}</>}</span>}
     {!isSelf && theirs?.appVersion && typeof theirs.appVersionAt === 'number' && <span className="computers-field"><small>Girru</small><span>{sameDay(theirs.appVersionAt, Date.now()) ? tr('computers-section.versionChecked', { version: theirs.appVersion, time: clockOf(theirs.appVersionAt) }) : tr('computers-section.versionAsOf', { version: theirs.appVersion, day: dayOf(theirs.appVersionAt) })}</span></span>}
     {!isSelf && theirs?.osFamily && SYSTEMS[theirs.osFamily] && <span className="computers-field"><small>{tr('computers-section.system')}</small><span>{SYSTEMS[theirs.osFamily]}</span></span>}
   </aside> : null;
@@ -371,7 +337,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     {inspectorPane}
     <ContextMenu menu={menu.menu} onClose={menu.close}/>
     {worksOn && <ComputerWorksOn client={client} currentName={view?.dispatchOptions?.[0]?.label} onClose={() => setWorksOn(false)}/>}
-    {addingPerson && <AddPersonSheet client={client} outgoing={ppl?.outgoing ?? []} onClose={() => setAddingPerson(false)} onChanged={() => void refreshPeople()}/>}
+    {makingMain && mainView && <MainComputerSheet client={client} target={makingMain} main={mainView} onSettings={onSettings} onClose={() => setMakingMain(null)} onDone={next => { setMakingMain(null); setMainView(next); void refreshMain(); setNotice(tr('orbit.mainChanged', {name: makingMain.name})); }}/>}
     {renaming && <RenameComputerSheet target={renaming} onSave={save} onClose={() => setRenaming(null)}/>}
   </section>;
 }

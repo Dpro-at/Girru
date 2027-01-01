@@ -4,7 +4,7 @@
 // Settings is not a section here: its gear always stays.
 
 export const FOOTER_PATH = '/api/me/footer';
-export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
+export const FOOTER_SECTIONS = ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store', 'content-planner', 'orbit', 'computers', 'marketing', 'trading', 'security', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'];
 /** FOOTER-FULL-01: sections that moved to their places (Runs and Reports in Board, Vault and Security in Settings ›
  *  Security, Computers in Settings, Marketing in App Store › My apps) and Approvals, which comes back only while
  *  something waits. They stay in ⋯ More and ⌘K and can be pinned back. */
@@ -12,7 +12,7 @@ export const MOVED_SECTIONS = ['runs', 'reports', 'vault', 'approvals', 'compute
 /** The usual footer: Chat, Agents, Library, Board, Memory, App Store; MCP connections live in Settings. */
 export const FOOTER_LAYOUT = 2;
 export const DEFAULT_FOOTER = Object.freeze({ order: FOOTER_SECTIONS, hidden: [...MOVED_SECTIONS, 'trading', 'genvr', 'terminal', 'code', 'browser', 'skills', 'personalities', 'specialties'], iconsOnly: false, approvalsWhenWaiting: true, layout: FOOTER_LAYOUT });
-const ADDED_AFTER = { library: 'agents', runs: 'board', reports:'runs', 'content-planner':'store', computers:'store', marketing:'store', vault:'memory', trading:'marketing' };
+const ADDED_AFTER = { library: 'agents', runs: 'board', reports:'runs', 'content-planner':'store', orbit:'store', computers:'store', marketing:'store', vault:'memory', trading:'marketing' };
 const HIDDEN_WHEN_NEW = ['trading'];
 /** SA6: Apps became Store › My apps; an older saved order keeps the Store where Apps was. */
 const renamed = id => id === 'apps' ? 'store' : id;

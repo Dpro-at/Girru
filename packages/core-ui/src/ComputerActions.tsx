@@ -31,6 +31,19 @@ let lastResult: {name: string; ok: boolean; partial?: boolean} | null = null;
 let needsGoogle: {client: SessionClient; item: Pending; deviceId: string} | null = null;
 let confirming = false;
 const nonce = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** A fresh Google sign-in for a decision the account guards. Stops asking when the page that wanted it is gone. */
+export async function freshGoogle(client: SessionClient, wanted: () => boolean = () => true) {
+  const call = async (path: string, body: unknown) => { const r = await client.request({method: 'POST', path: '/api/computers/account' + path, body}); if (r.status !== 200) throw Error((r.body as {code?: string} | null)?.code ?? 'refused'); return r.body as Record<string, unknown>; };
+  const clientNonce = nonce(), {flowId} = await call('/flow/start', {kind: 'reauth', clientNonce, confirmed: true}) as {flowId: string};
+  for (let i = 0; ; i++) {
+    if (!wanted() || i >= 200) { await call('/flow/cancel', {flowId, clientNonce}).catch(() => undefined); throw Error('cancelled'); }
+    const st = await call('/flow/status', {flowId, clientNonce}) as {state: string};
+    if (st.state === 'ready') break;
+    if (st.state === 'failed') throw Error('failed');
+    await new Promise(r => setTimeout(r, 1500));
+  }
+  if ((await call('/flow/finish', {flowId, clientNonce})).verificationRequired) throw Error('verification');
+}
 /** Sign in with Google again (the account asks for it), then take the computer out of the account. */
 async function confirmWithGoogle() {
   const n = needsGoogle; if (!n || confirming) return;
@@ -38,11 +51,7 @@ async function confirmWithGoogle() {
   const call = async (path: string, body: unknown) => { const r = await n.client.request({method: 'POST', path: '/api/computers/account' + path, body}); if (r.status !== 200) throw Error((r.body as {code?: string} | null)?.code ?? 'refused'); return r.body as Record<string, unknown>; };
   let ok = false;
   try {
-    const clientNonce = nonce();
-    const {flowId} = await call('/flow/start', {kind: 'reauth', clientNonce, confirmed: true}) as {flowId: string};
-    for (let i = 0; i < 200; i++) { const st = await call('/flow/status', {flowId, clientNonce}) as {state: string}; if (st.state === 'ready') break; if (st.state === 'failed') throw Error('failed'); await new Promise(r => setTimeout(r, 1500)); }
-    const done = await call('/flow/finish', {flowId, clientNonce});
-    if (done.verificationRequired) throw Error('verification');
+    await freshGoogle(n.client);
     await call('/devices/revoke', {deviceId: n.deviceId, confirmed: true});
     try { await n.client.request({method: 'POST', path: `/api/computers/peers/${encodeURIComponent(n.item.id)}/revoke`}); } catch { /* not linked here */ }
     ok = true;

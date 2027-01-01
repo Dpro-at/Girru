@@ -150,7 +150,7 @@ export function JoinStart({client, onFresh, onSame, onPassword}: {client: Sessio
       <p className="sign-in-or" aria-hidden="true"><span>{tr('computer-start.orAllowOnOther')}</span></p>
     </>}
     <p><b>{tr('computer-start.allowItOnYourOther')}</b></p>
-    {status.pairing?.thisComputerNumber ? <><p>{trn('computer-start.pickThisNumberOnOr', { value: String(from?.label ?? 'your other computer') })}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">{trn('computer-start.checkThisCodeIsTheSame', { code: <code className="computer-check-code">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code> })}</p> : null}</> : null}
+    {status.pairing?.thisComputerNumber ? <><p>{trn('computer-start.pickThisNumberOnOr', { value: String(from?.label ?? 'your other computer') })}</p><JoinNumber n={status.pairing.thisComputerNumber}/>{status.pairing.thisComputerCheck ? <p className="fine-print">{trn('computer-start.checkThisCodeIsTheSame', { code: <code className="computer-check-code" dir="ltr">{status.pairing.thisComputerCheck.replace(/(.{4})(?=.)/g, '$1 ')}</code> })}</p> : null}</> : null}
     <p>{trn('computer-start.keepGirruOpenOnOnce', { value: String(from?.label ?? 'your other computer') })}</p>
     <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>{tr('computer-start.setUpThisComputerOn')}</button></p>
   </section>;
