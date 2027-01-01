@@ -79,6 +79,8 @@ export class ComputerTransport {
  get statistics(){return {...this.counts};}
  path(peer:string):Path|'waiting'{const path=this.lastPaths.get(peer);if(path==='direct'&&!this.direct.get(peer)?.connector.isReady&&!this.listener?.isConnected(peer))return 'waiting';return path??'waiting';}
  /** This computer can reach its other computers now, over the relay or directly. */
+ /** Try the relay again now (the owner pressed Try again). */
+ nudge(){this.connector.nudge();}
  get linked(){return this.connector.isReady||this.hasDirectConnection();}
  hasDirectConnection(){return [...this.direct.values()].some(d=>d.connector.isReady)||[...this.listenerPeers.keys()].some(id=>this.listener?.isConnected(id));}
  private relayRoute():Route{return {key:'relay',path:'relay',send:(p,e)=>this.connector.send(p,e)};}

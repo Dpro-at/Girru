@@ -5,6 +5,7 @@ import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {useAccountStatus} from './ComputerJoin';
 import {computerIcon, computerName, useComputerLook} from './ComputerLook';
+import {versionGap} from './computers-state';
 import { tr, trn, dateLocale } from './i18n';
 
 /** When “Send later…” starts the task: tonight 20:00, tomorrow 09:00, or a picked time (each with a 30-minute start window). */
@@ -46,7 +47,11 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
     return (view?.devices ?? []).filter(d => d.state !== 'revoked').sort((a, b) => reg(b.publicKey) - reg(a.publicKey)).filter(d => { const k = d.name.trim().toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => free(b) - free(a));
   }, [view, account]);
   if (!view?.devices.length || !view.configured && !view.testOnly) return null;
-  const chosen = target || devices[0]?.id || '';
+  // Another Girru over there: it cannot take a task, so it is never the one picked by itself.
+  const mine = account?.view?.devices?.find(x => x.id === account?.view?.deviceId)?.appVersion;
+  const gap = (d?: {publicKey?: string}) => d ? versionGap(mine, account?.view?.devices?.find(x => !!d.publicKey && x.publicKey === d.publicKey)) : null;
+  const paused = account?.linkUp === false;
+  const chosen = target || (devices.find(d => !gap(d)) ?? devices[0])?.id || '';
   const device = devices.find(d => d.id === chosen);
   // CP12 B: the project is the target's own; nothing to pick (a list only if it ever offers several).
   const options = device?.dispatchOptions ?? [];
@@ -61,7 +66,8 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
     try {
       const r = await client.request({method: 'POST', path: '/api/computers/tasks', body: {target: chosen, task: {taskId: crypto.randomUUID(), attemptId: crypto.randomUUID(), projectBinding: b.id, agentBinding: b.agentBinding, modelBinding: b.modelBinding, text: text.trim() || taskTitle.trim(), title: taskTitle.trim().slice(0, 200), priority, ...(timing ? {timing} : {}), ...(conversationId || card ? {source: {...(conversationId ? {conversationId} : {}), ...card}} : {})}}});
       if (r.status === 200) { setNotice(''); setOpen(false); return; }
-      setNotice(tr('computer.theTaskCouldNotBe'));
+      const code = (r.body as {code?: string} | null)?.code;
+      setNotice(code === 'computer_link_down' ? tr('computer.linkDown') : code === 'computer_other_version' ? tr('computer.otherVersion') : tr('computer.theTaskCouldNotBe'));
     } catch { setNotice(tr('computer.theTaskCouldNotBe')); } finally { setBusy(false); }
   };
   const when = later === 'tonight' ? tr('computer.tonight2000') : later === 'morning' ? tr('computer.tomorrow0900') : later === 'pick' && timing ? new Date(timing.executeAt).toLocaleString(dateLocale()) : '';
@@ -73,15 +79,15 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
     {open && <Sheet title={tr('computer.newTask')} onClose={() => setOpen(false)} actions={<>
       <button type="button" className="link-button computer-send-later" onClick={() => setShowLater(v => !v)}>{when ? tr('computer.later', { when: String(when) }) : tr('computer.later2')}</button>
       <button type="button" onClick={() => setOpen(false)}>{tr('computer.cancel')}</button>
-      <button type="button" className="primary" disabled={busy || !chosen || !pick || !taskTitle.trim()} onClick={() => void send()}>{later ? tr('computer.sendForLater') : tr('computer.send')}</button>
+      <button type="button" className="primary" disabled={busy || paused || !!gap(device) || !chosen || !pick || !taskTitle.trim()} onClick={() => void send()}>{later ? tr('computer.sendForLater') : tr('computer.send')}</button>
     </>}>
       <div className="phone-field"><span>{tr('computer.runsOn')}</span>
         <div className="computer-to" role="radiogroup" aria-label={tr('computer.to')}>{devices.map(d => {
           const on = d.state === 'available' || d.state === 'busy', connecting = !on && account?.view?.devices?.find(x => !!d.publicKey && x.publicKey === d.publicKey)?.presence === 'online';
           const full = !!d.capacity && d.capacity.active >= d.capacity.limit;
-          return <button key={d.id} type="button" role="radio" aria-checked={chosen === d.id} className={`computer-to-item${chosen === d.id ? ' is-on' : ''}`} onClick={() => { setTarget(d.id); setBinding(''); }}>
+          return <button key={d.id} type="button" role="radio" disabled={!!gap(d)} title={gap(d) ? tr('computer.otherVersion') : undefined} aria-checked={chosen === d.id} className={`computer-to-item${chosen === d.id ? ' is-on' : ''}`} onClick={() => { setTarget(d.id); setBinding(''); }}>
             <UiIcon name={computerIcon(look, d.id, os(d.publicKey))} size={16}/><i className={`computer-dot ${on ? 'on' : connecting ? 'connecting' : 'off'}`}/>
-            <span>{computerName(look, d.id, d.name)}</span><small>{connecting ? 'connecting' : !on ? 'off' : full ? 'busy' : 'free'}</small>
+            <span>{computerName(look, d.id, d.name)}</span><small>{gap(d) ? tr('computer.otherVersionWord') : connecting ? 'connecting' : !on ? 'off' : full ? 'busy' : 'free'}</small>
           </button>;
         })}</div>
       </div>
@@ -95,6 +101,7 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
         {(['tonight', 'morning', 'pick'] as const).map(k => <button key={k} type="button" aria-pressed={later === k} className={later === k ? 'is-on' : ''} onClick={() => setLater(later === k ? null : k)}><UiIcon name={k === 'tonight' ? 'moon' : k === 'morning' ? 'sun' : 'calendar'} size={14}/>{k === 'tonight' ? tr('computer.tonight') : k === 'morning' ? tr('computer.tomorrowMorning') : tr('computer.pickATime')}</button>)}
         {later === 'pick' && <input type="datetime-local" aria-label={tr('computer.time')} value={picked} onChange={e => setPicked(e.target.value)}/>}
       </div>}
+      {(paused || gap(device)) && !notice && <p className="cp-warn" role="status">{paused ? tr('computer.linkDown') : tr('computer.otherVersion')}</p>}
       {notice && <p role="status">{notice}</p>}
     </Sheet>}
   </>;

@@ -284,8 +284,10 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const replyAgent: string | undefined = b.agentId ?? c.agentId ?? undefined;
   try { await assertMeetingWriter(userId,c.id,replyAgent); } catch(error) { if(error instanceof MeetingError)return send(error.status,{code:error.code,error:error.message});throw error; }
   // The computer that started this chat's work may not work here any more: only the owner's own message opens it again.
-  if (t.ownerTyped && t.role === 'owner') reopenChat(c.id);
-  if (chatEnded(c.id)) return send(409, { code: 'received_work_ended' });
+  // A chat started from an ended one is over too, also when it was made just now.
+  const ownerWrote = !!t.ownerTyped && t.role === 'owner', above = ownerWrote ? [c.id] : await withOrigins(userId, c), over = () => above.some(chatEnded);
+  if (ownerWrote) reopenChat(c.id);
+  if (over()) return send(409, { code: 'received_work_ended' });
   const existing = chatRuns.get(b.runId);
   // CHAT-BUILD-01: a replay carries the stored user message, so the client never shows a second copy.
   const replay = async () => send(202, { runId: b.runId, replayed: true, ...await listConversationMessages(c.id).then((m) => { const u = m.find((x) => x.runId === b.runId && x.role === 'user'); return u ? { userMessage: u } : {}; }, () => ({})) });
@@ -414,7 +416,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   };
   // LIVE-GIRRU-01: beside a Live, the reply knows which one is open and what OBS does right now.
   const liveFacts = await liveNote(userId, c.id);
-  if (chatEnded(c.id)) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'received_work_ended' }); }
+  if (over()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'received_work_ended' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
@@ -803,16 +805,29 @@ export async function startReadyCards(): Promise<number> {
     const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', r.owner_id);
     if (!user || user.status !== 'active' || user.role !== 'owner') continue;
     const origin = await findConversation(r.owner_id, r.origin);
-    if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
+    if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || chatEnded(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
     const out = await continueCard(r.owner_id, user.role, r.board_id, r.id).catch(() => null);
     if (!out || out.code >= 300 || !out.conversationId) continue;
     cardRunOrigin.set(out.conversationId, { origin: origin.id, cardId: r.id, title: r.title });
+    if (chatEnded(origin.id)) { chatRuns.activeFor(out.conversationId)?.requestStop('the computer task runner'); continue; }
     free--; started++;
     console.log('[ChatRuns] Card started by itself', { status: out.code });
   }
   return started;
 }
 
+/** The chats whose card runs were started by this chat's plan. */
+export const cardChatsOf = (conversationId: string): string[] => [...cardRunOrigin].filter(([, o]) => o.origin === conversationId).map(([chat]) => chat);
+/** This chat and every chat it was started from (session_start or a card run). */
+async function withOrigins(userId: string, c: Conversation): Promise<string[]> {
+  const ids = [c.id];
+  for (let at: Conversation | undefined = c; at && ids.length < 50;) {
+    const up: string | undefined = at.parentId ?? cardRunOrigin.get(at.id)?.origin;
+    if (!up || ids.includes(up)) break;
+    ids.push(up); at = await findConversation(userId, up);
+  }
+  return ids;
+}
 /** A session (session_start, any depth) or a card run started from this chat that is still running. */
 export async function childStillWorking(userId: string, conversationId: string): Promise<boolean> {
   for (const [chat, o] of cardRunOrigin) if (o.origin === conversationId && chatRuns.activeFor(chat)) return true;

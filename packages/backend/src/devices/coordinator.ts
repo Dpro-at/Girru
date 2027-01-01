@@ -285,9 +285,9 @@ export class ComputerCoordinator {
         throw Error('computer_cancel_binding'); /* Review fix: only a cancel bound to this attempt forgets its wait for an OK. */ for (const [sid, w] of this.waitingOk) if (w.task === a.task_id) this.waitingOk.delete(sid); if (['waiting_approval', 'scheduled', 'blocked'].includes(a.state)) {
         await this.change(a.task_id, 'cancelled', 'The target confirmed cancellation before execution.');
         return;
-    } if (['accepted', 'running'].includes(a.state)) {
-        await this.change(a.task_id, 'cancel_requested', 'The target is stopping its local run.');
-        if(this.runAdmission&&a.run_id){/* A running first run reports its own end. Otherwise the task went on in its chat (after an approval, or it waits for one): stop all of that, and say so only when something was really stopped. */const own=await this.runAdmission.stop(a.run_id),rest=await stopReceivedChat(a.owner_id,a.session_id);if(!own)await this.change(a.task_id,rest?'cancelled':'unknown',rest?'The target stopped the task.':'The target cannot confirm cancellation.');return;}
+    } /* A repeated cancel stops again: the first one may have failed half way. */ if (['accepted', 'running', 'cancel_requested'].includes(a.state)) {
+        if (a.state !== 'cancel_requested') await this.change(a.task_id, 'cancel_requested', 'The target is stopping its local run.');
+        if(this.runAdmission&&a.run_id){/* A running first run reports its own end. Otherwise the task went on in its chat (after an approval, or it waits for one): stop all of that, and say so only when something was really stopped. */const own=await this.runAdmission.stop(a.run_id),rest=await stopReceivedChat(a.owner_id,a.session_id).catch(()=>-1);if(rest<0){await this.change(a.task_id,'unknown','The target cannot confirm cancellation.');return;}if(!own)await this.change(a.task_id,rest?'cancelled':'unknown',rest?'The target stopped the task.':'The target cannot confirm cancellation.');return;}
         const live = a.run_id && chatRuns.get(a.run_id);
         if (live)
             live.requestStop('the computer that sent this task');

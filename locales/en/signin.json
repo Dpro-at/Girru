@@ -117,5 +117,9 @@
   "welcomeOneBody": "Sign in with Google. New to Girru? Your account is made then. Already use Girru? Your work comes here.",
   "noGoogle": "no Google account?",
   "createWithEmail": "Create your account with email",
-  "orWithEmail": "or with email"
+  "orWithEmail": "or with email",
+  "noticeGoogleUnfinished": "Google sign-in did not finish. Nothing changed. Try again, or use your email and password.",
+  "noticeGoogleCancelled": "Google sign-in was cancelled. Nothing changed.",
+  "noticeGoogleRefused": "Google did not confirm the sign-in. Nothing changed. Try again, or use your email and password.",
+  "noticeGoogleUnreachable": "Google sign-in can’t be reached right now. Nothing changed. Try again in a few minutes, or use your email and password."
 }

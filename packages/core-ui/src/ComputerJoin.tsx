@@ -9,11 +9,12 @@ import {UiIcon} from './ui-icons';
 import {useContinuity, useShareByDefault, SetupRoad} from './ComputerStart';
 import {computerIcon} from './ComputerLook';
 import {useGoogleLink,GoogleLinkConfirm} from './GoogleAccountLink';
+import {minutesLeft} from './computers-state';
 import { tr, trn, dateLocale } from './i18n';
 
 /** Adding a computer (DEVICES-PROJECT-01 B2, boards CP1, CP2, CP7, CP9c): plain words, matching device codes. */
 const root = '/api/computers/account';
-export type Status = {/** ACCOUNT-ONLINE-01: the Girru password; null with an older account service. */ password?: {set: boolean; needed: 'set' | 'unlock' | null; changedAt?: number | null} | null; /** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: {accountId?: string; deviceId?: string} | null; /** Your Girru ID and nickname as last read: known also while signed out or offline. */ person?: {publicId: string; nickname: string | null} | null; /** Why the computers part did not start (a code, never shown). */ startProblem?: string | null; /** Set here, not by the program: the last reconnect failed, or the sign-in ended. */ reconnect?: 'failed' | 'ended'; connected?: boolean; active?: boolean; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; registeredAt?: number; /** Passed the Girru password (or another real check), not only a Google sign-in. */ proven?: boolean}[]} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
+export type Status = {/** ACCOUNT-ONLINE-01: the Girru password; null with an older account service. */ password?: {set: boolean; needed: 'set' | 'unlock' | null; changedAt?: number | null} | null; /** CP16 A: computers of this account this one does not trust yet, with the code to compare. */ trust?: {deviceId: string; label: string; code: string}[]; desktopAvailable?: boolean; configured?: boolean; mapping?: {accountId?: string; deviceId?: string} | null; /** Your Girru ID and nickname as last read: known also while signed out or offline. */ person?: {publicId: string; nickname: string | null} | null; /** Why the computers part did not start (a code, never shown). */ startProblem?: string | null; /** Set here, not by the program: the last reconnect failed, or the sign-in ended. */ reconnect?: 'failed' | 'ended'; connected?: boolean; active?: boolean; /** When the account last answered with the list, and whether that is too long ago to show it. */ listAt?: number | null; listEnded?: boolean; /** The account answered the last request; null before the first. */ accountReached?: boolean | null; /** The way to the other computers is open; null while the computers part is off. */ linkUp?: boolean | null; /** After the sign-in ended: removed by the owner, or only signed out. */ standing?: {state: 'ask' | 'removed' | 'refused' | 'ended'; at: number | null} | null; googleLinked?: boolean; workspaces?: {id: string; label: string; mode: string; state: string; sourceDeviceId?: string | null}[]; coverage?: {category: string; label: string; available: boolean; continuity: boolean}[]; view?: {deviceId?: string; deviceStatus?: string; devices?: {id: string; label: string; status: string; presence?: string; osFamily?: string; publicKey?: string; appVersion?: string; /** When that computer last said its version; missing from older account services. */ appVersionAt?: number | null; registeredAt?: number; /** Passed the Girru password (or another real check), not only a Google sign-in. */ proven?: boolean}[]; /** Only while this computer waits to be added. */ waiting?: {claimed: boolean; authenticator: boolean}} | null; pairing?: {fromPhone?: {deviceId: string; label: string; allowed: boolean; phone: string; at: number}[]; self: {waiting: boolean; approver: string | null; number?: number | null; changed?: boolean; expiresAt?: string | number | null} | null; requests: {deviceId: string; label: string; osFamily: string; ready?: boolean; choices?: number[] | null; publicKey?: string; elsewhere: boolean; changed?: boolean}[]; addedWithCode: {deviceId: string; label: string; publicKey: string; checkCode: string; choices: number[]}[]; twoFactorFailuresToday?: number; thisComputerCheck?: string; thisComputerNumber?: number} | null; stoppedJoins?: {deviceId: string; label: string; at: number}[]};
 
 /** Plain words for the account service's answers (one name per thing; never a code on screen). */
 export function computerAccountWords(code: string) {
@@ -111,9 +112,11 @@ export function useAccountStatus(client: SessionClient, enabled = true) {
 }
 
 /** Where this computer stands with its account: the one answer the Computers page is drawn from. */
-export type AccountPlace = 'reading' | 'connecting' | 'unreachable' | 'signed-out' | 'alone' | 'pending' | 'starting' | 'ready';
+export type AccountPlace = 'reading' | 'connecting' | 'unreachable' | 'signed-out' | 'removed' | 'alone' | 'pending' | 'starting' | 'ready';
 export function accountPlace(status: Status | null | undefined, usable: boolean): AccountPlace {
   if (status?.connected && status.view?.deviceStatus === 'pending') return 'pending';
+  // The account ended this computer's sign-in. Only its own word makes that “removed”.
+  if (status?.standing && !status.connected) return status.standing.state === 'removed' ? 'removed' : 'signed-out';
   if (usable) return 'ready';
   if (status === undefined) return 'reading';
   if (status?.reconnect === 'failed' && !status.connected) return 'unreachable';
@@ -131,8 +134,12 @@ function NumberPick({choices, disabled, onPick}: {choices: number[]; disabled: b
   return <span className="join-number-pick" role="group" aria-label={tr('computer-join.pickTheNumberItShows')}>{choices.map(n => <button key={n} type="button" disabled={disabled} onClick={() => onPick(n)}>{n}</button>)}</span>;
 }
 
+/** Why the Google window ended, in one sentence each. */
+const FLOW_ENDED: Record<string, string> = {locked: 'computer-join.girruWasNotClosedProperly', unreachable: 'computer-join.endedUnreachable', cancelled: 'computer-join.endedCancelled', refused: 'computer-join.endedRefused', removed: 'computer-join.endedRemoved'};
+export const flowEndedWords = (reason?: string) => tr(FLOW_ENDED[reason ?? ''] ?? 'computer-join.signInDidNotFinish');
+
 /** On a new computer (CP1b–CP1c): sign in, then wait for a Yes on another computer — or use the account's authenticator code. */
-export function AddThisComputer({client, status, knownName}: {client: SessionClient; status: Status | null | undefined; /** This computer already has a name: it is kept, and not asked again. */ knownName?: string}) {
+export function AddThisComputer({client, status, knownName, road}: {client: SessionClient; status: Status | null | undefined; /** Part of the first setup: its steps show above. */ road?: boolean; /** This computer already has a name: it is kept, and not asked again. */ knownName?: string}) {
   const [name, setName] = useState(knownName ?? '');
   const [flow, setFlow] = useState<{flowId: string; clientNonce: string; ready?: boolean} | null>(null);
   const [verify, setVerify] = useState<{challenge: string; nonce: string} | null>(null);
@@ -144,11 +151,10 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
   // A Girru that was not closed properly kept this computer's keys locked; the owner unlocks them (the Mac asks to confirm).
   const unlock = locked ? <button type="button" className="link-button" disabled={busy} onClick={() => { setBusy(true); void call(client, '/api/computers/enrollment/recover-custody-lease', {confirmed: true}).then(() => { setLocked(false); setNotice(tr('computer-join.unlockedSignInAgain')); }).catch(() => { setLocked(false); setNotice(tr('computer-join.answerTheQuestionGirruShows')); }).finally(() => setBusy(false)); }}>{tr('computer-join.unlock')}</button> : null;
   const current = useRef(flow); current.current = flow;
-  useEffect(() => { if (!flow || flow.ready) return; let live = true; const t = setInterval(() => { void call(client, root + '/flow/status', {flowId: flow.flowId, clientNonce: flow.clientNonce}).then(r => { if (!live) return; if (r.state === 'ready') { clearInterval(t); setFlow({...flow, ready: true}); void finish({...flow, ready: true}); } else if (r.state === 'failed') { clearInterval(t); setFlow(null); setLocked(r.reason === 'locked'); setNotice(r.reason === 'locked' ? tr('computer-join.girruWasNotClosedProperly') : tr('computer-join.signInDidNotFinish')); } }).catch(() => { clearInterval(t); setFlow(null); setNotice(tr('computer-join.theSignInTookToo')); }); }, 1500); return () => { live = false; clearInterval(t); }; }, [flow?.flowId]);
+  useEffect(() => { if (!flow || flow.ready) return; let live = true; const t = setInterval(() => { void call(client, root + '/flow/status', {flowId: flow.flowId, clientNonce: flow.clientNonce}).then(r => { if (!live) return; if (r.state === 'ready') { clearInterval(t); setFlow({...flow, ready: true}); void finish({...flow, ready: true}); } else if (r.state === 'failed') { clearInterval(t); setFlow(null); setLocked(r.reason === 'locked'); setNotice(flowEndedWords(r.reason)); } }).catch(() => { clearInterval(t); setFlow(null); setNotice(tr('computer-join.theSignInTookToo')); }); }, 1500); return () => { live = false; clearInterval(t); }; }, [flow?.flowId]);
   const run = async (fn: () => Promise<void>) => { setBusy(true); setNotice(''); try { await fn(); } catch (e) { setNotice(computerAccountWords((e as Error).message)); } finally { setBusy(false); } };
   // The name is optional: without one the computer registers with its own name (for example “Mohamed’s MacBook Pro”).
-  const start = (kind: 'connect' | 'recover' = 'connect') => run(async () => { const bytes = crypto.getRandomValues(new Uint8Array(32)); const clientNonce = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); const r = await call(client, root + '/flow/start', {kind, clientNonce, ...(name.trim() ? {label: name.trim()} : {}), confirmed: true}); setFlow({flowId: r.flowId, clientNonce}); });
-  const [firstAsk, setFirstAsk] = useState(false);
+  const start = () => run(async () => { const bytes = crypto.getRandomValues(new Uint8Array(32)); const clientNonce = btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); const r = await call(client, root + '/flow/start', {kind: 'connect', clientNonce, ...(name.trim() ? {label: name.trim()} : {}), confirmed: true}); setFlow({flowId: r.flowId, clientNonce}); });
   // Google not linked to this Girru account yet: link it right here (Google in the browser, then the Girru password once).
   // Linking also signs this computer in to the Dpro account, so Computers connects by itself and never asks again;
   // when no account link appears within a few seconds, the usual sign-in continues on its own.
@@ -176,40 +182,30 @@ export function AddThisComputer({client, status, knownName}: {client: SessionCli
     <div className="setup-actions"><button type="button" className="primary" onClick={() => { setEnded(null); void start(); }}>{ended === 'late' ? tr('computer-join.tryAgain') : tr('computer-join.startAgain')}</button></div>
   </div>;
   if (waiting) {
-    const self = status?.pairing?.self;
-    // No other computer of this account is on: it can never say Yes. Offer to start over with this one as the first.
-    const othersOn = (status?.view?.devices ?? []).some(d => d.id !== status?.view?.deviceId && d.status === 'approved' && d.presence === 'online');
-    if (flow || verify) return <div className="computer-join">
-      <h2>{tr('computer-join.makeThisTheFirstComputer')}</h2>
-      {verify ? <div className="computer-join-code"><label className="phone-field"><span>{tr('computer-join.codeFromYourAuthenticatorApp')}</span><input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void finish(current.current, {...verify, code: code.trim()})}>{tr('computer-join.continue')}</button></div>
-        : <p role="status" className="fine-print">{tr('computer-join.continueWithGoogleInYour')}</p>}
-      {flow && <button type="button" className="link-button" onClick={() => { void call(client, root + '/flow/cancel', {flowId: flow.flowId, clientNonce: flow.clientNonce}).catch(() => {}); setFlow(null); setVerify(null); }}>{tr('computer-join.cancel')}</button>}
-      {notice && <p role="status">{notice}</p>}{unlock}
-    </div>;
+    const self = status?.pairing?.self, next = status?.view?.waiting, left = minutesLeft(self?.expiresAt, Date.now());
+    // Another computer opened the request (or its number is here already): compare. Otherwise one has to be opened first.
+    const claimed = !!self?.number || !!next?.claimed;
     return <div className="computer-join">
-      <SetupRoad at={1}/>
-      <h2>{tr('computer-join.allowItOnYourOther')}</h2>
-      <p>{self?.number ? <>{tr('computer-join.pickThisNumberOn')} {self.approver ? <b>{self.approver}</b> : tr('computer-join.yourOtherComputer')} {tr('computer-join.orYourPhone')}</> : tr('computer-join.openGirruOnYourOther')}</p>
-      {self?.changed ? <p role="alert">{tr('computer-join.somethingChangedWhileYouWere')}</p> : self?.number ? <><JoinNumber n={self.number}/><p className="fine-print">{tr('computer-join.aNewNumberEachTime')}</p></> : <p role="status" className="computer-waiting"><UiIcon name="clock" size={15}/> {tr('computer-join.waitingForYourOtherComputer')}</p>}
+      {road && <SetupRoad at={1}/>}
+      <h2>{claimed || self?.changed ? tr('computer-join.allowItOnYourOther') : tr('computer-join.openGirruOnOneOfYour')}</h2>
+      {self?.changed ? <p role="alert">{tr('computer-join.somethingChangedWhileYouWere')}</p>
+        : self?.number ? <><p>{tr('computer-join.pickThisNumberOn')} {self.approver ? <b>{self.approver}</b> : tr('computer-join.yourOtherComputer')} {tr('computer-join.orYourPhone')}</p><JoinNumber n={self.number}/><p className="fine-print">{left ? tr('computer-join.aNewNumberEndsIn', {minutes: String(left)}) : tr('computer-join.aNewNumberEachTime')}</p></>
+        : <><p>{claimed ? tr('computer-join.gettingTheNumberReady') : tr('computer-join.theNumberAppearsHere')}</p>
+          <p role="status" className="computer-waiting"><UiIcon name="clock" size={15}/> {tr('computer-join.waitingForYourOtherComputer')}</p>
+          {!road && <p className="fine-print">{tr('computer-join.youCanKeepWorking')}</p>}</>}
       {notice && <p role="status">{notice}</p>}{unlock}
-      <p className="section-label">{tr('computer-join.canTUseYourOther')}</p>
-      <div className="computer-start-choices" role="group" aria-label={tr('computer-join.otherWays')}>
-        <button type="button" className={`computer-start-choice${useCode ? ' is-on' : ''}`} aria-expanded={useCode} onClick={() => { setUseCode(v => !v); setFirstAsk(false); }}>
-          <span className="computer-start-tile"><UiIcon name="key" size={16}/></span><span><b>{tr('computer-join.useMyAuthenticatorCode')}</b><small>{tr('computer-join.ifTwoStepSignIn')}</small></span>
-        </button>
-        {!othersOn && <button type="button" className={`computer-start-choice${firstAsk ? ' is-on' : ''}`} aria-expanded={firstAsk} onClick={() => { setFirstAsk(v => !v); setUseCode(false); }}>
-          <span className="computer-start-tile"><UiIcon name="screen" size={16}/></span><span><b>{tr('computer-join.makeThisTheFirstComputer')}</b><small>{tr('computer-join.noneOfYourOtherComputers')}</small></span>
-        </button>}
-      </div>
-      {useCode && <div className="computer-join-code"><label className="phone-field"><span>{tr('computer-join.codeFromYourAuthenticatorApp')}</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void join()}>{tr('computer-join.addThisComputer')}</button></div>}
-      {firstAsk && <div className="computer-first-ask" role="alertdialog" aria-label={tr('computer-join.makeThisTheFirstComputer')}>
-        <p>{tr('computer-join.yourOtherComputersLeaveYour')}</p>
-        <div className="setup-actions"><button type="button" onClick={() => setFirstAsk(false)}>{tr('computer-join.cancel')}</button><button type="button" className="primary" disabled={busy} onClick={() => { setFirstAsk(false); void start('recover'); }}>{tr('computer-join.makeItTheFirst')}</button></div>
-      </div>}
+      {/* An older account service does not say whether the account has a code; the choice stays then. Starting a new group lives in Settings › Computers. */}
+      {next?.authenticator !== false && !self?.changed && <>
+        <p className="section-label">{tr('computer-join.canTUseYourOther')}</p>
+        <div className="computer-start-choices"><button type="button" className={`computer-start-choice${useCode ? ' is-on' : ''}`} aria-expanded={useCode} onClick={() => setUseCode(v => !v)}>
+          <span className="computer-start-tile"><UiIcon name="key" size={16}/></span><span><b>{tr('computer-join.useMyAuthenticatorCode')}</b><small>{next ? tr('computer-join.fromYourAuthenticatorApp') : tr('computer-join.ifTwoStepSignIn')}</small></span>
+        </button></div>
+        {useCode && <div className="computer-join-code"><label className="phone-field"><span>{tr('computer-join.codeFromYourAuthenticatorApp')}</span><input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))}/></label><button type="button" className="primary" disabled={busy || code.length !== 6} onClick={() => void join()}>{tr('computer-join.addThisComputer')}</button></div>}
+      </>}
     </div>;
   }
   return <div className="computer-join">
-    <SetupRoad at={1}/>
+    {road && <SetupRoad at={1}/>}
     <h2>{knownName ? tr('computer-join.signInAgain') : tr('computer-join.addThisComputerToYour')}</h2>
     <p>{knownName ? <>{trn('computer-join.signInWithGoogleTo', { b: <b>{knownName}</b> })}</> : tr('computer-join.signInWithTheSame')}</p>
     {/* Mohamed, 2026-11-11: never ask for a name here; the computer registers with its own name (renamed later in Computers). */}

@@ -29,6 +29,8 @@ const notices = {
   host_not_allowed: 'signin.noticeHostNotAllowed',
   invalid: 'signin.noticeInvalid', denied: 'signin.noticeDenied', limited: 'signin.noticeLimited',
   'google-not-linked': 'signin.noticeGoogleNotLinked',
+  'google-unfinished': 'signin.noticeGoogleUnfinished', 'google-cancelled': 'signin.noticeGoogleCancelled',
+  'google-refused': 'signin.noticeGoogleRefused', 'google-unreachable': 'signin.noticeGoogleUnreachable',
   unavailable: 'signin.noticeUnavailable', expired: 'signin.noticeExpired',
   'logout-confirmed': 'signin.noticeLogoutConfirmed', 'logout-unknown': 'signin.noticeLogoutUnknown',
 };

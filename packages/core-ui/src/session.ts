@@ -121,7 +121,7 @@ type GoogleSetup={setupToken:string;name?:string;workspaceType?:'individual'|'co
 /** What waits for the Terms: a Google start (new owner) or an email owner (SIGNIN-01). */
 /** owner: email sign-up; setup: Terms before Google (older setup without the unified welcome); googleNew: Google already said this email is a NEW Girru account. */
 type LegalPending={owner?:Omit<OwnerSetupBody,'legalAcceptance'>;setup?:GoogleSetup;googleNew?:{epoch:number;keep:TokenKeep|undefined}};
-export type SessionState = Readonly<{ mode: Mode; epoch: number; legalConsent?:LegalConsentState; retryAfterSeconds?: number; googleAccountConfirmation?: boolean; setup?: 'checking' | 'required' | 'login' | 'unavailable'; phase: 'signed-out' | 'signing-in' | 'verifying' | 'recovery-codes' | 'authenticated' | 'signing-out'; verification?:Readonly<{method:'totp'|'recovery';expiresAt:number;provider?:'google'}>; user?: User; notice?: BoundaryNotice | 'invalid' | 'denied' | 'limited' | 'unavailable' | 'expired' | 'logout-confirmed' | 'logout-unknown' | 'recovered' | 'google-not-linked' }>;
+export type SessionState = Readonly<{ mode: Mode; epoch: number; legalConsent?:LegalConsentState; retryAfterSeconds?: number; googleAccountConfirmation?: boolean; setup?: 'checking' | 'required' | 'login' | 'unavailable'; phase: 'signed-out' | 'signing-in' | 'verifying' | 'recovery-codes' | 'authenticated' | 'signing-out'; verification?:Readonly<{method:'totp'|'recovery';expiresAt:number;provider?:'google'}>; user?: User; notice?: BoundaryNotice | 'invalid' | 'denied' | 'limited' | 'unavailable' | 'expired' | 'logout-confirmed' | 'logout-unknown' | 'recovered' | 'google-not-linked' | GoogleNotice }>;
 import { SessionFailure } from './session-failure';
 export { SessionFailure } from './session-failure';
 export interface WireRequest { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown; headers: Readonly<Record<string, string>>; signal: AbortSignal }
@@ -255,7 +255,12 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
 
 /** Google proved who you are, but no account in this workspace is linked to that Google identity yet. */
 const GOOGLE_NOT_LINKED = 'google-not-linked';
-const googleNotice = (error: unknown): 'google-not-linked' | 'unavailable' => error instanceof Error && error.message === GOOGLE_NOT_LINKED ? GOOGLE_NOT_LINKED : 'unavailable';
+/** Why the Google window ended without a sign-in; each has its own sentence on the sign-in screen. */
+export type GoogleNotice = 'google-unfinished' | 'google-cancelled' | 'google-refused' | 'google-unreachable';
+const GOOGLE_ENDED: Record<string, GoogleNotice> = {cancelled: 'google-cancelled', refused: 'google-refused', unreachable: 'google-unreachable'};
+class GoogleEnded extends Error { constructor(readonly notice: GoogleNotice) { super(notice); } }
+const googleEnded = (reason?: unknown) => new GoogleEnded((typeof reason === 'string' && GOOGLE_ENDED[reason]) || 'google-unfinished');
+const googleNotice = (error: unknown): 'google-not-linked' | 'unavailable' | GoogleNotice => error instanceof GoogleEnded ? error.notice : error instanceof Error && error.message === GOOGLE_NOT_LINKED ? GOOGLE_NOT_LINKED : 'unavailable';
 function boundaryNotice(response: WireResponse): BoundaryNotice | undefined {
   const code = record(response.body) ? response.body.code : undefined;
   if ((response.status === 403 && ['published_password', 'account_inactive', 'origin_not_allowed'].includes(code as string))
@@ -613,7 +618,7 @@ export class SessionClient {
     this.#googlePendingNonce=clientNonce;try{const started=await this.#send('POST','/api/auth/google/start',{kind:setup?'setup':'signin',clientNonce,...setup,...(legalAcceptance?{legalAcceptance}:{})},undefined,epoch);
       if(started.status!==200||!record(started.body)||typeof started.body.flowId!=='string')throw Error();
       const flow={flowId:started.body.flowId,clientNonce,...(setup?{setupToken:setup.setupToken}:{})};this.#googleFlow=flow;this.#googlePendingNonce=undefined;
-      for(let n=0;n<240;n++){if(epoch!==this.#state.epoch)return;const status=await this.#send('POST','/api/auth/google/status',{flowId:flow.flowId,clientNonce},undefined,epoch);if(status.status!==200||!record(status.body)||status.body.state==='failed')throw Error();if(status.body.state==='ready'){if(setup?.unifiedWelcome&&status.body.requiresAccountCreation===true){if(legalAcceptance)this.#publish({...this.#state,googleAccountConfirmation:true});else await this.#loadLegal({googleNew:{epoch,keep}});return;}await this.#finishGoogle(flow,epoch,keep);return;}await new Promise(resolve=>setTimeout(resolve,1000));}throw Error();
+      for(let n=0;n<240;n++){if(epoch!==this.#state.epoch)return;const status=await this.#send('POST','/api/auth/google/status',{flowId:flow.flowId,clientNonce},undefined,epoch);if(status.status!==200||!record(status.body))throw Error();if(status.body.state==='failed')throw googleEnded(status.body.reason);if(status.body.state==='ready'){if(setup?.unifiedWelcome&&status.body.requiresAccountCreation===true){if(legalAcceptance)this.#publish({...this.#state,googleAccountConfirmation:true});else await this.#loadLegal({googleNew:{epoch,keep}});return;}await this.#finishGoogle(flow,epoch,keep);return;}await new Promise(resolve=>setTimeout(resolve,1000));}throw googleEnded();
     }catch(error){if(epoch===this.#state.epoch)this.#reset('live','signed-out',googleNotice(error),this.#state.setup);}
   }
   async confirmGoogleAccountCreation() {

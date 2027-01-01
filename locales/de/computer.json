@@ -330,5 +330,8 @@
   "existingLocalItem": "Vorhandenes lokales Element (zum Erstellen leer lassen)",
   "availableModelOnThisComputer": "Auf diesem Computer verfügbares Modell",
   "openApprovalsToReview": "Öffnen Sie „Freigaben“, um die genaue lokale Änderung zu prüfen.",
-  "localVersionKept": "Lokale Version beibehalten."
+  "localVersionKept": "Lokale Version beibehalten.",
+  "linkDown": "Aufgaben zwischen Ihren Computern sind pausiert. Girru versucht weiter, sie zu erreichen.",
+  "otherVersion": "Der andere Computer braucht dieselbe Girru-Version wie dieser.",
+  "otherVersionWord": "andere Version"
 }

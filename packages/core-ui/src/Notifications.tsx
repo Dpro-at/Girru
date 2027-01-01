@@ -43,7 +43,7 @@ const dayOf = (iso: string) => { const d = new Date(iso.includes('T') ? iso : is
 
 /** NC2 inside the card: Allow → pick the number the new computer shows → (Touch ID) → allowed. */
 function JoinCardBody({ client, store, notice, onDone }: { client: SessionClient; store: NoticeStore; notice: Notice; onDone: () => void }) {
-  const join = notice.meta!.join;
+  const join = notice.meta!.join!;
   const [step, setStep] = useState<'ask' | 'loading' | 'pick' | 'busy' | 'allowed' | 'stopped' | 'denied'>('ask');
   const [pick, setPick] = useState<{ choices: number[]; publicKey: string; checkCode?: string } | null>(null);
   const [problem, setProblem] = useState('');
@@ -138,22 +138,29 @@ function AnsweredLine({ notice }: { notice: Notice }) {
   return <p className="notice-answered"><UiIcon name="check" size={12}/> {trn('notifications.youAnswered', { answer: <b>{label ?? ''}</b> })}</p>;
 }
 
+const OWN_CARD: Record<string, { icon: UiIconName; title: string; body: string } | undefined> = {
+  removed: { icon: 'shield', title: 'notifications.ownRemoved', body: 'notifications.ownRemovedBody' },
+  silent: { icon: 'clock', title: 'notifications.ownSilent', body: 'notifications.ownSilentBody' },
+  'silent-signed-out': { icon: 'clock', title: 'notifications.ownSilent', body: 'notifications.ownSilentSignIn' },
+};
 /** One card, at the side of the window or as a row in the center. */
 export function NoticeCard({ client, store, notice, mode, onOpen, onContext }: { client: SessionClient; store: NoticeStore; notice: Notice; mode: 'side' | 'row'; onOpen?: (place: string, id?: string) => void; onContext?: (e: ReactMouseEvent, n: Notice) => void }) {
   const from = useSourceName(notice.source);
   const isJoin = notice.source === 'system:computers' && !!notice.meta?.join;
   // ACCOUNT-ONLINE-01: a computer added with the owner's own sign-in is already trusted; the card only tells and offers Remove.
-  const isAdded = isJoin && notice.meta!.join.kind === 'added';
+  const isAdded = isJoin && notice.meta!.join!.kind === 'added';
   const open = notice.state === 'open';
-  const joinTitle = isAdded ? trn('notifications.joinAdded', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> }) : isJoin ? (notice.meta!.join.kind === 'add' ? trn('notifications.joinWants', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> }) : trn('notifications.joinJoined', { label: <b>{notice.meta!.join.label || tr('notifications.aNewComputer')}</b> })) : null;
+  // What happened to this computer's own place in the account (removed, or the account did not answer a sign-in).
+  const own = notice.source === 'system:computers' ? OWN_CARD[notice.meta?.account?.kind as string] : undefined;
+  const joinTitle = own ? <b>{tr(own.title, { name: String(notice.meta?.account?.label || tr('notifications.thisComputer')) })}</b> : isAdded ? trn('notifications.joinAdded', { label: <b>{notice.meta!.join!.label || tr('notifications.aNewComputer')}</b> }) : isJoin ? (notice.meta!.join!.kind === 'add' ? trn('notifications.joinWants', { label: <b>{notice.meta!.join!.label || tr('notifications.aNewComputer')}</b> }) : trn('notifications.joinJoined', { label: <b>{notice.meta!.join!.label || tr('notifications.aNewComputer')}</b> })) : null;
   const goTo = notice.payload.open && onOpen ? () => { onOpen(notice.payload.open!.place, notice.payload.open!.id); if (mode === 'side') store.later(notice.id); if (!notice.isRead) void store.markRead(notice.id).catch(() => {}); } : undefined;
   const body = <>
     <div className="notice-head">
-      {isJoin ? <span className="notice-source notice-source-icon" aria-hidden="true"><UiIcon name={computerIcon(null, notice.meta!.join.deviceId, notice.meta!.join.osFamily ?? undefined)} size={16}/></span> : <SourceMark source={notice.source}/>}
+      {isJoin ? <span className="notice-source notice-source-icon" aria-hidden="true"><UiIcon name={computerIcon(null, notice.meta!.join!.deviceId, notice.meta!.join!.osFamily ?? undefined)} size={16}/></span> : own ? <span className="notice-source notice-source-icon" aria-hidden="true"><UiIcon name={own.icon} size={16}/></span> : <SourceMark source={notice.source}/>}
       <div className="notice-text">
         <b className="notice-title">{joinTitle ?? notice.title}</b>
         <small className="notice-from">{from}{mode === 'row' && <> · {timeOf(notice.createdAt)}</>}{notice.priority === 'security' && <> · <UiIcon name="shield" size={11}/> {tr('notifications.security')}</>}</small>
-        {(() => { const text = isAdded ? tr('notifications.joinAddedBody') : isJoin ? (notice.meta!.join.kind === 'add' ? tr('notifications.joinWantsBody') : tr('notifications.joinJoinedBody')) : notice.body; return text && <p className="notice-body">{text}</p>; })()}
+        {(() => { const text = own ? tr(own.body) : isAdded ? tr('notifications.joinAddedBody') : isJoin ? (notice.meta!.join!.kind === 'add' ? tr('notifications.joinWantsBody') : tr('notifications.joinJoinedBody')) : notice.body; return text && <p className="notice-body">{text}</p>; })()}
       </div>
       {mode === 'side' && <button type="button" className="tool notice-later" aria-label={waitsForYou(notice) ? tr('notifications.later') : tr('notifications.close')} title={waitsForYou(notice) ? tr('notifications.laterTip') : tr('notifications.close')} onClick={e => { e.stopPropagation(); store.later(notice.id); }}><UiIcon name="close" size={12}/></button>}
     </div>
@@ -165,7 +172,7 @@ export function NoticeCard({ client, store, notice, mode, onOpen, onContext }: {
     {notice.kind === 'pointer' && notice.payload.pointTo && <p className="notice-point"><UiIcon name="arrow-down" size={12}/> {tr('notifications.lookHere')}</p>}
     {notice.state === 'answered' && <AnsweredLine notice={notice}/>}
     {notice.state === 'expired' && <p className="notice-answered">{tr('notifications.expired')}</p>}
-    {goTo && !waitsForYou(notice) && <button type="button" className="link-button notice-open" onClick={goTo}>{tr('notifications.open')}</button>}
+    {goTo && !waitsForYou(notice) && <button type="button" className="link-button notice-open" onClick={goTo}>{own ? tr('notifications.openComputers') : tr('notifications.open')}</button>}
   </>;
   if (mode === 'row') return <li className={`notice-row${notice.isRead ? '' : ' is-unread'}`} onContextMenu={onContext ? e => onContext(e, notice) : undefined} onDoubleClick={goTo}>{body}</li>;
   return <div className={`notice-card is-${notice.kind}${notice.priority === 'security' ? ' is-security' : ''}`} role={waitsForYou(notice) ? 'alertdialog' : 'status'} aria-label={notice.title}

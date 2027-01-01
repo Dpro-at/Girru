@@ -42,8 +42,9 @@ test('removed: signed out at once, asked until the account answers, and still kn
   await tick(b);let s=await settled(b,'ask');assert.equal(s.connected,false);assert.equal(s.view,null);assert.equal((await b.request('native-session')).present,false,'an older service cannot say why, so it is only signed out');
   await b.request('net',{mode:'offline'});await b.request('ask-again');await status(b);await new Promise(r=>setTimeout(r,300));assert.equal((await status(b)).standing.state,'ask');
   await b.request('net',{mode:'ok'});await b.request('ask-again');s=await settled(b,'removed');assert.equal(s.standing.at,removedAt);
+  const cards=()=>b.request('own-cards');assert.equal((await cards()).length,1);assert.match((await cards())[0].title,/was removed from your account$/);assert.equal((await cards())[0].priority,'security');
   await b.request('net',{mode:'offline'});await b.request('restart').catch(()=>null);s=await status(b);assert.deepEqual(s.standing,{state:'removed',at:removedAt});
-  assert.ok(s.workspaces.length>=0);assert.ok((await b.request('stats')).cards>=0,'local work is still there');await b.request('net',{mode:'ok'});});
+  assert.ok(s.workspaces.length>=0);assert.ok((await b.request('stats')).cards>=0,'local work is still there');await b.request('net',{mode:'ok'});assert.equal((await b.request('own-cards')).filter(c=>c.state==='open').length,1,'told once');});
 
 test('a session that only ended is signed out, never removed; a newer sign-in wins over a late answer',async()=>{
   const id=(await status(c)).view.deviceId;await c.request('net',{mode:'old'});
@@ -54,3 +55,8 @@ test('a session that only ended is signed out, never removed; a newer sign-in wi
 test('a Google sign-in on a removed computer says removed, opens one window and joins nothing',async()=>{
   await b.request('connect-start',{kind:'connect'});await until(async()=>(await b.request('flow-status')).state==='ready');await assert.rejects(b.request('connect-finish'));
   assert.equal((await status(b)).standing.state,'removed');assert.equal((await status(b)).connected,false);});
+
+test('a Google sign-in the account did not answer is said once, and goes when a sign-in works',async()=>{
+  await c.request('note-sign-in',{reason:'unreachable'});await c.request('note-sign-in',{reason:'unreachable'});const open=async()=>(await c.request('own-cards')).filter(x=>x.state==='open').map(x=>x.title);
+  assert.deepEqual(await open(),['Signed in locally for now']);await c.request('note-sign-in',{reason:'cancelled'});assert.equal((await open()).length,1);
+  await c.request('note-sign-in',{reason:null});assert.deepEqual(await open(),[]);});

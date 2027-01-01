@@ -77,5 +77,12 @@
   "fromHint": "Benachrichtigungen deaktivierter Absender bleiben hier erhalten, erscheinen aber nicht als Karte.",
   "notSaved": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
   "fromGirru": "Girru",
-  "closeEsc": "Schließen (Esc)"
+  "closeEsc": "Schließen (Esc)",
+  "thisComputer": "Dieser Computer",
+  "ownRemoved": "{name} wurde aus Ihrem Konto entfernt",
+  "ownRemovedBody": "Ihre Arbeit ist weiterhin hier. Aufgaben zwischen Ihren Computern wurden gestoppt.",
+  "ownSilent": "Vorerst lokal angemeldet",
+  "ownSilentBody": "Google hat Sie bestätigt, aber Ihr Girru-Konto hat nicht geantwortet. Girru versucht es automatisch erneut.",
+  "ownSilentSignIn": "Google hat Sie bestätigt, aber Ihr Girru-Konto hat nicht geantwortet. Melden Sie sich etwas später unter „Computer“ erneut an.",
+  "openComputers": "Computer öffnen"
 }

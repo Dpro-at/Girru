@@ -5570,3 +5570,4 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 .genvr-obs-sound{margin-top:12px}.genvr-obs-sound i{flex:none;width:32px;height:19px;border-radius:10px;background:var(--control);position:relative}.genvr-obs-sound i::after{content:'';position:absolute;inset-block-start:2px;inset-inline-start:2px;width:15px;height:15px;border-radius:50%;background:#fff}
 .genvr-obs-sound[aria-checked=true] i{background:var(--accent)}.genvr-obs-sound[aria-checked=true] i::after{inset-inline-start:15px}
 .genvr-obs-silent{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:10px 0;padding:10px;border-radius:10px;background:var(--subtle)}.genvr-obs-silent>span{flex:1 1 130px}.genvr-obs-silent button{display:inline-flex;align-items:center;gap:6px}
+.app-shell p.fine-print.computers-none { color:var(--text-3); font-size:12px; }

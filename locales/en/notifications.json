@@ -77,5 +77,12 @@
   "fromHint": "Turned off senders still keep their notifications here, without a card.",
   "notSaved": "It was not saved. Try again.",
   "fromGirru": "Girru",
-  "closeEsc": "Close (Esc)"
+  "closeEsc": "Close (Esc)",
+  "thisComputer": "This computer",
+  "ownRemoved": "{name} was removed from your account",
+  "ownRemovedBody": "Your work is still here. Tasks between your computers have stopped.",
+  "ownSilent": "Signed in locally for now",
+  "ownSilentBody": "Google confirmed you, but your Girru account did not answer. Girru tries again by itself.",
+  "ownSilentSignIn": "Google confirmed you, but your Girru account did not answer. Sign in again in Computers a little later.",
+  "openComputers": "Open Computers"
 }
