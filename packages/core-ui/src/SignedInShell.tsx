@@ -90,6 +90,7 @@ import { chatFromLink } from './chat-actions';
 import type { Command } from './CommandPalette';
 import { accountRoleLabel, isDeveloperBuild } from './developer-build';
 import { setCodeHost, setCodeInstall } from './code-open';
+import { initial } from './memory-desktop';
 import { useI18n, tr, LanguageScope } from './i18n';
 
 type Page = 'computers' | 'reports' | 'browser' | 'rules' | 'code' | 'trading' | 'library' | 'apps' | 'store' | 'approvals' | 'chat' | 'genvr' | 'agents' | 'board' | 'runs' | 'memory' | 'skills' | 'mcp' | 'terminal' | 'account' | 'settings' | 'about' | 'specialties' | 'personalities' | 'security' | 'marketing' | 'content-planner' | 'vault';
@@ -474,7 +475,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       </div>}
       {!phone&&<div className="sidebar-footer">
         <details className="account-menu" ref={accountMenu}><summary className="user-chip" title={tr('shell.account')}>
-          <span className="avatar" aria-hidden="true">{(displayName(user) || '?').slice(0, 1).toUpperCase()}</span>
+          <span className="avatar" aria-hidden="true">{initial(displayName(user))}</span>
           <span className="user-name"><bdi>{displayName(user)}</bdi>{company?<small>{companyName(company.ownerName)}</small>:accountRoleLabel(user.role)&&<small>{accountRoleLabel(user.role)}</small>}</span>
         </summary><div>{owner&&mode==='live'&&<WorkspaceMenu client={client} onPicked={()=>accountMenu.current?.removeAttribute('open')}/>}<button onClick={() => openSettings('account')}>{tr('shell.account')}</button><button onClick={() => client.cancel()}>{tr('shell.signOutOnThisDevice')}</button></div></details>
         {owner && mode === 'live' && <SidebarPhoneButton client={client} onSettings={() => openSettings('phone')}/>}

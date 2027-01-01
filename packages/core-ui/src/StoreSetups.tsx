@@ -8,6 +8,7 @@ import {StoreIcon} from './StoreView';
 import type {MenuItem} from './desktop-ui';
 import {storeSetupPath,storeSetupAddPath,storeSetupRemovePath,storeSetupJobPath} from './apps-contract.js';
 import type {StoreData,StoreItem,SetupPage as SetupState,SetupJob,SetupChange,SetupPartView} from './apps-contract.js';
+import { initial } from './memory-desktop';
 import { tr, trn, dateLocale, joinNames } from './i18n';
 
 /**
@@ -35,7 +36,7 @@ function Tile({item,size=44}:{item:StoreItem;size?:number}){
 }
 function Face({sha,name,useMedia,size=34}:{sha:string|null;name:string;useMedia:SetupsProps['useMedia'];size?:number}){
  const url=useMedia(sha??undefined);
- return <span className="st-face" style={{inlineSize:size,blockSize:size}} aria-hidden="true">{url?<img src={url} alt=""/>:name.slice(0,1)}</span>;
+ return <span className="st-face" style={{inlineSize:size,blockSize:size}} aria-hidden="true">{url?<img src={url} alt=""/>:initial(name)}</span>;
 }
 function Banner({sha,alt,useMedia,tall=false}:{sha:string|undefined;alt:string;useMedia:SetupsProps['useMedia'];tall?:boolean}){
  const url=useMedia(sha);

@@ -10,6 +10,7 @@ import {DEPARTMENT_RENAME_PATH,DEPARTMENTS_PATH,departmentName as validDepartmen
 import type {DepartmentEntry,DepartmentQuestion} from './departments-contract.js';
 import {useStoreP3} from './store-switches';
 import {Avatar,Tile,useMenu,ContextMenu,IconButton} from './desktop-ui';
+import { initial } from './memory-desktop';
 import { tr, trn } from './i18n';
 
 type Toast={id:number;text:string;undo:boolean}|null;
@@ -139,7 +140,7 @@ function OneDepartmentList({client,onAgent}:{client:SessionClient;onAgent?:(id:s
  const answer=(q:DepartmentQuestion,departmentId:string|null)=>act(()=>req('POST',`${DEPARTMENTS_PATH}/questions/${encodeURIComponent(q.id)}`,{departmentId}),tr('departments-settings.theRuleWasUpdated'));
  if(error)return <div className="dept-empty" role="alert"><p>{tr('departments-settings.departmentsCouldNotBeRead')}</p><button type="button" onClick={()=>void load()}>{tr('departments-settings.tryAgain')}</button></div>;
  if(!list)return <p className="dept-empty" role="status">{tr('departments-settings.readingDepartments')}</p>;
- const tile=(x:{name:string;letter:string|null;color:string|null},size=22)=>x.color||x.letter?<span className="dept-look" style={{inlineSize:size,blockSize:size,background:x.color??undefined}} aria-hidden="true">{x.letter??x.name.charAt(0).toUpperCase()}</span>:<DepartmentTile department={x.name.toLowerCase()} size={size}/>;
+ const tile=(x:{name:string;letter:string|null;color:string|null},size=22)=>x.color||x.letter?<span className="dept-look" style={{inlineSize:size,blockSize:size,background:x.color??undefined}} aria-hidden="true">{x.letter??initial(x.name)}</span>:<DepartmentTile department={x.name.toLowerCase()} size={size}/>;
  const itemMenu=(x:DepartmentEntry)=>[{label:tr('departments-settings.rename'),run:()=>{setSelected(x.id);setRenaming(x.name);}},{label:tr('departments-settings.mergeIntoAnotherDepartment'),run:()=>setMerging(x.id),disabled:list.length<2},{label:tr('departments-settings.delete'),run:()=>void askDelete(x),danger:true}];
  return <div className="specialty-workspace dept-one has-inspector">
   <div className="specialty-window-toolbar dept-toolbar-one"><span className="dept-toolbar-note">{tr('departments-settings.oneListForAgentsAnd')}</span>

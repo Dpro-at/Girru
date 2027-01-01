@@ -3,6 +3,7 @@ import type {SessionClient} from './session';
 import {UiIcon} from './ui-icons';
 import {createPortal} from 'react-dom';
 import {Sheet} from './desktop-ui';
+import {initial} from './memory-desktop';
 import {tr} from './i18n';
 
 /**
@@ -18,7 +19,7 @@ async function call(client:SessionClient,path:string,body?:unknown){
  return r.body as any;
 }
 export const companyName=(name:string|null|undefined)=>name?tr('team-company.ownersCompany',{name}):tr('team-company.theCompany');
-const letter=(name:string|null|undefined)=>(name||'?').trim().slice(0,1).toUpperCase();
+const letter=(name:string|null|undefined)=>initial(name||'');
 export function CompanyTile({name,size=22}:{name:string|null|undefined;size?:number}){
  return <span className="team-company-tile" style={{width:size,height:size,fontSize:Math.round(size*0.45)}} aria-hidden="true">{letter(name)}</span>;
 }

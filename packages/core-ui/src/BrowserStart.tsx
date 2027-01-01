@@ -4,6 +4,7 @@ import {browserAddress,type StartShortcut,type StartView} from './browser-app-co
 import {BROWSER_START_ICONS} from './browser-start-icons';
 import {ContextMenu,Notice,Sheet,useMenu,type MenuItem} from './desktop-ui';
 import {UiIcon} from './ui-icons';
+import { initial } from './memory-desktop';
 import { tr } from './i18n';
 
 const MAX=20;
@@ -17,7 +18,7 @@ function ShortcutIcon({s}:{s:StartShortcut}){
  const src=s.builtin?BROWSER_START_ICONS[s.builtin]:s.icon;
  if(src)return <span className="browser-start-icon"><img src={src} alt="" width={26} height={26} draggable={false}/></span>;
  const colour=LETTER[[...s.url].reduce((n,c)=>n+c.charCodeAt(0),0)%LETTER.length];
- return <span className="browser-start-icon" data-letter style={{background:colour}}>{(s.name||'?').slice(0,1).toUpperCase()}</span>;
+ return <span className="browser-start-icon" data-letter style={{background:colour}}>{initial(s.name)}</span>;
 }
 
 /**

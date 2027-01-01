@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Turn } from './turns';
 import type { SessionClient } from './session';
 import { avatarPath } from './agent-avatar-contract.js';
+import { initial } from './memory-desktop';
 import { tr } from './i18n';
 
 type Voice = { id: string; name: string; language: string | null };
@@ -81,7 +82,7 @@ export function ChatAvatar({ client, turns, agentId, agentName, onClose, speechE
   const wide = settingsOpen;
   return <section className={`chat-avatar${wide ? ' is-full' : ''}`} aria-label={tr('chat.agentAvatar', { name: String(agentName) })} style={wide ? undefined : { height: HEIGHT[choices.size] }}>
     <iframe ref={frame} title={tr('chat.agentAvatar', { name: String(agentName) })} className="chat-avatar-frame" src={`/genvr/avatar.html#${channel.current}`} sandbox="allow-scripts allow-same-origin"/>
-    {(phase === 'loading' || phase === 'unavailable') && <div className="chat-avatar-placeholder" role="status"><span className="chat-avatar-placeholder-face" aria-hidden="true">{agentName.trim().slice(0,1).toUpperCase() || 'G'}</span><strong>{agentName}</strong><small>{phase === 'loading' ? tr('chat.preparingTheAvatar') : tr('chat.avatarUnavailableAudioAndChat')}</small></div>}
+    {(phase === 'loading' || phase === 'unavailable') && <div className="chat-avatar-placeholder" role="status"><span className="chat-avatar-placeholder-face" aria-hidden="true">{agentName.trim() ? initial(agentName) : 'G'}</span><strong>{agentName}</strong><small>{phase === 'loading' ? tr('chat.preparingTheAvatar') : tr('chat.avatarUnavailableAudioAndChat')}</small></div>}
     {wide ? null : <div className="chat-avatar-bar">
       <span className={`chat-avatar-state is-${phase}`} role="status"><span aria-hidden="true" className="dot"/>{agentName} · {tr(LABEL[phase])}</span>
       <span className="chat-avatar-voice">{choices.speak ? voice ? tr('chat.voice', { name: String(voice.name) }) : tr('chat.chooseAVoiceInSettings') : tr('chat.speechOff')}</span>

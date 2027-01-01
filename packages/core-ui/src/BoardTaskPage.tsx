@@ -26,9 +26,10 @@ import type { LinksState } from './task-links';
 import { LatestHandoffCard, LinkedGroup, LinkedList, handoffEvents } from './BoardTaskLinks';
 import type { MemoryTarget } from './BoardTaskLinks';
 import type { TaskLinks } from './task-links-contract.js';
+import { initial } from './memory-desktop';
 import { tr, trn, dateLocale } from './i18n';
 
-const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => w.slice(0, 1).toUpperCase()).join('') || '?';
+const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map(w => initial(w)).join('') || '?';
 const when = (iso: string) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) return iso; const today = new Date().toDateString() === d.toDateString(); return today ? `Today ${d.toTimeString().slice(0, 5)}` : d.toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const tokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 // Getters: the words are read when shown, in the chosen language.
