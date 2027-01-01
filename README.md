@@ -79,7 +79,6 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
   </tr>
   <tr>
     <td align="center" width="33%"><a href="https://girru.dev/apps/terminal/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/terminal-dark.webp"><img src="docs/images/readme/apps/terminal-light.webp" alt="Terminal" width="260"></picture></a><br><sub><b>Terminal</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/waf-security/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/security-dark.webp"><img src="docs/images/readme/apps/security-light.webp" alt="Security" width="260"></picture></a><br><sub><b>Security</b></sub></td>
     <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/SCREENSHOTS.md#agent-avatars"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/avatar-styles.jpg" alt="Avatars" width="260"></a><br><sub><b>Avatars</b></sub></td>
   </tr>
 </table>
