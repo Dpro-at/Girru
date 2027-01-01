@@ -3,7 +3,8 @@
  *
  * session_start opens a new chat under this one (parent_id) with the chosen
  * agent and the task as its first message; it works on its own, in the same
- * project, with that agent's own model, rules and grants. session_list /
+ * project, on this chat's model (SUB-MODEL-01) with that agent's own rules and
+ * grants. session_list /
  * session_read watch them, session_message talks to one (Steer while it
  * works, else a new message), session_stop stops it.
  *
@@ -22,7 +23,8 @@ import { one, sql } from '../../repositories/sql-steps.js';
 import { createConversation, findConversation, listConversationMessages, listConversations, type Conversation } from '../../repositories/chat-conversations.js';
 import { chatRuns } from '../../services/chat-runs.js';
 import { mayDelegate } from '../../services/agent-org.js';
-import { coordinator } from './team.js';
+import { appSignedIn, coordinator } from './team.js';
+import { chatModel, namedSource, REPLY_SOURCE_HELP } from './chat-model.js';
 
 export const SESSION_TOOLS = ['session_start', 'session_list', 'session_read', 'session_message', 'session_stop'] as const;
 /** Sub-sessions of one chat's family running at the same time (more wait for the owner to start them again). */
@@ -133,13 +135,14 @@ export const sessionStartTool: Tool = {
   name: 'session_start',
   requiresApproval: true,
   selfOnly: true,
-  description: `Start a sub-session: a new chat under this one where one agent works on one self-contained task on its own (its own model, rules and approvals), in this chat's project. Use it to split bigger work into parts that can run side by side; keep small things to yourself. The owner approves each start (in Auto it starts at once). It keeps working when your reply ends. At most ${MAX_SESSIONS} run at the same time. It returns at once with the session id; watch it with session_list / session_read, talk to it with session_message, stop it with session_stop. Its final reply is its report.`,
+  description: `Start a sub-session: a new chat under this one where one agent works on one self-contained task on its own (its own rules and approvals), in this chat's project and on this chat's model; name another coding app with reply_source only when it fits the task better or the owner asks. Use it to split bigger work into parts that can run side by side; keep small things to yourself. The owner approves each start (in Auto it starts at once). It keeps working when your reply ends. At most ${MAX_SESSIONS} run at the same time. It returns at once with the session id; watch it with session_list / session_read, talk to it with session_message, stop it with session_stop. Its final reply is its report.`,
   input_schema: {
     type: 'object',
     properties: {
       agent_id: { type: 'string', description: 'An agent you may give work to (team_list)' },
       task: { type: 'string', description: `The task, what to deliver and how to report (up to ${TASK_CHARS} characters)` },
       title: { type: 'string', description: 'A short name for the session (shown in the sidebar)' },
+      reply_source: { type: 'string', description: REPLY_SOURCE_HELP },
       ...(wallpaperPicturesOn() ? { pictures: PICTURES } : {}),
     },
     required: ['agent_id', 'task'],
@@ -156,22 +159,27 @@ export const sessionStartTool: Tool = {
     if (familyWorking(f) >= MAX_SESSIONS) return refused(`${MAX_SESSIONS} sessions of this chat are already working; wait for one to finish`);
     const pictures = await picturesFor(params?.pictures, context!);
     if (typeof pictures === 'string') return refused(pictures);
+    // SUB-MODEL-01: the named coding app, else this chat's model; kept on the session, so its later messages use it too.
+    const named = params?.reply_source;
+    if (named !== undefined && !namedSource(named)) return refused('reply_source is not one of the coding apps (see its description)');
+    if (named !== undefined && !await appSignedIn(named)) return refused(`${named} is not signed in on this computer; leave reply_source out to use this chat's model`);
+    const model: string | undefined = named ?? await chatModel(context);
     const owner = await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id = ?', context!.userId!));
     const title = (typeof params?.title === 'string' && params.title.trim() ? params.title : task).replace(/\s+/g, ' ').trim().slice(0, 80);
     // AUTO-MODE-01: a sub-session of an "Auto" chat works in Auto too (the owner already approved the work; the hard list
     // still asks in that session's own chat). Any other chat's sub-session gets "Ask me" (Plan first stays Plan first).
     const mode = f.me.mode === 'plan' ? 'plan' : (f.me.mode ?? 'auto') === 'auto' ? 'auto' : 'ask';
-    const made = await createConversation(context!.userId!, { title, agentId, projectId: f.me.projectId ?? null, parentId: f.me.id, mode });
+    const made = await createConversation(context!.userId!, { title, agentId, projectId: f.me.projectId ?? null, parentId: f.me.id, mode, ...(model ? { model } : {}) });
     const c = await findConversation(context!.userId!, made.id);
     if (!c) return refused('the session could not be made');
     const by = await agentName(context!.agentId ?? null);
     const message = `${task}\n\n(Started by ${by} from the chat "${f.me.title ?? 'Chat'}". Work on your own; when you are done, end with a short report of what you did and what is left.)`;
     // Late import: the chat routes import the tools, so the tools load the routes only when a session starts.
     const { startTurn } = await import('../../api/routes/chat-conversations.js');
-    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message, displayMessage: task, images: await pictures.copy(c.id) });
+    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message, displayMessage: task, images: await pictures.copy(c.id), ...(model ? { model } : {}) });
     if (out.code !== 202) return refused(`the session could not start (${String((out.body as { code?: string }).code ?? out.code)})`);
     const name = await agentName(agentId);
-    return text(`Started the session "${title}" with ${name} (id ${c.id}). It works on its own; check it with session_list.`, { session: { id: c.id, title, agentId, agentName: name } });
+    return text(`Started the session "${title}" with ${name}${model ? ` on ${model}` : ''} (id ${c.id}). It works on its own; check it with session_list.`, { session: { id: c.id, title, agentId, agentName: name, ...(model ? { model } : {}) } });
   },
 };
 
@@ -227,7 +235,7 @@ export const sessionMessageTool: Tool = {
     if (familyWorking(g.f) >= MAX_SESSIONS) return refused(`${MAX_SESSIONS} sessions of this chat are already working; wait for one to finish`);
     const owner = await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id = ?', context!.userId!));
     const { startTurn } = await import('../../api/routes/chat-conversations.js');
-    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message: from, displayMessage: t, images: await pictures.copy(c.id) });
+    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message: from, displayMessage: t, images: await pictures.copy(c.id), ...(c.model ? { model: c.model } : {}) });
     return out.code === 202 ? text('Sent; the session is answering.') : refused(`the session could not answer (${String((out.body as { code?: string }).code ?? out.code)})`);
   },
 };

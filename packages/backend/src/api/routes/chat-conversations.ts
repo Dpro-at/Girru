@@ -404,7 +404,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   starting.delete(b.runId);
   const runContext: ChatRunContext = { runId: b.runId, conversationId: c.id, ...(t.ownerTyped && t.role === 'owner' && !holdsForeignText(c.id, t.message) ? { ownerTyped: () => chatRuns.get(b.runId)?.onlyOwner === true } : {}), ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
-    chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
+    chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(effectiveModel ? { model: effectiveModel } : {}), ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
     ...(leadAgent ? { coordinatorAgent: leadAgent } : {}),
     takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], hasSteers: () => chatRuns.get(b.runId)?.hasSteers() ?? false, notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };

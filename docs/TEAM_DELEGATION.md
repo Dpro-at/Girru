@@ -14,11 +14,14 @@ grant controls. No grants or agent assignments are changed automatically.
 Delegation also requires `AGENT_EXEC_TOOLS=true` and owner approval for each
 call. Existing approval and verification policies remain in force.
 
-The delegate uses its saved model, personality, specialties and skill resources.
-An optional `reply_source` explicitly selects one of the three subscription
-sources for that approved task only. It is shown in the approval parameters and
-does not change the agent's saved model. It is never selected as an automatic
-fallback after another provider fails.
+The delegate works on the model of the chat that gives it the work, with its own
+personality, specialties and skill resources. A chat on Claude Code therefore
+gives work that also runs on Claude Code. An optional `reply_source` names
+another subscription source for that task only, optionally with one of its models
+(`subscription:claude/opus`). It is shown in the approval parameters and does not
+change the agent's saved model, which still counts when you talk to the agent
+directly and for board tasks. Where a hand-off cannot use the chat's model, the
+agent's saved model is used. Nothing switches to another source after a failure.
 Subscription sources use Claude Code, Codex or Google Antigravity through the
 existing restricted adapters. Local sources use the saved Ollama model. A Claude
 API source uses only the agent's configured credential and the autonomous cost
@@ -30,6 +33,21 @@ current grants and permissions. The chat's selected project boundary is bound
 into the approval hash and restored at execution. Recursive team delegation and
 alternate CLI-delegation tools are excluded from the child turn. The child does
 not receive the parent conversation: share only the material needed for its task.
+
+## Sessions
+
+`session_start` opens a chat under the current one where an agent works on its
+own. It follows the same rule: the chat's model, or the one named in
+`reply_source`. The session keeps that model for later messages, and the answer
+names it. A source that is not signed in on this computer is refused before
+anything starts. A session never continues the exact coding-app session of the
+chat that started it.
+
+## Commands
+
+When the owner has turned on "Agents can run commands on this computer", every
+agent has `run_command` and `run_command_owner`, including agents made later. An
+agent whose tools the owner chose by hand keeps exactly those.
 
 ## Folders and files
 

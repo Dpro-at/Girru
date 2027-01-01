@@ -23,7 +23,9 @@ process.env.AGENT_PLAYER_BACKGROUND = 'off';
 console.log = () => {}; console.warn = () => {};
 const fetchOriginal = globalThis.fetch;
 let releaseHelper = null;
+const asked = [];
 globalThis.fetch = async (url, init = {}) => {
+  if (String(url).startsWith('http://127.0.0.1:11434') && init.body) asked.push(JSON.parse(String(init.body)).model);
   // A helper whose task says HELPER_LONG keeps working until the test releases it.
   if (String(url).startsWith('http://127.0.0.1:11434') && String(init.body ?? '').includes('HELPER_LONG')) await new Promise((r) => { releaseHelper = r; });
   if (String(url).startsWith('http://127.0.0.1:11434')) return new Response(JSON.stringify({ message: { role: 'assistant', content: 'Report: five slogans written.' }, done: true }), { status: 200 });
@@ -74,6 +76,59 @@ test('a start makes a chat under this one with the agent and the task; list, rea
   assert.equal(msg.error, undefined, text(msg));
   await settle();
   assert.match(text(await s.sessionStopTool.execute({ session_id: id }, ctx())), /not working|Stopped/);
+});
+
+test('SUB-MODEL-01: a session works on the model of the chat that starts it, also for later messages; never on the agent\'s own', async () => {
+  const { withChatRun } = await import(join(backend, 'src/services/chat-run-context.ts'));
+  const { chatModel } = await import(join(backend, 'src/tools/tasks/chat-model.ts'));
+  db.prepare("INSERT INTO agents_config(id,name,is_primary,provider,model) VALUES('nokey','Nokey',0,'claude','claude-sonnet-4-5-20250929')").run();
+  const chat = await createConversation('owner', { title: 'Picked', agentId: 'main', model: 'picked-model:7b' });
+  const run = (model, fn) => withChatRun({ reviewTools: false, model, beforeTool: async () => '', afterTool: async () => {} }, fn);
+  // The chat itself is woken when its session finishes and answers on its own picked model.
+  const helperModels = () => asked.filter((m) => m !== 'picked-model:7b');
+  asked.length = 0;
+  const r = await run('running-model:7b', () => s.sessionStartTool.execute({ agent_id: 'nokey', task: 'Say hello' }, ctx({ sessionId: chat.id })));
+  assert.equal(r.error, undefined, text(r));
+  assert.match(text(r), /with Nokey on running-model:7b/);
+  const id = r.details.session.id;
+  await settle();
+  assert.equal((await findConversation('owner', id)).model, 'running-model:7b');
+  assert.ok(helperModels().length && helperModels().every((m) => m === 'running-model:7b'), asked.join());
+  asked.length = 0;
+  assert.equal((await s.sessionMessageTool.execute({ session_id: id, text: 'Again' }, ctx({ sessionId: chat.id }))).error, undefined);
+  await settle();
+  assert.ok(helperModels().length && helperModels().every((m) => m === 'running-model:7b'), asked.join());
+  // Started after an approval there is no running reply: the chat's picked model, else the calling agent's own.
+  assert.equal(await chatModel(ctx({ sessionId: chat.id })), 'picked-model:7b');
+  assert.equal(await chatModel(ctx()), 'qwen3:4b');
+  // The same coding app and model, never the exact session this chat continues.
+  assert.equal(await run(`subscription:claude:${'a'.repeat(32)}/opus`, () => chatModel(ctx())), 'subscription:claude/opus');
+});
+
+test('SUB-MODEL-01: the main agent may name another coding app; one that is not signed in is refused, nothing starts', async () => {
+  const { setTeamSignedApps } = await import(join(backend, 'src/tools/tasks/team.ts'));
+  const before = db.prepare('SELECT COUNT(*) AS n FROM chat_sessions').get().n;
+  setTeamSignedApps(async () => new Set(['subscription:claude']));
+  try {
+    for (const [source, why] of [['subscription:codex', /not signed in/], ['gpt-x', /not one of the coding apps/], [`subscription:claude:${'a'.repeat(32)}`, /not one of the coding apps/]])
+      assert.match(text(await s.sessionStartTool.execute({ agent_id: 'milo', task: 'x', reply_source: source }, ctx())), why);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chat_sessions').get().n, before);
+  } finally { setTeamSignedApps(null); }
+});
+
+test('an agent made after "Agents can run commands" was turned on has the command tools; the owner\'s own tool choice stays', async () => {
+  const { setPref } = await import(join(backend, 'src/repositories/user-prefs.ts'));
+  const { setAgentGrants } = await import(join(backend, 'src/tools/grants.ts'));
+  const has = async (id) => (await createAgentToolsRegistry(ctx({ agentId: id }))).getAll().map((t) => t.name).filter((n) => n.startsWith('run_command')).sort();
+  const add = (id) => db.prepare("INSERT INTO agents_config(id,name,is_primary,provider,model) VALUES(?,?,0,'ollama','qwen3:4b')").run(id, id);
+  add('early'); assert.deepEqual(await has('early'), [], 'switch off');
+  await setPref('owner', 'agent-commands', true);
+  add('late');
+  assert.deepEqual(await has('late'), ['run_command', 'run_command_owner']);
+  assert.deepEqual(await has('early'), ['run_command', 'run_command_owner']);
+  await setAgentGrants('late', { grants: ['read'] }, 'owner', (await createAgentToolsRegistry(ctx())).listRegistered());
+  assert.deepEqual(await has('late'), [], 'taken away by the owner');
+  await setPref('owner', 'agent-commands', false);
 });
 
 test('refused: other agents, members, channels, unknown chats, too deep', async () => {

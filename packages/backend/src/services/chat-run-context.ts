@@ -15,6 +15,8 @@ export interface ChatRunContext {
   /** NEEDS-ONE-01: the conversation this reply belongs to, so a memory question it raises can show in that chat. */
   conversationId?: string;
   chatMode?: ChatMode;
+  /** SUB-MODEL-01: the model this reply runs on, so the work it gives to other agents runs on the same one. */
+  model?: string;
   thinking?: ChatThinking;
   /** The project's added folders the agent may read (absolute paths). */
   readRoots?: string[];
