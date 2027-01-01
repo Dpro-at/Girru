@@ -39,3 +39,6 @@ test('Esc in a sheet waits only for an open menu, not for the footer’s hidden 
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/desktop-ui.tsx'),'utf8');assert.match(src,/e\.key === 'Escape' && !document\.querySelector\('\.dk-menu\[role=menu\]'\)/);
  assert.match(html(ContextMenu,{menu:{x:0,y:0,items:[]},onClose:nothing}),/class="dk-menu" role="menu"/);
 });
+test('opening a second menu with the keyboard moves into it, not back to the first item',()=>{
+ assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/desktop-ui.tsx'),'utf8'),/querySelector<HTMLButtonElement>\(':scope \.dk-menu button'\)/);
+});

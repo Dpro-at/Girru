@@ -63,7 +63,7 @@ export function ContextMenu({ menu, onClose }: { menu: MenuAt; onClose: () => vo
     const label = <span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span>, atEnd = m.checked !== undefined && !!m.picture;
     return <button key={i} type="button" role={m.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={m.checked} aria-haspopup={m.more ? 'menu' : undefined} aria-expanded={m.more ? side?.i === i : undefined} disabled={m.disabled} data-danger={m.danger || undefined} data-picture={m.picture ? true : undefined}
       onMouseEnter={first ? e => { if (m.more) beside(e.currentTarget, i, m.more); else setSide(null); } : undefined}
-      onClick={e => { if (m.more) { beside(e.currentTarget, i, m.more); setTimeout(() => ref.current?.querySelector<HTMLButtonElement>('.dk-menu button')?.focus(), 0); return; } onClose(); m.run(); }}>
+      onClick={e => { if (m.more) { beside(e.currentTarget, i, m.more); setTimeout(() => ref.current?.querySelector<HTMLButtonElement>(':scope .dk-menu button')?.focus(), 0); return; } onClose(); m.run(); }}>
       {m.checked !== undefined && !atEnd && <span className="dk-menu-check">{m.checked && <UiIcon name="check" size={13}/>}</span>}{m.picture ?? (m.icon ? <UiIcon name={m.icon} size={14}/> : <span className="dk-menu-gap"/>)}{m.hint ? <span className="dk-menu-two">{label}<small className="dk-menu-hint">{m.hint}</small></span> : label}{m.note && <small className="dk-menu-hint">{m.note}</small>}{atEnd && m.checked && <UiIcon name="check" size={14}/>}{m.shortcut && <kbd>{m.shortcut}</kbd>}{m.more && <UiIcon name="chevron" size={13}/>}
     </button>;
   });
