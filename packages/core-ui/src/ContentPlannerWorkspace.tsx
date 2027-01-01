@@ -10,7 +10,7 @@ import {Chip,Logo,PublishedChip,accountLine,accountMore,copyText,formatIcon,form
 import {Film,Posters} from './content-planner-media';
 import {HandoffSheet,MoveSheet,PostSheet} from './ContentPlannerPost';
 import type {Draft} from './ContentPlannerPost';
-import {ConfirmSheet,DateButton,FilterButton,ImportSheet,RestoreSheet,SendFilmSheet,TidySheet} from './ContentPlannerMore';
+import {ConfirmSheet,DateButton,FilterButton,RestoreSheet,SendFilmSheet,TidySheet} from './ContentPlannerMore';
 import {AccountPage,AddAccountSheet,NeedsPage,NoteSheet,NotesPage,PlannerSettings,PlatformsPage,viewOptions} from './ContentPlannerPlaces';
 import {failText} from './content-planner-fail';
 import {tr,useI18n} from './i18n';
@@ -26,7 +26,7 @@ export function ContentPlannerWorkspace({client,active,sidebarSlot,host,request}
  const [state,setState]=useState<PlannerState|null>(null),[failed,setFailed]=useState(false),[place,setPlace]=useState<Place>('calendar'),[only,setOnly]=useState(''),[filter,setFilter]=useState<Filter>(EMPTY_FILTER),[view,setViewOnly]=useState<View>('day'),[day,setDay]=useState('');
  const [posts,setPosts]=useState<Post[]|null>(null),[counts,setCounts]=useState<Record<string,number>>({}),[more,setMore]=useState(false),[found,setFound]=useState<Post[]|null>(null),[query,setQuery]=useState(''),[searching,setSearching]=useState(false),[selected,setSelected]=useState(''),[needs,setNeeds]=useState<{items:NeedItem[];later:number}|null>(null);
  const [draft,setDraft]=useState<Draft|null>(null),[hand,setHand]=useState<{post:Post;start?:'link'}|null>(null),[moving,setMoving]=useState<Post|null>(null),[adding,setAdding]=useState(false),[note,setNote]=useState<Partial<Note>|null>(null),[toast,setToast]=useState<Toast|null>(null),[busy,setBusy]=useState(false),[dragging,setDragging]=useState<Post|null>(null);
- const [confirm,setConfirm]=useState<{account:Account;isNew?:boolean}|null>(null),[importing,setImporting]=useState(false),[tidying,setTidying]=useState(false),[restoring,setRestoring]=useState<File|null>(null),[film,setFilm]=useState<PlannerRequest['film']|null>(null),[over,setOver]=useState('');
+ const [confirm,setConfirm]=useState<{account:Account;isNew?:boolean}|null>(null),[tidying,setTidying]=useState(false),[restoring,setRestoring]=useState<File|null>(null),[film,setFilm]=useState<PlannerRequest['film']|null>(null),[over,setOver]=useState('');
  const {menu,at,close}=useMenu(),search=useRef<HTMLInputElement>(null),started=useRef(false),sequence=useRef(0),handled=useRef(0);
  const say=(text:string,undo?:Toast['undo'])=>setToast({id:Date.now()+Math.random(),text,undo});
  const setView=(v:View)=>{setViewOnly(v);if(v!==view){setState(s=>s&&{...s,settings:{...s.settings,last:v}});void api.do('save-settings',{last:v}).catch(()=>{});}};
@@ -92,7 +92,7 @@ export function ContentPlannerWorkspace({client,active,sidebarSlot,host,request}
 
  const list=found??posts??[],opened=selected?list.find(p=>p.id===selected):undefined,today=state?todayIn(state.settings.zone):'';
  const typing=(e:KeyboardEvent)=>!!(e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable]');
- const sheet=!!(draft||hand||moving||adding||note||confirm||importing||tidying||restoring||film);
+ const sheet=!!(draft||hand||moving||adding||note||confirm||tidying||restoring||film);
  useEffect(()=>{if(!active||sheet)return;const key=(e:KeyboardEvent)=>{const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase(),target=e.target as HTMLElement,free=!typing(e)&&!target?.closest?.('[role=menu],[role=radiogroup],[role=dialog]');
    if(mod&&!e.shiftKey&&!e.altKey&&k==='f'){e.preventDefault();e.stopPropagation();setPlace('calendar');setSearching(true);setTimeout(()=>search.current?.focus(),0);}
    else if(mod&&!e.shiftKey&&!e.altKey&&k==='n'){e.preventDefault();e.stopPropagation();create();}
@@ -142,12 +142,12 @@ export function ContentPlannerWorkspace({client,active,sidebarSlot,host,request}
  const savePlatform=async(id:string,change:Record<string,unknown>)=>{try{await api.do('save-platform',{id,...change});await loadState();if('recheck' in change)say(tr('content-planner.checkedToday'));return '';}catch(e){const t=failText(e);if('steps' in change)say(t);return t;}};
  const body=()=>{
   if(!state)return <div className="cplan-empty" role={failed?'alert':'status'}><UiIcon name={failed?'alert':'hourglass'} size={24}/><p>{failed?tr('content-planner.couldNotBeRead'):tr('content-planner.oneMoment')}</p>{failed&&<button type="button" onClick={()=>void loadState()}>{tr('content-planner.tryAgain')}</button>}</div>;
-  if(!state.accounts.length&&(place==='calendar'||place==='needs'))return <div className="cplan-empty cplan-start"><UiIcon name="calendar" size={32}/><h2>{tr('content-planner.planYourFirstPost')}</h2><p>{tr('content-planner.addAnAccountFirst')}</p><button type="button" className="primary" onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>{tr('content-planner.addAccount')}</button>{state.importReady&&<button type="button" onClick={()=>setImporting(true)}><UiIcon name="download" size={14}/>{tr('content-planner.bringInPostStudioMenu')}</button>}</div>;
+  if(!state.accounts.length&&(place==='calendar'||place==='needs'))return <div className="cplan-empty cplan-start"><UiIcon name="calendar" size={32}/><h2>{tr('content-planner.planYourFirstPost')}</h2><p>{tr('content-planner.addAnAccountFirst')}</p><button type="button" className="primary" onClick={()=>setAdding(true)}><UiIcon name="plus" size={14}/>{tr('content-planner.addAccount')}</button></div>;
   if(account)return <AccountPage key={account.id} account={account} platform={state.platforms.find(p=>p.id===account.platform)} notes={state.notes} zone={state.settings.zone} open={web} menu={at} onSignIn={()=>signIn(account)} onSave={(c,back)=>void act(()=>api.do('save-account',{id:account.id,...c}),tr('content-planner.saved'),()=>api.do('save-account',{id:account.id,...back}))} onRemove={()=>{go('calendar');setOnly('');void act(()=>api.do('remove-account',{id:account.id}),tr('content-planner.accountRemoved'),()=>api.do('remove-account',{id:account.id,removed:false}));}}/>;
   if(place==='needs')return <NeedsPage items={needs?.items??null} later={needs?.later??0} state={state} api={api} posters={posters} onOpen={reveal} onAct={need}/>;
   if(place==='notes')return <NotesPage state={state} menu={at} onEdit={setNote} onLesson={n=>{const a=state.accounts.find(x=>x.id===n.account);if(a)void act(()=>api.do('save-account',{id:a.id,strategy:{lesson:n.body.trim()}}),tr('content-planner.saved'),()=>api.do('save-account',{id:a.id,strategy:{lesson:a.strategy.lesson??''}}));}} onRemove={n=>void act(()=>api.do('remove-note',{id:n.id}),tr('content-planner.noteRemoved'),()=>api.do('remove-note',{id:n.id,removed:false}))} onPost={n=>create({body:n.body,source:n.source,...(n.account?{account:n.account}:{})})}/>;
   if(place==='platforms')return <PlatformsPage state={state} open={web} menu={at} onAdd={()=>setAdding(true)} onSave={savePlatform} onRemove={(p:Platform)=>void act(()=>api.do('remove-platform',{id:p.id}),tr('content-planner.platformRemoved'),()=>api.do('remove-platform',{id:p.id,removed:false}))} onBack={id=>void act(()=>api.do('remove-platform',{id,removed:false}))}/>;
-  if(place==='settings')return <PlannerSettings state={state} busy={busy} inGirru={!!host?.openBrowser} onImport={()=>setImporting(true)} onTidy={()=>setTidying(true)} onBackup={()=>void backup()} onRestore={setRestoring} onSave={(s:Partial<Settings>)=>void act(()=>api.do('save-settings',s))}/>;
+  if(place==='settings')return <PlannerSettings state={state} busy={busy} inGirru={!!host?.openBrowser} onTidy={()=>setTidying(true)} onBackup={()=>void backup()} onRestore={setRestoring} onSave={(s:Partial<Settings>)=>void act(()=>api.do('save-settings',s))}/>;
   return day?calendar():null;
  };
  return <section className="cplan-workspace" aria-label={tr('content-planner.contentPlanner')}>{active&&(sidebarSlot?createPortal(side,sidebarSlot):<aside className="cplan-fallback">{side}</aside>)}{body()}
@@ -156,7 +156,6 @@ export function ContentPlannerWorkspace({client,active,sidebarSlot,host,request}
   {moving&&<MoveSheet post={moving} there={moving.status==='scheduled'?platformOf(moving)?.name:undefined} onClose={()=>setMoving(null)} onMove={(d,t)=>{const p=moving;setMoving(null);move(p,d,t);}}/>}
   {adding&&state&&<AddAccountSheet state={state} api={api} onClose={()=>{setAdding(false);void loadState();}} onDone={(a:Account)=>{setAdding(false);setConfirm({account:a,isNew:true});void loadState().then(()=>{if(active)go({account:a.id});});}}/>}
   {confirm&&state&&<ConfirmSheet account={confirm.account} platform={state.platforms.find(p=>p.id===confirm.account.platform)} isNew={confirm.isNew} api={api} open={web} onClose={()=>setConfirm(null)} onDone={()=>{setConfirm(null);say(tr('content-planner.saved'));refresh();}}/>}
-  {importing&&<ImportSheet api={api} onClose={()=>setImporting(false)} onDone={n=>{setImporting(false);say(tr('content-planner.broughtIn',{count:n}));refresh();}}/>}
   {tidying&&state&&<TidySheet api={api} now={state.settings.tidy} onClose={()=>setTidying(false)} onDone={(days,freed)=>{setTidying(false);say(days&&freed?.count?tr('content-planner.copiesGone',{count:freed.count,size:bytes(freed.bytes,lang)}):tr('content-planner.saved'));refresh();}}/>}
   {restoring&&<RestoreSheet file={restoring} api={api} onClose={()=>setRestoring(null)} onDone={n=>{setRestoring(null);say(tr('content-planner.broughtIn',{count:n}));refresh();}}/>}
   {film&&state&&!adding&&!confirm&&<SendFilmSheet film={film} state={state} api={api} host={host} today={today} onAdd={()=>setAdding(true)} onClose={()=>{setFilm(null);refresh();}} onShow={p=>{setFilm(null);reveal(p);host?.openPlanner?.();}}/>}

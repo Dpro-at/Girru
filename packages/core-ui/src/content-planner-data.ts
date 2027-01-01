@@ -13,7 +13,7 @@ export type Twin={id:string;title:string;day:string|null;time:string|null;status
 export type Note={id:string;account:string|null;body:string;source:string;createdAt:string};
 export type View='day'|'week'|'month';
 export type Settings={zone:string;view:View|'last';last:View;tidy:number;openIn:'girru'|'system'};
-export type PlannerState={platforms:Platform[];gonePlatforms:{id:string;name:string}[];accounts:Account[];settings:Settings;notes:Note[];needs:number;importReady:boolean};
+export type PlannerState={platforms:Platform[];gonePlatforms:{id:string;name:string}[];accounts:Account[];settings:Settings;notes:Note[];needs:number};
 export type Handoff={post:Post;account:Account;platform:Pick<Platform,'id'|'name'|'allowsProgram'|'ruleNote'|'steps'>;openUrl:string;canCheckLink:boolean;canScheduleThere:Works;limits:string;files:{name:string;path:string;ready:boolean}[];twins:Twin[]};
 export type NeedItem={why:'signin'|'problem'|'check'|'hand'|'link'|'review';account:string;post:Post|null};
 /** `seen` and `match` publish; every other answer is told to the owner. */

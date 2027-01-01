@@ -43,17 +43,6 @@ export function ConfirmSheet({account,platform,isNew,api,open,onClose,onDone}:{a
    <p className="fine-print">{tr('content-planner.youSignInYourself')}</p>{account.type==='group'&&<p className="cplan-hint"><UiIcon name="info" size={14}/><span>{tr('content-planner.aGroupMayNeedAModerator')}</span></p>}</div></Sheet>;
 }
 
-/** P12: a look at Post Studio before anything is copied. */
-export function ImportSheet({api,onClose,onDone}:{api:PlannerApi;onClose:()=>void;onDone:(added:number)=>void}){
- const [look,setLook]=useState<{posts:number;known:number;notes:number;ideas:number;zone:string}|null>(null),[zone,setZone]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),all=useMemo(zones,[]);
- useEffect(()=>{let on=true;api.do<NonNullable<typeof look>>('import-look').then(l=>{if(on){setLook(l);setZone(l.zone);}},e=>{if(on)setError(failText(e));});return()=>{on=false;};},[api]);
- const go=async()=>{setBusy(true);setError('');try{onDone((await api.do<{added:number}>('import',{zone})).added);}catch(e){setError(failText(e));setBusy(false);}};
- const none=!!look&&!look.posts&&!look.notes&&!look.ideas;
- return <Sheet title={tr('content-planner.bringInPostStudio')} onClose={onClose} actions={<><Failed text={error}/><button type="button" onClick={onClose}>{tr('content-planner.cancel')}</button><button type="button" className="primary" disabled={busy||!look||none} onClick={()=>void go()}><UiIcon name="download" size={14}/>{busy?tr('content-planner.oneMoment'):tr('content-planner.copyItIn')}</button></>}>
-  <p>{tr('content-planner.onlyALook')}</p>{!look?!error&&<p role="status">{tr('content-planner.oneMoment')}</p>:<><ul className="cplan-lines"><Line icon="calendar">{tr('content-planner.newPosts',{count:look.posts})}</Line><Line icon="note">{tr('content-planner.newNotes',{count:look.notes})}</Line><Line icon="bulb">{tr('content-planner.newIdeas',{count:look.ideas})}</Line>{look.known>0&&<Line icon="check">{tr('content-planner.alreadyHere',{count:look.known})}</Line>}</ul>
-   <Field label={tr('content-planner.noTimeZoneSaved')} wide><select value={zone} onChange={e=>setZone(e.target.value)}>{(all.includes(zone)?all:[zone,...all]).map(z=><option key={z} value={z}>{zoneName(z)}</option>)}</select></Field><p className="fine-print">{tr('content-planner.everyPostArrivesUnapproved')}</p></>}</Sheet>;
-}
-
 /** P11: a look before anything is removed, and only the planner's own copies. */
 const PERIODS=[0,30,90,365];
 export const periodName=(d:number)=>d===0?tr('content-planner.never'):d===30?tr('content-planner.oneMonth'):d===90?tr('content-planner.threeMonths'):d===365?tr('content-planner.oneYear'):tr('content-planner.daysCount',{count:d});
