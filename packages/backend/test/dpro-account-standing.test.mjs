@@ -37,14 +37,14 @@ test('offline: the list stays with its time, ends after 15 minutes, and looking 
   await a.request('net',{mode:'ok'});await tick(a);s=await status(a);assert.equal(s.view.devices.length,3);assert.equal(s.accountReached,true);});
 
 test('removed: signed out at once, asked until the account answers, and still known after a restart without internet',async()=>{
-  const gone=(await status(b)).view.deviceId;await b.request('net',{mode:'old'});
+  const gone=(await status(b)).view.deviceId;await b.request('add-card',{title:'Work that stays'});const cardsBefore=(await b.request('stats')).cards;assert.equal(cardsBefore,1);await b.request('net',{mode:'old'});
   await a.request('revoke',{deviceId:gone});const removedAt=Number(account.store.one('SELECT revoked_at FROM devices WHERE id=?',gone).revoked_at);
   await tick(b);let s=await settled(b,'ask');assert.equal(s.connected,false);assert.equal(s.view,null);assert.equal((await b.request('native-session')).present,false,'an older service cannot say why, so it is only signed out');
   await b.request('net',{mode:'offline'});await b.request('ask-again');await status(b);await new Promise(r=>setTimeout(r,300));assert.equal((await status(b)).standing.state,'ask');
   await b.request('net',{mode:'ok'});await b.request('ask-again');s=await settled(b,'removed');assert.equal(s.standing.at,removedAt);
   const cards=()=>b.request('own-cards');assert.equal((await cards()).length,1);assert.match((await cards())[0].title,/was removed from your account$/);assert.equal((await cards())[0].priority,'security');
   await b.request('net',{mode:'offline'});await b.request('restart').catch(()=>null);s=await status(b);assert.deepEqual(s.standing,{state:'removed',at:removedAt});
-  assert.ok(s.workspaces.length>=0);assert.ok((await b.request('stats')).cards>=0,'local work is still there');await b.request('net',{mode:'ok'});assert.equal((await b.request('own-cards')).filter(c=>c.state==='open').length,1,'told once');});
+  assert.ok(s.workspaces.length>=0);assert.equal((await b.request('stats')).cards,cardsBefore,'local work is still there');await b.request('net',{mode:'ok'});assert.equal((await b.request('own-cards')).filter(c=>c.state==='open').length,1,'told once');});
 
 test('a session that only ended is signed out, never removed; a newer sign-in wins over a late answer',async()=>{
   const id=(await status(c)).view.deviceId;await c.request('net',{mode:'old'});
