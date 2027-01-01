@@ -10,6 +10,7 @@ export function readStanding(store: AccountStore, accountId: string, deviceId: s
   const device = store.one<DeviceRow>('SELECT * FROM devices WHERE id=? AND account_id=? AND public_key=?', deviceId, accountId, publicKey);
   // Never existed, another account, another key, deleted account or cleaned up after 30 days: one answer for all.
   if (!device) return {standing: 'unknown', at: null};
+  // Also in a switched-off account: this computer was not removed, it is only signed out.
   if (device.status !== 'revoked') return {standing: 'active', at: null};
   // Without a time it was not removed by a person: older rows, or the service was restored and every computer signs in again.
   if (!device.revoked_at) return {standing: 'unknown', at: null};

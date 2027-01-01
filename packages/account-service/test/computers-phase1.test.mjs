@@ -61,6 +61,14 @@ test('each question works once, for ten minutes, for exactly one computer',async
   const google=service.googleChallenge({publicKey:keyOf(b)}).challenge;assert.throws(()=>service.standing({...body,challenge:google,command:command(b,google,'device.standing',body)}),/expired/,'another kind of question cannot be used');
   now+=C.RETENTION.challengeMs+1;for(let i=0;i<4;i++)service.standingChallenge(body);assert.throws(()=>service.standingChallenge(body),/capacity/);await login(b,'1008');assert.equal(request(b,'account.view').deviceStatus,'approved','sign-in and requests still have room');});
 
+test('many open questions never take the room of a sign-in',async()=>{now+=C.RETENTION.challengeMs+1;
+  for(let i=0;i<256;i++){const p=peer();service.standingChallenge({accountId:randomUUID(),deviceId:randomUUID(),publicKey:keyOf(p)});}
+  const p=peer();assert.throws(()=>service.standingChallenge({accountId:randomUUID(),deviceId:randomUUID(),publicKey:keyOf(p)}),/capacity/);await login(p,'1014');assert.equal(p.view.deviceStatus,'approved');
+  now+=C.RETENTION.challengeMs+1;assert.equal(ask(p).standing,'active','the places are free again after ten minutes');});
+
+test('a switched-off account is not a removal',async()=>{const p=peer();await login(p,'1015');store.transaction(()=>store.run("UPDATE accounts SET status='disabled' WHERE id=?",p.view.id));
+  assert.throws(()=>request(p,'account.view'),/account_session_revoked/);assert.equal(ask(p).standing,'active');});
+
 test('after 30 days, or with the account deleted, the answer is unknown',async()=>{const [a,b]=await pair('1009');remove(a,b);
   purgeMetadata(store,now+29*DAY);assert.equal(ask(b).standing,'removed');purgeMetadata(store,now+31*DAY);assert.deepEqual(ask(b),{standing:'unknown',at:null});});
 
