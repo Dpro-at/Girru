@@ -86,6 +86,7 @@ import { BoardError } from '../../services/task-board.js';
 import { addCardChat, cardContinueMessage } from '../../services/task-page.js';
 import { runDueCardSchedules, type CardRunOptions } from '../../services/card-schedules.js';
 import { isChatQuiet, isStopMessage, setChatQuiet } from '../../services/chat-quiet.js';
+import { chatEnded, reopenChat } from '../../services/ended-chats.js';
 import { isNewsRun, newsForModel, postNews } from '../../services/chat-news.js';
 import { notify as notifyOwner } from '../../services/notification-service.js';
 import { ChatMemoryError, conversationMemories, rememberFromChat } from '../../services/chat-memory.js';
@@ -282,6 +283,9 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (heldRound) return send(409, { code: 'conversation_busy', runId: heldRound });
   const replyAgent: string | undefined = b.agentId ?? c.agentId ?? undefined;
   try { await assertMeetingWriter(userId,c.id,replyAgent); } catch(error) { if(error instanceof MeetingError)return send(error.status,{code:error.code,error:error.message});throw error; }
+  // The computer that started this chat's work may not work here any more: only the owner's own message opens it again.
+  if (t.ownerTyped && t.role === 'owner') reopenChat(c.id);
+  if (chatEnded(c.id)) return send(409, { code: 'received_work_ended' });
   const existing = chatRuns.get(b.runId);
   // CHAT-BUILD-01: a replay carries the stored user message, so the client never shows a second copy.
   const replay = async () => send(202, { runId: b.runId, replayed: true, ...await listConversationMessages(c.id).then((m) => { const u = m.find((x) => x.runId === b.runId && x.role === 'user'); return u ? { userMessage: u } : {}; }, () => ({})) });
@@ -410,6 +414,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   };
   // LIVE-GIRRU-01: beside a Live, the reply knows which one is open and what OBS does right now.
   const liveFacts = await liveNote(userId, c.id);
+  if (chatEnded(c.id)) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'received_work_ended' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),

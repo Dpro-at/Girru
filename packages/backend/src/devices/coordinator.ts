@@ -287,7 +287,7 @@ export class ComputerCoordinator {
         return;
     } if (['accepted', 'running'].includes(a.state)) {
         await this.change(a.task_id, 'cancel_requested', 'The target is stopping its local run.');
-        if(this.runAdmission&&a.run_id){if(!await this.runAdmission.stop(a.run_id))await this.change(a.task_id,'unknown','The target cannot confirm cancellation.');return;}
+        if(this.runAdmission&&a.run_id){/* A running first run reports its own end. Otherwise the task went on in its chat (after an approval, or it waits for one): stop all of that, and say so only when something was really stopped. */const own=await this.runAdmission.stop(a.run_id),rest=await stopReceivedChat(a.owner_id,a.session_id);if(!own)await this.change(a.task_id,rest?'cancelled':'unknown',rest?'The target stopped the task.':'The target cannot confirm cancellation.');return;}
         const live = a.run_id && chatRuns.get(a.run_id);
         if (live)
             live.requestStop('the computer that sent this task');
