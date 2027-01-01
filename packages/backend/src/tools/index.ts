@@ -145,6 +145,8 @@ import { chatTasksTool, uiOpenPanelTool } from './chat-tasks.js';
 import { scheduleTaskTool } from './tasks/schedule-task.js';
 import { chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool } from './chat-agents.js';
 import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
+import { mindWorksAtHome } from './core/mind-reach.js';
+import { givenAccess } from '../services/agent-paths.js';
 
 import { getMcpTools, getMcpToolsSync, isMcpToolName } from '../mcp-client/index.js';
 
@@ -290,7 +292,7 @@ export function createToolsRegistry(context: ToolExecutionContext): ToolsRegistr
  * drivers; B2.2b-3). Use it wherever the caller can await.
  */
 export async function createAgentToolsRegistry(context: ToolExecutionContext): Promise<ToolsRegistry> {
-  context={...context,memoryDrawers:await narrowProjectMemory(context),teamAdminAvailable:await mainAdminEligible(context),meetingHost:!!await meetingHost(context),avatarDesigner:await avatarDesigner(context),wallpaperMaker:await wallpaperMaker(context)};
+  context={...context,memoryDrawers:await narrowProjectMemory(context),teamAdminAvailable:await mainAdminEligible(context),meetingHost:!!await meetingHost(context),avatarDesigner:await avatarDesigner(context),wallpaperMaker:await wallpaperMaker(context),homeWork:await mindWorksAtHome(context),givenPaths:await givenAccess(context)};
   const registry = buildToolsRegistry(context, await getMcpTools());
   if (!context.grants) {
     registry.updateContext({
@@ -307,8 +309,8 @@ export async function createAgentToolsRegistry(context: ToolExecutionContext): P
 }
 
 /**
- * TEAM-LEAD-01: in a chat turn where the primary agent leads a team, its own registry has no tools
- * that change files or run commands (reading, search, board and team tools stay). Work it starts for
+ * TEAM-LEAD-01: in a chat turn where the primary agent leads a team, its own registry has no
+ * coding apps, free code or screen control; Girru's own file tools and commands stay (TEAM-FILES-01). Work it starts for
  * other agents (delegations, tasks) builds its own registry and is not affected.
  */
 export function dropCoordinatorTools(registry: ToolsRegistry, context: ToolExecutionContext): void {

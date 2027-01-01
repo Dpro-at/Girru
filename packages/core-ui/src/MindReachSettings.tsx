@@ -58,7 +58,7 @@ export function MindReachSettings({ client }: { client: SessionClient }) {
     <div className="mind-reach-choices" role="radiogroup" aria-label={tr('mind-reach.title')} aria-disabled={!can || undefined}>
       {CHOICES.map(c => <label key={c.id} className="mind-reach-choice" data-on={level === c.id || undefined}>
         <input type="radio" name="mind-reach" checked={level === c.id} disabled={!can} onChange={() => choose(c.id)}/>
-        <span><b>{c.name()}{c.id === 'read' ? ` · ${tr('mind-reach.recommended')}` : ''}</b><small>{c.words()}</small></span>
+        <span><b>{c.name()}{c.id === 'change' ? ` · ${tr('mind-reach.recommended')}` : ''}</b><small>{c.words()}</small></span>
       </label>)}
     </div>
     {!can && <p className="fine-print">{tr('mind-reach.onlyOwner')}</p>}

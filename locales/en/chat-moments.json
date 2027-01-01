@@ -241,5 +241,13 @@
   "fieldModel": "Model",
   "fieldNewTools": "New tools",
   "fieldToolsTaken": "Tools taken away",
-  "fieldDelete": "Delete for good"
+  "fieldDelete": "Delete for good",
+  "fieldFolderRead": "Read",
+  "fieldFolderEdit": "Read and edit",
+  "wantsToGiveFolders": "{who} wants to give other agents a folder outside the project.",
+  "endsWithTheTask": "It ends with the task “{task}”.",
+  "endsWithThisWork": "It ends with this work.",
+  "dontAllow": "Don’t allow",
+  "giveFolderOutside_one": "Give {count} agent a folder outside the project?",
+  "giveFolderOutside_other": "Give {count} agents a folder outside the project?"
 }

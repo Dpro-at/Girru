@@ -173,6 +173,8 @@ export const teamDelegateTool: Tool = {
       });
       const { subscriptionAgentContext } = await import('../../services/subscription-agent-context.js');
       const instructions = await subscriptionAgentContext(target.id, { delegatedBy: context!.agentId!, sessionId: context!.sessionId });
+      const { runPaths } = await import('../../services/agent-paths.js');
+      const folders = (await import('../core/given-paths.js')).givenPathsNote(await runPaths(registry.getContext()));
       const signal = AbortSignal.any([limit, stopper.signal]);
       // The chat's thinking level goes with the hand-off (read once here, in the lead's run).
       const thinking = currentChatRun()?.thinking;
@@ -207,7 +209,7 @@ export const teamDelegateTool: Tool = {
         if (remote) { registry.updateContext({ handoffTools: undefined }); (await import('../index.js')).useRemoteModelTools(registry); }
       }
       setStep(session, target.id, 'thinking');
-      const result = await runTeamAssignment({ agentId: target.id, agentName: target.name, model: target.model, request: params.request.trim(), instructions: brief ? `${instructions}\n\n${brief}` : instructions }, {
+      const result = await runTeamAssignment({ agentId: target.id, agentName: target.name, model: target.model, request: params.request.trim(), instructions: [instructions, folders, brief].filter(Boolean).join('\n\n') }, {
         signal, tools: registry.getAll(), reply, execute: async (name, args) => { setStep(session, target.id, name); try { return await registry.execute(name, args); } finally { setStep(session, target.id, 'thinking'); } },
       });
       await finishTeamResult(resultId, result);
@@ -218,7 +220,9 @@ export const teamDelegateTool: Tool = {
       if (resultId) await finishTeamResult(resultId, out).catch(() => {});
       return out;
     }
-    finally { active.delete(key); setStep(session, params.agent_id as string, null); const set = delegations.get(session); set?.delete(stopper); if (set && !set.size) delegations.delete(session); }
+    finally { active.delete(key); setStep(session, params.agent_id as string, null); const set = delegations.get(session); set?.delete(stopper); if (set && !set.size) delegations.delete(session);
+      // TEAM-FILES-01: this part ended in some way (done, failed, stopped): the files it was editing are free.
+      await (await import('../../services/file-reservations.js')).releaseFiles(session, params.agent_id as string).catch(() => undefined); }
   },
 };
 

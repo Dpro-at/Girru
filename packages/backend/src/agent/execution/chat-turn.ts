@@ -80,6 +80,9 @@ import { beginLocalReply } from '../../llm/local-scheduler.js';
 import { isOpenAiLocalModelId, openAiLocalModelName, openAiLocalNotRunningMessage, openAiLocalUrl } from '../../llm/openai-local.js';
 import type { ToolDef } from '../../tools/tool-doors.js';
 import { OnDemandTools } from '../../tools/on-demand.js';
+import { runPaths } from '../../services/agent-paths.js';
+import { heldText, reserveFolders } from '../../services/file-reservations.js';
+import { givenPathsNote } from '../../tools/core/given-paths.js';
 /** AUTO-MODE-01: "Auto" already approved the work, so a coding app gets its own file tools there as in "Accept edits". */
 const WRITE_MODES: ReadonlySet<string> = new Set(['accept_edits', 'auto']);
 import { captureMainContext } from '../../services/side-question/snapshot.js'; // AGENT-BTW-01
@@ -431,7 +434,13 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         const commandNote=input.fileReadRoot&&allTools.some(t=>t.name==='run_command')?'You can run shell commands in this chat\u2019s project folder with the Girru tool run_command (git status, log, diff, fetch, pull, ls, cat, grep), loading it with tool_load first when it is not listed. Run them yourself and answer with the result; do not give the owner commands to copy. Any other command (builds, tests, installs, pipes, deleting, pushing) goes through run_command_owner, which shows the owner a Run button.':'';
         // CHAT-FOLDER-ASK-01 (CH15 skill text): work outside the chat's folder is asked for once, never worked around.
         const folderNote=input.fileReadRoot&&allTools.some(t=>t.name==='chat_add_folder')?'When the work needs a folder outside this chat\u2019s folder, call the Girru tool chat_add_folder once with its full path, read or write, and one plain sentence on why; then wait for the owner and continue in that folder. Do not chain cd \u2026 && commands or copy files to get around it, and do not ask again for a folder the owner said no to.':'';
-        const replyPrompt=subscriptionReplyPrompt(context+(toolIndex?`\n\n${toolIndex}`:'')+(systemPromptAppend?`\n\n${systemPromptAppend}`:'')+(fileNote?`\n\n${fileNote}`:'')+(commandNote?`\n\n${commandNote}`:'')+(folderNote?`\n\n${folderNote}`:''),history);
+        // TEAM-FILES-01: the app's own edits pass Girru's file rules by, so for this reply it holds the whole folders. When
+        // another agent is editing in there, it works with Girru's tools instead (they refuse only the held files).
+        let ownEdits=WRITE_MODES.has(currentChatRun()?.chatMode??'')&&currentChatRun()?.coordinatorAgent!==selectedAgent.id/* TEAM-LEAD-01: a leading agent never gets the app's write mode */;
+        let heldNote='';
+        if(ownEdits){const held=await reserveFolders(registry.getContext(),[input.fileReadRoot!,...(input.writeFolders??[])]);if(held){ownEdits=false;heldNote=`${heldText(held)} Your own file access is off in this reply: change files with the Girru tools edit and write, loading them with tool_load first when they are not listed.`;}}
+        const givenNote=givenPathsNote(await runPaths(registry.getContext()).catch(()=>[]));
+        const replyPrompt=subscriptionReplyPrompt(context+(toolIndex?`\n\n${toolIndex}`:'')+(systemPromptAppend?`\n\n${systemPromptAppend}`:'')+(fileNote?`\n\n${fileNote}`:'')+(commandNote?`\n\n${commandNote}`:'')+(folderNote?`\n\n${folderNote}`:'')+(heldNote?`\n\n${heldNote}`:'')+(givenNote?`\n\n${givenNote}`:''),history);
         {const run=currentChatRun();if(run)run.usage={model:subscriptionSource!,tokensIn:estimateTokens(replyPrompt)};}
         const answer=await subscriptionToolLoop({prompt:replyPrompt,signal:abort.signal,
           tools:onDemand?onDemand.definitions():allTools,
@@ -439,7 +448,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
           // Steer now: the owner's messages sent while the coding app works reach it at its next step.
           takeSteers:()=>currentChatRun()?.takeSteers?.()??[],peekSteers:()=>currentChatRun()?.hasSteers?.()??false,
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
-          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(WRITE_MODES.has(currentChatRun()?.chatMode??'')&&currentChatRun()?.coordinatorAgent!==selectedAgent.id/* TEAM-LEAD-01: a leading agent never gets the app's write mode */?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
+          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},
           onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:(result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n')||(result.error?`Error: ${String(result.error)}`:'')).slice(0,2000),isError:!!result.error}]})}\n\n`);},
         });

@@ -1,6 +1,6 @@
 {
   "title": "Worauf Mind zugreifen kann",
-  "lead": "Mind ist Ihr Hauptagent. Andere Agenten haben nur Zugriff auf ihre eigenen Projekte.",
+  "lead": "Mind ist Ihr Hauptagent. Andere Agenten haben Zugriff auf ihre eigenen Projekte und die ihnen gegebenen Ordner.",
   "projectsOnly": "Nur Projekte",
   "projectsOnlyWords": "Mind öffnet nur die Ordner Ihrer Projekte.",
   "readEverywhere": "Überall lesen",

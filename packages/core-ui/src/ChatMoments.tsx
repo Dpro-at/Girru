@@ -301,8 +301,10 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   // Two plain sentences, one question; the exact request stays folded under “Show …” (what is shown is what is allowed).
   // CH15: a folder ask names the full path and the agent's reason; "Read only instead" narrows a write ask (server-checked).
   const folderAsk = call.name === 'chat_add_folder' && detail && !(detail.maskedFields ?? []).length ? folderOfAsk(detail.params) : null;
+  // TEAM-FILES-01: folders for other agents, one row per agent, and when they end.
+  const grants = call.name === 'team_folders' && changes.length > 0;
   const upgrade = !!folderAsk?.write && !!projectFolders?.some(f => f.path === folderAsk.path && !f.write);
-  const ask = folderAsk ? folderWords(who_, folderAsk, upgrade) : calmAsk({ who: who_, what: changes.length ? changesWords(changes) : said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
+  const ask = folderAsk ? folderWords(who_, folderAsk, upgrade) : grants ? folderGrantWords(who_, changes, detail?.params) : calmAsk({ who: who_, what: changes.length ? changesWords(changes) : said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
   const changeAccess = async (access: 'read' | 'write') => {
     if (!detail || state !== 'review') return;
     setState('busy');
@@ -358,7 +360,7 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
 
 /** What a team request changes, in names. The server writes it from the stored request, never the model. */
 export type ApprovalChange = { agent: string; field: string; from: string; to: string };
-const FIELD_KEYS: Record<string, string> = { name: 'chat-moments.fieldName', description: 'chat-moments.fieldDescription', emoji: 'chat-moments.fieldIcon', system_prompt: 'chat-moments.fieldInstructions', department: 'chat-moments.fieldDepartment', role: 'chat-moments.fieldRole', model: 'chat-moments.fieldModel', allow: 'chat-moments.fieldNewTools', take_away: 'chat-moments.fieldToolsTaken', delete: 'chat-moments.fieldDelete' };
+const FIELD_KEYS: Record<string, string> = { name: 'chat-moments.fieldName', description: 'chat-moments.fieldDescription', emoji: 'chat-moments.fieldIcon', system_prompt: 'chat-moments.fieldInstructions', department: 'chat-moments.fieldDepartment', role: 'chat-moments.fieldRole', model: 'chat-moments.fieldModel', allow: 'chat-moments.fieldNewTools', take_away: 'chat-moments.fieldToolsTaken', folder_read: 'chat-moments.fieldFolderRead', folder_edit: 'chat-moments.fieldFolderEdit', delete: 'chat-moments.fieldDelete' };
 const fieldName = (f: string) => FIELD_KEYS[f] ? tr(FIELD_KEYS[f]) : f.replace(/^mode_/, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
 const agentsIn = (changes: readonly ApprovalChange[]) => [...new Set(changes.map(c => c.agent))];
 export function changesWords(changes: readonly ApprovalChange[]): string {
@@ -369,6 +371,11 @@ export function changesWords(changes: readonly ApprovalChange[]): string {
 export function ChangeList({ changes, short }: { changes: readonly ApprovalChange[]; short?: boolean }) {
   return <ul className="approval-changes" data-short={short || undefined}>{agentsIn(changes).map(name => <li key={name}><Avatar name={name} size={20}/><div><b dir="auto">{name}</b>
     {changes.filter(c => c.agent === name).map(c => <p key={c.field}><span>{fieldName(c.field)}</span>{c.from && <><del dir="auto">{c.from}</del> <UiIcon name="arrow-right" size={11}/> </>}{(c.to || c.from) && <ins dir="auto">{c.to || tr('chat-moments.empty')}</ins>}</p>)}</div></li>)}</ul>;
+}
+/** TEAM-FILES-01: who gets which folder is in the rows; these words say what it is and when it ends. */
+export function folderGrantWords(who: string, changes: readonly ApprovalChange[], params: unknown) {
+  const task = (params as { task?: unknown } | null)?.task, count = agentsIn(changes).length;
+  return { recap: `${tr('chat-moments.wantsToGiveFolders', { who })} ${typeof task === 'string' && task.trim() ? tr('chat-moments.endsWithTheTask', { task: task.trim().slice(0, 120) }) : tr('chat-moments.endsWithThisWork')}`, question: tr('chat-moments.giveFolderOutside', { count }), main: tr('chat-moments.allow'), other: tr('chat-moments.dontAllow'), show: tr('chat-moments.showDetails') };
 }
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
 /** CHAT-FOLDER-ASK-01: the folder, access and reason of a chat_add_folder request, or null. */

@@ -1,3 +1,4 @@
+import { agentPathsTarget, agentPathsResponse, allowedAgentPaths } from './agent-paths-contract.js';
 import {TEAM_RESOURCES_PATH,allowedTeamResources,teamResourcesResponse} from './team-resources-contract.js';
 // UI-AGENT-CREATE-01 wire contract: create an agent (role + persona) and set
 // its tool permissions. Shared by the browser boundary and the local bridge.
@@ -160,6 +161,7 @@ export function allowedHire(method, path, body) {
   if (batch) return batch.run ? method === 'POST' && validRunBody(body) : method === 'GET' && body === undefined;
   if (permissionsAgentId(path)) return (method === 'GET' && body === undefined) || (method === 'PUT' && validPermissionsBody(body));
   if (alwaysAllowedPath(path)) return method === 'DELETE' && body === undefined;
+  if (agentPathsTarget(path)) return allowedAgentPaths(method, path, body);
   if (path === '/api/agents') return method === 'POST' && validCreateBody(body);
   if (!grantsAgentId(path)) return false;
   if (method === 'GET') return body === undefined;
@@ -169,7 +171,7 @@ export function allowedHire(method, path, body) {
 /** True when this response belongs to the hire contract (create result or a grants path). */
 export function hireRoute(path, status) {
   return path === TEAM_RESOURCES_PATH || path === CATALOGUE_PATH || path === PLAN_PATH || path === DISTRIBUTION_PATH || path === BATCHES_PATH || batchPath(path) !== null
-    || grantsAgentId(path) !== null || permissionsAgentId(path) !== null || alwaysAllowedPath(path) !== null || (path === '/api/agents' && (status === 201 || status === 400 || status === 403));
+    || grantsAgentId(path) !== null || permissionsAgentId(path) !== null || alwaysAllowedPath(path) !== null || agentPathsTarget(path) !== null || (path === '/api/agents' && (status === 201 || status === 400 || status === 403));
 }
 
 const fail = () => { throw Error('Invalid hire response'); };
@@ -341,6 +343,7 @@ export function hireResponse(path, status, body) {
   const permAgent = permissionsAgentId(path);
   if (permAgent) return permissionsResult(permAgent, status, body);
   if (alwaysAllowedPath(path)) return status === 200 ? { always: alwaysList(record(body) ? body.always : null) } : null;
+  if (agentPathsTarget(path)) return agentPathsResponse(path, status, body);
   if (path === '/api/agents') return createResult(status, body);
   const agentId = grantsAgentId(path);
   if (!agentId) fail();

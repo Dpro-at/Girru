@@ -41,6 +41,7 @@ import { one, sql } from '../../repositories/sql-steps.js';
 import { outsidePgTransaction } from '../../db/pg/pool.js';
 import { getOrchestrator } from '../../multi-agent/index.js';
 import { ClaudeClient } from '../../llm/claude-client.js';
+import { taskWorkEnds, taskWorkStarts } from '../../services/file-reservations.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
 import { storeP8Enabled } from '../../services/store-p8.js';
 import { approvalCategory } from '../../tools/approvals.js';
@@ -426,6 +427,7 @@ async function executeClaimedTaskRun(runId:string,owner:string):Promise<AttemptR
     // MEM-GAPS-02: the owner's inherited memory access narrows the run (not
     // policies of a "user" named like the agent, which never exist).
     const accessOwner = stored?.control.ownerId??await taskRunOwner(run.user_id).catch(() => undefined);
+    taskWorkStarts(`cron-${taskId}`, String(getOrchestrator().getTask(taskId)?.title ?? ''));
     const registry = await createAgentToolsRegistry({
       userId: agent.id,
       ...(accessOwner ? { accessOwnerId: accessOwner } : {}),
@@ -676,6 +678,8 @@ async function executeClaimedTaskRun(runId:string,owner:string):Promise<AttemptR
     return await fail(msg, run.agent_id);
   } finally {
     clearInterval(hb);
+    // TEAM-FILES-01: done, failed or stopped: the files this run was editing are free.
+    await taskWorkEnds(`cron-${run.task_id}`).catch(() => console.warn('[TaskRun] Files in use not released'));
   }
 }
 

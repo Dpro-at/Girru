@@ -307,5 +307,7 @@
   "noCompanyLogo": "لا يوجد شعار",
   "unknownCompanyAction": "إجراء غير معروف",
   "companyCannotAnswer": "مزوّد النموذج لا يستطيع الإجابة الآن",
-  "companyNoPictures": "هذا النموذج لا يستطيع رؤية الصور"
+  "companyNoPictures": "هذا النموذج لا يستطيع رؤية الصور",
+  "agentPathNotFound": "غير موجود.",
+  "agentPathInvalid": "تعذّر منح هذا المجلد للوكيل."
 }

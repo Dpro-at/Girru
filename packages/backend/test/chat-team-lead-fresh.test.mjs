@@ -79,13 +79,13 @@ test('a fresh install has only built-in agents: the main agent keeps its tools',
   assert.doesNotMatch(system, /You lead the team/);
 });
 
-test('after the owner adds an agent the main agent leads: no file tools, lead note', async () => {
+test('after the owner adds an agent the main agent leads: it keeps its file tools, lead note', async () => {
   const made = await call('POST', '/api/agents', { name: 'Hayden', provider: 'ollama', model: 'qwen-test' });
   assert.equal(made.statusCode, 201, made.body);
   assert.equal(await routes.leadsTeam('main-agent'), true);
   const { offered, system } = await turn();
   assert.ok(offered.includes('read'));
-  assert.ok(!offered.includes('write') && !offered.includes('edit'));
+  assert.ok(offered.includes('write') && offered.includes('edit'));
   assert.match(system, /You lead the team/);
 });
 

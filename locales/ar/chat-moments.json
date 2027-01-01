@@ -265,5 +265,13 @@
   "fieldModel": "النموذج",
   "fieldNewTools": "أدوات جديدة",
   "fieldToolsTaken": "أدوات مسحوبة",
-  "fieldDelete": "حذف نهائي"
+  "fieldDelete": "حذف نهائي",
+  "fieldFolderRead": "قراءة",
+  "fieldFolderEdit": "قراءة وتعديل",
+  "wantsToGiveFolders": "{who} يريد منح وكلاء آخرين مجلدًا خارج المشروع.",
+  "endsWithTheTask": "ينتهي مع المهمة «{task}».",
+  "endsWithThisWork": "ينتهي مع هذا العمل.",
+  "dontAllow": "عدم السماح",
+  "giveFolderOutside_one": "منح {count} وكيل مجلدًا خارج المشروع؟",
+  "giveFolderOutside_other": "منح {count} وكيل مجلدًا خارج المشروع؟"
 }

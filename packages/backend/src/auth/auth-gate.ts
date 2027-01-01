@@ -169,6 +169,10 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: '*', prefix: '/api/approvals', access: 'owner' },      // runs held agent tool calls (S1.3)
   { methods: '*', exact: '/api/agents/:id/tool-grants', access: 'owner' }, // agent permissions (S1.4)
   { methods: '*', exact: '/api/agents/:id/permissions', access: 'owner' }, // memory scope + off/ask/allow (CORE-PERMS-01)
+  { methods: '*', exact: '/api/agents/:id/paths', access: 'owner' }, // the folders an agent may work in (TEAM-FILES-01)
+  { methods: '*', exact: '/api/agents/:id/paths/:pathId', access: 'owner' },
+  { methods: '*', prefix: '/api/agent-paths', access: 'owner' },
+  { methods: '*', prefix: '/api/file-reservations', access: 'owner' }, // files agents are editing now
   { methods: ['PUT'], exact: '/api/agents/:id/reports-to', access: 'owner' }, // org chart: who it reports to (AGENTS-ORG-01)
   { methods: '*', exact: '/api/agents/:id/library', access: 'owner' }, // agent page › Files (AGENT-FILES-01)
   { methods: '*', exact: '/api/agents/:id/library/file', access: 'owner' },

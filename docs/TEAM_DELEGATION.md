@@ -31,6 +31,34 @@ into the approval hash and restored at execution. Recursive team delegation and
 alternate CLI-delegation tools are excluded from the child turn. The child does
 not receive the parent conversation: share only the material needed for its task.
 
+## Folders and files
+
+A delegated agent reads the chat's project. It changes files only in folders it
+was given for that (`team_folders`, or Agents › an agent › Permissions › Paths).
+
+- The main agent gives exact folders to one or several agents, to read or to read
+  and edit. Inside the chat's project this happens at once; a call with any folder
+  outside it is one request to the owner. In "Ask me" and "Plan first" every give
+  asks. The folder ends with the chat's work, or with the board card it was given for.
+- The owner can add a folder that stays, change its access and take any folder
+  away. This counts from the agent's next step.
+- Every read and change is checked on the server after `..` and links are
+  resolved. Passwords, keys, `.env` files, Girru's own data, system files and other
+  people's folders stay closed to every agent, the main agent included.
+- A file is reserved before its first change. Only one agent gets it; the others
+  can read it, and a change is refused with the holder's name and task. It is free
+  when the work is done, fails or is stopped. If the process dies, the reservation
+  ends after ten minutes, and at once when Girru starts again.
+- `write` replaces an existing file only after this agent read it, and not when it
+  changed since. `edit` compares the exact text it replaces.
+
+What these rules do not cover: a coding app opened outside Girru, other programs,
+the owner's own editor, and a command the owner approved to run on the computer.
+When a Claude reply edits with its own tools, or Claude Code is asked for help,
+Girru reserves the whole folder for that time instead of single files. Codex and
+Antigravity are used for reading and planning there; their changes go through
+Girru's own tools.
+
 Only one child can run per owner at a time in a process. Each child has a
 four-minute deadline, at most eight tool requests, bounded prompts and bounded
 results. Calls run inline; this does not start the background scheduler or Trading.

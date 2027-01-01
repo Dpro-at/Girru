@@ -95,9 +95,23 @@ Agents cannot write their own notes; only the owner saves them.
 | Route | What it does |
 |---|---|
 | `GET /api/me/mind-reach` | any signed-in person: `{ level, levels, canChange, projects, mac }` (project names and `mac` for the owner only); `level` is `projects`, `read` or `change`; `mac` is `given`, `missing`, `not-mac` or `not-needed` |
-| `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). A new install starts with `read`; an install that already has chats keeps `projects` |
+| `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). The default is `change`; a level the owner chose stays |
 
-Mind (the primary agent, in the owner's own chat) may then read any folder in the owner's home folder with Girru's file tools. Key and password folders, the app-settings folders (Library, .config, AppData), Girru's own data, `.env`/key/database files and other people's folders are never opened. With `read`, a change outside a project always waits for the owner's approval; with `change` it follows the chat mode. Deleting always asks. Other agents keep their projects. The MCP tool `mind_reach` only reads it (`read`); a coding app cannot change it. Mind itself may ask with the tool `mind_reach_apply`, which always waits for the owner's Allow in Approvals.
+Mind (the primary agent, in the owner's own chat) may then read any folder in the owner's home folder with Girru's file tools. Key and password folders, the app-settings folders (Library, .config, AppData), Girru's own data, `.env`/key/database files and other people's folders are never opened. With `read`, a change outside a project always waits for the owner's approval; with `change` it follows the chat mode. Deleting always asks. Other agents keep their projects and the folders they are given. The MCP tool `mind_reach` only reads it (`read`); a coding app cannot change it. Mind itself may ask with the tool `mind_reach_apply`, which always waits for the owner's Allow in Approvals.
+
+### Agent folders and files in use
+
+Owner only. Every change is kept in the audit log.
+
+| Route | What it does |
+|---|---|
+| `GET /api/agents/:id/paths` | `{ main, own, paths }`: `main` is true for the primary agent (it needs no list), `own` are the projects of the agent's chats, `paths` the folders it was given: `{ id, agentId, path, access, lasting, task, byMain }` |
+| `POST /api/agents/:id/paths` | body exactly `{ path, access }` with `access` `read` or `edit`; the folder stays until the owner takes it away. `400` with `code` `closed_folder`, `not_found`, `not_a_folder`, `invalid_path`, `too_many` or `main_agent` |
+| `PUT` / `DELETE /api/agents/:id/paths/:pathId` | changes the access (`{ access }`) / takes the folder away; it counts from the agent's next step |
+| `GET /api/agent-paths` | what the main agent gave to others, with `agentName` |
+| `DELETE /api/agent-paths` | takes all of that back; folders the owner added stay |
+| `GET /api/file-reservations` | `{ files }`: who is editing which file, for which task and since when |
+| `DELETE /api/file-reservations/:id` | releases one file by hand |
 
 ### Coding-app sessions (`GIRRU_STORE_P6`)
 | Route | Body / answer |

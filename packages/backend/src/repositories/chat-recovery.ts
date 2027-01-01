@@ -80,6 +80,8 @@ export async function recoverChatRuns(): Promise<number> {
   const pending = await q.all<JournalRun>("SELECT * FROM chat_run_journal WHERE state = 'running' ORDER BY started_at, run_id");
   let recovered = 0;
   for (const r of pending) if (await recoverRun(r)) recovered++;
+  // TEAM-FILES-01: nothing runs yet, so no file is being edited by this program.
+  await q.run('DELETE FROM file_reservations');
   return recovered;
 }
 

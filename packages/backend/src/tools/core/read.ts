@@ -18,6 +18,9 @@ import type { Tool, ToolResult } from '../types.js';
 import { FileSandboxError, canonicalPath, denyReason, readRootFor, resolveReadPath, sandboxedReadText } from './file-sandbox.js';
 import { mindReadRoot } from './mind-reach.js';
 import { holdsSecretFolders } from '../folder-guard.js';
+import { realish } from '../../config/data-root.js';
+import { givenFolder } from '../../services/agent-paths.js';
+import { noteVersion } from '../../services/file-reservations.js';
 
 /** Most text one call returns (characters). */
 export const READ_OUTPUT_CHARS = 16_000;
@@ -132,7 +135,9 @@ export const readTool: Tool = {
         if (hit) { root = hit; rel = path.relative(hit, filePath) || '.'; }
         // R40: Mind may read anywhere in the owner's home folder when the owner chose so (never key folders,
         // app settings, Girru's data or other people's folders; the sandbox still refuses .env, keys and databases).
-        else { const home = await mindReadRoot(context, filePath); if (home) { root = home; rel = path.relative(home, canonicalPath(filePath)) || '.'; homeReach = true; } }
+        else { const home = await mindReadRoot(context, filePath); if (home) { root = home; rel = path.relative(home, canonicalPath(filePath)) || '.'; homeReach = true; }
+          // TEAM-FILES-01: a folder given to this agent.
+          else { const given = await givenFolder(context, filePath, 'read'); if (given) { root = given; rel = path.relative(given, realish(filePath)) || '.'; } } }
       }
       const { real, rel: relPath } = resolveReadPath(root, rel);
       const st = fs.statSync(real);
@@ -142,6 +147,7 @@ export const readTool: Tool = {
       if (st.isDirectory()) return listFolder(real, relPath);
       if (!st.isFile()) throw new FileSandboxError('Not a regular file', 'not_a_file');
       const text = sandboxedReadText(real);
+      noteVersion(context, real, text);
       const lines = text.split('\n');
       const tail = intOr(params?.tail, undefined, 1, 5000);
       const offset = intOr(params?.offset, undefined, 1, Number.MAX_SAFE_INTEGER);

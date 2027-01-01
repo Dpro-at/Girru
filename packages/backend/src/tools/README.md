@@ -358,6 +358,14 @@ delete use the `other` category so no permission mode lifts them. The main agent
 never changes itself or a primary agent and never grants the team-administration
 tools; the owner grants those tools to the main agent on the Permissions page.
 
+`team_folders` (TEAM-FILES-01, `tasks/team-folders.ts`) gives other agents folders
+to work in, lists them and takes them back. Rows are in `agent_paths`
+(`services/agent-paths.ts`); `core/given-paths.ts` connects them to read, write,
+edit and commands. A give outside the chat's project uses the `other` category, so
+it always asks the owner. `services/file-reservations.ts` keeps one editor per file
+(`file_reservations`): an atomic upsert with a ten-minute lease that is renewed while
+the work runs; `services/work-end.ts` ends both with the chat's work.
+
 Management is offered only to the live primary agent in the owner's own active
 chat, with explicit grants. Delegations, background tasks, sub-agents, archived
 chats and channel turns cannot administer the team. Execution revalidates these

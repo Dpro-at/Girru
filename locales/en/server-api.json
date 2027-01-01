@@ -307,5 +307,7 @@
   "noCompanyLogo": "No logo",
   "unknownCompanyAction": "Unknown action",
   "companyCannotAnswer": "The model provider cannot answer now",
-  "companyNoPictures": "This model cannot see pictures"
+  "companyNoPictures": "This model cannot see pictures",
+  "agentPathNotFound": "Not found.",
+  "agentPathInvalid": "This folder could not be given to the agent."
 }

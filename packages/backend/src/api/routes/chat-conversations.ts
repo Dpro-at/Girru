@@ -87,6 +87,8 @@ import { addCardChat, cardContinueMessage } from '../../services/task-page.js';
 import { runDueCardSchedules, type CardRunOptions } from '../../services/card-schedules.js';
 import { isChatQuiet, isStopMessage, setChatQuiet } from '../../services/chat-quiet.js';
 import { chatEnded, reopenChat } from '../../services/ended-chats.js';
+import { releaseFiles } from '../../services/file-reservations.js';
+import { chatWorkEnded } from '../../services/work-end.js';
 import { noteCardChat, withOrigins } from '../../services/chat-lineage.js';
 import { isNewsRun, newsForModel, postNews } from '../../services/chat-news.js';
 import { notify as notifyOwner } from '../../services/notification-service.js';
@@ -224,10 +226,10 @@ const BOT_NOTE = 'Chat › Bot is the owner\'s one to one chat with each agent. 
 const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. Any work with 3 or more steps counts, also when the owner did not ask for a plan. The owner sees the plan as a step card under your reply (and in the Tasks tab), so never paste the checklist into your reply. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
 
 /** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
-export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Do not do the work yourself.';
+export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Small changes you may do yourself: you can read, write and edit files in the owner\'s folders. An agent works in its own project only. When its task needs to change files, or needs another folder, give it exactly that folder first with team_folders (one or several agents in one call, read or edit): inside this chat\'s project it works at once, for a folder outside it the owner is asked once. It ends with the task; take it back earlier when it is no longer needed.';
 
 /**
- * TEAM-LEAD-01: the primary agent leads (plans and assigns, never edits files or runs commands itself)
+ * TEAM-LEAD-01: the primary agent leads: it plans and assigns, and does small changes itself (TEAM-FILES-01)
  * when at least one other agent is on the team. Alone it works as before.
  */
 export async function leadsTeam(agentId: string | null | undefined): Promise<boolean> {
@@ -314,9 +316,9 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const resolvedReplyAgent=subscriptionModel(effectiveModel)?replyAgent??configured?.id:replyAgent;
   if(subscriptionModel(effectiveModel)&&(!subscriptionEnabled()||t.role!=='owner'))return send(400,{code:'no_folder',error:'Coding apps are available only to the owner in the desktop app.'});
   // CORE-PICKER-03: without a project folder a coding app works in this conversation's own private folder.
-  // TEAM-LEAD-01: the primary agent of this chat leads its team (decided before the folder setup: a leader gets no write folder).
+  // TEAM-LEAD-01: the primary agent of this chat leads its team (TEAM-FILES-01: it also works itself, with Girru's own file tools).
   const leadAgent = !member && !appMissing && await leadsTeam(b.agentId ?? configured?.id) ? (b.agentId ?? configured?.id)! : undefined;
-  const codeEnabled = !leadAgent && await getPref(userId, `chat.code:${c.id}`) === true;
+  const codeEnabled = await getPref(userId, `chat.code:${c.id}`) === true;
   // A project folder that is (or holds) the running Girru program works in its own task worktree instead.
   let codingFolder: string | undefined, projectFolder: string | undefined;
   try {
@@ -325,7 +327,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   } catch (error) {
     return send(400, { code: 'no_folder', error: error instanceof Error ? error.message : getTranslator('en')('server-chat.folderUnavailable') });
   }
-  const writeFolders = leadAgent ? [] : project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
+  const writeFolders = project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
   const prior = await listConversationMessages(c.id);
   // CHAT-BUILD-01: a retry after a lost 202 (same runId, same conversation) gets the accepted turn back, never a second one.
   const continuation = t.continuationMessageId ? prior.find(m => m.id === t.continuationMessageId && m.role === 'user') : undefined;
@@ -421,12 +423,17 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
-    onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
+    onFinished: async status=>{
+      // TEAM-FILES-01: finished, failed or stopped: the files this reply was editing are free at once.
+      await releaseFiles(c.id).catch(()=>console.warn('[ChatRuns] Files in use not released'));
+      await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
       // AUTO-CONTINUE-01: the owner's own chat (not a participant or a report run) goes on with its open plan.
       // Only the owner's own chat turn continues by itself: a turn with its own start gate or fence (MCP, another computer, a report) never does.
       if(!t.participantReply&&!t.ownModel&&!t.onFinished&&!t.canStart&&!t.effectFence){const next=await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);
         // HEARTBEAT-01 (a): a session that is done (it does not go on by itself) wakes the chat that started it.
-        if(next?.code!==202)await wakeParentChat(t.userId,t.role,c.id,status).catch(()=>null);}},
+        if(next?.code!==202)await wakeParentChat(t.userId,t.role,c.id,status).catch(()=>null);}
+      // TEAM-FILES-01: the folders given for this work end with it (not while it goes on by itself).
+      await chatWorkEnded(t.userId,c.id).catch(()=>console.warn('[ChatRuns] Given folders not ended'));},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
     onPersisted: async status => {

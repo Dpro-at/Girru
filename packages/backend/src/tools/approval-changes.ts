@@ -3,6 +3,7 @@
  * opens the request, so the card never shows an id or a name written by the model.
  */
 import { all, one, sql } from '../repositories/sql-steps.js';
+import { folderAsks } from './tasks/team-folders.js';
 
 export interface ApprovalChange { agent: string; field: string; from: string; to: string }
 const FIELDS = ['name', 'description', 'emoji', 'system_prompt', 'department', 'role', 'modelSelection'] as const;
@@ -21,6 +22,14 @@ export function namedChanges(params: unknown): Array<{ agentId: string; draft: D
 }
 /** complete = the list shows everything the request changes, uncut; only then may it stand in for the exact request. */
 export async function approvalChanges(toolName: string, params: unknown): Promise<{ list: ApprovalChange[]; complete: boolean }> {
+  // TEAM-FILES-01: each agent with the folder and the right it would get.
+  if (toolName === 'team_folders') {
+    const asks = object(params) && params.action === 'give' ? folderAsks(params) : '';
+    if (typeof asks === 'string') return { list: [], complete: false };
+    const ids = [...new Set(asks.flatMap((x) => x.agents))];
+    const names = new Map((await sql().read(all<{ id: string; name: string }>(`SELECT id, name FROM agents_config WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids))).map((a) => [a.id, a.name]));
+    return { list: asks.flatMap((x) => x.agents.map((id) => ({ agent: names.get(id) ?? id, field: x.access === 'edit' ? 'folder_edit' : 'folder_read', from: '', to: x.path }))), complete: ids.every((id) => names.has(id)) };
+  }
   if (!['team_agent_update', 'team_access_apply', 'team_agent_delete'].includes(toolName)) return { list: [], complete: false };
   const out: ApprovalChange[] = [];
   const shown = new Set<string>(toolName === 'team_agent_update' ? FIELDS : ['add', 'remove', 'modes', 'memoryRead', 'memoryWrite', 'sharedMemory']);

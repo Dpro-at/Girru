@@ -20,6 +20,7 @@ import {repositories} from '../../repositories/index.js';
 import {all,one,sql} from '../../repositories/sql-steps.js';
 import {audited,id,managed,onlyFields,safeAgent} from './team-admin.js';
 import {isTeamAdminName} from './team-admin-authority.js';
+import {teamFoldersTool} from './team-folders.js';
 
 /** An error whose code the model sees (managed() passes `code` through). */
 const refuse=(code:string,detail?:string)=>Object.assign(Error(code),{code:detail?`${code}: ${detail.slice(0,300)}`:code});
@@ -313,4 +314,4 @@ export const mindReachApply=managed('mind_reach_apply','Main agent only, owner a
  return {from,to,note:'Saved. You use it from your next step.'};
 });
 
-export const teamControlTools:Tool[]=[teamAccessApply,teamMcpApply,teamDepartmentApply,teamAgentDelete,mindReachApply];
+export const teamControlTools:Tool[]=[teamAccessApply,teamMcpApply,teamDepartmentApply,teamAgentDelete,mindReachApply,teamFoldersTool];

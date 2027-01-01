@@ -3,7 +3,7 @@
 //  - a round member answers with its own model; its own coding app missing here gives a plain notice, never another model;
 //  - tool-call markup a coding app writes is never shown as the reply;
 //  - a reply that stops keeps a short reason;
-//  - the primary agent leads a team without file or command tools, and keeps them when alone.
+//  - the primary agent leads a team and keeps Girru's own file tools and commands, never coding apps (TEAM-FILES-01).
 // Throwaway DB/keys; the local model is stubbed (no network).
 // Run: node --import tsx --test test/chat-team-replies.test.mjs
 import test from 'node:test';
@@ -171,7 +171,7 @@ test('a reply that stops keeps a short reason', async () => {
   assert.equal(end.frame.code, 'run_stopped', 'readers see the reason too');
 });
 
-test('the primary agent leads a team: no file or command tools, and the lead note', async () => {
+test('the primary agent leads a team with the file tools and commands of Girru, no coding apps, and the lead note', async () => {
   assert.equal(await routes.leadsTeam('t-lead'), true);
   assert.equal(await routes.leadsTeam('t-hayden'), false, 'only the primary agent leads');
   const c = await R.createConversation('t-owner', { agentId: 't-lead' });
@@ -180,13 +180,14 @@ test('the primary agent leads a team: no file or command tools, and the lead not
   await ended(runId);
   const offered = offeredNames(bodies[first]);
   assert.ok(offered.includes('read'), 'reading stays');
-  assert.ok(!offered.includes('write') && !offered.includes('edit'), 'no file changes for the lead');
+  assert.ok(offered.includes('write') && offered.includes('edit'), 'the lead changes files itself');
   const system = bodies[first].messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
   assert.match(system, /You lead the team\. Split the work into Board cards/);
   // A delegated run of the same agent inside the lead's turn keeps its own tools.
   const ctx = { reviewTools: false, coordinatorAgent: 't-lead', beforeTool: async () => '', afterTool: async () => {} };
   const lead = await withChatRun(ctx, () => tools.createAgentToolsRegistry({ userId: 't-owner', sessionId: c.id, agentId: 't-lead', workspaceDir: dir, chatPlan: true }));
-  assert.ok(!lead.listRegistered().some(t => t.name === 'write' || t.name === 'run_command'));
+  for (const name of ['write', 'edit', 'run_command', 'run_command_owner', 'team_folders']) assert.ok(lead.listRegistered().some(t => t.name === name), name);
+  for (const name of ['ask_coding_app', 'execute_code', 'exec', 'desktop_control', 'screen_agent']) assert.ok(!lead.listRegistered().some(t => t.name === name), name);
   const delegated = await withChatRun(ctx, () => tools.createAgentToolsRegistry({ userId: 't-owner', sessionId: c.id, agentId: 't-lead', workspaceDir: dir, delegatedFrom: ['t-x'] }));
   assert.ok(delegated.listRegistered().some(t => t.name === 'write'));
 });

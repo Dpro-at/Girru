@@ -28,6 +28,7 @@ const LOCAL_TABLES = new Set([
   'job_executions', 'audit_logs', 'interactive_usage', 'paid_usage', 'cost_analytics', 'change_events', 'change_scopes',
   'projection_state', 'camera_sessions', 'coding_app_runs', 'performance_profiles', 'local_agent_imports',
   'memory_key_state', 'memory_cache_revisions', 'memory_consolidation_log', 'memory_recall_changes',
+  'agent_paths', 'file_reservations', // TEAM-FILES-01: folders and files of this computer
   'phone_devices', 'phone_identity', 'phone_approvals_shown', 'phone_settings',
   // Per-install settings: backup places (their sign-ins live in this computer's vault), moved apps, channels.
   'app_settings',

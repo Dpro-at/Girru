@@ -133,6 +133,7 @@ import { mcpServersRoutes } from './routes/mcp-servers.js';
 import { instanceRoutes } from './routes/instance.js';
 import { agentGrantsRoutes } from './routes/agent-grants.js';
 import { agentPermissionsRoutes } from './routes/agent-permissions.js'; // CORE-PERMS-01
+import { agentPathsRoutes } from './routes/agent-paths.js'; // TEAM-FILES-01
 import { taskBoardRoutes } from './routes/task-board.js'; // BOARD-01
 import { terminalRoutes } from './routes/terminal.js';
 import { wallpapersRoutes } from './routes/wallpapers.js';
@@ -517,6 +518,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(instanceRoutes); // MCP-01b: public instance proof for local clients (no secret returned)
   await fastify.register(agentGrantsRoutes); // S1.4: owner view/edit of agent tool grants
   await fastify.register(agentPermissionsRoutes); // CORE-PERMS-01: memory scope + off/ask/allow per agent
+  await fastify.register(agentPathsRoutes); // TEAM-FILES-01: folders per agent, files in use
   await fastify.register(taskBoardRoutes); // BOARD-01: company task board
   await fastify.register(uiFooterRoutes); // SH3: footer choices per person
   await fastify.register(wallpapersRoutes); // Live Wallpapers: installed ones, the running one, its settings

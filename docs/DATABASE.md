@@ -257,6 +257,16 @@ iv TEXT
 created_at DATETIME
 ```
 
+### agent_paths, file_reservations
+Folders an agent may work in, and the files agents are editing now (migration 226). Both stay on this computer.
+```sql
+-- agent_paths: id, user_id, agent_id, path, access ('read' | 'edit'), session_id, card_id, task,
+--   given_by_agent (NULL: the owner gave it), created_at, expires_at
+--   session_id and card_id NULL: it stays until taken away; otherwise it ends with that chat's work or that board card
+-- file_reservations: path_key (primary key: the real path, letter case folded where the disk ignores it), id, path,
+--   user_id, agent_id, session_id, task, taken_at, expires_at (renewed while the work runs; past it the file is free)
+```
+
 ### audit_logs
 Security audit logs
 ```sql

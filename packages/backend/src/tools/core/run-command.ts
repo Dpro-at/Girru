@@ -1,4 +1,9 @@
 import { addedWriteFolder } from './added-folders.js';
+import { denyReason } from './file-sandbox.js';
+import { mindWorksAtHome } from './mind-reach.js';
+import { homeReadRefusal } from '../folder-guard.js';
+import { givenFolder } from '../../services/agent-paths.js';
+import { heldText, othersHoldInside } from '../../services/file-reservations.js';
 /**
  * CP15 (Mohamed, 2026-11-10): agents run commands in the chat's project folder, for every engine
  * (Claude Code, Codex, Gemini, API and local models).
@@ -69,7 +74,39 @@ function insideFolder(value: string, cwd: string): boolean {
   let abs = path.resolve(cwd, value);
   try { abs = realpathSync(abs); } catch { /* not there yet: checked as written */ }
   const rel = path.relative(cwd, abs);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  if (rel === '') return true;
+  // TEAM-FILES-01: a command opens no file the read tool refuses (.env, keys, databases, Girru's data).
+  return !rel.startsWith('..') && !path.isAbsolute(rel) && !denyReason(rel, abs) && !denyReason(path.relative(cwd, path.resolve(cwd, value)));
+}
+
+const closedName = (name: string) => !!name && !!denyReason(name.replace(/^[./]+(?=[^./])/, (x) => x.replace(/^(\.\/)+/, '')));
+/**
+ * TEAM-FILES-01: a search or a diff walks over files nobody named. Parts that come from a closed file are left out
+ * of what the agent gets: whole file sections of a diff, and matching lines of a search ("path:line").
+ */
+export function withoutClosedFiles(words: readonly string[], out: string): string {
+  const sub = words[0] === 'git' ? words.find((w, i) => i > 0 && words[i - 1] !== '-c' && w !== '-c') ?? '' : words[0];
+  let hidden = false;
+  const note = (text: string) => hidden ? `${text}${text.endsWith('\n') || !text ? '' : '\n'}(Some results were left out: they come from files closed to agents, such as keys or .env.)\n` : text;
+  if (['diff', 'show', 'log'].includes(sub) && words[0] === 'git') {
+    let skip = false;
+    return note(out.split('\n').filter((l) => {
+      if (/^diff --(git|cc|combined) /.test(l)) { skip = l.split(/[\s"]+/).slice(2).some((t) => closedName(t.replace(/^[a-z]\//, ''))); if (skip) hidden = true; }
+      else if (skip && (/^commit [0-9a-f]{7,64}\b/.test(l) || /^[0-9a-f]{7,40} /.test(l))) skip = false;
+      return !skip;
+    }).join('\n'));
+  }
+  if (sub === 'grep' || sub === 'rg') {
+    // One named file prints no names, and that name was already checked.
+    const named = words[0] === 'git' || words[0] === 'rg' || words.slice(1).some((w) => /^-[a-zA-Z]*r/.test(w)) || words.slice(1).filter((w) => !w.startsWith('-')).length > 2;
+    if (!named) return out;
+    return note(out.split('\n').filter((l) => {
+      const closed = l.split(':').slice(0, words[0] === 'git' ? 2 : 1).some(closedName);
+      if (closed) hidden = true;
+      return !closed;
+    }).join('\n'));
+  }
+  return out;
 }
 
 /** Splits flags from other words; null when a flag is not listed. '#n' allows -N, -nN, --max-count=N and "-n N". */
@@ -128,6 +165,8 @@ export function allowedCommand(command: string, cwd: string, remotes: (cwd: stri
   if (!sub || !Object.hasOwn(GIT_FLAGS, sub)) return null;
   const rest = checkFlags(gitArgs, GIT_FLAGS[sub]);
   if (!rest) return null;
+  // Drawn graph lines in front of a patch would hide where one file ends (withoutClosedFiles).
+  if (sub === 'log' && gitArgs.includes('--graph') && gitArgs.includes('-p')) return null;
   if (sub === 'stash' ? !(rest.length === 1 && rest[0] === 'list') : sub === 'remote' || sub === 'branch' || sub === 'tag' ? rest.length > 0 : false) return null;
   if (sub === 'grep') { if (!rest.length || !rest.slice(1).every(p => GIT_WORD.test(p) && !p.includes('..') && insideFolder(p, cwd))) return null; }
   else if (!rest.every(w => GIT_WORD.test(w) && !w.includes('..') && !w.includes('//') && insideFolder(w, cwd))) return null;
@@ -262,9 +301,12 @@ async function prepareCommand(params: unknown, context: ToolExecutionContext | u
   if (!plan) return text('Give one command as text (and an optional timeout in milliseconds).', 'invalid_command');
   // CHAT-FOLDER-ASK-01: `folder` runs the command in one of the project's added folders that allow writing.
   if (plan.folder !== undefined) {
-    const added = await addedWriteFolder(context, plan.folder);
-    if (!added || added !== realishFolder(plan.folder)) return text('That folder is not one of this chat’s added folders with write access. Ask with chat_add_folder first.', 'folder_not_added');
-    return {command: plan.command, timeout: plan.timeout, cwd: added};
+    const wanted = realishFolder(plan.folder), added = await addedWriteFolder(context, plan.folder);
+    // TEAM-FILES-01: also a folder given to this agent to edit, and for the main agent any folder in the home folder.
+    const ok = added === wanted || !!await givenFolder(context, plan.folder, 'edit') || (path.isAbsolute(plan.folder) && !!context && await mindWorksAtHome(context) && !homeReadRefusal(plan.folder));
+    const cwd = ok ? projectCwd({...context, workspaceDir: wanted, fileReadRoot: wanted}) : null;
+    if (!cwd) return text('That folder is not one of this chat’s added folders with write access. Ask with chat_add_folder first.', 'folder_not_added');
+    return {command: plan.command, timeout: plan.timeout, cwd};
   }
   const cwd = projectCwd(context);
   if (!cwd) return text('This chat has no project folder, so commands cannot run here. Choose a folder for the chat first.', 'no_project_folder');
@@ -293,7 +335,13 @@ export const runCommandTool: Tool = {
     if (!('command' in plan)) return plan;
     const words = allowedCommand(plan.command, plan.cwd);
     if (!words) return text(`This command needs the owner: call run_command_owner with the same command, and Girru shows it with a Run button.\n${plan.command}`, 'owner_run_required');
-    return reportCommand(plan, await runShell(words, plan.cwd, plan.timeout), context, false);
+    // TEAM-FILES-01: a pull changes files; not while another agent is editing in this folder.
+    if (!readOnlyCommand(plan.command, plan.cwd) && words.includes('pull')) {
+      const held = await othersHoldInside(context!, plan.cwd);
+      if (held) return text(`${heldText(held)} The pull was not run, because it could change that file.`, 'file_held');
+    }
+    const r = await runShell(words, plan.cwd, plan.timeout);
+    return reportCommand(plan, {...r, out: withoutClosedFiles(words, r.out)}, context, false);
   },
 };
 

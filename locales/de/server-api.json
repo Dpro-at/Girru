@@ -307,5 +307,7 @@
   "noCompanyLogo": "Kein Logo",
   "unknownCompanyAction": "Unbekannte Aktion",
   "companyCannotAnswer": "Der Modellanbieter kann gerade nicht antworten",
-  "companyNoPictures": "Dieses Modell kann keine Bilder sehen"
+  "companyNoPictures": "Dieses Modell kann keine Bilder sehen",
+  "agentPathNotFound": "Nicht gefunden.",
+  "agentPathInvalid": "Dieser Ordner konnte dem Agenten nicht gegeben werden."
 }

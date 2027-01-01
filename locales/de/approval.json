@@ -148,5 +148,6 @@
   "actionDeleteAnAgentPermanently": "Agenten endgültig löschen",
   "levelCareful": "Vorsichtig",
   "levelFinal": "Kann nicht rückgängig gemacht werden",
-  "actionChangeWhatMindCanReach": "Zugriffsbereich von Mind auf diesem Computer ändern"
+  "actionChangeWhatMindCanReach": "Zugriffsbereich von Mind auf diesem Computer ändern",
+  "actionGiveAgentsFolders": "Agenten einen Ordner geben"
 }

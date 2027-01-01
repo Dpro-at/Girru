@@ -29,7 +29,7 @@ export interface ChatRunContext {
   /** AVATAR-MAKE-01: pictures (saved with this chat) the agent shows in this reply. */
   images?: (list: readonly { id: string; type: string; name: string }[]) => void;
   failed?: boolean;
-  /** TEAM-LEAD-01: the primary agent leads a team in this reply: it plans and assigns, it does not change files or run commands. */
+  /** TEAM-LEAD-01: the primary agent leads a team in this reply: it plans and assigns; it changes files only with Girru's own tools. */
   coordinatorAgent?: string;
   /** MEM-TRUST-01 Phase 0: where this reply's time goes (measurement only). */
   clock?: TurnClock;
@@ -38,6 +38,7 @@ export interface ChatRunContext {
 }
 const storage = new AsyncLocalStorage<ChatRunContext>();
 export const currentChatRun = () => storage.getStore();
-/** TEAM-LEAD-01: tools a leading agent never gets in its own chat turn (file changes, commands, coding apps). */
-export const COORDINATOR_DROPPED_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'exec', 'execute_code', 'run_command', 'run_command_owner', 'claude_cli', 'gemini_cli', 'ask_coding_app', 'open_in_code', 'desktop_control', 'screen_agent']);
+/** TEAM-LEAD-01: tools a leading agent never gets in its own chat turn: programs that change files past Girru's own file rules
+ * (coding apps, free code, the screen). Since TEAM-FILES-01 it has Girru's own write, edit and commands. */
+export const COORDINATOR_DROPPED_TOOLS: ReadonlySet<string> = new Set(['exec', 'execute_code', 'claude_cli', 'gemini_cli', 'ask_coding_app', 'open_in_code', 'desktop_control', 'screen_agent']);
 export function withChatRun<T>(context: ChatRunContext, execute: () => T): T { return storage.run(context, execute); }
