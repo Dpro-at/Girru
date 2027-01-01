@@ -328,6 +328,9 @@ export const COMPONENT_PROPS = {
   "GifCard": {
     "id": "string",
     "title": "string"
+  },
+  "PlannerPosts": {
+    "ids": "array"
   }
 } as const;
 export type ComponentType = keyof typeof COMPONENT_PROPS;

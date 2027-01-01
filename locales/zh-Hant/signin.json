@@ -50,8 +50,7 @@
   "openHereToCreate": "請在這台電腦上開啟 Girru 來建立帳號。",
   "signInTitle": "登入",
   "continueWithGoogle": "使用 Google 繼續",
-  "createBody": "帳號只留在這台電腦上。你是擁有者：你決定你的代理人可以做什麼。",
-  "orWithEmail": "或使用電子郵件",
+  "createBody": "帳號只留在這台電腦上。你是擁有者：你決定你的代理可以做什麼。",
   "yourName": "你的名字",
   "email": "電子郵件",
   "emailHint": "你用它來登入。不會傳送到任何地方。",
@@ -108,5 +107,15 @@
   "legalChanged": "《使用條款》或《隱私權政策》剛剛更新。請重新閱讀以繼續。",
   "legalUnavailable": "無法檢查《使用條款》和《隱私權政策》。請連上網路後再試一次。",
   "windowSetUp": "設定 Girru",
-  "windowSignIn": "登入 Girru"
+  "windowSignIn": "登入 Girru",
+  "welcomeTitle": "歡迎使用 Girru",
+  "useRecoveryKey": "使用你的復原金鑰",
+  "recoveryKeyHint": "你的工作存放在你自己的伺服器上。金鑰就是你先前儲存的那 13 組、每組 4 個字元。",
+  "back": "返回",
+  "recoverWorkTitle": "用復原金鑰開啟你的工作",
+  "recoverWorkBody": "先為這台電腦建立登入方式，再選擇你的伺服器並輸入金鑰。",
+  "welcomeOneBody": "使用 Google 登入。第一次使用 Girru？登入時就會建立帳號。已經在用 Girru？你的工作會出現在這裡。",
+  "noGoogle": "沒有 Google 帳號？",
+  "createWithEmail": "使用電子郵件建立帳號",
+  "orWithEmail": "或使用電子郵件"
 }

@@ -83,9 +83,9 @@ async function event(cardId: string, ownerId: string, kind: string, detail: stri
 }
 
 export type StartRun = (ownerId: string, boardId: string, cardId: string, agentId: string | null, model: string, runKey: string, options: CardRunOptions) => Promise<'started' | 'busy' | 'failed'>;
-/** One tick: every due, unpaused card schedule starts its Continue. Archived cards wait (nothing runs). */
+/** One tick: every due, unpaused card schedule starts its Continue. Archived cards wait (nothing runs), and so does a task whose chat the owner silenced: it runs once they write there again. */
 export async function runDueCardSchedules(start: StartRun, now: Date = new Date()): Promise<number> {
-  const due = await q.all<Row & { board_id: string; archived: number }>('SELECT s.*, c.board_id, c.archived FROM card_schedules s JOIN board_cards c ON c.id = s.card_id WHERE s.paused = 0 AND s.next_run <= ?', now.toISOString());
+  const due = await q.all<Row & { board_id: string; archived: number }>('SELECT s.*, c.board_id, c.archived FROM card_schedules s JOIN board_cards c ON c.id = s.card_id WHERE s.paused = 0 AND s.next_run <= ? AND NOT EXISTS (SELECT 1 FROM chat_sessions h WHERE h.id = s.report_chat AND h.quiet = 1)', now.toISOString());
   let started = 0;
   for (const r of due) {
     const next = nextRun(r.every, r.at_time, r.weekday, now).toISOString();

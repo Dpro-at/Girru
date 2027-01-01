@@ -4,7 +4,6 @@ import {UiIcon} from './ui-icons';
 import {ContextMenu,useMenu} from './desktop-ui';
 import type {MenuItem} from './desktop-ui';
 import {footerSections} from './footer-prefs';
-import {MOVED_SECTIONS} from './footer-contract.js';
 import type {FooterController,FooterSection} from './footer-prefs';
 import { tr } from './i18n';
 
@@ -17,10 +16,11 @@ export type FooterEntry={available:boolean;current:boolean;run:()=>void;badge?:s
  * sections stay in ⌘K. The Settings gear and the section you are in always show.
  */
 /** FOOTER-FULL-01: where each moved section lives now, shown beside it in ⋯ More. */
-const placeOf=(id:FooterSection)=>id==='runs'||id==='reports'?tr('shell.placeInBoard'):id==='vault'||id==='security'?tr('shell.placeSettingsSecurity'):id==='computers'?tr('shell.placeSettings'):id==='marketing'?tr('shell.placeMyApps'):undefined;
-export function ShellFooter({controller,entries,status,light,extra,moreExtra,settingsCurrent,settingsAlert,onSettings,onCustomize,onCommands}:{controller:FooterController;entries:Record<FooterSection,FooterEntry>;status:ReactNode;
+const placeOf=(id:FooterSection)=>id==='runs'||id==='reports'?tr('shell.placeInBoard'):id==='vault'||id==='security'?tr('shell.placeSettingsSecurity'):id==='computers'?tr('shell.placeSettings'):id==='marketing'||id==='trading'||id==='content-planner'?tr('shell.placeMyApps'):undefined;
+export function ShellFooter({controller,entries,status,light,extra,moreExtra,settingsCurrent,settingsAlert,onSettings,onCustomize,onCommands,onMyApps}:{controller:FooterController;entries:Record<FooterSection,FooterEntry>;status:ReactNode;
  /** FOOTER-FULL-01: the one status light, before the bell. */light?:ReactNode;extra?:ReactNode;
- /** Extra lines at the end of ⋯ More (developer builds). */moreExtra?:MenuItem[];settingsCurrent:boolean;settingsAlert?:string;onSettings:()=>void;onCustomize:()=>void;onCommands?:()=>void}){
+ /** Extra lines at the end of ⋯ More (developer builds). */moreExtra?:MenuItem[];settingsCurrent:boolean;settingsAlert?:string;onSettings:()=>void;onCustomize:()=>void;onCommands?:()=>void;
+ /** Every installed app, also those without a section of their own. */onMyApps?:()=>void}){
  const {prefs,undo,notice}=useSyncExternalStore(controller.subscribe,controller.getSnapshot,controller.getSnapshot);
  const {menu,at,close}=useMenu(),[dragging,setDragging]=useState<FooterSection|null>(null);
  useEffect(()=>{void controller.load();const back=()=>void controller.load();window.addEventListener('focus',back);return()=>window.removeEventListener('focus',back);},[controller]);
@@ -42,11 +42,13 @@ export function ShellFooter({controller,entries,status,light,extra,moreExtra,set
   check();const ro=new ResizeObserver(check);ro.observe(el);window.addEventListener('resize',check);return()=>{ro.disconnect();window.removeEventListener('resize',check);};},[fold,shownKey,prefs.iconsOnly,foldable.length]);
  const folded=new Set(foldable.slice(foldable.length-fold)),visible=shown.filter(id=>!folded.has(id));
  const iconsOnly=prefs.iconsOnly;
- // ⋯ More (board F2/F5): folded sections first, then the sections that moved to their places, then Pin and ⌘K.
+ // ⋯ More (board F2/F5): folded sections first, then every other section that is not in the footer, then My apps, Pin and ⌘K.
  const more=():MenuItem[]=>{
   const fold=[...folded].map((id):MenuItem=>({label:entries[id].badge?tr('shell.labelWaiting',{label:String(footerSections[id].label),badge:String(entries[id].badge)}):footerSections[id].label,icon:footerSections[id].icon,shortcut:keyOf(id),run:entries[id].run}));
-  const moved=(MOVED_SECTIONS as readonly FooterSection[]).filter(id=>id!=='approvals'&&entries[id].available&&!shown.includes(id)).map((id):MenuItem=>({label:footerSections[id].label,icon:footerSections[id].icon,hint:placeOf(id),run:entries[id].run}));
-  return [...fold,...(fold.length&&moved.length?['sep' as const]:[]),...moved,...(fold.length||moved.length?['sep' as const]:[]),
+  // Every section and installed app that is not in the footer now, so nothing the person has is ever out of sight.
+  const rest=prefs.order.filter(id=>entries[id].available&&!shown.includes(id)).map((id):MenuItem=>({label:entries[id].badge?tr('shell.labelWaiting',{label:String(footerSections[id].label),badge:String(entries[id].badge)}):footerSections[id].label,icon:footerSections[id].icon,hint:placeOf(id),shortcut:placeOf(id)?undefined:keyOf(id),run:entries[id].run}));
+  return [...fold,...(fold.length&&rest.length?['sep' as const]:[]),...rest,...(fold.length||rest.length?['sep' as const]:[]),
+   ...(onMyApps?[{label:tr('shell.appStoreMyApps'),icon:'layers' as const,run:onMyApps}]:[]),
    {label:tr('shell.pinToFooter'),icon:'pin',run:()=>setPinAt(true)},
    ...(onCommands?[{label:tr('shell.allSectionsCommands'),icon:'search' as const,shortcut:'⌘K',run:onCommands}]:[]),
    ...(moreExtra?.length?['sep' as const,...moreExtra]:[])];

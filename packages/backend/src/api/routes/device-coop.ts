@@ -39,7 +39,7 @@ export async function deviceCoopRoutes(app:FastifyInstance,options:{pilot?:Compu
   const {homedir}=await import('node:os');const {basename}=await import('node:path');
   const home=homedir();let folder:string;
   // Use the same absolute-path validation and native canonical path as project persistence (also on Windows).
-  try{folder=checkFolder(b.folder.trim().replace(/^~(?=[\/\\]|$)/,()=>home),home);}catch{throw Error('computer_project_folder_invalid');}
+  try{folder=checkFolder(b.folder.trim().replace(/^~(?=[\/\\]|$)/,()=>home),home);}catch(error){throw Error(error instanceof Error&&/does not exist/.test(error.message)?'computer_project_folder_missing':'computer_project_folder_invalid');}
   const u=actorOf(r)!.userId!;
   const same=await q.one<any>('SELECT id,name FROM chat_projects WHERE user_id=? AND folder=?',u,folder);
   if(same)return {id:same.id,name:same.name};

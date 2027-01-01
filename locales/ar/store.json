@@ -260,5 +260,12 @@
   "factNewerVersion": "إصدار أحدث",
   "factUpdated": "آخر تحديث",
   "factLanguages": "اللغات",
-  "factPrice": "السعر"
+  "factPrice": "السعر",
+  "plannerCouldNotBeTurnedOn": "تعذّر تشغيل Content Planner.",
+  "plannerIsUnavailable": "‏Content Planner غير متاح",
+  "readingPlanner": "يُفتح Content Planner…",
+  "getPlanner": "أضف Content Planner",
+  "plannerIsTurnedOff": "‏Content Planner متوقف",
+  "turnOnPlanner": "شغّل Content Planner",
+  "plannerInOneSentence": "خطط منشورات كل حساباتك على هذا الكمبيوتر. أنت توافق على كل منشور وتنشره بنفسك."
 }

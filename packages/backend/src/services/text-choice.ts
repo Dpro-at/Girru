@@ -3,7 +3,8 @@
  * ask_choice buttons. A reply that ends with 2 to 5 numbered options under a question gets the same buttons.
  * Pure: reads only the last lines; the reply text stays as it is.
  */
-const CUE = /[?؟]|\b(?:choose|pick|which|reply with|tell me|decide|your call)\b|(?:اختار|اختر|اكتبلي|كلي|قرار|تختار|منو|شنو)/i;
+// “which” alone is no question (“the summary, which I read before”); a real one ends with a question mark.
+const CUE = /[?؟]|\b(?:choose|pick|reply with|tell me|decide|your call)\b|(?:اختار|اختر|اكتبلي|كلي|قرار|تختار|منو|شنو)/i;
 const plain = (s: string) => s.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
 const label = (s: string) => {
   const t = plain(s);

@@ -147,4 +147,6 @@ export interface ToolExecutionContext {
   meetingHost?: boolean;
   /** AVATAR-MAKE-01: trusted registry flag — this run is the chat's own agent in the owner's own "Make your own…" chat (avatar_design is offered). */
   avatarDesigner?: boolean;
+  /** LIVE-WALLPAPER-STEPS-01: trusted registry flag — this run is the chat's own agent in the owner's chat beside a live wallpaper (wallpaper_step is offered). */
+  wallpaperMaker?: boolean;
 }

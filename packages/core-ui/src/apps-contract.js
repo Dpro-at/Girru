@@ -60,6 +60,7 @@ export function allowedStore(method,path,body){
  if(path===STORE_INSTALL_PATH)return method==='POST'&&plain(body,['id','hash'])&&typeof body.id==='string'&&STORE_ID.test(body.id)&&typeof body.hash==='string'&&STORE_HASH.test(body.hash);
  if(path===STORE_UNINSTALL_PATH)return method==='POST'&&(plain(body,['id'])||(plain(body,['id','confirm'])&&body.confirm===true))&&typeof body.id==='string'&&STORE_ID.test(body.id);
  if(path===STORE_PRIVATE_PATH)return method==='POST'&&plain(body,['folder'])&&typeof body.folder==='string'&&body.folder.trim().length>0&&body.folder.length<=1024&&!body.folder.includes('\0');
+ if(STORE_JOB.test(path)&&method==='DELETE')return body===undefined;/* cancel the GenVR download */
  if(STORE_JOB.test(path)||STORE_MEDIA.test(path)||SETUP_JOB.test(path)||(setupPath(path)&&SETUP_PAGE.test(path)))return method==='GET'&&body===undefined;
  if(setupPath(path)&&SETUP_ADD.test(path))return method==='POST'&&plain(body,['hash','company','offer','startWork'])&&typeof body.hash==='string'&&STORE_HASH.test(body.hash)&&typeof body.company==='string'&&body.company.trim().length>0&&body.company.length<=80&&typeof body.offer==='string'&&body.offer.length<=200&&typeof body.startWork==='boolean';
  if(setupPath(path)&&SETUP_REMOVE.test(path))return method==='POST'&&plain(body,['confirm'])&&body.confirm===true;
@@ -106,6 +107,7 @@ export function storeResponse(path,status,body){
  }
  if(STORE_JOB.test(path)){
   if(status!==200)return {code:'not_found'};
+  if(body?.ok===true&&!('step' in body))return {ok:true};
   if(!body||!['getting','checking','setting-up','adding'].includes(body.step)||typeof body.done!=='boolean')throw Error('protocol');
   const bytes=Number.isSafeInteger(body.total)&&body.total>0&&Number.isSafeInteger(body.received)&&body.received>=0&&body.received<=body.total?{received:body.received,total:body.total}:{};
   return {step:body.step,done:body.done,...bytes,...(body.done?{ok:body.ok===true,message:text(body.message??'',300),restart:body.restart==='auto'?'auto':'manual'}:{})};

@@ -18,9 +18,12 @@ export type StoreSuggestion = { id: string; kind: SuggestKind; name: string; sum
 const clean = (v: unknown, max: number) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const words = (s: string) => s.toLowerCase().split(/[^a-z0-9؀-ۿ]+/).filter(w => w.length > 1);
 
-/** The best Store apps and skills for a need, best first; items only elsewhere (a coding app's own add-ons) are left out. */
+/** Words that say nothing about what an item does; with them any item could match any sentence. */
+const PLAIN = new Set('a an and any are as at be by can do for from get have help i in into is it its me my need needs new of on or our so some that the their them then these this to use used using want when which will with you your agent agents app apps girru skill skills tool tools في من الى إلى على عن مع أو او هذا هذه التي الذي'.split(' '));
+
+/** The best Store apps and skills for a need, best first, without those that fit far less than the best one; items only elsewhere (a coding app's own add-ons) are left out. */
 export function matchStore(items: readonly Pick<StoreEntry, 'id' | 'kind' | 'name' | 'summary' | 'description' | 'icon' | 'state' | 'category'>[], query: string, kind?: SuggestKind): StoreSuggestion[] {
-  const want = [...new Set(words(query))];
+  const all = [...new Set(words(query))], telling = all.filter(w => !PLAIN.has(w)), want = telling.length ? telling : all;
   if (!want.length) return [];
   const scored = items
     .filter(x => (SUGGEST_KINDS as readonly string[]).includes(x.kind) && (!kind || x.kind === kind) && x.state !== 'elsewhere')
@@ -31,7 +34,8 @@ export function matchStore(items: readonly Pick<StoreEntry, 'id' | 'kind' | 'nam
     })
     .filter(s => s.score > 0)
     .sort((a, b) => b.score - a.score || a.x.name.localeCompare(b.x.name));
-  return scored.slice(0, MAX_SUGGESTIONS).map(({ x }) => ({ id: x.id, kind: x.kind as SuggestKind, name: clean(x.name, 60), summary: clean(x.summary, 160), icon: x.icon, state: x.state as StoreSuggestion['state'] }));
+  const enough = (scored[0]?.score ?? 0) / 2;
+  return scored.filter(s => s.score >= enough).slice(0, MAX_SUGGESTIONS).map(({ x }) => ({ id: x.id, kind: x.kind as SuggestKind, name: clean(x.name, 60), summary: clean(x.summary, 160), icon: x.icon, state: x.state as StoreSuggestion['state'] }));
 }
 
 /** "- [store:browser] Browser · app · available — Open and check web pages" (one card per line in the chat). */

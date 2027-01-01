@@ -26,7 +26,7 @@ export async function audited(context:ToolExecutionContext,action:string,resourc
  await repositories.audit.record(context.actor,{event_type:'data.update',event_category:'data_modification',severity:'info',resource_type:'team',resource_id:resource,action,success:true,metadata:{via:'owner_approved_main_agent',agentId:context.agentId,sessionId:context.sessionId}});
 }
 export function managed(name:string,description:string,write:boolean,execute:(p:Record<string,any>,c:ToolExecutionContext,a:Awaited<ReturnType<typeof ownerCommandActor>>)=>Promise<unknown>):Tool{
- const required=name==='team_agent_create'?['draft']:name==='team_agent_update'?['agentId','draft']:write?['action','draft']:['action'];
+ const required=name==='team_agent_create'?['draft']:name==='team_agent_update'?['draft']:write?['action','draft']:['action'];
  return {name,description,requiresApproval:write,input_schema:{type:'object',properties,required,additionalProperties:false},async execute(raw,context){
   try{const p=onlyFields(raw,['action','id','agentId','draft']);const actor=await ownerCommandActor(context,name);return result(await execute(p,context!,actor));}
   catch(error){const code=error&&typeof error==='object'&&'code' in error&&typeof error.code==='string'?error.code:error instanceof Error&&['team_admin_forbidden','invalid_input','invalid_agent','invalid_role','invalid_version','version_conflict','not_found','preview_changed','not_allowed_target','not_allowed_tool','launch_mismatch','owner_page_required'].includes(error.message)?error.message:'team_admin_unavailable';return {content:[{type:'text',text:code}],error:code};}
@@ -68,11 +68,26 @@ export const teamAgentCreate=managed('team_agent_create','Create a permanent age
  if(p.action!==undefined||p.agentId!==undefined||p.id!==undefined)throw Error('invalid_input');
  const agent=await repositories.agents.createConfig(a,await agentDraft(p.draft,true));await audited(c,'team.agent.create',agent.id);return {agent:safeAgent(agent)};
 });
-export const teamAgentUpdate=managed('team_agent_update','Update an existing agent using the UI backend rules. Main agent only, explicit grant and owner approval. agentId plus draft.expectedVersion required. Same safe configuration fields as create; no permissions, keys, primary status, schedules or deletion. Existing personality assignments use team_personality_apply.',true,async(p,c,a)=>{
- if(p.action!==undefined||p.id!==undefined)throw Error('invalid_input');const target=id(p.agentId),before=await repositories.agents.getConfig(a,target);if(!before)throw Error('not_found');
- if(p.draft?.expectedVersion!==before.version)throw Error('version_conflict');
- const draft=await agentDraft(p.draft,false);const agent=await repositories.agents.updateConfig(a,target,draft);
- if(before.name!==agent.name)await agentRenamed(target);await audited(c,'team.agent.update',target);return {agent:safeAgent(agent)};
+/** One agent's saved change; `before` was read and its version checked. */
+async function applyUpdate(c:ToolExecutionContext,a:Awaited<ReturnType<typeof ownerCommandActor>>,target:string,before:any,draft:any){
+ const agent=await repositories.agents.updateConfig(a,target,draft);
+ if(before.name!==agent.name)await agentRenamed(target);await audited(c,'team.agent.update',target);return safeAgent(agent);
+}
+async function readUpdate(a:Awaited<ReturnType<typeof ownerCommandActor>>,raw:unknown,rawDraft:any){
+ const target=id(raw),before=await repositories.agents.getConfig(a,target);if(!before)throw Error('not_found');
+ if(rawDraft?.expectedVersion!==before.version)throw Error('version_conflict');
+ return {target,before,draft:await agentDraft(rawDraft,false)};
+}
+export const teamAgentUpdate=managed('team_agent_update','Update existing agents using the UI backend rules. Main agent only, explicit grant and owner approval. One agent: agentId plus draft with expectedVersion. Several agents: ALWAYS one call with draft {changes:[{agentId, expectedVersion, ...fields}]} (up to 50, no top-level agentId), so the owner answers one request that lists them all. Same safe configuration fields as create; no permissions, keys, primary status, schedules or deletion. Existing personality assignments use team_personality_apply.',true,async(p,c,a)=>{
+ if(p.action!==undefined||p.id!==undefined)throw Error('invalid_input');
+ if(p.draft?.changes===undefined){const u=await readUpdate(a,p.agentId,p.draft);return {agent:await applyUpdate(c,a,u.target,u.before,u.draft)};}
+ const {changes}=onlyFields(p.draft,['changes']);
+ if(p.agentId!==undefined||!Array.isArray(changes)||!changes.length||changes.length>50||new Set(changes.map(x=>x?.agentId)).size!==changes.length)throw Error('invalid_input');
+ // Every change is checked before the first one is saved.
+ const ready=[];for(const raw of changes){const {agentId,...draft}=onlyFields(raw,['agentId','expectedVersion',...configFields]);ready.push(await readUpdate(a,agentId,draft));}
+ const agents=[],failed:string[]=[];
+ for(const u of ready){try{agents.push(await applyUpdate(c,a,u.target,u.before,u.draft));}catch{failed.push(u.target);}}
+ return {agents,...(failed.length?{notChanged:failed}:{})};
 });
 export const teamPersonalityApply=managed('team_personality_apply','Main-only owner-approved personality administration. action create: draft {revision:0,profile}, generates its ID. action save: id plus draft {revision,profile,confirmation}; revision 0 also creates an explicit ID. Preview personality_impact and identify affected agents before saving a linked template. action assign: agentId plus draft {id,revision,expectedVersion,linked}. action tune/mode use existing UI drafts. Revisions/locks enforced. No archive/delete or grants.',true,async(p,c,a)=>{
  const store=new PersonalityLibrary();let changed:unknown,resource=String(p.id??p.agentId);

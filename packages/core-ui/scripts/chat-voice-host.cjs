@@ -9,10 +9,11 @@ const { MAX_SPEECH_BYTES } = require('../src/chat-voice-contract.js');
 function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, blocked = () => false } = {}) {
  const directory = path.resolve(env.DPRO_GENVR_VOICES || path.join(os.homedir(), '.genvr/voices'));
  const worker = path.join(packageRoot, 'scripts/chat-voice-worker.py');
- const python = spawnWorker!==spawn ? (env.DPRO_VOICE_PYTHON||env.GENVR_VOICE_PYTHON) : require('./voice-runtime.cjs').voicePython(env);
+ // Read each time: the owner may set the engine up while Girru is open.
+ const pythonNow = () => spawnWorker!==spawn ? (env.DPRO_VOICE_PYTHON||env.GENVR_VOICE_PYTHON) : require('./voice-runtime.cjs').voicePython(env);
  const cache = path.resolve(env.DPRO_GENVR_VOICE_MODELS || path.join(os.homedir(), '.genvr/voice-models'));
  const jobs = new Map(); let busy = null;
- const configured = () => !!python && path.isAbsolute(python) && existsSync(python) && existsSync(worker) && (existsSync(path.join(directory, 'chatterbox-multilingual-v3.installed.json')) || downloadedNow);
+ const configured = () => { const python = pythonNow(); return !!python && path.isAbsolute(python) && existsSync(python) && existsSync(worker) && (existsSync(path.join(directory, 'chatterbox-multilingual-v3.installed.json')) || downloadedNow); };
  // DOWNLOADS-01: the Natural voice may be kept by App Store › Downloads instead of the voice-models cache.
  let downloadedNow = false; const readDownloaded = async () => { const folders = await require('./apple-voice-models.cjs').downloadedModel('chatterbox-multilingual-v3', env); downloadedNow = !!folders; return folders ?? {}; };
  const voices = async () => {
@@ -52,7 +53,7 @@ function createChatVoice({ packageRoot, env = process.env, spawnWorker = spawn, 
    try {
     temp = await fs.mkdtemp(path.join(os.tmpdir(), 'girru-voice-')); const output = path.join(temp,'reply.wav');
     await new Promise((resolve,reject) => {
-     const child = spawnWorker(python,[worker], {env:{...env,HF_HUB_CACHE:cache,HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',GIRRU_MODEL_FOLDERS:JSON.stringify(folders)},stdio:['pipe','ignore','ignore']}); j.child = child;
+     const child = spawnWorker(pythonNow(),[worker], {env:{...env,HF_HUB_CACHE:cache,HF_HUB_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',GIRRU_MODEL_FOLDERS:JSON.stringify(folders)},stdio:['pipe','ignore','ignore']}); j.child = child;
      const timer = setTimeout(() => { child.kill('SIGKILL'); reject(Error('timeout')); },180000);
      child.once('error', e => {clearTimeout(timer);reject(e);}); child.once('close', code => {clearTimeout(timer);code === 0 ? resolve() : reject(Error('worker'));});
      child.stdin.on('error', () => {});

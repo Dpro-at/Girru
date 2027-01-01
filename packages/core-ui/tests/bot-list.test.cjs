@@ -3,6 +3,8 @@
 require('./load.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { JSDOM } = require('../../backend/node_modules/jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, Event: dom.window.Event, MouseEvent: dom.window.MouseEvent, KeyboardEvent: dom.window.KeyboardEvent, IS_REACT_ACT_ENVIRONMENT: true });
@@ -88,11 +90,13 @@ test('the list draws marks, opens chats, filters and hides with Undo', async t =
   assert.equal(row('Karim').getAttribute('aria-current'), 'true');
 
   // Department filter.
+  assert.equal(container.querySelector('.bot-filter > span').textContent, 'All departments', 'the label has its own box');
   await act(async () => { container.querySelector('.bot-filter').click(); });
   const menuItem = label => [...container.querySelectorAll('.bot-filter-menu button')].find(b => b.textContent.includes(label));
   assert.ok(menuItem('Show hidden agents (1)'));
   await act(async () => { menuItem('Marketing').click(); });
   assert.deepEqual(names(), ['Sara', 'Nora']);
+  assert.equal(container.querySelector('.bot-filter-name > span').textContent, 'Marketing');
   assert.equal(container.querySelector('.bot-group[aria-expanded]'), null, 'no department heading when filtered');
   await act(async () => { container.querySelector('.bot-filter-clear').click(); });
   assert.deepEqual(names(), ['Sara', 'Zed', 'Karim', 'Jonas', 'Nora']);
@@ -127,6 +131,17 @@ test('the list draws marks, opens chats, filters and hides with Undo', async t =
   await settle();
   assert.deepEqual(calls.filter(c => c[0] === 'PUT').at(-1), ['PUT', '/api/chat/agents/prefs', { agentId: 'nora', pinned: true }]);
   assert.deepEqual([...container.querySelectorAll('section[aria-label="Pinned"] .bot-row')].map(r => r.dataset.name).sort(), ['Nora', 'Sara', 'Zed'], 'a pinned agent moves up');
+});
+
+test('the department filter fits a narrow sidebar: its menu wraps long names, its button shortens them', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../src/bot-list.css'), 'utf8');
+  const rule = selector => css.split('\n').find(line => line.startsWith(`${selector} {`)) || '';
+  assert.match(rule('.app-shell .bot-head .dk-popover'), /inline-size:min\(230px, 100%\)/, 'the menu is never wider than the sidebar');
+  const name = rule('.app-shell .bot-filter-menu button > span:not(.bot-dept-tile)');
+  assert.match(name, /overflow-wrap:anywhere/);
+  assert.doesNotMatch(name, /nowrap|ellipsis/, 'a long name takes a second line');
+  assert.match(rule('.app-shell .bot-filter > span, .app-shell .bot-filter-name > span'), /text-overflow:ellipsis/, 'the label ends in "…"');
+  assert.match(rule('.app-shell .bot-filter > svg, .app-shell .bot-filter-name > svg'), /flex:none/, 'the icons stay whole');
 });
 
 test('empty: one sentence and Hire an agent', async t => {
