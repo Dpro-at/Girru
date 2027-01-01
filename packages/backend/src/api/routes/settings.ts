@@ -127,18 +127,9 @@ export async function settingsRoutes(fastify: FastifyInstance) {
             });
           }
 
-          // Test OpenAI API
-          const failure = await runProviderTest('openai', 'https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${apiKey}`,
-            },
-            body: JSON.stringify({
-              model: settings.openai?.model || 'gpt-4',
-              max_tokens: 10,
-              messages: [{ role: 'user', content: 'test' }],
-            }),
+          // Test the key only: listing models needs no model, so a retired saved model cannot fail it.
+          const failure = await runProviderTest('openai', 'https://api.openai.com/v1/models', {
+            headers: { 'Authorization': `Bearer ${apiKey}` },
           });
           if (failure) return reply.status(400).send(failure);
 
