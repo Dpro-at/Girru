@@ -1,3 +1,4 @@
+import {wallpaperPicturesOn} from '../services/wallpaper-switch.js';
 import { logAudit } from '../services/audit-logger.js';
 import { readRegularFile } from '../services/read-regular-file.js';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { PIN } from '../config/genvr-runtime-path.cjs';
 import { genvrRuntime } from '../config/genvr-runtime.js';
 import { closeConnection } from './connection.js';
 import { invalidateMcpTools } from './tools.js';
+import { worldsRoot } from '../services/genvr-world.js';
 import { genvrUpdateLeftOff } from './genvr-kept-grants.js';
 const NAME=GENVR_MCP_NAME;
 const DESCRIPTION=GENVR_MCP_DESCRIPTION;
@@ -31,7 +33,8 @@ export function ensureGenvrMcp(ownerId:string) {
   try{if(createHash('sha256').update((await readRegularFile(entry,16*1024*1024)).data).digest('hex')!==PACKAGE_HASH)return {status:'unavailable',id:null};}catch{return {status:'unavailable',id:null};}
   const launchArgs=genvrLaunch().args;
   const worldDir=path.join(mcpServersBaseDir(),NAME,'worlds');
-  const env={GENVR_WORLD_DIR:worldDir,GENVR_STUDIO_CONNECTION:studioConnectionFile()};
+  // Own pictures come only from the folders of the worlds.
+  const env={GENVR_WORLD_DIR:worldDir,GENVR_STUDIO_CONNECTION:studioConnectionFile(),...(wallpaperPicturesOn()?{GENVR_PICTURE_DIR:worldsRoot()}:{})};
   let row=await getServerRowByName(NAME),upgraded=false;
   const deliberatelyDisabled=!!row&&row.enabled!==1&&!!row.approved_at&&!await genvrUpdateLeftOff(row.id);
   if(!row){const saved=await createServer({name:NAME,description:DESCRIPTION,transport:'stdio',command:process.execPath,args:launchArgs,env},ownerId,{dormantImport:true});row=await getServerRowByName(NAME);if(!row)return {status:'unavailable',id:saved.id};}

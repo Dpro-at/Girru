@@ -11,7 +11,10 @@ Items that contributors built and published in Girru Store.
 <!-- COMMUNITY-ROWS:START -->
 | Item | Kind | What it does | Built by |
 |---|---|---|---|
+| [AgentsChat](https://github.com/Dpro-at/girru-store/tree/main/mcp/agentschat) | MCP | A remote MCP server for multi-agent channels, DMs, shared docs, proposal votes, and OKRs, free with your own local agents (starter trial credits included; optional paid plans and credits billed by AgentsChat). | [@swswordholy-tech](https://github.com/swswordholy-tech) |
 | [AI/ML API](https://github.com/Dpro-at/girru-store/tree/main/mcp/aimlapi) | MCP | A remote MCP server for web search, document parsing, social and SEO data, and AI models, with usage billed pay-as-you-go to your own AI/ML API account. | [@afzalsag](https://github.com/afzalsag) |
+| [Health Vietnam](https://github.com/Dpro-at/girru-store/tree/main/mcp/health-vietnam) | MCP | A free zero-auth remote MCP server with 12 read-only tools for clinical calculators, evidence-based medical guides, quiz methodologies, and Vietnam healthcare directory lookups. | [@pluginmd](https://github.com/pluginmd) |
+| [Magic Hour](https://github.com/Dpro-at/girru-store/tree/main/mcp/magic-hour) | MCP | Create and edit video, images and audio using credits from your Magic Hour account, with free credits and paid plans available. | [@runshouse](https://github.com/runshouse) |
 | [MartLLM](https://github.com/Dpro-at/girru-store/tree/main/mcp/martllm) | MCP | A remote MCP server for making and editing pictures, videos, music and speech with many models, with usage billed pay-as-you-go to your own MartLLM balance. | [@al-global-tech](https://github.com/al-global-tech) |
 <!-- COMMUNITY-ROWS:END -->
 

@@ -1,3 +1,4 @@
+import { markStoreHostStarted } from '../services/store-host-apps.js';
 import { extensionsRoot, installedAppsRoot } from '../config/backend-root.js';
 import { safeConsole } from '../services/safe-error-log.js';
 /**
@@ -199,6 +200,8 @@ export class ExtensionRunner {
     // Store loaded extension
     this.loadedExtensions.set(id, extension);
     this.loadedPaths.set(id, extensionPath);
+    // Its page in the window opens only once this start really loaded the app.
+    if (id === 'content-planner') markStoreHostStarted(id);
     console.log(`[ExtensionRunner] ✅ Extension loaded: ${name} v${version}\n`);
   }
 

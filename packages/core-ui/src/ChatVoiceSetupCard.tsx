@@ -50,7 +50,7 @@ export function ChatVoiceSetupCard({ client, offer }: { client: SessionClient; o
   const name = offer.kind === 'engine' ? engineName(offer.id) : offer.kind === 'dialect' ? (dialect?.name ?? tr('chat.voiceSetupEnginesOwn')) : voice?.name ?? '';
   const inUse = offer.kind === 'engine' ? lib?.engineId === offer.id && !!model?.installed : offer.kind === 'dialect' ? (lib?.dialect ?? '') === dialectId : lib?.selectedVoiceId === offer.id;
   const missing = !!lib && (offer.kind === 'engine' ? !model : offer.kind === 'dialect' ? !!dialectId && !dialect : !voice);
-  const download = offer.kind === 'engine' && offer.change === 'download' && !model?.installed;
+  const download = offer.kind === 'engine' && offer.change === 'download' && !(model?.installed && model.runtimeAvailable);
 
   async function go() {
     setRow({ phase: 'working', pct: null });
@@ -65,7 +65,7 @@ export function ChatVoiceSetupCard({ client, offer }: { client: SessionClient; o
       } else {
         if (download) {
           if (!model?.runtimeAvailable) await wait(await request({ action: 'install_runtime', model: offer.id, confirm: true }));
-          await wait(await request({ action: 'install', model: offer.id, confirm: true }));
+          if (!model?.installed) await wait(await request({ action: 'install', model: offer.id, confirm: true }));
         }
         if (model?.defaultable !== false) await request({ action: 'default_engine', model: offer.id });
         setRow({ phase: 'done', ...(before.engine && before.engine !== offer.id ? { undo: async () => { await request({ action: 'default_engine', model: before.engine }); } } : {}) });

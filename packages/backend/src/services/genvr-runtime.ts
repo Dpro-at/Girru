@@ -11,7 +11,9 @@ import { readRegularFile } from './read-regular-file.js';
 import { trackJob, type AddJob } from './store-install.js';
 
 export const GENVR_ITEM = 'girru:genvr';
-let running: AddJob | null = null;
+let running: AddJob | null = null, stopping: AbortController | null = null;
+/** Cancel while the file still comes; once it is being unpacked it is finished in a moment. */
+export function cancelGenvrInstall(id: string): boolean { if (!running || running.id !== id || running.done || running.step !== 'getting' || !stopping) return false; stopping.abort(); return true; }
 type Options = { repo?: () => Promise<RepoRead>; platform?: RuntimePlatform | null; fetch?: RuntimeFetch; restart?: () => boolean; root?: string; pin?: typeof PIN };
 const archiveFor = (runtime: StoreRuntime | undefined, platform: RuntimePlatform | null) => runtime && platform ? runtime.archives[platform] ?? null : null;
 const compatible = (runtime: StoreRuntime, archive: RuntimeArchive, pin = PIN) => runtime.version === pin.version && archive.sha256 === pin.archiveSha256 && archive.size === pin.size;
@@ -51,10 +53,11 @@ function sweep(root: string, keep: Set<string>) {
     try { const file = path.join(root, name); if (fs.lstatSync(file).isSymbolicLink()) fs.unlinkSync(file); else fs.rmSync(file, { recursive: true, force: true }); } catch { /* a closing host can release its old program files on the next attempt */ }
   }
 }
-async function download(archive: RuntimeArchive, file: string, get: RuntimeFetch, job: AddJob) {
+async function download(archive: RuntimeArchive, file: string, get: RuntimeFetch, job: AddJob, stop: AbortSignal) {
   if (!runtimeUrlAllowed(archive.url)) throw new InstallError('The GenVR download address is not a reviewed release.');
   const out = await fs.promises.open(file, 'wx', 0o600);
   const control = new AbortController(); let timer = setTimeout(() => control.abort(), 60000);
+  const cancel = () => control.abort(); if (stop.aborted) cancel(); else stop.addEventListener('abort', cancel, { once: true });
   const reset = () => { clearTimeout(timer); timer = setTimeout(() => control.abort(), 60000); };
   const hash = createHash('sha256'); let received = 0;
   try {
@@ -68,7 +71,8 @@ async function download(archive: RuntimeArchive, file: string, get: RuntimeFetch
     }
     if (received !== archive.size) throw new InstallError('The GenVR download stopped early. Try again.');
     if (hash.digest('hex') !== archive.sha256) throw new InstallError('The GenVR download did not pass its integrity check.');
-  } finally { clearTimeout(timer); control.abort(); await out.close(); }
+  } catch (error) { if (stop.aborted) throw new InstallError('Cancelled.'); throw error; }
+  finally { clearTimeout(timer); stop.removeEventListener('abort', cancel); control.abort(); await out.close(); }
 }
 
 async function sdkManifest(incoming: string, pin: typeof PIN) {
@@ -95,7 +99,7 @@ async function sdkManifest(incoming: string, pin: typeof PIN) {
 async function install(job: AddJob, archive: RuntimeArchive, options: Options & { root: string; pin: typeof PIN }) {
   const root = path.join(options.root, 'genvr'), id = randomBytes(4).toString('hex');
   const incoming = path.join(root, `.incoming-${id}`), downloadFile = path.join(root, `.download-${id}`), pointer = path.join(root, `.current-${id}`);
-  let safeRoot = false;
+  let safeRoot = false; const stop = stopping = new AbortController();
   try {
     fs.mkdirSync(options.root, { recursive: true, mode: 0o700 });
     if (fs.lstatSync(options.root).isSymbolicLink()) throw new InstallError('The app runtime folder is a link.');
@@ -106,7 +110,7 @@ async function install(job: AddJob, archive: RuntimeArchive, options: Options & 
     sweep(root, new Set(previous ? [previous] : []));
     const free = fs.statfsSync(root);
     if (Number(free.bavail) * Number(free.bsize) < archive.size * 4) throw new InstallError('There is not enough free space to add GenVR.');
-    await download(archive, downloadFile, options.fetch ?? globalThis.fetch as unknown as RuntimeFetch, job);
+    await download(archive, downloadFile, options.fetch ?? globalThis.fetch as unknown as RuntimeFetch, job, stop.signal);
     job.step = 'checking';
     fs.mkdirSync(incoming, { mode: 0o700 }); job.step = 'setting-up';
     await unpackTarGz(downloadFile, incoming, { bytes: 512 * 1024 * 1024, entries: 50000 });
@@ -119,7 +123,7 @@ async function install(job: AddJob, archive: RuntimeArchive, options: Options & 
     try { job.restart = options.restart?.() ? 'auto' : 'manual'; } catch { job.restart = 'manual'; }
     if(job.restart==='manual')job.message='GenVR was added. Restart Girru to open it. Your existing projects are kept.';
   } catch (error) { throw error instanceof InstallError ? error : new InstallError('GenVR could not be added safely. Check available space and try again.'); }
-  finally { if (safeRoot) for (const file of [incoming, downloadFile, pointer]) { try { fs.rmSync(file, { recursive: true, force: true }); } catch { /* temporary software files can be cleaned on the next attempt */ } } }
+  finally { if (stopping === stop) stopping = null; if (safeRoot) for (const file of [incoming, downloadFile, pointer]) { try { fs.rmSync(file, { recursive: true, force: true }); } catch { /* temporary software files can be cleaned on the next attempt */ } } }
 }
 
 /** Remove only the active SDK pointer/files; never world folders, accounts or database tables. */

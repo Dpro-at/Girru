@@ -23,7 +23,7 @@
   "alreadyAdded": "Bereits hinzugefügt",
   "waitingFor": "Warten auf {personName}",
   "code": "Code",
-  "readThisCodeToCall": "Lesen Sie {personName} diesen Code vor oder senden Sie ihn im Chat. Er wechselt alle 90 Sekunden. Wenn die andere Person denselben Code sieht und „Ja“ wählt, sind Sie verbunden.",
+  "readThisCodeToCall": "Lesen Sie {personName} diesen Code vor oder senden Sie ihn im Chat. Er wechselt alle 90 Sekunden. Wenn die andere Person denselben Code sieht und „Code stimmt, hinzufügen“ wählt, sind Sie verbunden.",
   "done2": "Erledigt:",
   "answeredLookUnderPeople": "hat geantwortet. Sehen Sie unter „Personen“ nach.",
   "thePerson": "die Person",
@@ -92,7 +92,7 @@
   "isAdded": "{personName} wurde hinzugefügt.",
   "notAdded": "Nicht hinzugefügt.",
   "canNoLongerFindYou": "{personName} kann Sie nicht mehr finden.",
-  "waitsForTheirOk": "Wartet auf Zustimmung von {name}",
+  "waitsForTheirOk": "{name} hat noch nicht geantwortet",
   "runningOnTheirComputer": "Läuft auf dem Computer von {name}",
   "taskDone": "Fertig",
   "theySaidNo": "{name} hat abgelehnt",
@@ -102,5 +102,7 @@
   "answerReady": "Antwort bereit: prüfen und senden",
   "doneAnswerSent": "Erledigt · Antwort gesendet",
   "youSaidNo": "Sie haben abgelehnt",
-  "didNotFinishTheyWereTold": "Nicht abgeschlossen · die Person wurde informiert"
+  "didNotFinishTheyWereTold": "Nicht abgeschlossen · die Person wurde informiert",
+  "nicknameFree": "Dieser Spitzname ist frei.",
+  "nicknameChecking": "Wird geprüft…"
 }
