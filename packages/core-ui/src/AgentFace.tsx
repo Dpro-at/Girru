@@ -113,8 +113,9 @@ export function AgentFace({ name, agentId, size = 24, live = false, active = fal
   const s = faceSize(size);
   const cls = `dk-avatar agent-face${className ? ` ${className}` : ''}`;
   const ring = active || speaking || working ? true : undefined;
+  const still = face ? <span className={`${cls} agent-face-pic`} data-active={ring} data-crop={face.box ? 'box' : face.crop} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><img src={face.src} alt="" draggable={false} style={face.box ? boxStyle(face.box) : undefined}/></span> : null;
   // AV18: from 32 px up the face moves (blinks, talks with its voice); only the smallest (24) stays still.
-  if (moving) return <span className={`${cls} agent-face-live`} data-active={ring} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><AvatarFace client={client!} agentId={id!} name={name} size={s} view="head" talking="voice" mood={working ? 'thinking' : undefined} gesture={gesture}/></span>;
-  if (face) return <span className={`${cls} agent-face-pic`} data-active={ring} data-crop={face.box ? 'box' : face.crop} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><img src={face.src} alt="" draggable={false} style={face.box ? boxStyle(face.box) : undefined}/></span>;
+  if (still && moving) return <span className={`${cls} agent-face-live`} data-active={ring} title={name} aria-hidden="true" style={{ inlineSize: s, blockSize: s }}><AvatarFace client={client!} agentId={id!} name={name} size={s} view="head" talking="voice" mood={working ? 'thinking' : undefined} gesture={gesture} still={still}/></span>;
+  if (still) return still;
   return <span className={cls} data-active={ring} title={name} aria-hidden="true" style={{ background: tileColour(name), inlineSize: s, blockSize: s, fontSize: Math.round(s * .5) }}>{initial(name)}</span>;
 }

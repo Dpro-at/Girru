@@ -11,6 +11,8 @@ function voicePython(env=process.env){
   return configured;
  }
  if(configured)return undefined;
- try{const p=JSON.parse(fs.readFileSync(file,'utf8')).python;return valid(p)?p:undefined;}catch{return undefined;}
+ try{const p=JSON.parse(fs.readFileSync(file,'utf8')).python;if(valid(p))return p;}catch{/* none kept */}
+ // VOICE-PYTHON-01: else the program Girru set up itself.
+ return require('./voice-python.cjs').applePython(env);
 }
 module.exports={voicePython};

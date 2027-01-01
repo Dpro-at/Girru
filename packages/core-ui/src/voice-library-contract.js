@@ -34,7 +34,7 @@ export function allowedVoiceLibrary(method,path,b){
  case 'prepare_previews':return exact(b,'action,model,confirm')&&b.model==='chatterbox-multilingual-v3'&&b.confirm===true;
  case 'preview_demo':return exact(b,'action,demoId,confirm')&&id(b.demoId)&&b.confirm===true;
  case 'default_engine':return exact(b,'action,model')&&['chatterbox-multilingual-v3','chatterbox-torch','supertonic-3','kitten-nano','piper-voices'].includes(b.model);
- case 'install_runtime':return exact(b,'action,model,confirm')&&['chatterbox-torch','supertonic-3','kitten-nano','piper-voices'].includes(b.model)&&b.confirm===true;
+ case 'install_runtime':return exact(b,'action,model,confirm')&&['chatterbox-multilingual-v3','voice-design-4bit','chatterbox-torch','supertonic-3','kitten-nano','piper-voices'].includes(b.model)&&b.confirm===true;
  case 'install':case 'remove':return exact(b,'action,model,confirm')&&['voice-design-4bit','chatterbox-multilingual-v3','chatterbox-torch','supertonic-3','kitten-nano','piper-voices'].includes(b.model)&&b.confirm===true;
  case 'languages':return exact(b,'action,languages')&&Array.isArray(b.languages)&&b.languages.length>=1&&b.languages.length<=36&&b.languages.every(l=>VOICE_LANGUAGES.includes(l));
  case 'rename':return exact(b,'action,voiceId,name')&&id(b.voiceId)&&text(b.name,80);

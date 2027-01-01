@@ -124,6 +124,28 @@ snapshots, journals, proxy logs or monitoring exports. Record their configuratio
 and deletion behavior before making a production privacy claim. Independent
 epoch retention must not be weakened to match the database backup rotation.
 
+## Operator: deleting one account or removing one computer
+
+`--operator-socket /absolute/path/operator.sock` is optional and off by default.
+It opens a Unix socket inside a directory that only the service user can enter
+(mode 0700). It has no network address and must never be proxied. Only the
+service user and root on the same server can use it, and it has two operations:
+
+```
+curl --unix-socket /var/lib/dpro-account/operator.sock -H 'content-type: application/json' \
+  --data '{"accountId":"…","createdAt":0,"confirmation":"DELETE THIS ACCOUNT"}' http://operator/accounts/delete
+curl --unix-socket /var/lib/dpro-account/operator.sock -H 'content-type: application/json' \
+  --data '{"accountId":"…","deviceId":"…","confirmation":"REMOVE THIS COMPUTER"}' http://operator/devices/remove
+```
+
+The account ID and its exact creation time must both match. The service removes
+the same records as when the owner deletes the account in Girru, and keeps one
+`account.deleted_by_operator` security event. Removing a computer is the same as
+when the owner removes it: its sessions end, and it must sign in again
+(`device.revoked_by_operator`). Work on the person's computers is
+not touched, and they can sign up again. Never edit the database directly: a
+second writer locks the service until a reviewed recovery.
+
 ## Desktop configuration and physical-device acceptance
 
 A successful Google sign-in on one computer does not establish a reachable

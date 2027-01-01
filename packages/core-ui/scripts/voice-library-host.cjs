@@ -4,7 +4,7 @@ const {pathToFileURL}=require('node:url');
 const {randomUUID}=require('node:crypto');
 const {checkComputer,recommend}=require('./voice-fit.cjs');
 /** Owned GenVR voice library, reused without copying the owner's samples or model weights. */
-function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,portableService}={}){
+function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,portableService,installApple=require('./voice-python.cjs').installApple}={}){
  const directory=path.resolve(env.DPRO_GENVR_VOICES||path.join(os.homedir(),'.genvr/voices'));
  const portable=portableService||require('./portable-voice-host.cjs').createPortableVoice({packageRoot,env,blocked});
  const jobs=new Map();let service,pending,generatedSink,mutation=Promise.resolve();
@@ -13,12 +13,22 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
  const updatePrefs=(owner,value)=>{const work=mutation.then(async()=>{const data=await prefs();data[owner]={...data[owner],...value};await fs.mkdir(directory,{recursive:true,mode:0o700});const temp=prefsFile+'.'+randomUUID()+'.tmp';await fs.writeFile(temp,JSON.stringify(data),{mode:0o600,flag:'wx'});await fs.rename(temp,prefsFile);});mutation=work.catch(()=>{});return work;};
  let computerAt=0,computerCache;const computerNow=()=>{if(!computerCache||Date.now()-computerAt>60000){computerAt=Date.now();computerCache=checkComputer().catch(()=>({platform:process.platform,arch:process.arch,appleChip:'',memoryGB:0,graphics:null,freeGB:0}));}return computerCache;};
  const ensure=()=>pending??=(async()=>{const {createLocalVoice}=await import(pathToFileURL(path.join(packageRoot,'scripts/voice-engine/local-voice.mjs')).href);service=createLocalVoice({directory,python:require('./voice-runtime.cjs').voicePython(env),modelCache:path.resolve(env.DPRO_GENVR_VOICE_MODELS||path.join(os.homedir(),'.genvr/voice-models')),downloaded:id=>require('./apple-voice-models.cjs').downloadedModel(id,env),generated:async(a,sessionId,projectId)=>(sessionId||projectId)&&generatedSink?generatedSink(a,sessionId,projectId):({mime:'audio/wav',data:a.data})});return service;})();
+ // VOICE-PYTHON-01: the Apple-chip engines share one program; the voice service starts again with it when it is there.
+ const applePy=require('./voice-python.cjs'),APPLE=['chatterbox-multilingual-v3','voice-design-4bit'],setups=new Map();let settingUp=null;
+ function setUpApple(owner){
+  if(!applePy.appleSupported())throw Object.assign(Error('voice_unavailable'),{code:'voice_unavailable'});
+  if(settingUp||portable.isBusy()||blocked())throw Object.assign(Error('voice_busy'),{code:'voice_busy'});
+  while(setups.size>=30)setups.delete(setups.keys().next().value);
+  const j={id:randomUUID(),owner,status:'running'};setups.set(j.id,j);settingUp=j;
+  void installApple(packageRoot,env,{track:c=>{j.child=c;}}).then(async()=>{const old=service;pending=undefined;await ensure();old?.close();j.status='done';j.result={installed:true};},e=>{j.status='failed';j.errorCode=e?.code==='disk_space'?'disk_space':'voice_failed';}).catch(()=>{j.status='failed';j.errorCode='voice_failed';}).finally(()=>{j.child=null;settingUp=null;});
+  return {id:j.id,status:j.status};
+ }
  async function call(owner,input){
   if(!owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});
   const voice=await ensure();
   if(!input){const [catalog,library,recordings,p,extra,computer,dialects]=await Promise.all([voice.call({action:'models'}),voice.call({action:'voices'}),voice.call({action:'recordings'}),prefs(),portable.models(),computerNow(),require('./voice-dialects.cjs').installedDialects(directory)]);const mine=p[owner]??{},engineId=mine.engineId??'',language=mine.language??'auto';
    const yourLanguages=Array.isArray(mine.languages)&&mine.languages.length?mine.languages:['en',...(language!=='auto'&&language!=='en'?[language]:[])];
-   const fitted=recommend([...catalog.models.map(m=>({...m,compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:catalog.runtimeConfigured,defaultable:m.id==='chatterbox-multilingual-v3',features:m.voiceDesign?['Voice design from a description']:['Text to speech','Voice cloning'],note:'Apple Silicon MLX runtime.'})),...extra],computer,yourLanguages);
+   const fitted=recommend([...catalog.models.map(m=>({...m,compatible:m.platforms.includes(process.platform+'-'+process.arch),runtimeAvailable:catalog.runtimeConfigured,runtimeInstallAvailable:applePy.appleSupported(),defaultable:m.id==='chatterbox-multilingual-v3',features:m.voiceDesign?['Voice design from a description']:['Text to speech','Voice cloning'],note:'Apple Silicon MLX runtime.'})),...extra],computer,yourLanguages);
    const all=[...library.voices,...extra.flatMap(m=>portable.presets(m.id))],forgotten=mine.forgotten??{},names=mine.names??{};
    const copies=(mine.copies??[]).flatMap(c=>{const of=all.find(v=>v.id===c.of);return of?[{...of,id:c.id,name:c.name,sourceId:of.id}]:[];});
    const speakers=mine.speakers??{},voices=[...all,...copies].map(v=>({...v,...(names[v.id]?{name:names[v.id]}:{}),...(speakers[v.sourceId??v.id]?{speaker:speakers[v.sourceId??v.id]}:{})}));
@@ -51,6 +61,9 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
    if(v.authorization==='built-in'){await updatePrefs(owner,{engineId:model,voiceId:v.id});return {voiceId:v.id};}
    await voice.call({...input,voiceId:v.sourceId??v.id,projectId:'girru:'+owner,target:'main'});await updatePrefs(owner,{engineId:model,voiceId:v.id});return {voiceId:v.id};
   }
+  if(input.action==='job'&&setups.has(input.jobId)){const j=setups.get(input.jobId);if(j.owner!==owner)throw Object.assign(Error('forbidden'),{code:'forbidden'});return {id:j.id,status:j.status,result:j.result,errorCode:j.errorCode};}
+  if(input.action==='install_runtime'&&APPLE.includes(input.model))return setUpApple(owner);
+  if(settingUp&&['design','speak','preview','install','remove','install_runtime','prepare_previews','preview_demo'].includes(input.action))throw Object.assign(Error('voice_busy'),{code:'voice_busy'});
   if(input.action==='job'&&portable.has(input.jobId))return portable.job(owner,input.jobId);
   if(input.action==='audio'&&portable.has(input.audioId))return portable.audio(owner,input.audioId);
   if(['install','remove','install_runtime'].includes(input.action)&&portable.owns(input.model))return portable.start(owner,input);
@@ -122,6 +135,6 @@ function createVoiceLibrary({packageRoot,env=process.env,blocked=()=>false,porta
    if(args?.action==='audio'&&studioJobs.has(args.audioId))return portable.audio(STUDIO,args.audioId);
    return svc.call(args);}};
  }
- return {call,chatCall,/** The owner whose voice names and choices GenVR shows (set when the owner opens GenVR). */setStudioOwner(id){studioOwner=typeof id==='string'?id:'';},shared(generated){generatedSink=generated;return ensure().then(svc=>studioVoice(svc,generated));},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){portable.close();service?.close();jobs.clear();}};
+ return {call,chatCall,/** The owner whose voice names and choices GenVR shows (set when the owner opens GenVR). */setStudioOwner(id){studioOwner=typeof id==='string'?id:'';},shared(generated){generatedSink=generated;return ensure().then(svc=>studioVoice({...svc,call:args=>service.call(args)},generated));},async isBusy(){if(!service)return false;return portable.isBusy()||(await service.call({action:'models'})).busy===true;},close(){settingUp?.child?.kill('SIGTERM');portable.close();service?.close();jobs.clear();}};
 }
 module.exports={createVoiceLibrary};

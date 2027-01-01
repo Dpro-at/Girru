@@ -106,6 +106,18 @@
   "stillCannotStart": "Der Start ist weiterhin nicht möglich. Beheben Sie die angezeigte Ursache und versuchen Sie es erneut.",
   "worksOnItsOwn": "Dieser Computer arbeitet eigenständig.",
   "linkIsOptional": "Verknüpfen Sie ihn nur dann mit Ihrem Konto, wenn Sie weitere Computer und Personen über ihre ID hinzufügen möchten.",
-  "linkThisComputer": "Mit Ihrem Konto verknüpfen…",
-  "notNow": "Nicht jetzt"
+  "linkThisComputer": "Mit Google fortfahren",
+  "notNow": "Nicht jetzt",
+  "waiting": "wartet",
+  "takesLonger": "Das dauert länger als sonst. Girru versucht es automatisch weiter.",
+  "notReadyYet": "Ihre Computer sind noch nicht bereit",
+  "notReadyText": "Sie sind angemeldet, aber die Verbindung zwischen Ihren Computern ist nicht gestartet. Girru versucht es automatisch weiter.",
+  "couldNotConnect": "Girru konnte Ihr Konto nicht erreichen",
+  "couldNotConnectText": "Prüfen Sie Ihre Internetverbindung. Girru versucht es automatisch weiter.",
+  "youAreSignedOut": "Sie sind abgemeldet",
+  "signedOutText": "Melden Sie sich wieder an, um Ihre Computer und Personen zu sehen. Ihre ID bleibt gleich.",
+  "signInAgain": "Mit Google anmelden",
+  "chooseWorkspace": "Arbeitsbereich wählen",
+  "chooseWorkspaceText": "Ihr Konto wurde wiederhergestellt. Wählen Sie den Arbeitsbereich dieses Computers, dann sind Ihre Computer wieder da.",
+  "settingsAccount": "Einstellungen › Konto"
 }

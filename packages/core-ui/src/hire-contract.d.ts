@@ -34,6 +34,7 @@ export const permissionCategories: readonly ['browser','network','message','dele
 export const permissionModes: readonly ['off','ask','allow'];
 export const riskyCategories: readonly ['money','install','delete'];
 export function permissionsAgentId(path: string): string | null;
+export function alwaysAllowedPath(path: string): { agentId: string; tool: string } | null;
 export function validPermissionsBody(x: unknown): boolean;
 
 export function validSpecialties(rows:unknown,count:number):boolean;

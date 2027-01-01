@@ -2,7 +2,7 @@
 // Girru's own player: it blinks and its mouth follows the agent's voice (lip-sync.ts). One picture is shown as it is and breathes; a 3D model
 // shows its card picture here (GenVRAvatar draws the moving one); no avatar shows the agent's letter. Large faces show the owner's
 // choice of view (head, half or full, AV14); small faces show half a square kit or the head of a full-body kit.
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { SessionClient } from './session';
 import { Avatar } from './desktop-ui';
 import { UiIcon } from './ui-icons';
@@ -154,7 +154,8 @@ const FRONT = ['brows', 'front_hair'] as const;
  * thinking, surprised, shy, sad …): its layer shows when the set has it, and its talking version
  * (`<id>_talk`) while the mouth moves (AV11).
  */
-export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, gesture, view, motion, working, paused, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view?: AvatarView;
+export function AvatarFace({ client, agentId, name, size, talking = 'voice', mood, gesture, view, motion, working, paused, still, className }: { client: SessionClient | null; agentId: string; name: string; size: number; talking?: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view?: AvatarView;
+  /** Shown while the moving face loads or when it cannot be read; without it, the letter. */ still?: ReactNode;
   /** AVATAR-2D-MOTION-01: a move picked by hand (its id) for a 2D motion avatar; the agent's work state; a still frame. */ motion?: string | null; working?: boolean; paused?: boolean; className?: string }) {
   const avatar = useAvatar(client, agentId);
   const v = avatar?.version;
@@ -166,7 +167,8 @@ export function AvatarFace({ client, agentId, name, size, talking = 'voice', moo
   const spec = v?.kind === 'layers' ? v.info?.motion : undefined;
   if (spec && size >= MOTION_MIN_SIZE && canPlayMotion(spec, avatar?.images)) return <MotionPlayer spec={spec} images={avatar?.images} agentId={agentId} size={size} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'head')} talking={talking} mood={mood} gesture={gesture} motion={motion} working={working} paused={paused} className={className} />;
   if (v?.kind === 'layers' && Object.keys(avatar?.images ?? {}).length) return <LayerPlayer images={avatar!.images} agentId={agentId} size={size} talking={talking} mood={mood} gesture={gesture} view={view ?? (size >= 120 ? avatar!.view ?? 'half' : 'small')} views={v.info?.views ?? undefined} className={className} />;
-  return <Avatar name={name} agentId={agentId} size={size} />;
+  // Never the agent's own small face here: that one is drawn with this component, so it would hold itself without end.
+  return <>{still ?? <Avatar name={name} person size={size} />}</>;
 }
 
 export function LayerPlayer({ images, agentId, size, talking, mood, gesture, view, views, className }: { images: Record<string, string>; agentId: string; size: number; talking: 'voice' | 'preview' | 'quiet'; mood?: string; gesture?: string; view: AvatarView | 'small'; views?: Partial<Record<AvatarView, Box>>; className?: string }) {

@@ -98,5 +98,6 @@
   "packInvalid": "This is not a Girru settings file.",
   "packPreviewChanged": "The file changed. Choose it again.",
   "packImportIncomplete": "Not everything was added. Try the same file again; nothing is added twice.",
-  "packCouldNotBeConfirmed": "It could not be confirmed. You can try again."
+  "packCouldNotBeConfirmed": "It could not be confirmed. You can try again.",
+  "openContentPlanner": "Open Content Planner"
 }

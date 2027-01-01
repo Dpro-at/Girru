@@ -98,5 +98,6 @@
   "packInvalid": "Das ist keine Girru-Einstellungsdatei.",
   "packPreviewChanged": "Datei geändert. Wählen Sie sie erneut aus.",
   "packImportIncomplete": "Nicht alles wurde hinzugefügt. Versuchen Sie es erneut mit derselben Datei. Nichts wird doppelt hinzugefügt.",
-  "packCouldNotBeConfirmed": "Bestätigung fehlgeschlagen. Sie können es erneut versuchen."
+  "packCouldNotBeConfirmed": "Bestätigung fehlgeschlagen. Sie können es erneut versuchen.",
+  "openContentPlanner": "Content Planner öffnen"
 }

@@ -117,6 +117,13 @@ test('tools on demand: the memory verbs and tool_load in full, the rest as a sho
   assert.match(ok.content.at(-1).text, /Ignored arguments web_fetch does not take: page/);
 });
 
+test('tools on demand: a short name finds the one tool of a connected server, never a guess between two', async () => {
+  const mcp = (name) => ({ name, description: 'Places a picture', input_schema: { type: 'object', properties: {} } });
+  const names = async (...more) => { const t = new OD.OnDemandTools([...ALL, ...more.map(mcp)], 'medium'); return [t, await t.execute('tool_load', { names: ['place_picture'] }, async () => {})]; };
+  const [t, one] = await names('mcp__genvr-local__place_picture'); assert.deepEqual(one.data.loaded, ['mcp__genvr-local__place_picture']);
+  let ran = false; await t.execute('place_picture', {}, async () => { ran = true; }); assert.equal(ran, false, 'the short name itself is never run');
+  assert.equal((await names('mcp__a__place_picture', 'mcp__b__place_picture'))[1].error, 'unknown_tool'); assert.equal((await names('mcp__a__replace_picture'))[1].error, 'unknown_tool');
+});
 test('tools on demand, small model: simpler verbs, no admin tools in the index, few loaded at a time', async () => {
   const t = new OD.OnDemandTools(ALL, 'small');
   const save = t.definitions().find((d) => d.name === 'memory_save');
@@ -309,4 +316,20 @@ test('a tight system share keeps every tool in the index by name before it drops
   assert.equal(indexNames(tight).length, indexNames(t.index()).length, 'still every tool by name when the core text is cut');
   assert.match(out, /- Also: .*extra_tool_39/);
   assert.equal(indexNames(out).length, indexNames(t.index()).length, 'no tool vanished from the index');
+});
+
+test('a small model retains individual tool names when a compact index is shortened again', async () => {
+  const { fitSystem } = await import('../src/services/local-turn.ts');
+  const { indexNames } = await import('./helpers/p2b.mjs');
+  const extra = Array.from({ length: 65 }, (_, i) => `extra_tool_${i}`);
+  const names = ['read', ...extra, 'board_suggest_card'];
+  const index = new OD.OnDemandTools(names.map(n => tool(n, 'Read a long description of a tool')), 'small').index();
+  assert.match(index, /- Also: /);
+  for (const text of [index, fitSystem('Rules', index, 'UI '.repeat(2000), 1200)]) {
+    assert.deepEqual(indexNames(text).sort(), [...names].sort());
+  }
+  const short = fitSystem('Rules', index, '', 400);
+  assert.ok(estimateTokens(short) <= 400);
+  assert.ok(indexNames(short).includes('extra_tool_0'));
+  assert.ok(indexNames(short).every(n => names.includes(n)));
 });
