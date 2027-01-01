@@ -98,5 +98,6 @@
   "packInvalid": "هذا ليس ملف إعدادات Girru.",
   "packPreviewChanged": "تغيّر الملف. اختره مرة أخرى.",
   "packImportIncomplete": "لم يُضف كل شيء. جرّب الملف نفسه مرة أخرى؛ لن يُضاف أي شيء مرتين.",
-  "packCouldNotBeConfirmed": "تعذّر التأكد. يمكنك المحاولة مرة أخرى."
+  "packCouldNotBeConfirmed": "تعذّر التأكد. يمكنك المحاولة مرة أخرى.",
+  "openContentPlanner": "افتح Content Planner"
 }

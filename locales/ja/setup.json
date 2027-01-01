@@ -55,7 +55,7 @@
   "install": "インストール",
   "hideModels": "モデルを隠す",
   "chooseModel": "モデルを選択",
-  "transferNote": "{computer} の「Computers」で転送を承認してください。次に、このデバイスで「Computers」を開き、「Apply all」を選択してください。",
+  "transferNote": "{computer} の「Computers」で転送を承認してください。そちらで Girru を開いたままにしておくと、設定が自動的に届きます。",
   "continue": "続行",
   "ollamaOptional": "ローカルモデル · 任意",
   "checkNow": "今すぐ確認",

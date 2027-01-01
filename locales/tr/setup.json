@@ -55,7 +55,7 @@
   "install": "Yükle",
   "hideModels": "Modelleri gizle",
   "chooseModel": "Model seç",
-  "transferNote": "{computer} üzerinde Bilgisayarlar bölümünden aktarımı onayla. Sonra bu cihazda Bilgisayarlar'ı aç ve Tümünü uygula'yı seç.",
+  "transferNote": "{computer} üzerinde Bilgisayarlar bölümünden aktarımı onayla. Girru'yu orada açık tut; kurulumun kendiliğinden gelir.",
   "continue": "Devam et",
   "ollamaOptional": "Yerel model · İsteğe bağlı",
   "checkNow": "Şimdi denetle",

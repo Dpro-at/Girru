@@ -218,6 +218,9 @@
   "openFolder": "Ordner öffnen",
   "openGirru": "Girru öffnen",
   "newChat": "Neuer Chat",
+  "pauseWallpaper": "Hintergrund anhalten",
+  "continueWallpaper": "Hintergrund fortsetzen",
+  "changeWallpaper": "Hintergrund ändern …",
   "tools": "Werkzeuge",
   "agents": "Agenten",
   "library": "Bibliothek",
@@ -231,5 +234,7 @@
   "myWork": "Meine Arbeit",
   "ownersCompany": "Unternehmen von {name}",
   "pictureOfWhatYouSee": "Bild des sichtbaren Bereichs",
-  "pickPartHint": "Zum Aufnehmen dieses Bereichs klicken · Esc zum Abbrechen"
+  "pickPartHint": "Zum Aufnehmen dieses Bereichs klicken · Esc zum Abbrechen",
+  "choosePicturesOrFilms": "Bilder oder Filme wählen",
+  "picturesAndFilms": "Bilder und Filme"
 }

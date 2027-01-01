@@ -23,3 +23,12 @@ test('a new password shows its strength and whether the two match; Make one for 
  for(const p of made){assert.match(p,/^([A-Za-z2-9]{4}-){5}[A-Za-z2-9]{4}$/);assert.doesNotMatch(p,/[O0Il1]/);assert.equal(G.passwordStrength(p),'strong');}
  const h=html(G.SetPassword,{onSet:()=>{}});assert.match(h,/Make one for me/);assert.match(h,/aria-label="Copy"/);assert.match(h,/aria-label="Show"/);
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../src/PasswordGate.tsx'),'utf8');assert.match(src,/crypto\.getRandomValues/,'made on this computer');const en=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'../../../locales/en/girru-password.json'),'utf8'));assert.equal(en.match,'They match');assert.equal(en.strengthStrong,'Strong');});
+test('Computers page: one row says which password step keeps the computers apart, and nothing for one computer',()=>{
+ const d=(id,proven,label=id)=>({id,label,status:'approved',proven}),st=(needed,devices,more={})=>({connected:true,password:{set:needed!=='set',needed},view:{deviceId:'me',deviceStatus:'approved',devices},...more});
+ assert.equal(G.passwordStep(null),null);assert.equal(G.passwordStep(st('set',[d('me',true)])),null,'one computer alone needs nothing');
+ assert.equal(G.passwordStep(st('set',[d('me',true),d('b',false)])),'choose');assert.equal(G.passwordStep(st('set',[d('me',false),d('b',true)])),'choose-elsewhere');
+ assert.equal(G.passwordStep(st('unlock',[d('me',false),d('b',true)])),'enter');assert.equal(G.passwordStep(st(null,[d('me',true),d('b',false)])),'waits');
+ assert.equal(G.passwordStep(st(null,[d('me',true),d('b',true)])),null);assert.equal(G.passwordStep(st(null,[d('me',true),d('b',undefined)])),null,'an older service says nothing about it');
+ assert.equal(G.passwordStep(st('unlock',[d('me',false),d('b',true)],{connected:false})),null);
+ const row=s=>html(G.PasswordRow,{status:s});assert.match(row(st('unlock',[d('me',false),d('b',true)])),/Enter password…/);
+ const waits=row(st(null,[d('me',true),d('b',false,'Studio Mac')]));assert.match(waits,/Studio Mac is not connected yet/);assert.doesNotMatch(waits,/<button/);});

@@ -1,4 +1,4 @@
-const route=/^\/api\/store\/apps\/(call-center|trading|browser)\/(status|activation)$/;
+const route=/^\/api\/store\/apps\/(call-center|trading|browser|content-planner)\/(status|activation)$/;
 export const hostAppRoute=path=>typeof path==='string'?route.exec(path):null;
 export function allowedHostApp(method,path,body){const r=hostAppRoute(path);return !!r&&(r[2]==='status'?method==='GET'&&body===undefined:method==='POST'&&!!body&&Object.getPrototypeOf(body)===Object.prototype&&Object.keys(body).length===1&&Object.hasOwn(body,'enabled')&&typeof body.enabled==='boolean');}
 export function hostAppResponse(path,status,body){const r=hostAppRoute(path);if(!r)throw Error('protocol');if(status!==200)return {code:['app_not_ready','invalid_app_activation'].includes(body?.code)?body.code:'app_unavailable'};

@@ -60,15 +60,6 @@ Your shell next to your agents.
 <td><a href="https://girru.dev/apps/terminal/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/terminal/media/screenshot-workspace-v1.png" alt="Actual Girru Terminal screenshot: a real local shell running a small example Node.js task list in a separate demonstration workspace." width="420"></a></td>
 </tr></table>
 
-## [Security](https://girru.dev/apps/waf-security/)
-
-Watch the security of the servers and sites you own — scans, findings and a server overview.
-
-<table><tr><th>Cover</th><th>Application screenshot</th></tr><tr>
-<td><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/cover-v1.jpg" alt="Girru mascots inspecting a purple shield and monitoring panel." width="420"></a></td>
-<td><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/screenshot-workspace-v1.png" alt="Security interface screenshot: the original published application UI connected to a separate real Girru backend, showing Add server in an empty demo workspace. No targets were added and no scans were run." width="420"></a></td>
-</tr></table>
-
 ## Agent avatars
 
 Give each agent a face that blinks, talks with its voice, shows expressions and uses hand gestures. Pick one of our avatars in Settings › Avatar, use your own file, or (planned) send a photo and Girru makes a realistic avatar of you. Use it to talk with your agents face to face, to present video explainers, or as a personal assistant.

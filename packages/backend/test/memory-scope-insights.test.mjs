@@ -197,6 +197,8 @@ test('2. explorer filters (source, agent, importance, date, drawer kind) and the
   const saved = await T.memorySaveTool.execute({ content: 'Writer drafts posts on Mondays', type: 'fact', importance: 3, drawer: PD }, writer);
   assert.ok(saved.data?.memoryId, saved.content[0].text);
   assert.equal(db.prepare('SELECT source_agent_id FROM memories WHERE id = ?').get(saved.data.memoryId).source_agent_id, 'ms-writer');
+  // Keep the writer inside the yearly filter but outside the January-only filter.
+  db.prepare("UPDATE memories SET created_at = '2026-06-15T12:00:00.000Z' WHERE id = ?").run(saved.data.memoryId);
   const office = await remember({ content: 'The office opens at nine.', importance: 9 });
   assert.equal(db.prepare('SELECT source_agent_id FROM memories WHERE id = ?').get(office.id).source_agent_id, null, 'the owner saved it');
   db.prepare("UPDATE memories SET created_at = '2026-01-05T10:00:00.000Z' WHERE id = ?").run(office.id);
@@ -226,6 +228,7 @@ test('2. explorer filters (source, agent, importance, date, drawer kind) and the
   const body = await ok('GET', path);
   const once = pages.memoryPagesResponse(path, 200, body);
   assert.deepEqual(pages.memoryPagesResponse(path, 200, once), once);
+  assert.deepEqual(ids(once), [saved.data.memoryId]);
   assert.equal(once.items[0].usedIn, 0);
   assert.equal(once.items[0].source, 'agent');
   assert.equal(once.facets.source.agent, 1);

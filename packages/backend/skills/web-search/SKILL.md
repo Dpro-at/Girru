@@ -4,7 +4,7 @@ description: "Search the web and retrieve information from websites"
 metadata:
   agent-player:
     emoji: "🔍"
-    version: "1.0.0"
+    version: "1.1.0"
     author: "Dpro"
     category: "research"
     tags: ["search", "web", "research", "google"]
@@ -16,17 +16,6 @@ metadata:
       - "search for"
       - "look up"
     settings:
-      - key: search_engine
-        type: select
-        label: "Search Engine"
-        default: duckduckgo
-        options:
-          - value: duckduckgo
-            label: "DuckDuckGo"
-          - value: google
-            label: "Google"
-          - value: bing
-            label: "Bing"
       - key: max_results
         type: number
         label: "Max Results"
@@ -56,17 +45,15 @@ Find information about GraphQL
 Look up Python documentation
 ```
 
-## Search Engines
+## Search Engine
 
 | Engine | Privacy | API Key |
 |--------|---------|---------|
 | DuckDuckGo | High | Not required |
-| Google | Low | Required |
-| Bing | Medium | Required |
 
 ## API
 
-### DuckDuckGo (Default)
+### DuckDuckGo
 
 ```bash
 # Instant answers
@@ -74,12 +61,6 @@ curl -s "https://api.duckduckgo.com/?q=query&format=json"
 
 # HTML search
 curl -s "https://html.duckduckgo.com/html/?q=query"
-```
-
-### Google Custom Search
-
-```bash
-curl -s "https://www.googleapis.com/customsearch/v1?key=KEY&cx=CX&q=query"
 ```
 
 ## Output Format
@@ -139,10 +120,9 @@ combine them to build your own.
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `search_engine` | select | duckduckgo | Search engine |
 | `max_results` | number | 5 | Results to return |
 | `safe_search` | boolean | true | Filter explicit content |
 
 ## Privacy
 
-DuckDuckGo is the default for privacy. No search queries are logged or stored.
+The skill uses DuckDuckGo for privacy. No search queries are logged or stored.
