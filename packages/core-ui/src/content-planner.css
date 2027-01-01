@@ -8,6 +8,8 @@
 .cplan-workspace :is(h2,h3,p){margin:0}
 .cplan-workspace a{color:var(--accent)}
 .cplan-workspace p{line-height:1.5;color:var(--text-2)}
+/* Older Girru versions cut the second line of a menu item off. */
+.dk-menu .dk-menu-hint{white-space:normal;text-align:start}
 .cplan-gap{flex:1}
 .cplan-fallback{inline-size:220px;border-inline-end:1px solid var(--border)}
 .cplan-logo{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:24%;background:#fff;color:#33383f}

@@ -5453,7 +5453,7 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 /* FOOTER-FULL-01: ⋯ More shows how many sections folded into it; menus can carry a quiet second line. */
 .footer-more-count { font-size:10.5px; color:var(--muted); margin-inline-start:2px; }
 .dk-menu .dk-menu-two { display:flex; flex-direction:column; align-items:flex-start; min-inline-size:0; line-height:1.2; padding-block:3px; }
-.dk-menu .dk-menu-hint { font-size:11px; color:var(--muted); }
+.dk-menu .dk-menu-hint { font-size:11px; color:var(--muted); white-space:normal; text-align:start; }
 .dk-menu button:has(.dk-menu-two) { min-block-size:36px; }
 .dk-menu button:hover .dk-menu-hint, .dk-menu button:focus-visible .dk-menu-hint { color:inherit; opacity:.8; }
 /* FOOTER-FULL-01 (board F3): the one status light and its Status panel above it. */
