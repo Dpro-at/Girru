@@ -125,3 +125,19 @@ test('ONLINE-SCHEDULES-01: one computer runs the schedules; after a sleep it loo
   assert.equal(a.ws.runsSchedules(), true);
   assert.equal(a.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'schedule_runner'").get().n, 0);
 });
+
+test('ONLINE-SCHEDULES-01: a change made while the first round runs still passes the team step', async () => {
+  const clock = { t: 30_000_000 }, vault = new Map(), batches = [];
+  const a = setup('team', join(dir, 'srv6'), clock, vault);
+  let after = 0;
+  const root = F.localFolder(join(dir, 'srv6'));
+  a.ws.deps.team = async () => ({ onBatch: async (b) => { assert.equal(after, 0); batches.push(...b.changes.map(c => c.t + ':' + c.k[0])); }, after: async () => { after++; } });
+  // Written while the folder is being read, after this round's own changes went out.
+  let wrote = false;
+  a.ws.deps.open = async () => ({ ...(await root), list: async (p) => { if (!wrote) { wrote = true; a.db.prepare("INSERT INTO notes VALUES ('late', 'x')").run(); } return (await root).list(p); }, put: async (n, d) => (await root).put(n, d), get: async (n) => (await root).get(n), close: async () => {} });
+  await a.ws.turnOn('place-6'); a.ws.stop();
+  await a.ws.roundNow();
+  assert.equal(a.ws.view().waiting, 0);
+  assert.deepEqual(batches.sort(), ['notes:late', 'schedule_runner:1']);
+  assert.equal(after, 1);
+});

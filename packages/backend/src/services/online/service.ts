@@ -158,13 +158,14 @@ export class OnlineWorkspace {
         this.key ??= await this.deps.readKey(c.keyCredentialId);
         folder = await this.deps.open(c.placeId);
         const team = this.deps.team ? await this.deps.team(this.deps.db(), folder, this.key, c.computerId).catch(() => null) : null;
-        await exchangeOnce(this.deps.db(), folder, this.key, team ? (b) => team.onBatch(b) : undefined);
-        await team?.after().catch(() => undefined);
+        const hook = team ? (b: import('./changes.js').Batch) => team.onBatch(b) : undefined;
+        await exchangeOnce(this.deps.db(), folder, this.key, hook);
         // ONLINE-SCHEDULES-01: nobody was chosen yet (and the other computers' changes are in): the computer the work began on.
         if (this.config() && !this.runner() && !this.joined(c)) {
           this.nameRunner(c.computerId);
-          await sendWaiting(this.deps.db(), folder, this.key);
+          await sendWaiting(this.deps.db(), folder, this.key, hook);
         }
+        await team?.after().catch(() => undefined);
         this.retryAt = 0;
         // KEEP-ONLINE: every few hours, note what was taken, refresh the weekly full copy and remove change files nobody needs. Never a problem to show.
         if (this.deps.now() - this.lastTidy >= TIDY_EVERY_MS) {
