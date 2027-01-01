@@ -24,6 +24,7 @@
  * approvals). `tool_load` itself only describes tools the agent already has.
  */
 
+import { DEFAULT_AGENT_TOOLS } from './grants.js';
 import type { ToolResult } from './types.js';
 import { checkToolArgs } from './validate-args.js';
 import { groupOf, shortLine, simpleDef, type ToolDef } from './tool-doors.js';
@@ -39,7 +40,7 @@ export const MEMORY_VERB_TOOLS = ['memory_search', 'memory_save', 'memory_edit',
  * owner's plain words in that place ("Legal can leave"). Behind tool_load a model often answers in words
  * instead of calling them, so when granted they are always sent in full, after the memory verbs.
  */
-export const PLACE_TOOLS = ['meeting_attendance'] as const;
+export const PLACE_TOOLS = ['meeting_attendance', 'wallpaper_step', 'wallpaper_places', 'wallpaper_picture_make', 'wallpaper_pictures'] as const;
 /** M44 live finding: asking the owner with buttons is always at hand (without tool_load), so a question is never left in text. */
 export const ASK_TOOLS = ['ask_choice', 'store_suggest'] as const;
 /** CHAT-TIDY-01 live finding (2026-12-13): behind tool_load the agent skipped its plan, so the step card never showed; the plan tool is always at hand too. */
@@ -55,6 +56,11 @@ const LIMITS: Record<ModelTier, { loaded: number; perLoad: number; line: number 
   medium: { loaded: 8, perLoad: 6, line: 80 },
   large: { loaded: 24, perLoad: 10, line: 90 },
 };
+
+/** Above this many tools a small model's index describes only the everyday ones. */
+const SMALL_DESCRIBED = 60;
+/** Offered in every chat without a grant: a name alone does not tell a small model that this shows the owner a card. */
+const CHAT_DESCRIBED = ['board_suggest_card'];
 
 export function tierOf(windowTokens: number): ModelTier {
   return windowTokens <= 16_384 ? 'small' : windowTokens <= 65_536 ? 'medium' : 'large';
@@ -119,7 +125,10 @@ export class OnDemandTools {
     if (this.allInFull) return '';
     const rest = this.listed();
     if (!rest.length) return '';
-    const lines = rest.map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
+    // The main agent has many more tools than its everyday ones: a small model reads those by name only, so the index stays short.
+    const named = this.tier === 'small' && rest.length > SMALL_DESCRIBED ? rest.filter((n) => !DEFAULT_AGENT_TOOLS.includes(n) && !CHAT_DESCRIBED.includes(n)) : [];
+    const lines = rest.filter((n) => !named.includes(n)).map((n) => `- ${n}: ${shortLine(this.byName.get(n)!.description, this.limits.line)}`);
+    if (named.length) lines.push(`- Also: ${named.join(', ')}`);
     return `## Tool index\nYour memory tools are ready to use. Other tools are listed by name; call ${TOOL_LOAD} with their names to get their full form, then call them.\n${lines.join('\n')}`;
   }
 
@@ -134,6 +143,13 @@ export class OnDemandTools {
     }
     while (this.loadedNames.length > this.limits.loaded) this.loadedNames.shift();
     return added;
+  }
+
+  /** A guide often names a tool of a connected server without its server: "x" is `mcp__server__x`, when only one offered tool ends so. */
+  private whole(name: string): string {
+    if (this.byName.has(name)) return name;
+    const found = this.order.filter((n) => n.startsWith('mcp__') && n.endsWith(`__${name}`));
+    return found.length === 1 ? found[0]! : name;
   }
 
   /** Similar names, for a call to a tool the agent does not have. */
@@ -155,7 +171,7 @@ export class OnDemandTools {
     if (name === TOOL_LOAD) {
       const checked = checkToolArgs(this.loadDef().input_schema, rawArgs);
       if (!checked.ok) return text(`Error: ${checked.error}. Send names (a list of tool names) or group.`, 'invalid_arguments');
-      const asked = [...((checked.args.names as string[] | undefined) ?? [])];
+      const asked = ((checked.args.names as string[] | undefined) ?? []).map((n) => this.whole(n));
       if (typeof checked.args.group === 'string') asked.push(...this.order.filter((n) => groupOf(n) === checked.args.group && !this.always().includes(n)).slice(0, this.limits.perLoad));
       const unknown = asked.filter((n) => !this.byName.has(n));
       const added = this.load(asked.filter((n) => this.byName.has(n)).slice(0, this.limits.perLoad));

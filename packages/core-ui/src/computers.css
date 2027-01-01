@@ -190,7 +190,8 @@
 .cp-bring-files li { display: flex; gap: 8px; align-items: center; }
 .cp-plus { color: #8FD6B0; font-weight: 600; }
 .cp-minus { color: #F29BC0; font-weight: 600; }
-.cp-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: #2A2310; color: #F0C27A; line-height: 1.5; }
+.cp-warn { margin: 0; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #E0A030 16%, var(--surface)); line-height: 1.5; }
+.cp-warn, .computer-task-text small.cp-warn { color: var(--text); }
 /* CP3b: only this computer — a quiet card under its own work. */
 .computers-alone { display: flex; gap: 12px; align-items: flex-start; margin-top: 18px; padding: 14px 16px; border-radius: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--muted); }
 .shell[data-theme="dark"] .computers-alone { background: #14171C; box-shadow: inset 0 0 0 1px #2A2F38; }
@@ -240,7 +241,7 @@
 .people-you-head button,.people-you-row button{display:inline-flex;align-items:center;gap:4px}
 .people-you-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .people-you-row>small:first-child{inline-size:70px;color:var(--muted)}
-.people-you-row input{height:28px;border-radius:7px;border:1px solid var(--accent);background:var(--surface);color:var(--text);padding:0 9px;font:inherit;min-width:160px}
+.people-you-row input{flex:0 1 220px;inline-size:220px;height:28px;border-radius:7px;border:1px solid var(--accent);background:var(--surface);color:var(--text);padding:0 9px;font:inherit;min-width:160px}
 .people-id{font:500 14px/1.3 ui-monospace,Menlo,Consolas,monospace;background:var(--surface);border-radius:7px;padding:5px 10px}
 .people-find{display:flex;gap:8px}
 .people-find input{flex:1;min-width:0;height:30px;border-radius:7px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 10px;font:inherit}

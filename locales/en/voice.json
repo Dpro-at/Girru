@@ -213,6 +213,8 @@
   "toastEngineRemoved": "{name} forgotten",
   "installEngineWords": "Girru downloads {size} once from its pinned source. After that it works without the internet, and it is used straight away.",
   "installEngineWordsWithRuntime": "Girru downloads {size} once from its pinned source, plus the small program that runs it. After that it works without the internet, and it is used straight away.",
+  "finishSetup": "Finish setup",
+  "finishSetupWords": "The voice is here. Girru now downloads the small program that runs it. After that it works without the internet, and it is used straight away.",
   "toastEngineReadyInUse": "{name} is ready and in use",
   "toastEngineReady": "{name} is ready",
   "toastSaved": "{name} saved",

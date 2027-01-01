@@ -260,5 +260,12 @@
   "factNewerVersion": "Newer version",
   "factUpdated": "Updated",
   "factLanguages": "Languages",
-  "factPrice": "Price"
+  "factPrice": "Price",
+  "plannerCouldNotBeTurnedOn": "Content Planner could not be turned on.",
+  "plannerIsUnavailable": "Content Planner is unavailable",
+  "readingPlanner": "Opening Content Planner…",
+  "getPlanner": "Add Content Planner",
+  "plannerIsTurnedOff": "Content Planner is turned off",
+  "turnOnPlanner": "Turn on Content Planner",
+  "plannerInOneSentence": "Plan posts for all your accounts on this computer. You approve each one and post it yourself."
 }

@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const React = require('../node_modules/react');
 const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
 const { Markdown, MarkdownActionsContext, commandOf, terminalLine } = require('../src/markdown.tsx');
-const { replyFiles, FileChips, MomentsContext } = require('../src/ChatMoments.tsx');
+const { replyFiles, madeFiles, MadeFiles } = require('../src/ChatMoments.tsx');
+const { FileRefsContext, ReplyPathsContext, fileOf } = require('../src/FileRef.tsx');
 const { outlineOf, markParts } = require('../src/ProjectPanes.tsx');
 const { exitOf } = require('../src/ChatView.tsx');
 const md = (text, ctx = {}) => renderToStaticMarkup(React.createElement(MarkdownActionsContext.Provider, { value: ctx }, React.createElement(Markdown, { text })));
@@ -51,10 +52,27 @@ test('file chips: changed beats read; private drafts and waiting calls are left 
   const files = replyFiles(parts);
   assert.deepEqual(files.map(f => [f.path, f.status]), [['README.md', 'changed'], ['report.html', 'written'], ['docs/invoice.pdf', 'read']]);
   assert.equal(files[1].detail, '18 KB'); assert.equal(files[2].mark, 'Total');
-  const html = renderToStaticMarkup(React.createElement(MomentsContext.Provider, { value: { onOpenFile: () => {} } }, React.createElement(FileChips, { files })));
-  assert.match(html, /data-tile="md".*MD.*README\.md.*Changed/s);
-  assert.match(html, /data-tile="html".*HTML.*report\.html.*Written · 18 KB/s);
-  assert.match(html, /data-tile="pdf".*PDF.*invoice\.pdf.*Read/s);
+  // CHAT-FILES-02: only what it newly made stands under the answer, and only when the answer does not name it.
+  assert.deepEqual(madeFiles(files, 'Done.').map(f => f.path), ['report.html']);
+  assert.deepEqual(madeFiles(files, 'The page is in report.html.'), []);
+  const html = renderToStaticMarkup(React.createElement(FileRefsContext.Provider, { value: { open: () => {} } }, React.createElement(MadeFiles, { files: madeFiles(files, '') })));
+  assert.match(html, /<button[^>]*class="file-ref"[^>]*title="report\.html".*data-kind="html".*report\.html/s);
+  assert.doesNotMatch(html, /README|Written|KB/);
+  const code = ['a.ts', 'b.ts', 'notes.md'].map(path => ({ path, status: 'written', fresh: true }));
+  assert.deepEqual(madeFiles(code, '').map(f => f.path), ['notes.md'], 'many new code files are a change');
+  assert.deepEqual(madeFiles(code.slice(0, 1), '').map(f => f.path), ['a.ts'], 'one asked-for file is named');
+  assert.deepEqual(madeFiles(replyFiles([{ kind: 'tools', step: 1, calls: [call('read', { path: 'x.md' }, 'x'), call('write', { path: 'x.md', content: 'y' }, 'Wrote x.md in the project folder (1 bytes).')] }]), ''), [], 'a rewritten file is not new');
+});
+
+test('a file name in the text is a small reference in the sentence; product names and other code stay text', () => {
+  const draw = (text, paths = []) => renderToStaticMarkup(React.createElement(FileRefsContext.Provider, { value: { open: () => {} } }, React.createElement(ReplyPathsContext.Provider, { value: paths }, React.createElement(Markdown, { text }))));
+  assert.match(draw('I wrote README.md for you.', ['docs/README.md']), /I wrote <button[^>]*title="docs\/README\.md".*README\.md<\/span><\/button> for you\./s);
+  assert.match(draw('See `src/app.ts`.'), /class="file-ref"[^>]*title="src\/app\.ts"/);
+  assert.match(draw('[the plan](docs/plan.md)'), /title="docs\/plan\.md".*the plan/s);
+  assert.doesNotMatch(draw('Use Node.js, `next.js` and `npm test`. README.md'), /file-ref/);
+  assert.doesNotMatch(draw('`../secret.md` `/etc/x.md`'), /file-ref/);
+  assert.equal(fileOf('README.md', ['a/README.md', 'b/README.md'], true), null, 'two files with this name: no guess');
+  assert.doesNotMatch(renderToStaticMarkup(React.createElement(Markdown, { text: '`a.md`' })), /file-ref/, 'no folder: plain code');
 });
 
 test('viewer: the outline skips code, the quoted text is marked, a command shows its end', () => {

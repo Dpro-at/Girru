@@ -6,6 +6,7 @@ Start with the guide for your task. The current desktop uses Electron and the Re
 
 - [Installation](INSTALLATION.md), [setup](SETUP.md), [deployment](DEPLOYMENT.md), [upgrading](UPGRADING.md).
 - [Personality reference](AGENT_PERSONALITY.md), [skills reference](SKILLS.md), [team delegation](TEAM_DELEGATION.md).
+- [Live wallpapers](LIVE_WALLPAPERS.md) (preview, Mac only).
 - [API](API.md), [database](DATABASE.md), [release checklist](RELEASE_CHECKLIST.md).
 
 Existing references contain historical material. For a changed API or setting, verify the owning source and tests before relying on an example; contribution guides below identify those sources.
