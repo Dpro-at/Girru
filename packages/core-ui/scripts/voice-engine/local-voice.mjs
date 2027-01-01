@@ -188,7 +188,8 @@ export function createLocalVoice({
         children.add(child);
         let stdout = '',
           stderr = '';
-        const timer = setTimeout(() => child.kill('SIGTERM'), 600000);
+        // A model is up to 3.2 GB: a slow connection needs longer than speaking does.
+        const timer = setTimeout(() => child.kill('SIGTERM'), request.action === 'install' ? 1800000 : 600000);
         child.stdout.on('data', (part) => {
           stdout = (stdout + part).slice(-65536);
         });

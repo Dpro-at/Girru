@@ -68,18 +68,17 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/FEATURES.md#-agents-and-teams"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/network-cover.jpg" alt="Computers and friends" width="260"></a><br><sub><b>Computers &amp; friends</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/agent-connect/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/agent-connect/media/cover-v1.jpg" alt="Agent Connect" width="260"></a><br><sub><b>Agent Connect</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/browser/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/browser/media/cover-v1.jpg" alt="Browser" width="260"></a><br><sub><b>Browser</b></sub></td>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/FEATURES.md#-agents-and-teams"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/network-dark.webp"><img src="docs/images/readme/apps/network-light.webp" alt="Computers and friends" width="260"></picture></a><br><sub><b>Computers &amp; friends</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/agent-connect/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/agent-connect-dark.webp"><img src="docs/images/readme/apps/agent-connect-light.webp" alt="Agent Connect" width="260"></picture></a><br><sub><b>Agent Connect</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/browser/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/browser-dark.webp"><img src="docs/images/readme/apps/browser-light.webp" alt="Browser" width="260"></picture></a><br><sub><b>Browser</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/code/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/code/media/cover-v1.jpg" alt="Code" width="260"></a><br><sub><b>Code</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/genvr/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/genvr/media/cover.jpg" alt="GenVR" width="260"></a><br><sub><b>GenVR</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/seo/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/seo/media/cover-v1.jpg" alt="Marketing" width="260"></a><br><sub><b>Marketing</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/code/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/code-dark.webp"><img src="docs/images/readme/apps/code-light.webp" alt="Code" width="260"></picture></a><br><sub><b>Code</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/genvr/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/genvr-dark.webp"><img src="docs/images/readme/apps/genvr-light.webp" alt="GenVR" width="260"></picture></a><br><sub><b>GenVR</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/seo/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/marketing-dark.webp"><img src="docs/images/readme/apps/marketing-light.webp" alt="Marketing" width="260"></picture></a><br><sub><b>Marketing</b></sub></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/terminal/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/terminal/media/cover-v1.jpg" alt="Terminal" width="260"></a><br><sub><b>Terminal</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/waf-security/"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/apps/waf-security/media/cover-v1.jpg" alt="Security" width="260"></a><br><sub><b>Security</b></sub></td>
+    <td align="center" width="33%"><a href="https://girru.dev/apps/terminal/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/terminal-dark.webp"><img src="docs/images/readme/apps/terminal-light.webp" alt="Terminal" width="260"></picture></a><br><sub><b>Terminal</b></sub></td>
     <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/SCREENSHOTS.md#agent-avatars"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/avatar-styles.jpg" alt="Avatars" width="260"></a><br><sub><b>Avatars</b></sub></td>
   </tr>
 </table>
@@ -96,9 +95,9 @@ A **Setup** gives you a team with assigned roles, skills, apps and recurring tas
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="https://github.com/Dpro-at/girru-store/tree/main/setups/clinic"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/setups/clinic/media/cover-v1.jpg" width="260" alt="Clinic reception desk and appointment calendar"></a><br><b>Clinic</b><br><sub>3 agents · Front-desk drafts</sub></td>
-    <td align="center" width="33%"><a href="https://github.com/Dpro-at/girru-store/tree/main/setups/marketing-agency"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/setups/marketing-agency/media/cover-v1.jpg" width="260" alt="Marketing Agency Setup"></a><br><b>Marketing Agency</b><br><sub>4 agents · Content planning</sub></td>
-    <td align="center" width="33%"><a href="https://github.com/Dpro-at/girru-store/tree/main/setups/tech-support"><img src="https://raw.githubusercontent.com/Dpro-at/girru-store/main/setups/tech-support/media/cover-v1.jpg" width="260" alt="Tech Support Setup"></a><br><b>Tech Support</b><br><sub>3 agents · Customer support</sub></td>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/girru-store/tree/main/setups/clinic"><img src="docs/images/readme/setups/clinic.webp" width="260" alt="Clinic reception desk and appointment calendar"></a><br><b>Clinic</b><br><sub>3 agents · Front-desk drafts</sub></td>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/girru-store/tree/main/setups/marketing-agency"><img src="docs/images/readme/setups/marketing-agency.webp" width="260" alt="Marketing Agency Setup"></a><br><b>Marketing Agency</b><br><sub>4 agents · Content planning</sub></td>
+    <td align="center" width="33%"><a href="https://github.com/Dpro-at/girru-store/tree/main/setups/tech-support"><img src="docs/images/readme/setups/tech-support.webp" width="260" alt="Tech Support Setup"></a><br><b>Tech Support</b><br><sub>3 agents · Customer support</sub></td>
   </tr>
 </table>
 
@@ -378,6 +377,16 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/abdelhadi703" title="abdelhadi703"><img src="https://avatars.githubusercontent.com/u/207746824?v=4&s=80" width="40" height="40" alt="abdelhadi703"></a>
 <a href="https://github.com/ds1s1s1" title="ds1s1s1"><img src="https://avatars.githubusercontent.com/u/345260045?v=4&s=80" width="40" height="40" alt="ds1s1s1"></a>
 <a href="https://github.com/iam-kyuubi" title="iam-kyuubi"><img src="https://avatars.githubusercontent.com/u/109635764?v=4&s=80" width="40" height="40" alt="iam-kyuubi"></a>
+<a href="https://github.com/al-global-tech" title="al-global-tech"><img src="https://avatars.githubusercontent.com/u/155616440?v=4&s=80" width="40" height="40" alt="al-global-tech"></a>
+<a href="https://github.com/runshouse" title="runshouse"><img src="https://avatars.githubusercontent.com/u/23641679?v=4&s=80" width="40" height="40" alt="runshouse"></a>
+<a href="https://github.com/mo0skoza" title="mo0skoza"><img src="https://avatars.githubusercontent.com/u/158818931?v=4&s=80" width="40" height="40" alt="mo0skoza"></a>
+<a href="https://github.com/saaranshgarg1" title="saaranshgarg1"><img src="https://avatars.githubusercontent.com/u/68538240?v=4&s=80" width="40" height="40" alt="saaranshgarg1"></a>
+<a href="https://github.com/rogervokma-stack" title="rogervokma-stack"><img src="https://avatars.githubusercontent.com/u/275432938?v=4&s=80" width="40" height="40" alt="rogervokma-stack"></a>
+<a href="https://github.com/hmphu" title="hmphu"><img src="https://avatars.githubusercontent.com/u/2835749?v=4&s=80" width="40" height="40" alt="hmphu"></a>
+<a href="https://github.com/angting-ai" title="angting-ai"><img src="https://avatars.githubusercontent.com/u/364003922?v=4&s=80" width="40" height="40" alt="angting-ai"></a>
+<a href="https://github.com/Rum-eysa" title="Rum-eysa"><img src="https://avatars.githubusercontent.com/u/122815309?v=4&s=80" width="40" height="40" alt="Rum-eysa"></a>
+<a href="https://github.com/SAVecdev" title="SAVecdev"><img src="https://avatars.githubusercontent.com/u/174074913?v=4&s=80" width="40" height="40" alt="SAVecdev"></a>
+<a href="https://github.com/swswordholy-tech" title="swswordholy-tech"><img src="https://avatars.githubusercontent.com/u/271720128?v=4&s=80" width="40" height="40" alt="swswordholy-tech"></a>
 </p>
 <!-- contributors:end -->
 

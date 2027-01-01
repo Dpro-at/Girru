@@ -222,6 +222,9 @@
   "openFolder": "فتح المجلد",
   "openGirru": "فتح Girru",
   "newChat": "محادثة جديدة",
+  "pauseWallpaper": "إيقاف الخلفية مؤقتًا",
+  "continueWallpaper": "متابعة الخلفية",
+  "changeWallpaper": "تغيير الخلفية…",
   "tools": "الأدوات",
   "agents": "الوكلاء",
   "library": "المكتبة",
@@ -235,5 +238,7 @@
   "myWork": "أعمالي",
   "ownersCompany": "شركة {name}",
   "pictureOfWhatYouSee": "صورة لما تراه",
-  "pickPartHint": "انقر لالتقاط هذا الجزء · Esc للإلغاء"
+  "pickPartHint": "انقر لالتقاط هذا الجزء · Esc للإلغاء",
+  "choosePicturesOrFilms": "اختر صوراً أو أفلاماً",
+  "picturesAndFilms": "الصور والأفلام"
 }

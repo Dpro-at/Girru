@@ -114,7 +114,7 @@ export function cardSuggestion(params: Record<string, unknown>): CardSuggestion 
 const listOf = { type: 'array', items: { type: 'string' } };
 
 /** The owner and conversation when this call is the owner's own chat turn in "Auto"; otherwise null (suggest only). */
-async function autoOwnerTurn(context: ToolExecutionContext | undefined): Promise<{ ownerId: string; conversationId: string } | null> {
+export async function autoOwnerTurn(context: ToolExecutionContext | undefined): Promise<{ ownerId: string; conversationId: string } | null> {
   const run = currentChatRun();
   if (!context || !run?.conversationId || run.conversationId !== context.sessionId) return null;
   // Imported here: the registry imports the tool list, which holds this tool.

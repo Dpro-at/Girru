@@ -2,6 +2,7 @@ import { InlineCommand, useCommandState } from './InlineCommand';
 import { UiIcon } from './ui-icons';
 import type { CommandRun } from './InlineCommand';
 import { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { CodeOrFile, FILE_WORD, FileRef, Words, fileOf } from './FileRef';
 import type { ReactNode } from 'react';
 import { SpecView, parseSpec } from './spec';
 import { tr, trn } from './i18n';
@@ -123,15 +124,15 @@ export const CODE_FOLD_LINES = 14;
 /** A ```spec block drawn as a rich view; one that does not parse stays visible as code. */
 function SpecBlock({ text }: { text: string }) {
   // CHAT-TIDY-01: the chat lends the parts what only it can do, like playing an audio file from its folder.
-  const { renderAudio, renderGif } = useContext(MarkdownActionsContext);
-  return parseSpec(text) ? <SpecView text={text} host={renderAudio || renderGif ? { renderAudio, renderGif } : undefined}/> : <CodeBlock lang="spec" text={text}/>;
+  const { renderAudio, renderGif, renderPosts } = useContext(MarkdownActionsContext);
+  return parseSpec(text) ? <SpecView text={text} host={renderAudio || renderGif || renderPosts ? { renderAudio, renderGif, renderPosts } : undefined}/> : <CodeBlock lang="spec" text={text}/>;
 }
 
 /**
  * CHAT-CONTENT-01: what a reply's code can do in this place (the chat gives it; elsewhere nothing extra shows):
  * open a named file beside the chat or in Code, and run a terminal command (the owner's own Terminal).
  */
-export type MarkdownActions = { openFile?: (path: string) => void; openInCode?: (path: string) => void; runCommand?: (command: string) => void; commandRun?: (command: string, start?: boolean) => CommandRun | null; folderName?: string; renderAudio?: (file: string, title: string) => ReactNode; renderGif?: (id: string, title: string) => ReactNode };
+export type MarkdownActions = { openFile?: (path: string) => void; openInCode?: (path: string) => void; runCommand?: (command: string) => void; commandRun?: (command: string, start?: boolean) => CommandRun | null; folderName?: string; renderAudio?: (file: string, title: string) => ReactNode; renderGif?: (id: string, title: string) => ReactNode; renderPosts?: (ids: readonly string[]) => ReactNode };
 export const MarkdownActionsContext = createContext<MarkdownActions>({});
 const LANG_NAMES: Record<string, string> = { ts: 'TypeScript', tsx: 'TypeScript', typescript: 'TypeScript', js: 'JavaScript', jsx: 'JavaScript', mjs: 'JavaScript', cjs: 'JavaScript', javascript: 'JavaScript', py: 'Python', python: 'Python', rb: 'Ruby', go: 'Go', rs: 'Rust', rust: 'Rust', java: 'Java', php: 'PHP', css: 'CSS', scss: 'SCSS', html: 'HTML', json: 'JSON', yaml: 'YAML', yml: 'YAML', toml: 'TOML', sql: 'SQL', md: 'Markdown', markdown: 'Markdown', swift: 'Swift', kt: 'Kotlin', c: 'C', cpp: 'C++', cs: 'C#', xml: 'XML', diff: 'Diff' };
 export const langName = (lang: string) => LANG_NAMES[lang.toLowerCase()] ?? (lang || 'code');
@@ -255,6 +256,9 @@ const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(__[^_\n]+__)|(\[[^\]\n]+\]\([^)\s
 
 const WORD = /[\p{L}\p{N}]/u;
 
+/** Plain text stays a string; only text with a file name in it is looked at again (CHAT-FILES-02). */
+const words = (text: string, key: string): ReactNode => (FILE_WORD.test(text) ? <Words key={key} text={text}/> : text);
+
 /** Inline markup to React nodes; plain strings stay strings (escaped by React). */
 export function inline(text: string, keyPrefix = 'i'): ReactNode[] {
   const out: ReactNode[] = [];
@@ -263,8 +267,8 @@ export function inline(text: string, keyPrefix = 'i'): ReactNode[] {
   let before = '';
   while (rest) {
     const m = INLINE.exec(rest);
-    if (!m) { out.push(rest); break; }
-    if (m.index > 0) out.push(rest.slice(0, m.index));
+    if (!m) { out.push(words(rest, `${keyPrefix}-w${n++}`)); break; }
+    if (m.index > 0) out.push(words(rest.slice(0, m.index), `${keyPrefix}-w${n++}`));
     const tok = m[0];
     // Underscores inside a word (snake_case, qwen3.5:9b-q4_K_M) are text, not emphasis.
     if ((m[3] || m[6]) && (WORD.test(m.index > 0 ? rest[m.index - 1] : before) || WORD.test(rest[m.index + tok.length] ?? ''))) {
@@ -274,12 +278,12 @@ export function inline(text: string, keyPrefix = 'i'): ReactNode[] {
       continue;
     }
     const key = `${keyPrefix}-${n++}`;
-    if (m[1]) out.push(<code key={key} className="md-inline">{tok.slice(1, -1)}</code>);
+    if (m[1]) out.push(<CodeOrFile key={key} text={tok.slice(1, -1)}/>);
     else if (m[2] || m[3]) out.push(<strong key={key}>{inline(tok.slice(2, -2), key)}</strong>);
     else if (m[4]) {
       const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok)!;
       const href = safeHref(lm[2]);
-      out.push(href ? <a key={key} href={href} target="_blank" rel="noopener noreferrer">{lm[1]}</a> : tok);
+      out.push(href ? <a key={key} href={href} target="_blank" rel="noopener noreferrer">{lm[1]}</a> : fileOf(lm[2], [], true) ? <FileRef key={key} path={lm[2].replace(/^\.\//, '').replace(/:\d+(?::\d+)?$/, '')} name={lm[1].replace(/`/g, '')}/> : tok);
     } else out.push(<em key={key}>{inline(tok.slice(1, -1), key)}</em>);
     before = tok[tok.length - 1];
     rest = rest.slice(m.index + tok.length);

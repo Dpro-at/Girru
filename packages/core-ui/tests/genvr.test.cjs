@@ -16,6 +16,7 @@ test('GV1: GenVR opens on its places and never opens the Studio by itself',()=>{
  const html=renderToStaticMarkup(React.createElement(GenVRPage,{client:{},active:false}));assert.match(html,/Loading your work/);assert.doesNotMatch(html,/<iframe/);assert.doesNotMatch(html,/Save &amp; close Studio|Local MCP ready/);
  const H=require('../src/GenVRHome.tsx');
  const side=renderToStaticMarkup(React.createElement(H.GenVRSidebar,{place:'spaces',onPlace(){},counts:{spaces:1,published:0}}));for(const t of ['My work','On GenVR','Market','Motion lab'])assert.match(side,new RegExp(t));
+ const kinds=['film','series','game','live','wallpaper'],rows=renderToStaticMarkup(React.createElement(H.GenVRSidebar,{place:'spaces',onPlace(){},counts:{spaces:1,published:0},filter:'film',kinds,onKind(){}}));for(const t of ['Films','Series','Games','Live','Live Wallpapers'])assert.match(rows,new RegExp(t));assert.equal(rows.match(/aria-current="page"/g).length,1);assert.doesNotMatch(rows,/disabled=""|Coming soon/);assert.match(rows,/genvr-kind-row" aria-current="page"[^]*?Films/);
  const inner=renderToStaticMarkup(React.createElement(H.GenVRSidebar,{place:'spaces',onPlace(){},counts:{spaces:1,published:0},inside:{id:'a',title:'Lake garden',style:'voxel'},section:'basic'}));for(const t of ['Basic info','Pictures','How it is played','Game','Blocks','Avatars','Collaborators','Access and publishing','Where it is available'])assert.match(inner,new RegExp(t));
  const place=renderToStaticMarkup(React.createElement(H.SpaceInside,{space:{id:'a',title:'Lake garden',style:'voxel',sizeTier:'medium'},section:'basic',onOpen(){},onRename:async()=>{}}));assert.match(place,/Open in Studio/);assert.match(place,/Medium · 1 km × 1 km · up to 50 players/);assert.match(place,/Voxel/);
 });
@@ -179,10 +180,18 @@ test('GENVR-START-PAGE-01: one page for all work, one New menu, and every choice
  const React=require('../node_modules/react'),{renderToStaticMarkup}=require('../node_modules/react-dom/server'),W=require('../src/GenVRWork.tsx'),{FILM_LOOKS}=require('../src/genvr-looks.ts');
  const show=(C,props)=>renderToStaticMarkup(React.createElement(C,props)),none={active:true,onInside(){},onOpen(){},onNew(){},onFile(){},onRename:async()=>{}};
  const now=new Date().toISOString(),works=[{id:'a',title:'Lake garden',kind:'game',style:'realistic',updatedAt:now},{id:'b',title:'Rima',kind:'film',film:{look:'clay',seconds:54,episodes:0}},{id:'c',title:'Nora',kind:'series',film:{look:null,seconds:null,episodes:3}},{id:'d',title:'Old place',style:'voxel'}];
- const page=show(W.MyWork,{...none,works});
+ const page=show(W.MyWork,{...none,works});assert.doesNotMatch(page,/Coming soon/);
  for(const t of ['Lake garden','edited today','Rima','54 s','3 episodes','Films','Series','Games','Search my work','/create/looks/clay.webp','No look yet','Voxel'])assert.ok(page.includes(t),t);
  assert.equal((page.match(/class="genvr-kind"/g)??[]).length,4);
  const first=show(W.MyWork,{...none,works:[]});for(const t of ['What do you want to make?','Game','Film','Series','Open a saved file'])assert.ok(first.includes(t),t);assert.doesNotMatch(first,/type="search"/);
+ // Live offers some looks and all of them, before and after the first design, and not while searching elsewhere.
+ for(const list of [[],works]){const live=show(W.MyWork,{...none,works:list,filter:'live'});for(const t of ['Start with a look','See all looks','Block Valley','/live/lofi/wide.webp'])assert.ok(live.includes(t),t);assert.ok(!live.includes('What do you want to make?'));}
+ assert.ok(!page.includes('Start with a look'));
+ // Live wallpapers are a tab here: a world that is one shows once, as a wallpaper.
+ const wall={entries:[{id:'a',name:'Lake garden',by:'Me',paper:null,world:{id:'a',title:'Lake garden',what:'world',style:'realistic',updatedAt:now,ready:false}}],pick:null,running:null,problem:'',failed:false,value:{},menu:{menu:null,at(){},close(){}},items:()=>[]};
+ assert.ok(!page.includes('Wallpapers'));const all=show(W.MyWork,{...none,works,wall}),tab=show(W.MyWork,{...none,works,wall,filter:'wallpaper'});
+ assert.ok(all.includes('Wallpapers')&&all.includes('Rima'));assert.equal(all.split('<b>Lake garden</b>').length,2);assert.ok(tab.includes('Not finished')&&tab.includes('New live wallpaper')&&!tab.includes('Rima'));
+ const paper=show(W.NewWallpaper,{works,busy:false,problem:'',onBack(){},onCreate(){}});for(const t of ['A room','A whole world','World look','Size of the room','6 × 6 m','16 × 16 m','An empty white room','Who lives here','They walk and rest','You in the world','Follows your city','As I built it','Only you see it until you publish it.','Create and open'])assert.ok(paper.includes(t),t);for(const t of ['Small garden','Empty land','Customize the world','Comes in a later version','8 km'])assert.ok(!paper.includes(t),t);
  const game=show(W.NewGame,{onBack(){},onCreate(){}});for(const t of ['New game','My game','Small garden','Mountains','Empty land','Customize the world','Small, 500 m · 3D · all devices · Landscape','Create and open'])assert.ok(game.includes(t),t);
  const film=show(W.NewFilm,{kind:'film',onBack(){},onCreate(){}});for(const t of ['What is it for?','Stories','Length','Not sure yet','2 hours','Wide 16:9','Cinema 21:9','Main','Full HD','How do you make it?','In a 3D world','From pictures','New world','From my worlds','World look','Simple','Voxel','Starts empty','Size of the world','Tiny','Compact','150 m'])assert.ok(film.includes(t),t);
  const series=show(W.NewFilm,{kind:'series',onBack(){},onCreate(){}});for(const t of ['Series name','Seasons','Episodes in each season','Length of an episode','8 episodes','3 h 12 min in all'])assert.ok(series.includes(t),t);assert.doesNotMatch(series,/What is it for/);assert.doesNotMatch(film,/E-Learning/,'film looks belong to From pictures');assert.ok(film.indexOf('How do you make it?')<film.indexOf('Wide 16:9'));
@@ -206,4 +215,27 @@ test('GENVR-AGENT-VIEW-01: an agent clicked in a place opens their chat, and a p
  assert.match(page,/open-agent-chat'\)\{if\(owner&&typeof data\.agentId==='string'&&/);
  assert.match(page,/allow-pointer-lock" allow="fullscreen"/);
  assert.match(read('../../desktop/src/main.cjs'),/requestingOrigin === appOrigin && \([^)]*'fullscreen'\)/);
+});
+test('Live request contract restricts paths, methods, revisions and list fields',()=>{
+ const id='aa87ae00-791a-45b7-9542-5217e57979ee',base='/api/genvr/live',path=base+'/'+id;
+ assert.ok(allowedGenVR('GET',base));assert.ok(allowedGenVR('GET',path));
+ assert.ok(allowedGenVR('PUT',path,{record:{id,design:{}},revision:0}));
+ assert.ok(allowedGenVR('POST',path,{revision:1,action:'restore'}));
+ assert.ok(!allowedGenVR('POST',path,{revision:0,action:'start'}));
+ assert.ok(!allowedGenVR('GET',base+'/../other'));
+ assert.ok(!allowedGenVR('DELETE',path));assert.ok(!allowedGenVR('POST',path,{revision:-1,action:'remove'}));
+ const item={id,revision:1,name:'Test',kit:'voxel',mode:'wide',platforms:['youtube'],updated:1};
+ assert.deepEqual(genvrResponse(base,200,{items:[{...item,design:{}}]}),{items:[item]});
+ assert.throws(()=>genvrResponse(base,200,{items:[{...item,kit:'../escape'}]}));
+});
+test('OBS controls only accept named actions and return bounded display fields',()=>{
+ const route='/api/genvr/obs',id=crypto.randomUUID();
+ for(const gate of [allowedGenVR,allowed,allowedRequest]){
+  assert.equal(gate('POST',route,{action:'apply',id,revision:1,mic:id}),true);
+  assert.equal(gate('POST',route,{action:'update',id,revision:2}),true);assert.equal(gate('POST',route,{action:'update',id,revision:2,mic:id}),false);
+  for(const payload of [{action:'StartStream'},{action:'execute',intent:'start'},{action:'status',raw:true},{action:'connect',port:1234},{action:'apply',id,revision:0}])assert.equal(gate('POST',route,payload),false);
+ }
+ const result=genvrResponse(route,200,{state:'connected',sources:[{id,name:'Camera',slot:'camera',extra:true}],selected:{camera:id,extra:true},newer:4,extra:true});assert.equal(result.newer,4);
+ assert.deepEqual(result.selected,{camera:id,screens:[],shown:[]});assert.equal(result.extra,undefined);
+ assert.deepEqual(result.sources,[{id,name:'Camera',slot:'camera'}]);
 });

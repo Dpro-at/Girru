@@ -141,7 +141,9 @@ test('source boundary: only injected session transport may network; no browser s
   assert.doesNotMatch(codeWithoutComments('/** A report never performs a fetch. */ const value=1;'), /\bfetch\b/);
   for (const actual of ['fetch(target)', 'const request = fetch;', 'const url = \"https://example.invalid\";']) assert.match(codeWithoutComments(actual), /\bfetch\b|https?:\/\//);
   for (const name of fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter(name => /\.(?:tsx?|c?js|css)$/.test(name) && fs.statSync(path.join(root, 'src', name)).isFile())) {
-    let source = fs.readFileSync(path.join(root, 'src', name), 'utf8');
+    // Inspect the executable source. load.cjs expands translated copy in string
+    // reads, so even the OBS menu label would be mistaken for a network API.
+    let source = fs.readFileSync(path.join(root, 'src', name)).toString('utf8');
     // Only a validated, non-sensitive theme preference may persist in browser storage.
     if (name === 'app-navigation.ts') source = source.replace("localStorage.getItem('dpro.theme')", 'undefined').replace("localStorage.setItem('dpro.theme', value)", 'undefined');
     // Only a validated, non-sensitive language preference (I18N-01) may persist too.
@@ -219,6 +221,11 @@ test('source boundary: only injected session transport may network; no browser s
       assert.deepEqual(source.match(/https:\/\/[^']+/g), ['https://girru.dev/app']);
       source = source.replace(/https:\/\/[^']+/g, 'app-page');
     }
+    if (name === 'wallpapers-contract.js') {
+      // Live Wallpapers: the credit page of the weather service (a user-opened link, never a transport target).
+      assert.deepEqual(source.match(/https:\/\/[^']+/g), ['https://www.met.no/en']);
+      source = source.replace(/https:\/\/[^']+/g, 'weather-credit');
+    }
     if (name === 'genvr-contract.js') {
       // GV1b: the GenVR page where the owner publishes a place (a user-opened link, never a transport target).
       assert.deepEqual(source.match(/https:\/\/[^']+/g), ['https://genvr.net']);
@@ -228,6 +235,12 @@ test('source boundary: only injected session transport may network; no browser s
       // OOXML relationship namespace names: identifiers compared as text, never fetched.
       assert.deepEqual([...new Set(source.match(/https?:\/\/[^']+/g))].sort(), ['http://purl.oclc.org/ooxml/officeDocument/relationships', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships']);
       source = source.replace(/https?:\/\/[^']+/g, 'xml-namespace');
+    }
+    if (['ContentPlannerPlaces.tsx', 'ContentPlannerPost.tsx', 'content-planner-data.ts'].includes(name)) {
+      // Content Planner: the start of an address the owner types or pastes; links open by the owner's click, requests use the injected transport.
+      assert.doesNotMatch(source, /\bfetch\b/, name);
+      assert.doesNotMatch(source, /https?:\/\/[^'"]/, name);
+      source = source.replace(/https?:\/\//g, 'owner-entered-address');
     }
     if (name === 'entry-client.ts') assertEntryBinding(source);
     else if (name !== 'session.ts') assert.doesNotMatch(codeWithoutComments(source), /\bfetch\b|https?:\/\//, name);

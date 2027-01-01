@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const PIN = Object.freeze({ version: '0.3.0-preview.29', archiveSha256: '9278fe5172bf496098b37f4eec563b6e6e5c75826c1765210674f431aef6693d', entrySha256: '6b72c81d72d8b3f7ebb4959e618d1494af52d14dbd4d0947c77aa840395ec056', size: 282084802 });
+const PIN = Object.freeze({ version: '0.3.0-preview.32', archiveSha256: 'e1142004bbf3bb7f7d50dfa9510543098b3b9c4a3b9456a2a03407ea237bd2b8', entrySha256: 'c8acf97df2321e13084d8e0e90e03c3cdd9a663f366a46e70ebc4d476f9dce9b', size: 292832949 });
 const DIR = /^\d{1,6}\.\d{1,6}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?-[a-f0-9]{8}$/;
 
 function regular(root, relative) {

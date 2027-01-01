@@ -48,9 +48,19 @@
 .app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-composer-row {flex-wrap:wrap;row-gap:6px}
 .app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-empty {padding:18px 12px}
 .app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-layout {position:relative;grid-template-columns:minmax(0,1fr)}
+/* The side panel of that chat: beside it when the chat is wide, laid over it when it is narrow. */
+.app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-layout[data-side-wide="panel"]:not([data-empty])[data-panel] {grid-template-columns:minmax(0,1fr) 320px}
+.app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-layout[data-side-wide]:not([data-empty])[data-panel="rail"] {grid-template-columns:minmax(0,1fr) auto}
+.app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-layout[data-side-wide="panel"]:is([data-panel="files"],[data-panel="changes"]) {grid-template-columns:minmax(0,1fr) minmax(320px,44%)}
+.app-shell[data-section="genvr"][data-world-chat] .page-chat .chat-layout:not([data-side-wide="panel"]) > .chat-panel {position:absolute;inset-block:0;inset-inline-end:0;inline-size:min(340px,100%);z-index:12;overflow:auto;background:var(--surface);box-shadow:-12px 0 40px #0003}
 .world-chat-title {flex:1;min-inline-size:0;display:flex;align-items:center;gap:6px}
 .world-chat-title strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-inline-size:0}
 .world-chat-tag {flex:none;display:inline-flex;align-items:center;gap:4px;padding:1px 6px;border-radius:5px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--text-2);font-size:11px;font-weight:600}
+.world-chat-starters {display:grid;gap:8px;inline-size:100%;margin-block-start:14px}
+.app-shell .world-chat-starters button {display:flex;align-items:center;gap:11px;padding:9px 12px;border:0;border-radius:9px;background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text);text-align:start;justify-content:flex-start}
+.app-shell .world-chat-starters button:hover {background:color-mix(in srgb,var(--text) 12%,transparent)}
+.world-chat-starters svg {flex:none;color:var(--text-2)}
+.world-chat-starters small {display:block;color:var(--text-2);font-size:12px}
 .browser-chat-heading {gap:4px}
 .browser-chat-title {flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:2px}
 .browser-chat-title strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

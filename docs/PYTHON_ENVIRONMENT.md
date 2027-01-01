@@ -265,3 +265,9 @@ const child = spawnPython(
   ['--args-file', argsFile]
 );
 ```
+
+## Voice engines
+
+The voice engines of Settings › Voice do not use the environment above, and nothing has to be installed by hand. On the first voice Girru downloads its own pinned Python 3.12 (`packages/core-ui/scripts/voice-python.cjs`: fixed address, size and SHA-256, about 25 MB) into `~/.genvr/python`, and gives every engine its own virtual environment beside its model. A Python that is already on the computer is never used or changed. For development, `DPRO_VOICE_PYTHON` names another one.
+
+`node scripts/check-voice-setup.cjs [engine…]` sets engines up in an empty temporary folder without Python on the `PATH` and speaks a sentence with each. It downloads from the network. CI runs it on Windows and on an Intel Mac.

@@ -92,6 +92,11 @@ export const MAX_EVENTS = 20_000;
 /** Stored answer text cap (the stream itself is not cut). */
 export const MAX_ANSWER_CHARS = 1_000_000;
 
+/** Untaken messages of others come back through the owner's window: they stay marked as not the owner's words. */
+const foreignTexts = new Map<string, string[]>();
+function rememberForeign(sessionId: string, text: string) { const l = foreignTexts.get(sessionId) ?? []; l.push(text); foreignTexts.set(sessionId, l.slice(-50)); }
+export const holdsForeignText = (sessionId: string, message: string): boolean => (foreignTexts.get(sessionId) ?? []).some((t) => message.includes(t));
+
 export class ChatRun {
   /** Only checked frames are visible to SSE readers. */
   readonly events: RunEvent[] = [];
@@ -129,8 +134,12 @@ export class ChatRun {
   /** CHAT-BUILD-01 stage 5 (CH10 Steer now): messages the owner sent while the agent works; the loop takes them at its next step. */
   private steers: string[] = [];
   private steerStep = 0;
-  steer(text: string): boolean {
+  /** False as soon as somebody else's words (another agent, Girru) joined this reply: then it is no longer only the owner speaking. */
+  onlyOwner = true;
+  private foreign = new Set<string>();
+  steer(text: string, byOwner = false): boolean {
     if (this.status !== 'running' || this.stopRequested || this.steers.length >= 5) return false;
+    if (!byOwner) { this.onlyOwner = false; this.foreign.add(text); }
     this.steers.push(text);
     return true;
   }
@@ -339,6 +348,7 @@ export class ChatRun {
     this.endedAt = now;
     // Steer now: messages the run never took go back to the owner's window, which sends them as the next message (never lost).
     const unused = this.steers.splice(0);
+    for (const text of unused) if (this.foreign.has(text)) rememberForeign(this.sessionId, text);
     const event = { seq: ++this.seq, frame: { type: 'end', status, ms: now - this.startedAt, at: now - this.startedAt, ...(this.error ? { code: this.error } : {}), ...(unused.length ? { unusedSteers: unused } : {}) } };
     this.status = status;
     this.events.push(event);

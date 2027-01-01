@@ -14,7 +14,7 @@ import { tr } from './i18n';
 export type PartDone = (text: string, undo?: () => void | Promise<void>) => void;
 export type CardTab = 'profile' | 'persona' | 'voice' | 'permissions' | 'memory' | 'skills' | 'mcp' | 'activity' | 'subs' | 'files' | 'rules';
 export type Grants = { version: number; granted: readonly string[]; available: readonly { name: string; description: string; requiresApproval: boolean; allowedByServer: boolean; execClass: boolean }[] };
-export type Permissions = { memoryRead: string[]; memoryWrite: string[]; sharedMemory: boolean; modes: Record<string, string>; version: number };
+export type Permissions = { memoryRead: string[]; memoryWrite: string[]; sharedMemory: boolean; modes: Record<string, string>; version: number; /** Tools the owner pressed "Always allow" for. */ always?: readonly string[] };
 export type ProfileDraft = { role: string; department: string; description: string; model: string };
 export type ModelOption = ChatModelOption & { available?: boolean };
 export type CardState = Readonly<{
@@ -219,6 +219,15 @@ export class AgentCardController {
   }
   /** Risky categories this draft allows that the saved permissions do not. */
   newlyRisky() { const p = this.#state.permissions, d = this.#state.permissionDraft; return d ? riskyCategories.filter(c => d.modes[c] === 'allow' && p?.modes[c] !== 'allow') : []; }
+  /** ALWAYS-ALLOW-01: this tool asks again from now on. */
+  async askAgain(tool: string) {
+    try {
+      const r = await this.client.request({ method: 'DELETE', path: `/api/agents/${this.id}/always-allowed/${tool}` } as never);
+      const always = r.status === 200 && record(r.body) ? r.body.always as string[] : null, p = this.#state.permissions;
+      if (!always || !p) { this.publish({ notice: tr('agent-card-text.permissionsNotSaved') }); return; }
+      this.publish({ permissions: { ...p, always } });
+    } catch { this.publish({ notice: tr('agent-card-text.permissionsNotSavedOffline') }); }
+  }
   /** Read the permissions and tools again (after "changed elsewhere"). */
   async reloadPermissions() { this.publish({ permissions: undefined, permissionDraft: undefined, grants: undefined, grantDraft: undefined, notice: undefined }); await this.loadPermissions(); }
   /** Read the agent again after its name changed elsewhere (keeps the general draft when it was unchanged). */

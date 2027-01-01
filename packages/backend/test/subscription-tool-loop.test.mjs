@@ -113,6 +113,7 @@ test('a reply ending with numbered options under a question also shows ask_choic
   assert.deepEqual(textChoice(text), { question: 'The next step needs your decision: who reviews it in a browser?', options: ['Cameron 18 (subscription:codex)', 'Jordan 31, but first switch it to subscription:claude'] });
   assert.equal(textChoice('Done.\n1. styles.css\n2. index.html'), null, 'a plain list is not a question');
   assert.equal(textChoice('Which one?\n1. Only one'), null);
+  assert.equal(textChoice('I made notes.md. Its two lines are:\n1. This is a small room.\n2. It has a desk.\n\nThe size comes from the summary, which I read just before.'), null, 'two lines told, nothing asked');
   const withChoice = [...tools, { name: 'ask_choice', description: 'c', input_schema: { type: 'object', properties: {} } }];
   const calls = [];
   const answer = await subscriptionToolLoop({ prompt: 'p', signal: new AbortController().signal, tools: withChoice,
