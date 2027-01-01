@@ -2541,7 +2541,8 @@ button.status-item:hover { background:var(--row-hover); color:var(--text); }
 .dk-logo-preview { block-size:120px; }
 .dk-files { overflow:auto; padding:16px 24px; display:grid; gap:10px; align-content:start; }
 /* menus, popovers, sheets, notice */
-.dk-menu { position:fixed; z-index:60; display:grid; padding:4px; border-radius:8px; background:var(--surface); box-shadow:0 0 0 1px var(--border),0 12px 32px #0003; }
+/* Above a sheet (70): a button in a sheet may open a menu. */
+.dk-menu { position:fixed; z-index:75; display:grid; padding:4px; border-radius:8px; background:var(--surface); box-shadow:0 0 0 1px var(--border),0 12px 32px #0003; }
 .dk-menu button { white-space:nowrap; justify-content:flex-start; background:transparent; min-block-size:26px; padding:0 8px; border-radius:5px; font-size:12.5px; gap:8px; }
 .dk-menu button:hover, .dk-menu button:focus-visible { background:var(--accent); color:var(--on-accent); outline:none; }
 .dk-menu button[data-danger] { color:var(--danger); }
@@ -5453,7 +5454,12 @@ html[data-phone-keyboard] .app-shell[data-phone] > .phone-tabbar { display:none;
 /* FOOTER-FULL-01: ⋯ More shows how many sections folded into it; menus can carry a quiet second line. */
 .footer-more-count { font-size:10.5px; color:var(--muted); margin-inline-start:2px; }
 .dk-menu .dk-menu-two { display:flex; flex-direction:column; align-items:flex-start; min-inline-size:0; line-height:1.2; padding-block:3px; }
-.dk-menu .dk-menu-hint { font-size:11px; color:var(--muted); }
+.dk-menu .dk-menu-title { margin:0; padding:6px 8px 4px; font-size:11.5px; color:var(--muted); }
+.dk-menu button[data-picture] { min-block-size:34px; }
+.dk-menu button img { flex:none; object-fit:contain; }
+.dk-menu button > .dk-menu-hint { flex:none; white-space:nowrap; }
+.dk-menu button > svg:last-child { flex:none; }
+.dk-menu .dk-menu-hint { font-size:11px; color:var(--muted); white-space:normal; text-align:start; }
 .dk-menu button:has(.dk-menu-two) { min-block-size:36px; }
 .dk-menu button:hover .dk-menu-hint, .dk-menu button:focus-visible .dk-menu-hint { color:inherit; opacity:.8; }
 /* FOOTER-FULL-01 (board F3): the one status light and its Status panel above it. */

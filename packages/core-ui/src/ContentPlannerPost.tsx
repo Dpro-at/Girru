@@ -2,7 +2,8 @@ import {useEffect,useMemo,useState} from 'react';
 import {Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import {FORMATS,desktop,fmt,takeFiles,topicList,zoneName,zones} from './content-planner-data';
-import type {Account,Handoff,LinkLook,PlannerApi,PlannerHost,PlannerState,Post,Twin} from './content-planner-data';
+import {BrowserMark,browserName} from './content-planner-browsers';
+import type {Account,Browser,Handoff,LinkLook,PlannerApi,PlannerHost,PlannerState,Post,Twin} from './content-planner-data';
 import {Field,Logo,accountMore,copyText,formatIcon,formatName,statusName,worksName} from './ContentPlannerParts';
 import {RewriteBox} from './ContentPlannerMore';
 import {failText} from './content-planner-fail';
@@ -55,7 +56,7 @@ export function PostSheet({draft,state,api,posters,host,onClose,onSaved}:{draft:
 }
 
 /** P8: the owner posts by hand; the planner has everything ready and writes down what happened. */
-export function HandoffSheet({post,account,platformName,today,api,start,open,onClose,onDone,onSignIn}:{post:Post;account?:Account;platformName:string;today:string;api:PlannerApi;start?:'link';open:(url:string)=>void;onClose:()=>void;onDone:(p:Post,look?:LinkLook)=>void;onSignIn:()=>void}){
+export function HandoffSheet({post,account,platformName,today,api,start,browser,open,onClose,onDone,onSignIn}:{post:Post;account?:Account;platformName:string;today:string;api:PlannerApi;start?:'link';/** Where the platform opens, when Girru knows. */browser?:Browser;open:(url:string)=>void;onClose:()=>void;onDone:(p:Post,look?:LinkLook)=>void;onSignIn:()=>void}){
  const {lang}=useI18n(),[data,setData]=useState<Handoff|null>(null),[copied,setCopied]=useState(''),[error,setError]=useState(''),[step,setStep]=useState<'post'|'link'>(start??'post'),[link,setLink]=useState(post.link??''),[busy,setBusy]=useState(false),[look,setLook]=useState<LinkLook|null>(null);
  useEffect(()=>{if(start==='link')return;let live=true;api.do<Handoff>('handoff',{id:post.id}).then(d=>{if(live)setData(d);},e=>{if(!live)return;if((e as {code?:string}).code==='not_checked')onSignIn();else setError(failText(e));});return()=>{live=false;};},[post.id]);
  const copy=async(id:string,text:string)=>{if(await copyText(text))setCopied(id);else setError(tr('content-planner.couldNotCopy'));};
@@ -70,9 +71,10 @@ export function HandoffSheet({post,account,platformName,today,api,start,open,onC
   <Field label={tr('content-planner.linkToThePost')} wide><input value={link} dir="ltr" placeholder="https://" onChange={e=>{setLink(e.target.value);setLook(null);}} onKeyDown={e=>{if(e.key==='Enter')void check();}}/></Field>
   {look?<p className="cplan-warn" role="status"><UiIcon name="alert" size={15}/><span dir="auto">{found(look)}</span></p>:<p className="fine-print">{tr('content-planner.girruChecksTheLink')}</p>}
   {look&&<p><button type="button" className="link-button" onClick={()=>open(link.trim())}>{tr('content-planner.openTheLink')}</button></p>}</Sheet>;
- return <Sheet title={plan?tr('content-planner.scheduleItOn',{platform:name}):tr('content-planner.yourTurnOn',{platform:name})} mark={<Logo platform={account?.platform??''} size={22}/>} onClose={onClose} actions={data?<>{fail}{data.canScheduleThere!=='no'&&ahead&&!['scheduled','problem'].includes(post.status)&&<button type="button" disabled={busy} onClick={()=>void result('scheduled')}><UiIcon name="clock" size={14}/>{tr('content-planner.iScheduledIt')}</button>}<button type="button" onClick={()=>setStep('link')}><UiIcon name="check" size={14}/>{tr('content-planner.iPostedIt')}</button><button type="button" className="primary" onClick={()=>{if(data.post.body)void copy('text',data.post.body);open(data.openUrl);}}><UiIcon name="open" size={14}/>{tr('content-planner.openPlatform',{platform:name})}</button></>:<button type="button" onClick={onClose}>{tr('content-planner.close')}</button>}>
+ return <Sheet title={plan?tr('content-planner.scheduleItOn',{platform:name}):tr('content-planner.yourTurnOn',{platform:name})} mark={<Logo platform={account?.platform??''} size={22}/>} onClose={onClose} actions={data?<>{fail}{data.canScheduleThere!=='no'&&ahead&&!['scheduled','problem'].includes(post.status)&&<button type="button" disabled={busy} onClick={()=>void result('scheduled')}><UiIcon name="clock" size={14}/>{tr('content-planner.iScheduledIt')}</button>}<button type="button" onClick={()=>setStep('link')}><UiIcon name="check" size={14}/>{tr('content-planner.iPostedIt')}</button><button type="button" className="primary" onClick={()=>{if(data.post.body)void copy('text',data.post.body);open(data.openUrl);}}>{browser?<BrowserMark browser={browser} size={16}/>:<UiIcon name="open" size={14}/>}{tr('content-planner.openPlatform',{platform:name})}</button></>:<button type="button" onClick={onClose}>{tr('content-planner.close')}</button>}>
   {!data?<p role={error?'alert':'status'}>{error||tr('content-planner.oneMoment')}</p>:<div className="cplan-handoff">
    <p><UiIcon name="person" size={15}/><span>{tr('content-planner.postOnlyAs')} <b>{data.account.name}</b> <bdi>{accountMore(data.account)}</bdi>{data.account.signedInAs&&<> · {tr('content-planner.signedInAs')} <bdi>{data.account.signedInAs}</bdi></>}</span></p>
+   {browser&&<p><UiIcon name="globe" size={15}/><span>{tr('content-planner.opensIn',{platform:name,browser:browserName(browser)})}</span></p>}
    {data.post.day&&<p><UiIcon name="calendar" size={15}/><span>{fmt(data.post.day,lang,{weekday:'long',day:'numeric',month:'long'})} · {data.post.time} · {zoneName(data.post.zone)}</span></p>}
    <p><UiIcon name="clock" size={15}/><span>{tr('content-planner.canScheduleThere')} {worksName(data.canScheduleThere)}{data.limits&&<> · <bdi>{data.limits}</bdi></>}</span></p>
    {data.post.title&&<div className="cplan-copy"><span dir="auto">{data.post.title}</span><button type="button" onClick={()=>void copy('title',data.post.title)}><UiIcon name={copied==='title'?'check':'copy'} size={14}/>{tr('content-planner.copyTitle')}</button></div>}
