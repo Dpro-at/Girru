@@ -50,7 +50,7 @@ export function ComputerTaskRequest({client, conversationId, card, title, preset
   // Another Girru over there: it cannot take a task, so it is never the one picked by itself.
   const mine = account?.view?.devices?.find(x => x.id === account?.view?.deviceId)?.appVersion;
   const gap = (d?: {publicKey?: string}) => d ? versionGap(mine, account?.view?.devices?.find(x => !!d.publicKey && x.publicKey === d.publicKey)) : null;
-  const paused = account?.linkUp === false;
+  const paused = account?.linkUp === false || !!account?.listEnded;
   const chosen = target || (devices.find(d => !gap(d)) ?? devices[0])?.id || '';
   const device = devices.find(d => d.id === chosen);
   // CP12 B: the project is the target's own; nothing to pick (a list only if it ever offers several).

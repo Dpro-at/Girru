@@ -16,6 +16,10 @@ test('the account not answering and the way to the other computers being down ar
   // The account comes first: both down is said once, as “can't reach your account”.
   assert.deepEqual(S.computersPicture('ready', silent, {silent: true, down: true}), {offline: true, onlySelf: false, bare: false, paused: false});
   assert.deepEqual(S.computersPicture('ready', {...silent, listEnded: true}, no), {offline: true, onlySelf: true, bare: true, paused: false});
+  // The account answered something, but the list is still the ended one: nothing of it is shown or used.
+  const ended = S.computersPicture('ready', {...ready, listEnded: true}, no);
+  assert.deepEqual(ended, {offline: true, onlySelf: true, bare: true, paused: false});
+  assert.equal(S.sendBlock(ended, null), 'offline');
   for (const place of ['removed', 'signed-out']) assert.deepEqual(S.computersPicture(place, {}, no), {offline: false, onlySelf: true, bare: true, paused: false});
 });
 test('only the account’s own word makes a computer “removed”', () => {
@@ -24,7 +28,7 @@ test('only the account’s own word makes a computer “removed”', () => {
   assert.notEqual(accountPlace({enabled: true, connected: false, standing: null}, true), 'removed');
 });
 test('another version counts only with a date, and it is clear which computer needs the update', () => {
-  assert.equal(S.versionGap('1.8.0', {appVersion: '1.7.0'}), null);
+  for (const appVersionAt of [undefined, null]) assert.equal(S.versionGap('1.8.0', {appVersion: '1.9.0', appVersionAt}), null, 'an undated version never asks for an update');
   assert.equal(S.versionGap('1.8.0', {appVersion: '1.8.0', appVersionAt: 5}), null);
   assert.deepEqual(S.versionGap('1.8.0', {appVersion: '1.10.0', appVersionAt: 5}), {theirs: '1.10.0', mine: '1.8.0', at: 5, theirsNewer: true});
   const gap = S.versionGap('1.8.0', {appVersion: '1.7.0', appVersionAt: 5});

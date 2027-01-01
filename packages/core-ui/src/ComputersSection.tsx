@@ -127,7 +127,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   // CP11e (D10): computers take tasks from each other only on the same Girru version.
   const ownVersion = account?.view?.devices?.find(d => d.id === account?.view?.deviceId)?.appVersion;
   // CP11e (D10): this computer sees by itself that another of your computers runs a newer Girru.
-  const newerElsewhere = (account?.view?.devices ?? []).filter(d => d.id !== account?.view?.deviceId && d.status === 'approved' && !!ownVersion && (d.appVersion ?? '').localeCompare(ownVersion, undefined, {numeric: true}) > 0).sort((a, b) => (b.appVersion ?? '').localeCompare(a.appVersion ?? '', undefined, {numeric: true}))[0];
+  const newerElsewhere = (account?.view?.devices ?? []).filter(d => d.id !== account?.view?.deviceId && d.status === 'approved' && !!versionGap(ownVersion, d)?.theirsNewer).sort((a, b) => (b.appVersion ?? '').localeCompare(a.appVersion ?? '', undefined, {numeric: true}))[0];
   const self = view?.self ?? null;
   // While this computer waits to be added, the coordinator has no list yet; the account still knows it.
   const accountSelf = account?.view?.devices?.find(d => d.id === account?.view?.deviceId) ?? null;
@@ -334,7 +334,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
       <ProjectCopyAsks client={client}/>
       {isSelf && me && <YouOnGirru client={client} me={me} kept={!canAddPeople} passwordFirst={passwordStep(account) === 'enter' || passwordStep(account) === 'choose-elsewhere'} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
       {isSelf && <PasswordRow client={client} status={account}/>}
-      {isSelf && newerElsewhere && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{tr('computers-section.updateGirruOnThisComputer')}</b><small>{trn('computers-section.hasANewerGirruUntil', { label: newerElsewhere.label, appVersion: newerElsewhere.appVersion })}</small></span>{onUpdates && <span className="computer-task-actions"><button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button></span>}</div>}
+      {isSelf && newerElsewhere && !offline && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{tr('computers-section.updateGirruOnThisComputer')}</b><small>{trn('computers-section.hasANewerGirruUntil', { label: newerElsewhere.label, appVersion: newerElsewhere.appVersion })}</small></span>{onUpdates && <span className="computer-task-actions"><button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button></span>}</div>}
       {gap && !offline && <StateRow icon="download" title={tr('computers-section.needsSameVersion', { name })} text={gap.theirsNewer ? tr('computers-section.versionTheirsNewer', { theirs: gap.theirs, mine: gap.mine, name }) : tr('computers-section.versionMineNewer', { theirs: gap.theirs, mine: gap.mine, name, when: whenSaid(gap.at) })}>
         {gap.theirsNewer && onUpdates ? <button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button> : <AgainButton label={tr('computers-section.checkAgain')} run={tryAgain}/>}</StateRow>}
       {!isSelf && checking && checking.deviceId === selected && <div className="computer-task" role="group"><TrustCompare client={client} item={checking}

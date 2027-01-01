@@ -18,7 +18,8 @@ export interface ComputersPicture {
   paused: boolean;
 }
 export function computersPicture(place: AccountPlace, status: Status | null | undefined, held: {silent: boolean; down: boolean}): ComputersPicture {
-  const offline = place === 'unreachable' || place === 'ready' && silentNow(status) && (held.silent || !!status?.listEnded);
+  // A list that ended stays ended until a new one comes, also when the account answered something else meanwhile.
+  const offline = place === 'unreachable' || place === 'ready' && (!!status?.listEnded || silentNow(status) && held.silent);
   const onlySelf = place === 'removed' || place === 'signed-out' || place === 'unreachable' || offline && !!status?.listEnded;
   return {offline, onlySelf, bare: onlySelf || place === 'pending', paused: !offline && place === 'ready' && downNow(status) && held.down};
 }
