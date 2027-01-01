@@ -1,0 +1,22 @@
+{
+  "avatarNotFound": "অ্যাভাটার পাওয়া যায়নি",
+  "useridIsRequired": "userId লাগবে",
+  "textIsRequired": "text লাগবে",
+  "audioFileNotFoundAfter": "TTS-এর পরে অডিও ফাইল পাওয়া যায়নি",
+  "audioFileNotFound": "অডিও ফাইল পাওয়া যায়নি",
+  "noFileProvided": "কোনো ফাইল দেওয়া হয়নি",
+  "onlyImageFilesAreAllowed": "শুধু ছবির ফাইল দেওয়া যাবে",
+  "invalidFilename": "ফাইলের নাম সঠিক নয়",
+  "notFound": "খুঁজে পাওয়া যায়নি",
+  "failedToServeLogo": "লোগো দেখানো যায়নি",
+  "glburlIsRequired": "glbUrl লাগবে",
+  "onlyGlbGltfOrFbx": "শুধু .glb, .gltf বা .fbx ফাইল দেওয়া যাবে",
+  "alreadyLocal": "আগে থেকেই এই কম্পিউটারে আছে",
+  "noRemoteUrlToDownload": "ডাউনলোড করার মতো কোনো রিমোট URL নেই",
+  "avatarModelCouldNotBe": "এই URL থেকে অ্যাভাটার মডেল ডাউনলোড করা যায়নি",
+  "glburlMustBeAString": "glbUrl অবশ্যই টেক্সট হতে হবে",
+  "unsupportedFileType": "এই ধরনের ফাইল চলে না: {ext}",
+  "onlyGlbOrFbxAnimation": "শুধু .glb বা .fbx অ্যানিমেশন ফাইল দেওয়া যাবে",
+  "animationNotFound": "অ্যানিমেশন পাওয়া যায়নি",
+  "noAudioFileProvided": "কোনো অডিও ফাইল দেওয়া হয়নি"
+}
