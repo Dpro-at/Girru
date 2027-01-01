@@ -41,9 +41,11 @@ def checked(file, spec):
 
 if action == 'runtime':
     runtime.parent.mkdir(parents=True, exist_ok=True)
-    venv.EnvBuilder(with_pip=True).create(runtime)
-    subprocess.run([str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir', *model['packages']], check=True, stdout=sys.stderr)
-    subprocess.run([str(python), '-c', 'import ' + model['module']], check=True, stdout=sys.stderr)
+    # clear: a folder left by a stopped or older try must not be reused.
+    (runtime.parent / 'runtime-ready.json').unlink(missing_ok=True)
+    venv.EnvBuilder(with_pip=True, clear=True).create(runtime)
+    subprocess.run([str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir', *model['packages'], *model.get('support', [])], check=True, stdout=sys.stderr)
+    subprocess.run([str(python), '-c', 'import ' + ', '.join([model['module'], *([model['needs']] if model.get('needs') else [])])], check=True, stdout=sys.stderr)
     (runtime.parent / 'runtime-ready.json').write_text(json.dumps({'packages': model['packages']}))
     output({'installed': True})
 elif action == 'download':
@@ -95,6 +97,11 @@ elif action == 'speak':
         with wave.open(target, 'wb') as audio:
             speaker.synthesize_wav(text, audio)
     elif model['id'] == 'kitten-nano':
+        # Its pronunciation library comes with it, but the engine looks for one installed on the computer: name it.
+        import espeakng_loader
+        from phonemizer.backend.espeak.wrapper import EspeakWrapper
+        EspeakWrapper.set_library(espeakng_loader.get_library_path())
+        EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
         from kittentts import KittenTTS
         import soundfile as sf
         speaker = KittenTTS(model_path=str(folder / 'kitten_tts_nano_v0_1.onnx'), voices_path=str(folder / 'voices.npz'))
@@ -108,12 +115,13 @@ elif action == 'speak':
         sf.write(target, samples.reshape(-1), speaker.sample_rate, subtype='PCM_16')
     elif model['id'] == 'chatterbox-torch':
         import torch
-        import torchaudio
+        import soundfile as sf
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
         device = 'cuda' if torch.cuda.is_available() else 'cpu'
         speaker = ChatterboxMultilingualTTS.from_local(str(folder), device=device)
         samples = speaker.generate(text, language_id=language, audio_prompt_path=request.get('reference'))
-        torchaudio.save(target, samples.cpu(), speaker.sr)
+        # 16-bit like the other engines: torchaudio saves floating point, which the check below and players cannot read.
+        sf.write(target, samples.squeeze(0).cpu().numpy(), speaker.sr, subtype='PCM_16')
     with wave.open(target, 'rb') as audio:
         duration = audio.getnframes() / audio.getframerate()
     if duration > 120 or Path(target).stat().st_size > 8 * 1024 * 1024:

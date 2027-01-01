@@ -1,0 +1,11 @@
+{
+  "notRunHere": "এখানে চলে না",
+  "notOnComputer": "এই কম্পিউটারে নেই",
+  "on": "চালু",
+  "off": "বন্ধ",
+  "unknown": "অজানা",
+  "plugins_one": "{count}টি প্লাগইন",
+  "plugins_other": "{count}টি প্লাগইন",
+  "rules_one": "{count}টি নিয়ম",
+  "rules_other": "{count}টি নিয়ম"
+}

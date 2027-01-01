@@ -218,6 +218,9 @@
   "openFolder": "Open Folder",
   "openGirru": "Open Girru",
   "newChat": "New Chat",
+  "pauseWallpaper": "Pause Wallpaper",
+  "continueWallpaper": "Continue Wallpaper",
+  "changeWallpaper": "Change Wallpaper…",
   "tools": "Tools",
   "agents": "Agents",
   "library": "Library",
@@ -231,5 +234,7 @@
   "myWork": "My work",
   "ownersCompany": "{name}'s company",
   "pictureOfWhatYouSee": "Picture of what you see",
-  "pickPartHint": "Click to capture this part · Esc cancels"
+  "pickPartHint": "Click to capture this part · Esc cancels",
+  "choosePicturesOrFilms": "Choose pictures or films",
+  "picturesAndFilms": "Pictures and films"
 }

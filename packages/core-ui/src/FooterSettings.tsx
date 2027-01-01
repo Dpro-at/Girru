@@ -4,10 +4,12 @@ import {UiIcon} from './ui-icons';
 import {PreferenceGroup,PreferenceRow} from './Preferences';
 import {footerFor,footerSections} from './footer-prefs';
 import {useNabuRuntime} from './WorkspaceModes';
+import {useInstalledApps} from './installed-apps';
+import {useBrowserApp} from './browser-app';
 import type {FooterSection} from './footer-prefs';
 import { tr } from './i18n';
 
-const ownerOnly:ReadonlyArray<FooterSection>=['library','computers','terminal','code','skills','personalities','specialties'];
+const ownerOnly:ReadonlyArray<FooterSection>=['library','reports','vault','security','marketing','trading','content-planner','browser','computers','terminal','code','skills','personalities','specialties'];
 
 /** SH3b: Settings › General › Footer. Tick to show, drag to reorder; saves at once. */
 export function FooterSettings({client}:{client:SessionClient}){
@@ -15,7 +17,10 @@ export function FooterSettings({client}:{client:SessionClient}){
  useEffect(()=>{void controller.load();},[controller]);
  const owner=client.getSnapshot().user?.role==='owner',guest=client.getSnapshot().user?.role==='guest';
  const nabu=useNabuRuntime(),editor=nabu.available||nabu.missing; // CODE-STORE-01: a missing Code is still offered (it opens the Store)
- const rows=prefs.order.filter(id=>(owner||!ownerOnly.includes(id))&&!(guest&&id==='approvals')&&(id!=='code'||editor));
+ const apps=useInstalledApps(client,owner),browser=useBrowserApp(client,owner);
+ // An app is offered here only while it is added to Girru.
+ const has=(id:FooterSection)=>id==='marketing'?apps.has('app:seo'):id==='trading'?apps.has('app:trading'):id==='content-planner'?apps.has('app:content-planner'):id!=='browser'||browser.available;
+ const rows=prefs.order.filter(id=>has(id)&&(owner||!ownerOnly.includes(id))&&!(guest&&id==='approvals')&&(id!=='code'||editor));
  return <PreferenceGroup title={tr('footer.footer')} note={tr('footer.hiddenSectionsStayInK')}>
   <div className="footer-settings">
    <ol aria-label={tr('footer.footerSections')}>{rows.map(id=>{const on=!prefs.hidden.includes(id),s=footerSections[id];return <li key={id} data-off={!on||undefined} data-dragging={dragging===id||undefined} draggable

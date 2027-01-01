@@ -33,6 +33,20 @@ A company gets its own building by itself, from the agents and departments it ha
 
 No AI model is used. `GET /api/genvr/company` tells whether it stands, `POST` makes it once, and `GET /api/genvr/company/picture` gives its boxes for a picture. The place has at most 200 agents. This needs a GenVR runtime with `createCompany`.
 
+## Live
+
+**New › Live** makes the picture around a stream: 65 looks, each wide (16:9) and tall (9:16), in English or Arabic. A Live has the scenes Starting, Live, Guest, Break, Ending and Privacy, texts, platform names, and a backdrop, program, camera and guest picture from the look, a GenVR world, an avatar or an own picture. **Change look** keeps the texts and pictures, and **Save as my look** keeps an own one.
+
+- **OBS.** Girru controls OBS Studio on the same computer through its WebSocket server (`127.0.0.1:4455`, with a password). The password is typed once and kept in the Vault, or until Girru closes when the Vault is locked. On Windows and Linux this is a preview.
+- **What Girru adds.** Its own scenes, and sources for the screens, windows, camera and microphone the owner chose. It removes only those. The owner's other scenes and sources stay; sounds that OBS mixes into every scene are listed and can be switched.
+- **On air.** Example comments and sample pictures never reach viewers. A chosen picture shows only where OBS has no real source. A changed look reaches viewers after **Show the new look**. Cover hides the picture and turns the sounds off, and only the owner uncovers.
+- **The owner decides.** Going live, recording, opening the microphone and choosing devices are buttons for the owner. Girru does not read the stream key or the account set in OBS.
+- **Agents** use the `live_*` operations of `studio_action` and the bundled `genvr-live-maker` skill. Anything a person can prepare on the page has an operation; the owner's buttons above do not.
+
+Not included yet: comments, alerts and viewer counts from platforms. The Live editor itself is in English; the OBS window follows the language of Girru.
+
+The server part is `packages/backend/src/services/live/` and `api/routes/genvr-obs.ts`, the page is `packages/core-ui/src/LiveObs.tsx`. Test with the pretend OBS in `packages/backend/test/live-obs.test.mjs` and `live-devices.test.mjs`, never with a public stream.
+
 ## Recordings
 
 Girru keeps the recordings of a work as files in the `recordings` folder of that work (`packages/core-ui/scripts/genvr-recordings.cjs`), not in the browser storage, so a long film is limited only by the disk. The Studio reads and writes them through `/studio-library/film-list`, `film-get` and `film-put`. The film's plan and timeline stay in the Studio's own storage.

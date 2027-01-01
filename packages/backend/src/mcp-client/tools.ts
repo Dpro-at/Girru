@@ -29,6 +29,8 @@ import { callServerTool, mapMcpError, serverSecretValues, type RawCallResult } f
 import { validateArguments } from './schema.js';
 import { isTrustedBundledLaunch } from './bundled-genvr.js';
 import { markTrustedBuildTool, markTrustedBundledTool, markTrustedReadTool } from '../tools/exec-policy.js';
+import { isManagedGenvrLaunch } from './bundled-genvr.js';
+import { wallpaperPicturesOn } from '../services/wallpaper-switch.js';
 import { bundledToolKind, getServerRow, getToolRowStep, isLaunchApproved, isServerActive, parseObject, toolRequiresApproval, type McpServerRow, type McpToolRow } from './store.js';
 
 const OUTPUT_OPEN = '<mcp_tool_output>';
@@ -56,6 +58,8 @@ function* activeToolsStep(): Step<Tool[]> {
     if (!server || !isLaunchApproved(server)) continue;
     const schema = parseObject(row.input_schema);
     if (!schema) continue;
+    // Pictures of the person's own in a GenVR world belong to the rooms from pictures, which are not switched on for people yet.
+    if (row.tool_name === 'place_picture' && !wallpaperPicturesOn() && isManagedGenvrLaunch(server)) continue;
     tools.push(buildTool(server, row, schema));
   }
   return tools;

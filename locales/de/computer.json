@@ -178,7 +178,7 @@
   "itIsOffTheTask": "Der Computer ist ausgeschaltet. Die Aufgabe wartet hier und wird gesendet, sobald er eingeschaltet ist.",
   "itAsksThereFirstUnless": "Dort wird zuerst nachgefragt, sofern Sie keine dauerhafte Freigabe erteilt haben.",
   "chooseItsFolderOn": "Wählen Sie zuerst den Ordner auf",
-  "firstThereOpenComputersThis": "aus. Öffnen Sie dort „Computer › Dieser Computer › Projekt › Ändern…“.",
+  "firstThereOpenComputersThis": "aus. Öffnen Sie dort „Computer › Dieser Computer › Projekt“ und wählen Sie den Ordner.",
   "sendLater": "Später senden",
   "tonight": "Heute Abend",
   "tomorrowMorning": "Morgen früh",

@@ -12,6 +12,7 @@
  * agent's avatar and used at once; the old one stays, and the usual Undo notice brings it back.
  * The owner sending the photo in this chat is the owner's OK to send it to Codex; nothing else sends it.
  */
+import { skillHere } from './wallpaper-switch.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -54,7 +55,7 @@ export class DesignError extends Error {
 
 /** A bundled skill's folder (only names of skills shipped with Girru; never a path from a caller). */
 export async function bundledSkillFolder(name: unknown): Promise<string | null> {
-  if (typeof name !== 'string' || !CHAT_SKILL.test(name)) return null;
+  if (typeof name !== 'string' || !CHAT_SKILL.test(name) || !skillHere(name)) return null;
   const root = path.resolve(backendPath('skills'));
   // The folder name comes from the skills folder's own listing; the caller's name only picks one of them.
   const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
@@ -65,12 +66,24 @@ export async function bundledSkillFolder(name: unknown): Promise<string | null> 
   return st?.isFile() ? dir : null;
 }
 
+/** The text of the skill this chat works with, for guide_read: only the chat's own agent, only that one skill. */
+export async function chatSkillText(userId: string | undefined, sessionId: string | undefined, agentId: string, name: string): Promise<{ name: string; text: string } | null> {
+  if (!userId || !sessionId) return null;
+  const row = await q.one<{ skill: string | null }>('SELECT skill FROM chat_sessions WHERE id=? AND user_id=? AND agent_id=?', sessionId, userId, agentId);
+  if (!row?.skill || row.skill !== name.trim().toLowerCase()) return null;
+  const dir = await bundledSkillFolder(row.skill); if (!dir) return null;
+  const text = Buffer.from((await readRegularFile(path.join(dir, 'SKILL.md'), 256 * 1024, { root: dir })).data).toString('utf8');
+  return { name: row.skill, text: text.replace(/^---\n[\s\S]*?\n---\n/, '').trim() };
+}
+
 /**
  * The words a chat's skill adds to every reply. The skill itself is copied into the chat's folder (skill/SKILL.md),
- * so the agent reads all of it there; the prompt carries only where it is and the rules of this chat.
+ * so the agent reads all of it there; the prompt carries only where it is and the rules of this chat. A chat in a
+ * project works in the project's folder, where that copy is not: there the agent loads the skill with guide_read.
  */
-export function chatSkillNote(c: Pick<Conversation, 'skill' | 'agentId' | 'title'>): string {
+export function chatSkillNote(c: Pick<Conversation, 'skill' | 'agentId' | 'title'> & { projectId?: string | null }): string {
   if (!c.skill) return '';
+  if (c.projectId && c.skill !== DESIGN_SKILL) return `This chat uses the skill "${c.skill}". Load its full instructions with the Girru tool guide_read (name "${c.skill}") before your first answer and follow them in every reply. It is not a file in this folder.`;
   const head = `This chat uses the skill "${c.skill}". Its full instructions are in skill/SKILL.md in this chat's folder (with its scripts and example pictures): read them before your first answer and follow them in every reply.`;
   if (c.skill !== DESIGN_SKILL) return head;
   return [head,

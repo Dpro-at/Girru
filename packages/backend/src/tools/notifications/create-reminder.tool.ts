@@ -1,225 +1,49 @@
 /**
- * create_reminder Tool
- *
- * Allows the AI to create scheduled reminders/notifications for the user.
- * When user says "remind me tomorrow to call my brother", this tool creates
- * a notification_schedule entry that will fire at the specified time.
- *
- * Examples:
- * - "Remind me tomorrow at 9am to call my brother"
- * - "Remind me every day at 8pm to take my medicine"
- * - "Remind me on Monday at 2pm for the meeting"
+ * create_reminder: "remind me tomorrow at 9 to call my brother", "every Thursday at 10 …".
+ * AGENT-SCHEDULE-01: always for the person the agent works for (never an id from the model); when its time comes the
+ * reminder shows as a card and as a message in the chat it was asked in.
  */
-
 import type { Tool, ToolResult } from '../types.js';
-import { createSchedule } from '../../services/notification-service.js';
+import { computeNextFire, createSchedule } from '../../services/notification-service.js';
 import { randomUUID } from 'crypto';
+
+const TYPES = ['once', 'daily', 'weekly', 'weekdays', 'weekends'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text }], error: text });
 
 export const createReminderTool: Tool = {
   name: 'create_reminder',
-  description: `Create a scheduled reminder/notification for the user. Use this when the user asks to be reminded about something at a specific time or date. Supports one-time reminders, daily reminders, weekly reminders, etc. The reminder will be sent via the user's preferred notification channels (in-app, email, WhatsApp, push).`,
-
+  description: 'Remind the owner of something at a time: once, or again every day, on weekdays, on weekends, or on chosen days of the week. Use it when the owner only wants to be told. When the owner wants the work itself done each time, use schedule_task instead. The reminder shows as a card in Girru and as a message in this chat. Times are this computer\'s local time.',
   input_schema: {
     type: 'object',
     properties: {
-      title: {
-        type: 'string',
-        description: 'Short title for the reminder (e.g., "Call your brother", "Take medicine", "Meeting with team")',
-      },
-      body: {
-        type: 'string',
-        description: 'Optional detailed message for the reminder. This will be shown in the notification body.',
-      },
-      schedule_type: {
-        type: 'string',
-        enum: ['once', 'daily', 'weekly', 'weekdays', 'weekends'],
-        description: `Type of schedule:
-- once: Fire only once at a specific date/time
-- daily: Fire every day at the specified time
-- weekly: Fire on specific days of the week
-- weekdays: Fire Monday-Friday at the specified time
-- weekends: Fire Saturday-Sunday at the specified time`,
-      },
-      schedule_time: {
-        type: 'string',
-        description: 'Time to fire the reminder in HH:MM format (24-hour). Example: "09:00" for 9am, "14:30" for 2:30pm, "20:00" for 8pm.',
-      },
-      schedule_date: {
-        type: 'string',
-        description: 'For "once" type only: The date in YYYY-MM-DD format. Example: "2026-02-21" for tomorrow. Leave empty for recurring reminders.',
-      },
-      schedule_days: {
-        type: 'array',
-        items: { type: 'number' },
-        description: 'For "weekly" type only: Array of day numbers (0=Sunday, 1=Monday, ..., 6=Saturday). Example: [1,3,5] for Mon/Wed/Fri. Leave empty for other types.',
-      },
-      channels: {
-        type: 'array',
-        items: { type: 'string' },
-        description: 'Which channels to send the reminder through. Options: "in_app", "email", "push", "whatsapp", "sound". Default: ["in_app"]',
-      },
-      user_id: {
-        type: 'string',
-        description: 'User ID to send the reminder to. Default: "1" (current user)',
-      },
+      title: { type: 'string', description: 'What to remind of, in the owner\'s language, e.g. "Call your brother"' },
+      body: { type: 'string', description: 'Optional: more words shown with it' },
+      schedule_type: { type: 'string', enum: TYPES, description: 'once needs schedule_date; weekly needs schedule_days' },
+      schedule_time: { type: 'string', description: 'HH:MM, 24 hours, e.g. "09:00"' },
+      schedule_date: { type: 'string', description: 'Only for once: YYYY-MM-DD' },
+      schedule_days: { type: 'array', items: { type: 'number' }, description: 'Only for weekly: 0 = Sunday to 6 = Saturday, e.g. [4] for every Thursday' },
     },
     required: ['title', 'schedule_type', 'schedule_time'],
-    examples: [
-      {
-        title: 'Team Meeting',
-        message: 'Weekly sync with development team',
-        schedule_type: 'once',
-        schedule_time: '2024-12-25T14:00:00Z',
-        description: 'Create one-time reminder for specific date and time',
-      },
-      {
-        title: 'Daily Standup',
-        schedule_type: 'daily',
-        schedule_time: '09:00',
-        description: 'Create daily recurring reminder at 9 AM',
-      },
-      {
-        title: 'Weekly Review',
-        message: 'Review progress and plan next week',
-        schedule_type: 'weekly',
-        schedule_time: 'Friday 16:00',
-        description: 'Create weekly reminder every Friday at 4 PM',
-      },
-    ],
   },
-
-  async execute(params): Promise<ToolResult> {
-    const {
-      title,
-      body = '',
-      schedule_type,
-      schedule_time,
-      schedule_date,
-      schedule_days,
-      channels = ['in_app'],
-      user_id = '1',
-    } = params as {
-      title: string;
-      body?: string;
-      schedule_type: 'once' | 'daily' | 'weekly' | 'weekdays' | 'weekends';
-      schedule_time: string;
-      schedule_date?: string;
-      schedule_days?: number[];
-      channels?: string[];
-      user_id?: string;
-    };
-
-    try {
-      // Validate time format (HH:MM)
-      if (!/^\d{2}:\d{2}$/.test(schedule_time)) {
-        return {
-          content: [{ type: 'text', text: 'Error: schedule_time must be in HH:MM format (e.g., "09:00", "14:30")' }],
-          error: 'Invalid time format',
-        };
-      }
-
-      // Validate date format for "once" type
-      if (schedule_type === 'once' && (!schedule_date || !/^\d{4}-\d{2}-\d{2}$/.test(schedule_date))) {
-        return {
-          content: [{ type: 'text', text: 'Error: For "once" reminders, schedule_date is required in YYYY-MM-DD format' }],
-          error: 'Missing or invalid date',
-        };
-      }
-
-      // Calculate next_fire_at
-      const now = new Date();
-      let nextFireAt: Date;
-
-      if (schedule_type === 'once' && schedule_date) {
-        // One-time reminder: use the exact date + time
-        nextFireAt = new Date(`${schedule_date}T${schedule_time}:00`);
-      } else {
-        // Recurring: calculate next occurrence
-        const [hours, minutes] = schedule_time.split(':').map(Number);
-        nextFireAt = new Date();
-        nextFireAt.setHours(hours, minutes, 0, 0);
-
-        // If the time has passed today, move to tomorrow
-        if (nextFireAt <= now) {
-          nextFireAt.setDate(nextFireAt.getDate() + 1);
-        }
-
-        // For weekly: adjust to next matching day
-        if (schedule_type === 'weekly' && schedule_days && schedule_days.length > 0) {
-          const currentDay = nextFireAt.getDay();
-          const sortedDays = [...schedule_days].sort((a, b) => a - b);
-          const nextDay = sortedDays.find(d => d > currentDay) ?? sortedDays[0];
-          const daysToAdd = nextDay > currentDay ? nextDay - currentDay : 7 - currentDay + nextDay;
-          nextFireAt.setDate(nextFireAt.getDate() + daysToAdd);
-        }
-
-        // For weekdays: skip to Monday if today is weekend
-        if (schedule_type === 'weekdays') {
-          const day = nextFireAt.getDay();
-          if (day === 0) nextFireAt.setDate(nextFireAt.getDate() + 1); // Sunday -> Monday
-          if (day === 6) nextFireAt.setDate(nextFireAt.getDate() + 2); // Saturday -> Monday
-        }
-
-        // For weekends: skip to Saturday if today is weekday
-        if (schedule_type === 'weekends') {
-          const day = nextFireAt.getDay();
-          if (day >= 1 && day <= 5) {
-            const daysUntilSaturday = 6 - day;
-            nextFireAt.setDate(nextFireAt.getDate() + daysUntilSaturday);
-          }
-        }
-      }
-
-      const id = randomUUID();
-
-      // B2.2c: on the process driver (services/notification-service.ts)
-      await createSchedule({
-        id,
-        userId: user_id,
-        title,
-        body,
-        type: 'reminder',
-        scheduleType: schedule_type,
-        scheduleTime: schedule_time,
-        scheduleDate: schedule_date || null,
-        scheduleDays: schedule_days ? JSON.stringify(schedule_days) : null,
-        channels: JSON.stringify(channels),
-        nextFireAt: nextFireAt.toISOString(),
-      });
-
-      const scheduleInfo = schedule_type === 'once'
-        ? `on ${schedule_date} at ${schedule_time}`
-        : schedule_type === 'daily'
-          ? `every day at ${schedule_time}`
-          : schedule_type === 'weekdays'
-            ? `every weekday at ${schedule_time}`
-            : schedule_type === 'weekends'
-              ? `every weekend at ${schedule_time}`
-              : `weekly on ${schedule_days?.map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')} at ${schedule_time}`;
-
-      return {
-        content: [{
-          type: 'text',
-          text: `✅ Reminder created successfully!
-
-Title: ${title}
-Schedule: ${scheduleInfo}
-Next reminder: ${nextFireAt.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' })}
-Channels: ${channels.join(', ')}
-
-The reminder will be sent through your selected notification channels.`,
-        }],
-        details: {
-          reminderId: id,
-          nextFireAt: nextFireAt.toISOString(),
-          scheduleType: schedule_type,
-        },
-      };
-    } catch (err: any) {
-      return {
-        content: [{ type: 'text', text: `Error creating reminder: ${err.message}` }],
-        error: err.message,
-      };
-    }
+  async execute(params, context): Promise<ToolResult> {
+    const p = params as Record<string, unknown>, userId = context?.accessOwnerId ?? context?.userId;
+    if (!userId || context?.toolPolicy) return fail('Not set: a reminder is only for the person this chat belongs to.');
+    const title = typeof p.title === 'string' ? p.title.trim().slice(0, 200) : '', body = typeof p.body === 'string' ? p.body.trim().slice(0, 1000) : '';
+    const type = String(p.schedule_type), time = String(p.schedule_time ?? '');
+    if (!title) return fail('Not set: title is required.');
+    if (!TYPES.includes(type)) return fail(`Not set: schedule_type must be one of ${TYPES.join(', ')}.`);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return fail('Not set: schedule_time must be HH:MM (24 hours).');
+    const date = type === 'once' ? String(p.schedule_date ?? '') : null;
+    if (date !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00`)))) return fail('Not set: once needs schedule_date as YYYY-MM-DD.');
+    const days = type === 'weekly' ? (Array.isArray(p.schedule_days) ? [...new Set(p.schedule_days)] : []) : null;
+    if (days && (!days.length || !days.every((d) => Number.isInteger(d) && Number(d) >= 0 && Number(d) <= 6))) return fail('Not set: weekly needs schedule_days, 0 (Sunday) to 6 (Saturday).');
+    const next = computeNextFire(type, time, days ? JSON.stringify(days) : null, date, new Date());
+    if (!next) return fail('Not set: that time is already over.');
+    const id = randomUUID();
+    await createSchedule({ id, userId, title, body, type: 'reminder', scheduleType: type, scheduleTime: time, scheduleDate: date, scheduleDays: days ? JSON.stringify(days) : null,
+      channels: JSON.stringify(['in_app']), nextFireAt: next.toISOString(), reportChat: context?.sessionId ?? null });
+    const when = type === 'once' ? `on ${date} at ${time}` : type === 'weekly' ? `every ${days!.map((d) => DAYS[Number(d)]).join(' and ')} at ${time}` : `${type === 'daily' ? 'every day' : `on ${type}`} at ${time}`;
+    return { content: [{ type: 'text', text: `Reminder set: "${title}", ${when}. Next: ${DAYS[next.getDay()]} ${next.toLocaleString('sv-SE').slice(0, 16)}. Id reminder:${id}. It shows while Girru is open on this computer.` }], details: { reminderId: id, nextFireAt: next.toISOString(), scheduleType: type } };
   },
 };

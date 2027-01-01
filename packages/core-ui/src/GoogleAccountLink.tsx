@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import type {SessionClient} from './session';
+import {GoogleMark} from './GoogleMark';
 import {PreferenceGroup} from './Preferences';
 import { tr } from './i18n';
 
@@ -29,5 +30,5 @@ export function GoogleLinkConfirm({link,label=tr('settings.confirmLink')}:{link:
 export function GoogleAccountLink({client}:{client:SessionClient}){
  const link=useGoogleLink(client);
  if(client.getSnapshot().mode!=='live'||client.getSnapshot().user?.role==='guest')return null;
- return <PreferenceGroup title={tr('settings.googleSignIn')} note={tr('settings.googleVerifiesIdentityAndEmail')}><div className="preference-row"><div className="preference-label"><strong>{link.linked?tr('settings.googleIsLinked'):tr('settings.addGoogleSignIn')}</strong><small>{tr('settings.yourPasswordAndRecoveryMethods')}</small></div>{!link.linked&&!link.started&&<button disabled={link.busy} onClick={()=>void link.start()}>{tr('settings.linkGoogleAccount')}</button>}</div>{link.started&&!link.busy&&<GoogleLinkConfirm link={link}/>}{link.started&&<button type="button" onClick={link.cancel}>{tr('settings.cancel')}</button>}{link.notice&&<p role="status">{link.notice}</p>}</PreferenceGroup>;
+ return <PreferenceGroup title={tr('settings.googleSignIn')} note={tr('settings.googleVerifiesIdentityAndEmail')}><div className="preference-row"><div className="preference-label"><strong>{link.linked?tr('settings.googleIsLinked'):tr('settings.addGoogleSignIn')}</strong><small>{tr('settings.yourPasswordAndRecoveryMethods')}</small></div>{!link.linked&&!link.started&&<button className="google-button" disabled={link.busy} onClick={()=>void link.start()}><GoogleMark/>{tr('settings.linkGoogleAccount')}</button>}</div>{link.started&&!link.busy&&<GoogleLinkConfirm link={link}/>}{link.started&&<button type="button" onClick={link.cancel}>{tr('settings.cancel')}</button>}{link.notice&&<p role="status">{link.notice}</p>}</PreferenceGroup>;
 }

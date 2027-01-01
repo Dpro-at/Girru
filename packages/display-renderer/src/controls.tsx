@@ -3,7 +3,7 @@ import {rows,str,num,bounded,color} from './utils';
 import {safeDisplayUrl} from './contract';
 import {Icon} from './icons';
 export type DisplayAction={nodeId:string;component:string;event:'press'|'confirm'|'support.send';value?:string};
-export type DisplayHost={onAction?:(event:DisplayAction)=>Promise<void>|void;readOnly?:boolean;allowMotion?:boolean;avatar?:ReactNode;support?:ReactNode;renderMedia?:(url:string,alt:string)=>ReactNode;/** CHAT-TIDY-01: plays an audio file from the chat's own folder (never a link, never on its own). */renderAudio?:(file:string,title:string)=>ReactNode;/** GIF-01: draws one GIPHY GIF by its id through Girru's own server (never a direct link). */renderGif?:(id:string,title:string)=>ReactNode};
+export type DisplayHost={onAction?:(event:DisplayAction)=>Promise<void>|void;readOnly?:boolean;allowMotion?:boolean;avatar?:ReactNode;support?:ReactNode;renderMedia?:(url:string,alt:string)=>ReactNode;/** CHAT-TIDY-01: plays an audio file from the chat's own folder (never a link, never on its own). */renderAudio?:(file:string,title:string)=>ReactNode;/** GIF-01: draws one GIPHY GIF by its id through Girru's own server (never a direct link). */renderGif?:(id:string,title:string)=>ReactNode;/** Content Planner posts by their ids: the host reads them and only the owner's press approves one. */renderPosts?:(ids:readonly string[])=>ReactNode};
 export const DisplayHostContext=createContext<DisplayHost>({});
 const TabContext=createContext({value:'',set:(_v:string)=>{}});
 export function Tabs({p,children}:{p:Record<string,unknown>;children:ReactNode}){

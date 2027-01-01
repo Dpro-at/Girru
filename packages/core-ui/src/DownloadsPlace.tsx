@@ -1,6 +1,7 @@
 // DOWNLOADS-01 (boards DL1–DL3): App Store › Downloads — what Girru can bring to this computer.
 // Groups: Needs you · Downloading · On this computer · Can be downloaded. Select a row; its details,
 // licence and one main button show on the right. Outside items ask once for the publisher's terms.
+import { bringVoiceProgram, useVoicePrograms, voiceEngineOf } from './voice-programs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import type { SessionClient } from './session';
@@ -50,7 +51,7 @@ export function rowLine(row: DownloadRow): string {
     case 'downloading': return row.size ? tr('downloads.lineDownloading', { percent: String(percent(row)), size: size! }) : tr('downloads.lineStarting');
     case 'waiting': return tr('downloads.lineWaiting');
     case 'paused': return tr('downloads.linePaused', { percent: String(percent(row)) });
-    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : row.reason === 'not-published' ? tr('downloads.lineNotPublished') : row.reason === 'needs-runner' ? tr('downloads.lineNeedsRunner') : tr('downloads.lineFailed');
+    case 'failed': return row.reason === 'not-expected' ? tr('downloads.lineNotExpected') : row.reason === 'not-published' ? tr('downloads.lineNotPublished') : row.reason === 'needs-runner' ? tr('downloads.lineNeedsRunner') : row.reason === 'needs-install' ? tr('downloads.lineNeedsInstall') : tr('downloads.lineFailed');
     case 'checking': return tr('downloads.lineChecking');
     case 'not-here': return tr('downloads.lineNotHere');
     case 'added': return size ? tr('downloads.lineAdded', { publisher: row.publisher, size }) : row.publisher;
@@ -110,7 +111,12 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
     reload();
     return true;
   }, [client, reload, say]);
-  const add = (row: DownloadRow) => { setProblem(''); if (row.licence.accept && !row.accepted) { setAgreed(false); setTerms(row); } else void act(row, 'add'); };
+  const program = useVoicePrograms(client, (rows ?? []).filter(row => row.state === 'added' && voiceEngineOf(row.id)).map(row => row.id).join());
+  /** An added voice whose program is not there yet: 'missing', 'working' or 'failed'; else ''. */
+  const waits = (row: DownloadRow) => { const engine = row.state === 'added' ? voiceEngineOf(row.id) : ''; const p = engine ? program(engine) : 'ready'; return p === 'ready' ? '' : p; };
+  const line = (row: DownloadRow) => { const w = waits(row); return w ? tr(w === 'working' ? 'downloads.lineVoiceProgram' : w === 'failed' ? 'downloads.lineVoiceProgramFailed' : 'downloads.lineVoiceProgramMissing') : rowLine(row); };
+  const get = async (row: DownloadRow, body?: { accept: boolean }) => { if (await act(row, 'add', body)) { const engine = voiceEngineOf(row.id); if (engine) void bringVoiceProgram(client, engine); } };
+  const add = (row: DownloadRow) => { setProblem(''); if (row.licence.accept && !row.accepted) { setAgreed(false); setTerms(row); } else void get(row); };
 
   if (!rows) return failed ? <div className="dk-empty st-empty"><p>{tr('downloads.cannotRead')}</p><button type="button" onClick={reload}>{tr('store.tryAgain')}</button></div>
     : <p className="st-empty" role="status">{tr('downloads.reading')}</p>;
@@ -119,15 +125,16 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
   const sel = shown.find(row => row.id === picked) ?? groups[0]?.rows[0] ?? null;
   const tooLarge = (row: DownloadRow) => device?.free != null && row.needed != null && device.free < row.needed;
   const main = (row: DownloadRow): [string, () => void] | null =>
-    tooLarge(row) ? null
+    waits(row) ? waits(row) === 'working' ? null : [tr('voice.finishSetup'), () => void bringVoiceProgram(client, voiceEngineOf(row.id))]
+    : tooLarge(row) ? null
     : row.state === 'added' && isAvatars(row) && onAvatars ? [tr('downloads.preview'), onAvatars]
     : row.state === 'available' ? [row.size ? tr('downloads.downloadSize', { size: sizeWords(row.size) }) : tr('downloads.downloadNow'), () => add(row)]
     : row.state === 'paused' ? [tr('downloads.resume'), () => add(row)]
-    : row.state === 'failed' ? [tr('downloads.tryAgain'), () => add(row)]
+    : row.state === 'failed' ? [row.reason === 'needs-install' ? tr('downloads.downloadNow') : tr('downloads.tryAgain'), () => add(row)]
     : (row.state === 'downloading' || row.state === 'waiting') && ours(row) ? [tr('downloads.pause'), () => void act(row, 'pause')]
     : null;
   const menu = (row: DownloadRow): MenuItem[] => [
-    ...(main(row) ? [{ label: main(row)![0], icon: (row.state === 'added' ? 'person' : busy(row) ? 'pause' : 'download') as UiIconName, run: main(row)![1] }] : []),
+    ...(main(row) ? [{ label: main(row)![0], icon: (waits(row) ? 'download' : row.state === 'added' ? 'person' : busy(row) ? 'pause' : 'download') as UiIconName, run: main(row)![1] }] : []),
     ...(moving(row) && ours(row) ? [{ label: tr('downloads.stop'), icon: 'stop' as UiIconName, run: () => void act(row, 'stop') }] : []),
     ...(row.suggested && row.state !== 'added' ? [{ label: tr('downloads.notNow'), icon: 'close' as UiIconName, run: () => void act(row, 'dismiss') }] : []),
     ...(row.state === 'added' && !row.required && ours(row) ? ['sep' as const, { label: tr('downloads.forget'), icon: 'trash' as UiIconName, run: () => void act(row, 'forget') }] : []),
@@ -146,13 +153,14 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
       {group.rows.map(row => <div key={row.id} className="st-row dl-row" data-selected={sel?.id === row.id || undefined} data-state={row.state} onContextMenu={e => { e.preventDefault(); setPicked(row.id); onMenu(e, menu(row)); }}>
         <button type="button" className="st-row-main" aria-current={sel?.id === row.id || undefined} onClick={() => setPicked(row.id)}>
           <span className="dl-icon" aria-hidden="true"><UiIcon name={ICON[row.group]} size={18} /></span>
-          <span><strong>{row.name}</strong><small>{rowLine(row)}</small>
+          <span><strong>{row.name}</strong><small>{line(row)}</small>
             {(row.state === 'downloading' || row.state === 'paused') && row.size ? <progress className="st-progress-bar dl-bar" max={row.size} value={row.received} aria-label={tr('downloads.progressOf', { name: row.name })} /> : null}</span>
         </button>
         {tooLarge(row) ? <span className="st-chip" data-tone="warn">{tr('downloads.lowDisk')}</span>
           : group.key === 'needs' ? <button type="button" className="st-get" onClick={() => setPicked(row.id)}>{tr('downloads.review')}</button>
           : row.state === 'downloading' && ours(row) ? <button type="button" className="dk-icon" aria-label={tr('downloads.pause')} title={tr('downloads.pause')} onClick={() => void act(row, 'pause')}><UiIcon name="pause" size={14} /></button>
           : main(row) && !busy(row) ? <button type="button" className="st-get dl-get" onClick={() => { setPicked(row.id); main(row)![1](); }}>{main(row)![0]}</button>
+          : waits(row) ? null
           : row.state === 'added' ? <span className="st-chip" data-tone="ok"><UiIcon name="check" size={11} />{tr('downloads.chipAdded')}</span>
           : row.state === 'checking' ? <span className="st-chip" title={tr('downloads.checkingTip')}>{tr('downloads.chipChecking')}</span>
           : row.state === 'not-here' ? <span className="st-chip">{tr('downloads.chipNotHere')}</span> : null}
@@ -171,7 +179,7 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
       {sel.usedBy.length > 0 && <><dt>{tr('downloads.usedBy')}</dt><dd>{sel.usedBy.join(', ')}</dd></>}
       {!!sel.platforms?.length && <><dt>{tr('downloads.systems')}</dt><dd>{sel.platforms.map(systemName).join(' · ')}</dd></>}
       {sel.needed != null && <><dt>{tr('downloads.requiredDisk')}</dt><dd>{capacity(sel.needed)}</dd></>}
-      <dt>{tr('downloads.state')}</dt><dd>{sel.state === 'added' && isAvatars(sel) ? tr('downloads.ready') : rowLine(sel)}</dd>
+      <dt>{tr('downloads.state')}</dt><dd>{sel.state === 'added' && isAvatars(sel) ? tr('downloads.ready') : line(sel)}</dd>
       {sel.accepted?.at && <><dt>{tr('downloads.accepted')}</dt><dd>{new Date(sel.accepted.at).toLocaleDateString()}</dd></>}
     </dl>
     {tooLarge(sel) && <p className="st-problem" role="status">{tr('downloads.freeMore', { size: Math.ceil((sel.needed! - device!.free!) / 1024 ** 2) + ' MiB' })}</p>}
@@ -194,7 +202,7 @@ export function DownloadsPlace({ client, device, rows, failed, reload, say, onMe
     {sel ? <div className="st-split">{list}{inspector}</div> : list}
     {terms && <Sheet title={tr('downloads.termsTitle', { name: terms.name })} onClose={() => setTerms(null)} actions={<>
       <button type="button" onClick={() => setTerms(null)}>{tr('store.cancel')}</button>
-      <button type="button" className="primary" disabled={!agreed} onClick={() => { const row = terms; setTerms(null); void act(row, 'add', { accept: true }); }}>{terms.size ? tr('downloads.downloadSize', { size: sizeWords(terms.size) }) : tr('downloads.download')}</button></>}>
+      <button type="button" className="primary" disabled={!agreed} onClick={() => { const row = terms; setTerms(null); void get(row, { accept: true }); }}>{terms.size ? tr('downloads.downloadSize', { size: sizeWords(terms.size) }) : tr('downloads.download')}</button></>}>
       <p>{tr('downloads.termsFrom', { publisher: terms.publisher })}</p>
       <p className="dl-terms-words" dir="auto">{terms.licence.words}</p>
       {terms.licence.terms && <p><a href={terms.licence.terms} target="_blank" rel="noreferrer">{tr('downloads.readTerms')}</a></p>}

@@ -48,7 +48,7 @@ export const addedItem=(app:Pick<WorkspaceApp,'name'|'sourceId'|'origin'>&Partia
 /** SA5: the coding apps whose add-ons get a place of their own ("On this computer"). */
 export const LOCAL_APPS:ReadonlyArray<['claude-code'|'codex',string]>=[['claude-code','Claude Code'],['codex','Codex']];
 export type StoreSort='new'|'az';
-export type IncludedApp='channels'|'genvr'|'trading'|'terminal'|'code'|'browser'|'security'|'marketing';
+export type IncludedApp='channels'|'genvr'|'trading'|'content-planner'|'terminal'|'code'|'browser'|'security'|'marketing';
 /** Where an item comes from, in the words of its chip. */
 export const sourceChip=(x:Pick<StoreItem,'id'|'source'>)=>x.source==='girru'?(x.id.startsWith('girru:')?tr('store.madeByGirru'):tr('store.girruSRegistry')):x.source==='codex'?tr('store.codexAddOn'):tr('store.claudeCodeAddOn');
 const TINT:Record<string,string>={marketing:'#E07AB0',sales:'#5FB37A',developer:'#9AA4B2',worlds:'#6FD3C7',trading:'#F0C27A',productivity:'#7AA5FF',more:'#B49AF0'};
@@ -56,7 +56,7 @@ const ICONS=new Set<string>(['globe','chart','terminal','code','send','headset',
 // CODE-STORE-01: a Girru app added from the Store (Code) opens like one that comes with Girru.
 // The Security app (store id 'waf-security') opens as a built-in page (its UI is served by its own
 // backend and embedded by the shell), so it is treated as an included app whenever it is present.
-const includedApp=(x:StoreItem)=>x.kind==='app'&&['store:seo','seo'].includes(x.id)&&x.state==='installed'?'marketing' as IncludedApp:x.kind==='app'&&x.id==='waf-security'?'security' as IncludedApp:x.id==='store:browser'&&x.state==='installed'?'browser':x.id==='store:trading'&&x.state==='installed'?'trading':x.id==='store:agent-connect'&&x.state==='installed'?'channels':(x.state==='included'||(x.state==='installed'&&x.id.startsWith('girru:')))&&x.kind==='app'?x.id.slice(6) as IncludedApp:null;
+const includedApp=(x:StoreItem)=>x.kind==='app'&&['store:seo','seo'].includes(x.id)&&x.state==='installed'?'marketing' as IncludedApp:x.kind==='app'&&x.id==='waf-security'?'security' as IncludedApp:x.id==='store:browser'&&x.state==='installed'?'browser':x.id==='store:trading'&&x.state==='installed'?'trading':x.id==='store:content-planner'&&x.state==='installed'?'content-planner':x.id==='store:agent-connect'&&x.state==='installed'?'channels':(x.state==='included'||(x.state==='installed'&&x.id.startsWith('girru:')))&&x.kind==='app'?x.id.slice(6) as IncludedApp:null;
 /** Search: every kind and source; names that match first, then the rest of the words. */
 export const matchStore=(items:StoreItem[],query:string)=>{const q=query.trim().toLowerCase();if(!q)return [];const named=(x:StoreItem)=>itemName(x).toLowerCase().includes(q)||x.name.toLowerCase().includes(q);return [...items.filter(named),...items.filter(x=>!named(x)&&`${x.summary} ${x.maker} ${x.description}`.toLowerCase().includes(q))];};
 /** New first (the newest update date; items without one keep the store's order after them), or A–Z by name. */
@@ -167,7 +167,7 @@ export function StoreWorkspace({client,active,sidebarSlot,onOpenApp,request,onPe
    if(!('ok' in r)&&r.code==='has_data'&&r.data){setRemoving({item:x,data:r.data});return;}
    setRemoving(null);onReload();
    if('ok' in r&&x.id==='store:agent-connect'){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.agentConnectRemoved')} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
-   if('ok' in r&&['store:call-center','store:trading','store:browser'].includes(x.id)){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.appRemovedDataKept',{name:itemName(x)})} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
+   if('ok' in r&&['store:call-center','store:trading','store:content-planner','store:browser'].includes(x.id)){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.appRemovedDataKept',{name:itemName(x)})} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
    if('ok' in r&&x.id==='girru:genvr'){setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${tr('store.genvrRemoved')} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.restartGirruToFinish')}`);return;}
    if('ok' in r&&x.id==='girru:code'){say(tr('store.codeRemoved'));return;}
    if('ok' in r&&(x.id.startsWith('store:')||x.id.startsWith('private:'))){if(x.id.startsWith('private:'))setMineRefresh(n=>n+1);window.dispatchEvent(new Event('girru:apps-changed')); say(`${r.copied?tr('store.removedNameCopySaved',{name:itemName(x)}):tr('store.removedName',{name:itemName(x)})} ${r.restart==='auto'?tr('store.girruStartsAgainToFinish'):tr('store.itLeavesWhenGirruStarts')}`);return;}if(!quiet)say('ok' in r?tr('store.removedName',{name:itemName(x)}):r.message||tr('store.itCouldNotBeRemoved'),'ok' in r?()=>void change(STORE_INSTALL_PATH,{id:x.id,hash:x.hash}).then(onReload):undefined);}

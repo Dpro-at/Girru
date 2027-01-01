@@ -51,7 +51,7 @@
   "install": "Cài",
   "hideModels": "Ẩn mô hình",
   "chooseModel": "Chọn mô hình",
-  "transferNote": "Trong mục Máy tính trên {computer}, hãy chấp thuận việc chuyển. Sau đó mở mục Máy tính trên thiết bị này và chọn Áp dụng tất cả.",
+  "transferNote": "Trong mục Máy tính trên {computer}, hãy chấp thuận việc chuyển. Hãy để Girru mở trên máy đó; thiết lập của bạn sẽ tự chuyển sang.",
   "continue": "Tiếp tục",
   "ollamaOptional": "Mô hình cục bộ · Không bắt buộc",
   "checkNow": "Kiểm tra ngay",

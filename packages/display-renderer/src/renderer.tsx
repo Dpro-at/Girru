@@ -72,6 +72,7 @@ function Part({node:n}:{node:SpecNode}):ReactNode{
   case 'AudioPlayer':{const file=safeAudioFile(p.file),title=str(p.title)||(file?file.split('/').pop()!:'Audio');return <section className="display-audio" aria-label={'Audio: '+title}><strong dir="auto">{title}</strong>{str(p.artist)&&<span dir="auto">{str(p.artist)}</span>}{file&&host.renderAudio?host.renderAudio(file,title):<small>{file?'Audio plays inside Girru chats only.':'Audio plays from a file in this chat\u2019s folder (mp3, wav or m4a).'}</small>}</section>;}
   case 'WeatherCard':return <section className="display-weather spec-weather" data-size={str(p.size)}><div className="spec-weather-main"><span className="spec-weather-icon"><Icon name={weatherIcon(str(p.condition))} size={34}/></span><div><strong>{str(p.location)}</strong><span className="spec-weather-temp">{str(p.temperature)}°{str(p.unit)}</span><span className="spec-muted">{str(p.condition)}</span></div></div><p className="spec-weather-facts"><span><Icon name="drop" size={13}/>Humidity {str(p.humidity)}%</span><span><Icon name="wind" size={13}/>Wind {str(p.wind)}</span>{p.feelsLike!=null&&<span>Feels like {str(p.feelsLike)}°</span>}</p>{rows(p.forecast).length>0&&<ul className="spec-forecast">{rows(p.forecast).map((r,i)=><li key={i}><span>{str(r.day)}</span><Icon name={weatherIcon(str(r.condition))} size={14}/><span>{str(r.low)}°–{str(r.high)}°</span></li>)}</ul>}</section>;
   case 'GifCard':{const id=safeGifId(p.id),title=str(p.title,120)||'GIF';return <figure className="spec-gif" aria-label={'GIF: '+title}>{id&&host.renderGif?host.renderGif(id,title):<span className="spec-gif-none">{title}</span>}<figcaption>Powered by GIPHY</figcaption></figure>;}
+  case 'PlannerPosts':{const ids=safePostIds(p.ids);return ids.length&&host.renderPosts?<>{host.renderPosts(ids)}</>:<p className="spec-muted">Posts show in a Girru chat with the Content Planner app.</p>;}
   default:return <aside role="status" className="display-unsupported">Unsupported component: {n.type}</aside>;
  }
 }
@@ -85,6 +86,8 @@ function Mdc({text}:{text:string}){
 
 function AvatarCard({p,content}:{p:Record<string,unknown>;content?:ReactNode}){const [hidden,setHidden]=useState(false);if(hidden)return <button type="button" onClick={()=>setHidden(false)}>Show avatar card</button>;return <section className="spec-card spec-empty" data-size={str(p.size)}><strong>{str(p.title)||'Avatar'}</strong>{content??<p>No avatar attached to this view.</p>}{p.removable===true&&<button type="button" onClick={()=>setHidden(true)}>Hide avatar card</button>}</section>;}
 /** GIF-01: a GIPHY id is letters and digits only; anything else is not drawn. */
+/** At most 60 well-formed post ids, each once. */
+export function safePostIds(value:unknown):string[]{return Array.isArray(value)?[...new Set(value.filter((x):x is string=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(x)))].slice(0,60):[];}
 export function safeGifId(value:unknown):string|null{return typeof value==='string'&&/^[A-Za-z0-9]{4,64}$/.test(value)?value:null;}
 /** CHAT-TIDY-01: an audio file inside the chat's folder — a relative path to mp3, wav or m4a, nothing that climbs out. */
 export function safeAudioFile(value:unknown):string|null{

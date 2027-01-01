@@ -8,10 +8,11 @@
 .app-shell .bot-filter-clear { display:grid; place-items:center; inline-size:20px; block-size:22px; border:0; background:transparent; color:var(--text-3); border-radius:5px; }
 .app-shell .bot-filter-clear:hover, .app-shell .bot-filter:hover { color:var(--text); }
 .app-shell .bot-head { position:relative; }
-.app-shell .bot-head .dk-popover { position:absolute; z-index:50; inset-block-start:calc(100% + 4px); inset-inline-end:0; inset-inline-start:auto; inline-size:230px; padding:5px; }
+/* Never wider than the sidebar, which cuts what sticks out; long names take a second line instead. */
+.app-shell .bot-head .dk-popover { position:absolute; z-index:50; inset-block-start:calc(100% + 4px); inset-inline-end:0; inset-inline-start:auto; inline-size:min(230px, 100%); padding:5px; }
 .app-shell .bot-filter-menu { display:flex; flex-direction:column; max-block-size:360px; overflow:auto; }
 .app-shell .bot-filter-menu button { display:flex; align-items:center; gap:9px; inline-size:100%; padding:5px 8px; border:0; border-radius:5px; background:transparent; color:var(--text); font-size:12.5px; text-align:start; }
-.app-shell .bot-filter-menu button > span:not(.bot-dept-tile) { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.app-shell .bot-filter-menu button > span:not(.bot-dept-tile) { flex:1; min-inline-size:0; overflow-wrap:anywhere; }
 .app-shell .bot-filter-menu button:hover, .app-shell .bot-filter-menu button:focus-visible { background:var(--accent); color:var(--on-accent); outline:none; }
 .app-shell .bot-filter-menu hr { border:0; border-block-start:1px solid var(--border); margin:4px 2px; inline-size:auto; }
 .app-shell .bot-dept-tile { display:grid; place-items:center; inline-size:18px; block-size:18px; border-radius:5px; flex:none; }
@@ -42,5 +43,8 @@
 .app-shell .bot-empty .primary { display:inline-flex; align-items:center; gap:6px; }
 /* The Undo notice: the whole sidebar scrolls, so it sticks to the bottom of what is visible and is sized to its text. */
 .app-shell .bot-list .dk-notice { position:sticky; inset-block-end:14px; inset-inline-start:auto; transform:none; align-self:center; margin-block-start:8px; inline-size:max-content; max-inline-size:calc(100% - 16px); box-sizing:border-box; }
-.app-shell .bot-filter, .app-shell .bot-filter-name { white-space:nowrap; min-inline-size:0; max-inline-size:100%; overflow:hidden; text-overflow:ellipsis; }
+.app-shell .bot-filter, .app-shell .bot-filter-name { white-space:nowrap; min-inline-size:0; max-inline-size:100%; overflow:hidden; }
+/* The label is its own box: it ends in "…", and the icons beside it stay whole. */
+.app-shell .bot-filter > span, .app-shell .bot-filter-name > span { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; }
+.app-shell .bot-filter > svg, .app-shell .bot-filter-name > svg { flex:none; }
 .app-shell .bot-head > :last-child { min-inline-size:0; }

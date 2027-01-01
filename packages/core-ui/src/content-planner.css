@@ -1,0 +1,241 @@
+/* Content Planner (boards P1–P14). Only the app's own classes; colours come from the window. */
+.cplan-workspace{position:relative;display:flex;flex-direction:column;flex:1;min-block-size:0;min-inline-size:0;block-size:100%;overflow:hidden;color:var(--text);font-size:13px}
+.cplan-workspace :where(button:not(.primary):not(.link-button):not(.nav-item)){background:transparent}
+.cplan-workspace button:not(.primary):not([aria-checked=true]):hover:not(:disabled){background:var(--row-hover)}
+.cplan-workspace .perm-seg button[aria-checked=true]{background:var(--row-active);color:var(--text);font-weight:600}
+.cplan-workspace :is(input,select,textarea){inline-size:100%;box-sizing:border-box;border-radius:6px;background:var(--surface);border:1px solid var(--border)}
+.cplan-workspace textarea{resize:vertical;line-height:1.5}
+.cplan-workspace :is(h2,h3,p){margin:0}
+.cplan-workspace a{color:var(--accent)}
+.cplan-workspace p{line-height:1.5;color:var(--text-2)}
+/* Older Girru versions cut the second line of a menu item off. */
+.dk-menu .dk-menu-hint{white-space:normal;text-align:start}
+.cplan-gap{flex:1}
+.cplan-fallback{inline-size:220px;border-inline-end:1px solid var(--border)}
+.cplan-logo{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:24%;background:#fff;color:#33383f}
+.cplan-logo img{display:block}
+.cplan-logo[data-plain]{background:var(--subtle);color:var(--text)}
+/* sidebar */
+.cplan-side{flex:1}
+.cplan-side .nav-item>span:not(.cplan-logo):not(.cplan-badge){flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.cplan-badge{min-inline-size:18px;padding:0 6px;border-radius:9px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:600;text-align:center;flex:none}
+.cplan-account{display:flex;align-items:center;position:relative}
+.cplan-account .nav-item{min-inline-size:0}
+.cplan-account small{color:var(--text-3);font-size:11px;max-inline-size:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cplan-account>button:last-child{position:absolute;inset-inline-end:2px;opacity:0;background:var(--surface)!important}
+.cplan-account:hover>button:last-child,.cplan-account>button:last-child:focus-visible{opacity:1}
+/* toolbar */
+.cplan-bar{display:flex;align-items:center;gap:6px;padding:8px 14px;min-block-size:46px;box-sizing:border-box;border-block-end:1px solid var(--border)}
+.cplan-bar h2{font-size:14px;font-weight:650;white-space:nowrap}
+.cplan-bar>button{white-space:nowrap}
+.cplan-bar .perm-seg button{white-space:nowrap}
+[dir=rtl] .cplan-flip svg{transform:scaleX(-1)}
+.cplan-search{display:flex;align-items:center;gap:6px;flex:1;max-inline-size:460px}
+.cplan-main{display:flex;flex:1;min-block-size:0}
+.cplan-content{flex:1;min-inline-size:0;overflow:auto;padding:14px 16px}
+/* film */
+.cplan-film{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:8px;background:var(--subtle);color:var(--text-3);aspect-ratio:9/16;inline-size:100%}
+.cplan-film :is(img,video){inline-size:100%;block-size:100%;object-fit:contain;display:block;background:#0b0c0f}
+.cplan-play{position:absolute;inset:0;margin:auto;inline-size:36px;block-size:36px;padding:0!important;border-radius:50%;background:#000a!important;color:#fff}
+.cplan-count{position:absolute;inset-block-start:5px;inset-inline-end:5px;padding:0 6px;border-radius:8px;background:#000a;color:#fff;font-size:11px}
+/* day */
+.cplan-cards{display:flex;flex-direction:column;gap:12px;max-inline-size:920px;margin-inline:auto}
+.cplan-card{display:flex;gap:14px;padding:12px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
+.cplan-card>.cplan-film{inline-size:124px;flex:none;align-self:flex-start}
+.cplan-card-body{flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:8px}
+.cplan-card header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cplan-card header time{font-weight:650;font-variant-numeric:tabular-nums}
+.cplan-card header small{display:inline-flex;align-items:center;gap:4px;color:var(--text-3);font-size:11.5px}
+.cplan-card header .cplan-chip{margin-inline-start:auto}
+.cplan-card h3,.cplan-inspector h3{font-size:14px;font-weight:650;overflow-wrap:anywhere}
+/* Title and text share one measure, so mixed directions stay on one edge. */
+.cplan-card h3{max-inline-size:calc(72ch * 13 / 14)}
+.cplan-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;color:var(--text-2)}
+.cplan-card footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-block-start:auto}
+.cplan-card footer>small{color:var(--text-3);font-size:11.5px}
+.cplan-workspace .cplan-card footer>button:not(.primary):not([aria-label]),.cplan-inspector footer>button:not(.primary),.cplan-needs li>button:last-child,.cplan-edit-media>button:not(.link-button),.cplan-empty>button:not(.primary),.cplan-bar>button:not([aria-label]),.cplan-head>button:not(.primary):not([aria-label]),.cplan-copy>button,.cplan-settings section>button,.cplan-facts section>button{background:var(--secondary)!important}
+.cplan-chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:10px;background:var(--subtle);color:var(--text-2);font-size:11.5px;white-space:nowrap}
+.cplan-chip[data-status=problem],.cplan-warn{color:var(--needs)}
+.cplan-warn{display:flex;gap:7px;align-items:flex-start;font-size:12.5px}
+/* week */
+.cplan-week{display:grid;grid-template-columns:repeat(7,minmax(92px,1fr));gap:8px;min-block-size:100%}
+.cplan-week section{display:flex;flex-direction:column;gap:7px;min-inline-size:0}
+.cplan-week section>button:last-child{align-self:center;opacity:.5}
+.cplan-day{font-weight:600;color:var(--text-2)}
+.cplan-day[aria-current=date]{color:var(--accent)}
+.cplan-workspace .cplan-mini{display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:6px;border-radius:9px;background:var(--surface)!important;box-shadow:inset 0 0 0 1px var(--border);text-align:start}
+.cplan-workspace .cplan-mini[aria-pressed=true]{background:var(--row-active)!important}
+.cplan-mini>span{display:flex;align-items:center;gap:5px;font-size:11.5px}
+.cplan-mini i{margin-inline-start:auto;display:inline-flex;color:var(--text-3)}
+.cplan-mini i[data-status=problem]{color:var(--needs)}
+.cplan-mini .cplan-film{aspect-ratio:4/5;border-radius:6px}
+.cplan-mini b{font-size:11.5px;font-weight:550;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.cplan-inspector{inline-size:310px;flex:none;border-inline-start:1px solid var(--border);display:flex;flex-direction:column;min-block-size:0}
+.cplan-inspector header{display:flex;align-items:center;gap:7px;padding:10px 12px}
+.cplan-inspector-scroll{flex:1;overflow:auto;padding:0 14px 12px;display:flex;flex-direction:column;gap:11px;align-items:flex-start}
+.cplan-inspector .cplan-film{max-inline-size:170px;align-self:center}
+.cplan-inspector ul{list-style:none;margin:0;padding:0;display:grid;gap:5px;color:var(--text-2)}
+.cplan-inspector li{display:flex;align-items:center;gap:7px}
+.cplan-inspector footer{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-block-start:1px solid var(--border)}
+/* month */
+.cplan-month{display:flex;flex-direction:column;min-block-size:100%}
+.cplan-month-head,.cplan-month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cplan-month-head span{padding:0 8px 6px;color:var(--text-3);font-size:11.5px}
+.cplan-month-grid{flex:1;grid-auto-rows:minmax(92px,1fr)}
+.cplan-workspace .cplan-month-grid>button{inline-size:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;padding:6px 7px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);text-align:start;min-inline-size:0;overflow:hidden}
+.cplan-month-grid>button[data-out]{opacity:.5}
+.cplan-month-grid>button[aria-current=date]>b{color:var(--accent)}
+.cplan-month-grid span:not(.cplan-logo){display:flex;align-items:center;gap:4px;font-size:11px;min-inline-size:0}
+.cplan-month-grid em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-inline-size:0}
+.cplan-month-grid time{color:var(--text-3)}
+.cplan-month-grid small{color:var(--text-3);font-size:11px}
+/* pages */
+.cplan-page{flex:1;min-inline-size:0;overflow:auto;padding:20px 26px;display:flex;flex-direction:column;gap:15px}
+.cplan-page>*{inline-size:100%;max-inline-size:860px;box-sizing:border-box}
+.cplan-page h2{font-size:17px;font-weight:650}
+.cplan-head{display:flex;align-items:center;gap:12px}
+.cplan-head>div{flex:1;min-inline-size:0}
+.cplan-head p{color:var(--text-3)}
+.cplan-row{display:flex;gap:12px}
+.cplan-row>*{flex:1;min-inline-size:0}
+.cplan-field{display:flex;flex-direction:column;gap:5px;min-inline-size:0}
+.cplan-field>span:first-child{font-size:11.5px;color:var(--text-3)}
+.cplan-with-logo{display:flex;align-items:center;gap:7px}
+.cplan-choice{display:flex;flex-wrap:wrap;gap:6px}
+.cplan-choice button{border-radius:7px;box-shadow:inset 0 0 0 1px var(--border)}
+.cplan-workspace .cplan-choice button[aria-checked=true]{background:var(--row-active);font-weight:600}
+.cplan-empty{margin:auto;padding:40px 20px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;color:var(--text-2)}
+.cplan-start{max-inline-size:360px}
+.cplan-needs,.cplan-notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.cplan-needs li,.cplan-notes li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
+.cplan-need-open{flex:1;min-inline-size:0;justify-content:flex-start;gap:11px;text-align:start}
+.cplan-need-open .cplan-film{inline-size:34px;aspect-ratio:3/4;border-radius:5px;flex:none}
+.cplan-need-open>span:last-child{display:grid;gap:2px;min-inline-size:0}
+.cplan-need-open b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cplan-need-open small,.cplan-notes small{color:var(--text-3)}
+.cplan-notes li>div{flex:1;min-inline-size:0}
+.cplan-notes p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.cplan-platforms{display:flex;flex:1;min-block-size:0}
+.cplan-platforms>nav{align-content:start;inline-size:190px;flex:none;overflow:auto;padding:14px 8px;border-inline-end:1px solid var(--border)}
+.cplan-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cplan-facts section{padding:12px 14px;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.cplan-facts .cplan-field{inline-size:100%}
+.cplan-facts h3{font-size:13px;font-weight:600}
+.cplan-works{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.cplan-works[data-works=unknown]{color:var(--text-3)}
+.cplan-table{overflow-x:auto}
+.cplan-table table{inline-size:100%;border-collapse:collapse}
+.cplan-table :is(th,td){padding:7px 9px;text-align:start;border-block-end:1px solid var(--border);vertical-align:middle}
+.cplan-table thead th{color:var(--text-3);font-size:11.5px;font-weight:500;white-space:nowrap}
+.cplan-table tbody th{font-weight:550;white-space:nowrap}
+.cplan-table tbody th svg{vertical-align:-2px;margin-inline-end:7px}
+.cplan-settings section{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--border)}
+.cplan-settings section>div:not(.cplan-choice){flex:1;display:grid;gap:2px}
+.cplan-settings small{color:var(--text-3)}
+.cplan-settings select{inline-size:auto}
+/* sheets (they open above the whole window, outside the workspace) */
+.dk-sheet:has([class*="cplan-"]){grid-template-columns:minmax(0,1fr)}
+.dk-sheet:has(.cplan-edit){inline-size:min(720px,calc(100% - 32px))}
+.dk-sheet:has(.cplan-handoff){inline-size:min(640px,calc(100% - 32px))}
+.dk-sheet:has(.cplan-edit,.cplan-handoff)>.dk-sheet-actions{flex-wrap:wrap}
+.dk-sheet:has(.cplan-edit,.cplan-handoff)>.dk-sheet-actions button{white-space:nowrap}
+.dk-sheet .cplan-field :is(input,select,textarea){inline-size:100%;box-sizing:border-box;border-radius:6px;background:var(--canvas);border:1px solid var(--border)}
+.dk-sheet .cplan-field textarea{resize:vertical;line-height:1.5}
+:is(.cplan-edit,.cplan-handoff) p{margin:0}
+.cplan-edit{display:flex;gap:20px}
+.cplan-edit-media{inline-size:172px;flex:none;display:flex;flex-direction:column;gap:7px}
+.cplan-edit-media small{color:var(--text-3);overflow-wrap:anywhere}
+.cplan-edit-fields{flex:1;min-inline-size:0;display:flex;flex-direction:column;gap:11px}
+.cplan-quiet{align-self:flex-start;color:var(--text-2)}
+.cplan-hint{display:flex;gap:7px;align-items:flex-start;color:var(--text-2);font-size:12px}
+.cplan-error{color:var(--danger);flex:1;font-size:12.5px;text-align:start}
+.cplan-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+:is(.cplan-workspace,.dk-sheet) .cplan-tiles button{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;padding:14px 8px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--border)}
+.cplan-handoff{display:flex;flex-direction:column;gap:11px}
+.cplan-handoff>p:not(.fine-print){display:flex;gap:8px;align-items:flex-start}
+.cplan-copy{display:flex;gap:10px;align-items:flex-start;padding:9px 11px;border-radius:9px;background:var(--subtle)}
+.cplan-copy>span{flex:1;min-inline-size:0;overflow-wrap:anywhere;max-block-size:190px;overflow:auto}
+.cplan-copy em{color:var(--needs);font-style:normal}
+/* small menus on the toolbar */
+.cplan-anchor{position:relative;display:inline-flex}
+.cplan-anchor h2 button{padding:4px 8px;font:inherit;color:inherit}
+.cplan-filter{display:flex;flex-direction:column;gap:2px;max-block-size:min(70vh,560px);overflow:auto}
+.cplan-filter>b{padding:4px 8px;font-size:12px;color:var(--text-3);font-weight:600}
+.cplan-filter>div+div{border-block-start:1px solid var(--border);margin-block-start:5px;padding-block-start:5px}
+.cplan-workspace .cplan-filter button{inline-size:100%;display:flex;align-items:center;gap:9px;padding:5px 8px;border-radius:6px;text-align:start}
+.cplan-filter button>span:nth-child(2){flex:1}
+.cplan-workspace .cplan-filter button[aria-checked=true]{background:var(--row-active)}
+.cplan-workspace .cplan-filter .cplan-filter-all{margin-block-start:6px;justify-content:center;background:var(--secondary)}
+.cplan-tone{display:inline-flex}
+.cplan-picker header{display:flex;align-items:center;gap:6px}
+.cplan-picker header b{flex:1;text-align:center;font-size:13px}
+.cplan-picker-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-block-start:8px}
+.cplan-picker-grid small{text-align:center;color:var(--text-3);font-size:11px;padding-block-end:3px}
+.cplan-workspace .cplan-picker-grid button{justify-content:center;padding:6px 0;border-radius:7px;font-variant-numeric:tabular-nums}
+.cplan-picker-grid button[data-out]{opacity:.45}
+.cplan-picker-grid button[aria-current=date]{color:var(--accent);font-weight:650}
+.cplan-workspace .cplan-picker-grid button[aria-pressed=true]{background:var(--row-active);font-weight:650}
+/* states and small marks */
+:is(.cplan-tone,.cplan-mini i,.cplan-month i)[data-status=published],.cplan-chip[data-status=published]{color:var(--success,#3f9b63)}
+:is(.cplan-tone,.cplan-mini i,.cplan-month i)[data-status=problem]{color:var(--needs)}
+.cplan-length{position:absolute;inset-block-end:5px;inset-inline-start:5px;padding:0 5px;border-radius:6px;background:#000a;color:#fff;font-size:10.5px;font-variant-numeric:tabular-nums}
+.cplan-quiet-count{font-style:normal;font-size:11px;color:var(--text-3);font-variant-numeric:tabular-nums;flex:none}
+.cplan-account[data-paused] .nav-item{opacity:.6}
+.cplan-card[data-selected]{background:var(--row-active)}
+:is(.cplan-card,.cplan-mini,.cplan-edit-media)[data-over]{outline:2px dashed var(--accent);outline-offset:2px}
+.cplan-card header bdi.cplan-handle{color:var(--text-3)}
+.cplan-workspace .cplan-card header .cplan-source{padding:0 4px;font-size:11.5px;color:var(--text-3)}
+.cplan-card footer>small{display:inline-flex;align-items:center;gap:4px}
+/* month pictures */
+.cplan-month-grid .cplan-month-top{justify-content:space-between}
+.cplan-month-grid i{display:inline-flex;color:var(--text-3)}
+.cplan-month-grid>button[aria-current=date] b{color:var(--accent)}
+.cplan-month-grid .cplan-month-films{gap:4px;align-items:flex-end}
+.cplan-month-films>span{flex:0 1 38px}
+.cplan-month-films .cplan-film{border-radius:5px;aspect-ratio:3/4;inline-size:100%;justify-content:center}
+.cplan-month-grid .cplan-month-films .cplan-film :is(.cplan-length,.cplan-count){display:none}
+.cplan-needs .cplan-film :is(.cplan-length,.cplan-count){display:none}
+/* topics */
+.cplan-topics{display:flex;flex-wrap:wrap;gap:6px}
+.cplan-topic{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:12px;background:var(--subtle);font-size:12px}
+.cplan-workspace button.cplan-topic{background:transparent;box-shadow:inset 0 0 0 1px var(--border);color:var(--text-2)}
+.cplan-workspace .cplan-topic button{padding:2px;min-block-size:0;border-radius:50%;color:var(--text-3)}
+.cplan-workspace .cplan-topics input{inline-size:150px;border-radius:12px}
+.cplan-platforms nav .nav-item>span:not(.cplan-logo){flex:1;text-align:start}
+.cplan-platforms nav i{display:inline-flex;color:var(--text-3)}
+.cplan-start{gap:10px}
+/* the new sheets */
+.dk-sheet :is(.cplan-confirm,.cplan-send,.cplan-rewrite){display:flex;flex-direction:column;gap:12px}
+.cplan-confirm>button{align-self:flex-start}
+.cplan-browser{flex:none;object-fit:contain}
+.cplan-browser-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;background:var(--subtle)}
+.cplan-browser-row b{flex:1;font-weight:500}
+.cplan-browser-list{display:grid;gap:2px;padding:6px;border-radius:9px;background:var(--subtle)}
+.dk-sheet .cplan-browser-list button{display:flex;align-items:center;gap:10px;justify-content:flex-start;background:transparent;text-align:start}
+.dk-sheet .cplan-browser-list button:hover{background:var(--row-hover)}
+.cplan-browser-list button small{margin-inline-start:auto;color:var(--text-3)}
+.cplan-open-in{display:inline-flex;align-items:center;gap:6px}
+.dk-sheet p{margin:0}
+.cplan-step{color:var(--text-3)}
+.cplan-lines,.cplan-files{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.cplan-lines li{display:flex;align-items:flex-start;gap:9px;line-height:1.45}
+.cplan-lines li>svg{flex:none;margin-block-start:2px;color:var(--text-3)}
+.cplan-pages .link-button{overflow-wrap:anywhere;text-align:start}
+.cplan-files{max-block-size:150px;overflow:auto;padding:8px 11px;border-radius:9px;background:var(--subtle);gap:4px}
+.cplan-files li{display:flex;justify-content:space-between;gap:12px;font-size:12px}
+.cplan-files small,.cplan-rewrite small{color:var(--text-3)}
+.dk-sheet .cplan-rewrite{padding:10px 12px;border-radius:9px;background:var(--subtle);gap:8px}
+.cplan-rewrite-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cplan-rewrite-bar select{max-inline-size:200px;border-radius:6px;background:var(--canvas);border:1px solid var(--border)}
+.cplan-proposal{display:grid;gap:5px;max-block-size:220px;overflow:auto;padding:9px 11px;border-radius:8px;background:var(--canvas)}
+.cplan-busy{flex:1;color:var(--text-2);font-size:12.5px}
+.cplan-send-accounts{display:grid;gap:6px;max-block-size:260px;overflow:auto}
+.dk-sheet .cplan-send-accounts button{display:flex;align-items:center;gap:9px;padding:8px 11px;border-radius:9px;background:transparent;box-shadow:inset 0 0 0 1px var(--border);text-align:start}
+.dk-sheet .cplan-send-accounts button[aria-checked=true]{background:var(--row-active)}
+.cplan-send-accounts bdi,.cplan-send-accounts small{color:var(--text-3);font-size:12px}
+.cplan-else{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-block-start:9px;border-block-start:1px solid var(--border);color:var(--text-3);font-size:12px}
+.dk-sheet .cplan-else button{background:transparent;color:var(--text-2);font-size:12px;padding:3px 8px}
+.dk-sheet .cplan-else button:hover{background:var(--row-hover)}
+.dk-sheet:has(.cplan-send,.cplan-lines,.cplan-confirm)>.dk-sheet-actions button{white-space:nowrap}
+@media(max-width:1100px){.cplan-inspector{position:absolute;inset-block:46px 0;inset-inline-end:0;background:var(--canvas);z-index:5;box-shadow:0 0 30px #0004}.cplan-bar .cplan-gap{flex:0 1 auto}.cplan-facts{grid-template-columns:1fr}}
+@media(max-width:760px){.cplan-bar{flex-wrap:wrap}.cplan-edit,.cplan-row,.cplan-platforms{flex-direction:column}.cplan-platforms>nav{align-content:start;inline-size:auto;border:0}.cplan-week{grid-template-columns:repeat(7,120px)}.cplan-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.cplan-card>.cplan-film{inline-size:84px}}

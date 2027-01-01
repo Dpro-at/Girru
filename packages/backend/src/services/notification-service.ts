@@ -575,12 +575,13 @@ function* insertNotificationStep(input: CreateNotificationInput): Step<any> {
     actionUrl,
     meta,
     source = 'system',
+    payload,
   } = input;
   return yield* one(`
-    INSERT INTO notifications (user_id, title, body, type, channel, action_url, meta, source, changed_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO notifications (user_id, title, body, type, channel, action_url, meta, source, payload, changed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING *
-  `, userId, title, body, type, channel, actionUrl ?? null, meta ? JSON.stringify(meta) : null, source, stamp());
+  `, userId, title, body, type, channel, actionUrl ?? null, meta ? JSON.stringify(meta) : null, source, payload ? JSON.stringify(payload) : null, stamp());
 }
 
 /** Forward to the user's external channels (after the notification is stored). */
@@ -686,6 +687,8 @@ export interface ScheduleInput {
   scheduleDate: string | null;
   channels: string;
   nextFireAt: string | null;
+  /** AGENT-SCHEDULE-01: the chat the owner asked in; the reminder is written there too. */
+  reportChat?: string | null;
 }
 
 /** Insert a schedule and return its row (RETURNING: the row just written). */
@@ -694,6 +697,7 @@ export function createSchedule(input: ScheduleInput): Promise<any> {
   const vals: Array<string | null> = [input.userId, input.title, input.body, input.type, input.scheduleType, input.scheduleTime,
     input.scheduleDays, input.scheduleDate, input.channels, input.nextFireAt];
   if (input.id) { cols.unshift('id'); vals.unshift(input.id); }
+  if (input.reportChat) { cols.push('report_chat'); vals.push(input.reportChat); }
   return sql().read(one(`
     INSERT INTO notification_schedules (${cols.join(', ')})
     VALUES (${cols.map(() => '?').join(', ')})
@@ -855,6 +859,7 @@ function* fireScheduleStep(sched: any, now: Date): Step<any[]> {
       body: sched.body,
       type: sched.type,
       channel: ch as NotificationChannel,
+      ...(sched.report_chat ? { payload: { open: { place: 'chat', id: sched.report_chat } } } : {}),
     }));
   }
   return created;
@@ -878,5 +883,10 @@ export async function processScheduledNotifications(): Promise<void> {
     const created = await runner.tx(() => fireScheduleStep(sched, new Date()));
     for (const n of created) await dispatchExternal(n.user_id, n.title, n.body ?? '');
     for (const n of created) wake(n.user_id);
+    // AGENT-SCHEDULE-01: the reminder also stands in the chat it was asked in, so the owner can answer it there.
+    if (created.length && sched.report_chat) {
+      const { postNews } = await import('./chat-news.js');
+      await postNews({ userId: sched.user_id, conversationId: sched.report_chat, part: { from: 'reminder', code: 'due', title: String(sched.title).slice(0, 200) }, text: sched.body || sched.title }).catch(() => false);
+    }
   }
 }
