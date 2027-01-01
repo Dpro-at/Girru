@@ -80,7 +80,7 @@ export class SkillsParser implements ISkillsParser {
     }
 
     // Validate required fields
-    if (!rawMetadata.name || !rawMetadata.description) {
+    if (!rawMetadata || typeof rawMetadata !== 'object' || Array.isArray(rawMetadata) || !rawMetadata.name || !rawMetadata.description) {
       throw new Error('SKILL.md must have name and description in frontmatter');
     }
 
