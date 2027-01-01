@@ -331,6 +331,9 @@ exports.COMPONENT_PROPS = {
     "GifCard": {
         "id": "string",
         "title": "string"
+    },
+    "PlannerPosts": {
+        "ids": "array"
     }
 };
 exports.COMPONENT_TYPES = Object.freeze(Object.keys(exports.COMPONENT_PROPS));

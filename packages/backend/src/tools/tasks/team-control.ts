@@ -150,28 +150,44 @@ export async function teamControlRead(p:Record<string,any>,c:ToolExecutionContex
  }
 }
 
-export const teamAccessApply=managed('team_access_apply','Main agent only, owner approval each call. Change what another (non-primary, not yourself) agent may use, with the same rules as the owner\'s Permissions page. action grants: agentId + draft {add?:[tool], remove?:[tool], expectedVersion} — names from team_admin_read grantable_tools (MCP tools are mcp:<server>:<tool>); a sub-agent never gets more than its parent; team-administration tools are never granted here. action permissions: agentId + draft {memoryRead, memoryWrite, sharedMemory, modes, expectedVersion, confirmRisky?} — full replacement, read agent_profile first; "allow" for money/install/delete needs confirmRisky true and the owner sees it.',true,async(p,c,a)=>{
- const row=await target(a,c,p.agentId);
- if(p.action==='grants'){
-  const d=onlyFields(p.draft,['add','remove','expectedVersion']),add=list(d.add),remove=list(d.remove);
-  if(!add.length&&!remove.length)throw refuse('invalid_input','nothing to add or remove');
-  if(add.some(isTeamAdminName))throw refuse('not_allowed_tool','team-administration tools are granted only by the owner');
-  const available=await registered(),known=new Set(available.map(t=>t.name)),missing=add.filter(t=>!known.has(t));
-  if(missing.length)throw refuse('not_allowed_tool',`unknown tools: ${missing.join(', ')}`);
-  const view=await repositories.agents.grantView(a,row.id,available);
-  if(!view)throw Error('not_found');
-  if(d.expectedVersion!==view.version)throw Error('version_conflict');
-  // Keep each remaining tool's scopes, as the page does (keepScopes); new tools start without limits.
-  const next=[...view.grants.filter(g=>!remove.includes(g.tool)).map(g=>g.scopes?{tool:g.tool,scopes:g.scopes}:g.tool),...add.filter(t=>!view.grants.some(g=>g.tool===t))];
-  const {GrantValidationError,GrantConflictError}=await import('../grants.js');
-  let change;
-  try{change=await repositories.agents.setGrants(a,row.id,{grants:next,expectedVersion:view.version},available);}
-  catch(e){if(e instanceof GrantConflictError)throw Error('version_conflict');if(e instanceof GrantValidationError)throw refuse('invalid_input',e.message);throw e;}
-  const added=change.after.filter(t=>!change.before.includes(t)),removed=change.before.filter(t=>!change.after.includes(t));
-  (await import('../../services/audit-logger.js')).logAudit({event_type:'authz.permission.change',event_category:'authorization',severity:added.length?'warning':'info',user_id:a.userId!,resource_type:'agent',resource_id:row.id,action:'agent_tool_grants.update',success:true,metadata:{added,removed,via:'owner_approved_main_agent',agentId:c.agentId}});
-  await audited(c,'team.access.grants',row.id);
-  return {agentId:row.id,added,removed,version:change.version};
+/** One agent's tool change, checked with the page's rules; nothing is saved here. */
+async function readGrants(a:Actor,c:ToolExecutionContext,agentId:unknown,draft:unknown){
+ const row=await target(a,c,agentId);
+ const d=onlyFields(draft,['add','remove','expectedVersion']),add=list(d.add),remove=list(d.remove);
+ if(!add.length&&!remove.length)throw refuse('invalid_input','nothing to add or remove');
+ if(add.some(isTeamAdminName))throw refuse('not_allowed_tool','team-administration tools are granted only by the owner');
+ const available=await registered(),known=new Set(available.map(t=>t.name)),missing=add.filter(t=>!known.has(t));
+ if(missing.length)throw refuse('not_allowed_tool',`unknown tools: ${missing.join(', ')}`);
+ const view=await repositories.agents.grantView(a,row.id,available);
+ if(!view)throw Error('not_found');
+ if(d.expectedVersion!==view.version)throw Error('version_conflict');
+ return {row,add,remove,available,view};
+}
+async function applyGrants(a:Actor,c:ToolExecutionContext,{row,add,remove,available,view}:Awaited<ReturnType<typeof readGrants>>){
+ // Keep each remaining tool's scopes, as the page does (keepScopes); new tools start without limits.
+ const next=[...view.grants.filter(g=>!remove.includes(g.tool)).map(g=>g.scopes?{tool:g.tool,scopes:g.scopes}:g.tool),...add.filter(t=>!view.grants.some(g=>g.tool===t))];
+ const {GrantValidationError,GrantConflictError}=await import('../grants.js');
+ let change;
+ try{change=await repositories.agents.setGrants(a,row.id,{grants:next,expectedVersion:view.version},available);}
+ catch(e){if(e instanceof GrantConflictError)throw Error('version_conflict');if(e instanceof GrantValidationError)throw refuse('invalid_input',e.message);throw e;}
+ const added=change.after.filter(t=>!change.before.includes(t)),removed=change.before.filter(t=>!change.after.includes(t));
+ (await import('../../services/audit-logger.js')).logAudit({event_type:'authz.permission.change',event_category:'authorization',severity:added.length?'warning':'info',user_id:a.userId!,resource_type:'agent',resource_id:row.id,action:'agent_tool_grants.update',success:true,metadata:{added,removed,via:'owner_approved_main_agent',agentId:c.agentId}});
+ await audited(c,'team.access.grants',row.id);
+ return {agentId:row.id,added,removed,version:change.version};
+}
+
+export const teamAccessApply=managed('team_access_apply','Main agent only, owner approval each call. Change what another (non-primary, not yourself) agent may use, with the same rules as the owner\'s Permissions page. action grants: agentId + draft {add?:[tool], remove?:[tool], expectedVersion} — names from team_admin_read grantable_tools (MCP tools are mcp:<server>:<tool>); a sub-agent never gets more than its parent; team-administration tools are never granted here. action grants_many: draft {changes:[{agentId, add?, remove?, expectedVersion}]} for up to 50 agents in one request — ALWAYS use it for more than one agent. action permissions: agentId + draft {memoryRead, memoryWrite, sharedMemory, modes, expectedVersion, confirmRisky?} — full replacement, read agent_profile first; "allow" for money/install/delete needs confirmRisky true and the owner sees it.',true,async(p,c,a)=>{
+ if(p.action==='grants_many'){
+  const {changes}=onlyFields(p.draft,['changes']);
+  if(p.agentId!==undefined||!Array.isArray(changes)||!changes.length||changes.length>50||new Set(changes.map(x=>x?.agentId)).size!==changes.length)throw Error('invalid_input');
+  // Every change is checked before the first one is saved.
+  const ready=[];for(const raw of changes){const {agentId,...draft}=onlyFields(raw,['agentId','add','remove','expectedVersion']);ready.push(await readGrants(a,c,agentId,draft));}
+  const changed=[],notChanged:string[]=[];
+  for(const g of ready){try{changed.push(await applyGrants(a,c,g));}catch{notChanged.push(g.row.id);}}
+  return {changed,...(notChanged.length?{notChanged}:{})};
  }
+ if(p.action==='grants')return applyGrants(a,c,await readGrants(a,c,p.agentId,p.draft));
+ const row=await target(a,c,p.agentId);
  if(p.action==='permissions'){
   const d=onlyFields(p.draft,['memoryRead','memoryWrite','sharedMemory','modes','expectedVersion','confirmRisky']);
   const perms=await import('../agent-permissions.js');

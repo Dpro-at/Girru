@@ -30,8 +30,8 @@ import { KINDS, PLACES, RunNotFound, listRuns, listSchedules, parseRunId, runCou
 import { logAudit } from '../../services/audit-logger.js';
 import { chatFamily } from '../../services/chat-tasks.js';
 import { startTurn } from './chat-conversations.js';
-import { createCard, listBoards, BoardError } from '../../services/task-board.js';
-import { setCardSchedule } from '../../services/card-schedules.js';
+import { BoardError } from '../../services/task-board.js';
+import { scheduleTask, type NewScheduledTask } from '../../services/scheduled-tasks.js';
 
 const AGENT_OR_PROJECT = /^[A-Za-z0-9_.:-]{1,120}$/;
 
@@ -140,24 +140,10 @@ export async function runsRoutes(fastify: FastifyInstance) {
       const b = request.body as Record<string, unknown> | null;
       const KEYS = ['instructions', 'agentId', 'every', 'at', 'weekday', 'notify', 'newChat', 'model', 'thinking', 'projectId'];
       if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some((k) => !KEYS.includes(k))) return reply.code(400).send({ error: `A task schedule is { ${KEYS.join(', ')} }` });
-      const instructions = typeof b.instructions === 'string' ? b.instructions.trim() : '';
-      if (!instructions || instructions.length > 5000) return reply.code(400).send({ error: 'instructions are 1-5000 characters' });
-      const agentId = typeof b.agentId === 'string' ? b.agentId : (await q.one<{ id: string }>('SELECT id FROM agents_config WHERE is_primary = 1 ORDER BY id LIMIT 1'))?.id ?? null;
-      if (agentId && !AGENT_OR_PROJECT.test(agentId)) return reply.code(400).send({ error: 'Invalid agentId' });
-      // The company board (made on first use, like the Board does).
-      const board = (await listBoards(me.self))[0];
-      const column = board ? await q.one<{ id: string }>('SELECT id FROM board_columns WHERE board_id = ? ORDER BY position LIMIT 1', board.id) : null;
-      if (!board || !column) return reply.code(409).send({ error: 'The board has no column to put the task in' });
-      const firstLine = instructions.split('\n').map((l) => l.trim()).find(Boolean) ?? instructions;
-      const title = firstLine.length > 80 ? `${firstLine.slice(0, 79).trimEnd()}…` : firstLine;
-      const schedule = { every: b.every, at: b.at, ...(b.weekday !== undefined ? { weekday: b.weekday } : {}), agentId, ...(b.model !== undefined ? { model: b.model } : {}), notify: b.notify ?? 'important', newChat: b.newChat ?? true, ...(b.thinking !== undefined ? { thinking: b.thinking } : {}), ...(b.projectId !== undefined ? { projectId: b.projectId } : {}) };
-      // Check the schedule before a card is made (a wrong time must not leave a card behind).
-      if (!['hourly', 'daily', 'weekly'].includes(String(b.every)) || typeof b.at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.at)) return reply.code(400).send({ error: 'every (hourly, daily, weekly) and at (like 09:00) are needed' });
-      const card = await createCard(me.self, board.id, { columnId: column.id, title, description: instructions, ...(agentId ? { agents: [agentId] } : {}) });
-      try { await setCardSchedule(me.self, board.id, card.id, schedule); }
-      catch (err) { await q.run('DELETE FROM board_cards WHERE id = ?', card.id).catch(() => undefined); throw err; }
-      audit(request, me.self, 'schedule', `cardsch:${card.id}`, true);
-      return reply.code(201).send({ id: `cardsch:${card.id}`, boardId: board.id, cardId: card.id });
+      if (typeof b.agentId === 'string' && !AGENT_OR_PROJECT.test(b.agentId)) return reply.code(400).send({ error: 'Invalid agentId' });
+      const made = await scheduleTask(me.self, b as unknown as NewScheduledTask);
+      audit(request, me.self, 'schedule', made.id, true);
+      return reply.code(201).send({ id: made.id, boardId: made.boardId, cardId: made.cardId });
     } catch (err) {
       if (err instanceof BoardError) return reply.code(err.status).send({ error: err.message });
       return fail(reply, err);

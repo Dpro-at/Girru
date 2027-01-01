@@ -53,7 +53,7 @@
   "install": "安裝",
   "hideModels": "隱藏模型",
   "chooseModel": "選擇模型",
-  "transferNote": "在 {computer} 的「電腦」中核准移轉。接著在這台裝置開啟「電腦」，選擇「全部套用」。",
+  "transferNote": "在 {computer} 的「電腦」中核准移轉。讓那台電腦上的 Girru 保持開啟，你的設定會自動傳過來。",
   "continue": "繼續",
   "ollamaOptional": "本機模型 · 選用",
   "checkNow": "立即檢查",

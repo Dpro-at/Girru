@@ -138,7 +138,7 @@ jobs:
       matrix:
         os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -149,6 +149,10 @@ jobs:
       - name: Test packaging, runtime staging and process lifecycle
         shell: bash
         run: node --import ./scripts/test-temp-root.mjs --test --test-timeout=90000 packages/desktop/test/build-dependencies.test.cjs packages/desktop/test/bundle-inputs.test.cjs packages/desktop/test/code-runtime.test.cjs packages/desktop/test/stage-nabu.test.cjs packages/desktop/test/lifecycle.test.cjs packages/desktop/test/permissions.test.cjs packages/desktop/test/desktop-notifications.test.cjs packages/desktop/test/system-tray.test.cjs
+
+      # A new computer: no Python, empty folders. Each voice engine is set up and says one sentence.
+      - name: Set up the voice engines and speak
+        run: node scripts/check-voice-setup.cjs kitten-nano piper-voices supertonic-3 ${{ runner.os == 'Windows' && 'chatterbox-torch:program' || '' }}
 
       - name: Test isolated filesystem reads without application dependencies
         run: node --experimental-transform-types --import ./scripts/test-temp-root.mjs --test --test-timeout=90000 packages/backend/test/discovery-fs.test.mjs

@@ -62,7 +62,7 @@ interface VaultFile {
   recKdf: string; recWrap: string; recCreatedAt: string;
   quickWrap: string | null; passAt: string;
   settings: { lockMinutes: number; lockOnSleep: boolean; touchId: boolean };
-  identity: string | null; people: string | null;
+  identity: string | null; people: string | null; obs?:string|null;
   items: Record<string, StoredItem>;
 }
 
@@ -565,17 +565,19 @@ export function secretKeeper(id: unknown): SecretKeeper {
 }
 
 // ------------------------------------------------------------------------- sealed extras (identity, people)
-export function readSealedExtra(which: 'identity' | 'people'): string | null {
+export function readSealedExtra(which: 'identity' | 'people' | 'obs'): string | null {
   const o = need(); const v = readVault()!; const text = v[which];
   if (!text) return null;
   try { return open(() => o.vk, text, { purpose: `vault.${which}`, context: [o.vaultId], allow: ALLOW }).toString('utf8'); }
   catch { throw new VaultError('damaged', `The Vault ${which} is damaged`); }
 }
-export function writeSealedExtra(which: 'identity' | 'people', plain: string): void {
+export function writeSealedExtra(which: 'identity' | 'people' | 'obs', plain: string): void {
   const o = need(); const v = readVault()!;
   v[which] = seal(o.vk, plain, { purpose: `vault.${which}`, context: [o.vaultId] });
   writeVault(v);
 }
+/** Whether something is kept there, also while the Vault is locked. Never what it is. */
+export function hasSealedExtra(which: 'identity' | 'people' | 'obs'): boolean { try { return !!readVault()?.[which]; } catch { return false; } }
 export const vaultIdNow = () => need().vaultId;
 
 // ------------------------------------------------------------------------- use log
