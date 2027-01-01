@@ -294,6 +294,11 @@ export class ComputerCoordinator {
             await this.change(a.task_id, 'unknown', 'No live executor can confirm cancellation.');
     } }
     async freezeForRecovery(){this.stop();for(const a of await this.repo.attempts())if(!['completed','cancelled','unknown'].includes(a.state)){if(a.run_id)await this.runAdmission?.stop(a.run_id);await this.repo.runner.read(run("UPDATE computer_attempts SET state='unknown',fence='',detail='Owner recovery locked the old group; inspect target outcomes before new work.' WHERE local_device_id=? AND task_id=?",a.local_device_id,a.task_id));}}
+    /** The account ended this computer's sign-in: work other computers started here stops now, not at its next step. Nothing new starts, and no state is sent. */
+    async endReceivedWork(){this.stop();const mine=(await this.repo.attempts()).filter(a=>a.target_id===this.repo.localId&&['accepted','running','cancel_requested'].includes(a.state));
+        const stopped=await Promise.allSettled(mine.map(async a=>{if(a.run_id)await this.runAdmission?.stop(a.run_id);}));
+        for(const a of mine)await this.repo.runner.read(run("UPDATE computer_attempts SET state='unknown',fence='',detail='This computer was signed out of the account while the task was running.' WHERE local_device_id=? AND task_id=?",a.local_device_id,a.task_id));
+        if(stopped.some(r=>r.status==='rejected'))throw Error('computer_run_stop_failed');}
     private async closeEffects(){for(const a of await this.repo.attempts())if(a.target_id===this.repo.localId&&['accepted','running','cancel_requested'].includes(a.state)){if(a.run_id)await this.runAdmission?.stop(a.run_id);await this.repo.mutate(a.task_id,function*(current){yield* run("UPDATE computer_attempts SET state='unknown',fence='',detail='Authority or execution lease is unavailable.' WHERE local_device_id=? AND task_id=?",current.local_device_id,current.task_id);});}}
     private renewing=false;
     private async renewAuthority(){if(this.stopped||this.renewing)return;this.renewing=true;try{await this.renewAuthorityOne();}finally{this.renewing=false;}}
