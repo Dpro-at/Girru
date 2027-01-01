@@ -8,7 +8,7 @@ export type ImportJob = { id: string; total: number; done: number; proposed: num
 export const LOCAL_IMPORT_PATH: '/api/memory/import/local';
 export const MAX_IMPORT_SESSIONS: number;
 export const MAX_LISTED_SESSIONS: number;
-export function localImportPath(path: string): { kind: 'local' | 'documents' | 'automatic' | 'health' | 'reread' } | { kind: 'job' | 'resume' | 'pause' | 'preview' | 'document'; id: string } | null;
+export function localImportPath(path: string): { kind: 'local' | 'documents' | 'automatic' | 'health' | 'reread' } | { kind: 'job' | 'resume' | 'pause' | 'preview' | 'page' | 'document'; id: string } | null;
 export function localImportRoute(path: string): boolean;
 export function allowedLocalImport(method: string, path: string, body?: unknown): boolean;
 export function localImportResponse(path: string, status: number, body: unknown): unknown;

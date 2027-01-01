@@ -23,6 +23,9 @@ export function localImportPath(path) {
   if (document) return { kind: 'document', id: document[1] };
   const preview = /^\/api\/memory\/import\/local\/sessions\/([^/?#]+)$/.exec(path);
   if (preview) return ID.test(preview[1]) ? { kind: 'preview', id: preview[1] } : null;
+  // SESSION-READ-01: the newest messages of a saved conversation, then older pages.
+  const page = /^\/api\/memory\/import\/local\/sessions\/([^/?#]+)\/(?:latest|before\/[1-9]\d{0,8}-[0-9a-f]{16})$/.exec(path);
+  if (page) return ID.test(page[1]) ? { kind: 'page', id: page[1] } : null;
   const m = /^\/api\/memory\/import\/local\/jobs\/([^/?#]+)(\/(resume|pause))?$/.exec(path);
   return m && UUID.test(m[1]) ? { kind: m[3] ?? 'job', id: m[1] } : null;
 }
@@ -46,7 +49,7 @@ function job(x) {
   if (!record(x) || typeof x.id !== 'string' || !UUID.test(x.id)) return null;
   return { id: x.id, total: n(x.total), done: n(x.done), proposed: n(x.proposed), errors: n(x.errors), status: ['running', 'done', 'error', 'paused'].includes(x.status) ? x.status : 'error', notice: str(x.notice, 300), ...(x.automatic === true ? { automatic: true } : {}) };
 }
-const CODES = { 400: ['invalid_input'], 403: ['not_loopback', 'forbidden'], 404: ['not_found'], 409: ['import_running', 'document_changed'] };
+const CODES = { 400: ['invalid_input'], 403: ['not_loopback', 'forbidden'], 404: ['not_found'], 409: ['import_running', 'document_changed', 'conversation_changed'] };
 const HEALTH_WORDS = 400;
 function chatHealth(h) {
   if (!record(h) || h.id !== 'coding_chats' || !['ok', 'needs_you'].includes(h.state) || typeof h.word !== 'string' || typeof h.note !== 'string' || !record(h.detail)) throw Error('protocol');
@@ -78,10 +81,11 @@ export function localImportResponse(path, status, body) {
     if(status!==200||body.id!==p.id||typeof body.name!=='string'||body.name.length>2048||typeof body.text!=='string'||body.text.length>20000)throw Error('protocol');
     return {id:p.id,name:body.name,text:body.text,truncated:body.truncated===true};
   }
-  if (p.kind === 'preview') {
+  if (p.kind === 'preview' || p.kind === 'page') {
     if (status !== 200 || body.id !== p.id || !LOCAL_SOURCES.includes(body.source) || !Array.isArray(body.messages) || body.messages.length > 20) throw Error('protocol');
-    const messages = body.messages.map(m => { if (!record(m) || !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || m.text.length > 2000) throw Error('protocol'); return { role: m.role, text: m.text }; });
+    const messages = body.messages.map(m => { if (!record(m) || !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || m.text.length > 2000) throw Error('protocol'); return { role: m.role, text: m.text, ...(p.kind === 'page' ? { cut: m.cut === true } : {}) }; });
     if (messages.reduce((n,m) => n + m.text.length, 0) > 20000) throw Error('protocol');
+    if (p.kind === 'page') { if (body.older !== null && !(typeof body.older === 'string' && /^[1-9]\d{0,8}-[0-9a-f]{16}$/.test(body.older))) throw Error('protocol'); return { id: p.id, source: body.source, messages, older: body.older }; }
     return { id: p.id, source: body.source, messages, truncated: body.truncated === true };
   }
   if (p.kind === 'job' || p.kind === 'resume' || p.kind === 'pause' || status === 202) { const j = job(body.job); if (!j) throw Error('protocol'); return { job: j }; }

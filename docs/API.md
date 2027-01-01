@@ -344,6 +344,15 @@ Delete session
 
 ---
 
+### GET /api/chat/conversations/:id/usage
+Tokens by model: `{ usage: [{ model, tokensIn, tokensOut, tokensCached, replies, exactReplies }] }`. `exactReplies` counts the replies whose tokens the coding app reported itself; the others are estimates. `tokensCached` is input read from the provider's cache, not part of `tokensIn`, and `null` when it was not reported.
+
+### GET /api/memory/import/local/sessions/:id/latest
+Owner only, on this computer. The newest messages of a conversation a coding app saved here: `{ id, source, messages: [{ role, text, cut }], older }`, at most 20 messages, secrets removed. `older` is the cursor for the next call, or `null` at the beginning. Nothing is imported or changed.
+
+### GET /api/memory/import/local/sessions/:id/before/:cursor
+The messages before the cursor, in the same form. `409 conversation_changed` when the conversation was changed there meanwhile (for example reverted): start again with `latest`.
+
 ## Runs
 
 Everything that runs (chat replies, agent tasks, small helpers, coding apps, system jobs, chats waiting for an OK) in one read model. The owner sees every run; anyone else sees only their own, never system jobs or agent check-ins. Texts are secret-redacted.

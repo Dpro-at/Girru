@@ -20,8 +20,8 @@ export interface ChatRunContext {
   thinking?: ChatThinking;
   /** The project's added folders the agent may read (absolute paths). */
   readRoots?: string[];
-  /** CHAT-BUILD-01 stage 4: the model that wrote this reply and the estimated tokens it was given (tokens by model). */
-  usage?: { model: string; tokensIn: number };
+  /** CHAT-BUILD-01 stage 4: the model that wrote this reply and its tokens (tokens by model). Estimated, unless `exact`: then the coding app counted them itself. */
+  usage?: { model: string; tokensIn: number; tokensOut?: number; tokensCached?: number; exact?: boolean };
   /** CHAT-BUILD-01 stage 5: messages the owner sent while the agent works (taken at the next step). */
   takeSteers?: () => string[];
   /** True when such messages wait (without taking them). */

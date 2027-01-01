@@ -374,6 +374,10 @@ test('stage 4: a chat on a schedule sends its message at the time, once; the lis
   // Tokens by model: the stored reply keeps its model and estimates.
   const usage = (await call('b-owner', 'GET', `/api/chat/conversations/${c.id}/usage`)).json().usage;
   assert.equal(usage.length, 1); assert.ok(usage[0].tokensIn > 0 && usage[0].replies === 1);
+  assert.deepEqual([usage[0].tokensCached, usage[0].exactReplies], [null, 0], 'an estimate is never shown as counted');
+  db.prepare("UPDATE chat_messages SET tokens_cached = 90, tokens_exact = 1 WHERE run_id = ? AND role = 'assistant'").run(runId);
+  const counted = (await call('b-owner', 'GET', `/api/chat/conversations/${c.id}/usage`)).json().usage[0];
+  assert.deepEqual([counted.tokensCached, counted.exactReplies], [90, 1]);
   assert.equal((await call('b-owner', 'DELETE', `/api/chat/conversations/${c.id}/schedule`)).statusCode, 200);
 });
 

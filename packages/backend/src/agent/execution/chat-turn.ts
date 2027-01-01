@@ -36,6 +36,7 @@ import { all, one, sql } from '../../repositories/sql-steps.js';
 import { streamChatClaude } from './cloud-turn.js';
 import { DEFAULT_CLAUDE_MODEL, currentClaudeModel } from '../../llm/claude-models.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
+import { usageCounter } from '../../services/subscription-report.js';
 import { codingStopText } from '../../services/chat-reply-text.js';
 import { channelTurnFromHeaders, type ChannelToolPolicy } from '../../tools/channel-policy.js';
 
@@ -441,14 +442,16 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         if(ownEdits){const held=await reserveFolders(registry.getContext(),[input.fileReadRoot!,...(input.writeFolders??[])]);if(held){ownEdits=false;heldNote=`${heldText(held)} Your own file access is off in this reply: change files with the Girru tools edit and write, loading them with tool_load first when they are not listed.`;}}
         const givenNote=givenPathsNote(await runPaths(registry.getContext()).catch(()=>[]));
         const replyPrompt=subscriptionReplyPrompt(context+(toolIndex?`\n\n${toolIndex}`:'')+(systemPromptAppend?`\n\n${systemPromptAppend}`:'')+(fileNote?`\n\n${fileNote}`:'')+(commandNote?`\n\n${commandNote}`:'')+(folderNote?`\n\n${folderNote}`:'')+(heldNote?`\n\n${heldNote}`:'')+(givenNote?`\n\n${givenNote}`:''),history);
-        {const run=currentChatRun();if(run)run.usage={model:subscriptionSource!,tokensIn:estimateTokens(replyPrompt)};}
+        // NATIVE-BASE-01: an estimate until the coding app reports its own numbers, call by call (also when a later call fails).
+        const counted=usageCounter(estimateTokens(replyPrompt));
+        const keepUsage=()=>{const run=currentChatRun();if(run)run.usage={model:subscriptionSource!,...counted.total()};};keepUsage();
         const answer=await subscriptionToolLoop({prompt:replyPrompt,signal:abort.signal,
           tools:onDemand?onDemand.definitions():allTools,
           ...(onDemand?{isOffered:(name:string)=>onDemand.has(name)}:{}),
           // Steer now: the owner's messages sent while the coding app works reach it at its next step.
           takeSteers:()=>currentChatRun()?.takeSteers?.()??[],peekSteers:()=>currentChatRun()?.hasSteers?.()??false,
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
-          reply:async prompt=>{await beforeAdmittedModel();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null});},
+          reply:async prompt=>{await beforeAdmittedModel();counted.started();keepUsage();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null,usage:u=>{counted.add(u);keepUsage();}});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},
           onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:(result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n')||(result.error?`Error: ${String(result.error)}`:'')).slice(0,2000),isError:!!result.error}]})}\n\n`);},
         });

@@ -110,6 +110,11 @@ export function conversationName(source: LocalSource, file: string): string {
   if (source === 'gemini-cli' && /\.jsonl?$/.test(base) && path.basename(path.dirname(file)) === 'chats') return base.replace(/\.jsonl?$/, '');
   return base.replace(/\.zst$/, '');
 }
+/** The id Claude Code or Codex itself uses for a saved conversation (also of a compressed or reverted Codex file), or null. Stays on the server. */
+export function nativeSessionId(source: 'claude-code' | 'codex', file: string): string | null {
+  const name = conversationName(source, file).replace(/\.jsonl$/, '');
+  return new RegExp(`^${UUID_RE}$`, 'i').test(name) ? name : null;
+}
 /**
  * Opaque, stable id of a session (no path leaves the server): named by the agent's own
  * name for it (conversationName), so it survives a moved home folder, an archived or

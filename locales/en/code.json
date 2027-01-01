@@ -6,7 +6,7 @@
   "copyPath": "Copy path",
   "previousCodingSessions": "Previous coding sessions",
   "lookingForCodingSessions": "Looking for coding sessions…",
-  "browseClaudeCodeCodexSessions": "Browse Claude Code & Codex sessions",
+  "browseClaudeCodeCodexSessions": "Browse previous coding sessions",
   "previousLocalSessionsInThis": "Previous local sessions in this folder. Continue opens a separate branch; the original stays unchanged. Preview does not import memories. Up to 400 recent sessions are scanned.",
   "search": "Search",
   "searchCodingSessions": "Search coding sessions",
@@ -29,9 +29,11 @@
   "previousConversation": "Previous conversation",
   "you": "You",
   "assistant": "Assistant",
-  "previewShortenedNativeContinuationRetains": "Preview shortened. Native continuation retains the source session context.",
+  "previewShortenedNativeContinuationRetains": "Some long messages are shortened here. Continuing keeps the whole conversation.",
   "continueThisCodingSession": "Continue this coding session",
   "closePreview": "Close preview",
   "pathCopied": "Path copied.",
-  "thePathCouldNotBeCopied": "The path could not be copied."
+  "thePathCouldNotBeCopied": "The path could not be copied.",
+  "showOlderMessages": "Show older messages",
+  "antigravityTextOnly": "Antigravity saves only the text here, not its steps. You can read it, but not continue it in Girru."
 }

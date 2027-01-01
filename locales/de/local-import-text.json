@@ -7,5 +7,6 @@
   "couldNotStart": "Der Import konnte nicht gestartet werden. Laden Sie die Seite neu und prüfen Sie den gespeicherten Auftrag, bevor Sie es erneut versuchen.",
   "connectionLost": "Verbindung unterbrochen. Der Import läuft auf dem Server möglicherweise weiter. Laden Sie die Seite neu, um den gespeicherten Fortschritt zu prüfen.",
   "previewFailed": "Für diese Unterhaltung konnte keine Vorschau erstellt werden.",
-  "progressUnavailable": "Der Fortschritt ist nicht verfügbar. Der Import bleibt auf diesem Computer gespeichert. Öffnen Sie diese Seite erneut, um den Stand zu prüfen."
+  "progressUnavailable": "Der Fortschritt ist nicht verfügbar. Der Import bleibt auf diesem Computer gespeichert. Öffnen Sie diese Seite erneut, um den Stand zu prüfen.",
+  "conversationChanged": "Die Unterhaltung hat sich inzwischen geändert. Sie beginnt wieder bei der neuesten Nachricht."
 }

@@ -424,7 +424,7 @@ export function conversationResponse(path, status, body) {
     return { ...(body.completed === true && record(body.assistantMessage) && body.assistantMessage.role === 'assistant' && body.assistantMessage.runId === body.runId ? { completed: true, assistantMessage: message(body.assistantMessage) } : {}), ...replyRound(body.replyRound), runId: body.runId, ...(body.replayed === true ? { replayed: true } : {}), ...(record(body.userMessage) ? { userMessage: message(body.userMessage) } : {}) };
   }
   if (p.kind === 'chat-editor-directory') { if (!folderOk(body.folder) || !/^(?:\/|[A-Za-z]:[\/\\]|\\\\)/.test(body.folder)) throw Error('protocol'); return { folder: body.folder }; }
-  if (p.kind === 'chat-usage') return { usage: (Array.isArray(body.usage) ? body.usage : []).slice(0, 50).filter(record).map(u => ({ model: str(u.model, 120), tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, replies: num(u.replies) ?? 0 })) };
+  if (p.kind === 'chat-usage') return { usage: (Array.isArray(body.usage) ? body.usage : []).slice(0, 50).filter(record).map(u => ({ model: str(u.model, 120), tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, tokensCached: num(u.tokensCached) ?? null, exactReplies: num(u.exactReplies) ?? 0, replies: num(u.replies) ?? 0 })) };
   if (p.kind === 'chat-tasks') return chatTasksView(body);
   if (p.kind === 'chat-branches') return chatBranchesView(body);
   if (p.kind === 'chat-team') return { team: (Array.isArray(body.team) ? body.team : []).slice(0, 20).filter(record).map(t => ({ agentId: str(t.agentId, 128), agentName: str(t.agentName, 80), model: str(t.model, 120), status: ['started', 'answered', 'waiting_approval', 'failed'].includes(t.status) ? t.status : 'failed', at: str(t.at, 40) })),

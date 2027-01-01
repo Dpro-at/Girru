@@ -449,9 +449,9 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
         // No snapshot could be taken safely here: the reply says "Undo not available for this folder" instead of offering it.
         await q.run("UPDATE chat_messages SET checkpoint_files = -1 WHERE run_id = ? AND role = 'assistant'", b.runId).catch(() => undefined);
       }
-      // CHAT-BUILD-01 stage 4: the stored reply keeps its model and estimated tokens (tokens by model).
-      if (runContext.usage) await q.run("UPDATE chat_messages SET model = ?, tokens_in = ?, tokens_out = ? WHERE run_id = ? AND role = 'assistant'",
-        runContext.usage.model.slice(0, 120), Math.round(runContext.usage.tokensIn), Math.ceil((chatRuns.get(b.runId)?.answer.length ?? 0) / 4), b.runId).catch(() => undefined);
+      // CHAT-BUILD-01 stage 4: the stored reply keeps its model and tokens (tokens by model): the app's own count, or an estimate.
+      if (runContext.usage) await q.run("UPDATE chat_messages SET model = ?, tokens_in = ?, tokens_out = ?, tokens_cached = ?, tokens_exact = ? WHERE run_id = ? AND role = 'assistant'",
+        runContext.usage.model.slice(0, 120), Math.round(runContext.usage.tokensIn), runContext.usage.tokensOut ?? Math.ceil((chatRuns.get(b.runId)?.answer.length ?? 0) / 4), runContext.usage.tokensCached ?? null, runContext.usage.exact ? 1 : 0, b.runId).catch(() => undefined);
       // MEM-TRUST-01 Phase 0: first visible answer and completion go into the reply trace.
       if (runContext.clock) await setTraceTimings(userId, b.runId, runContext.clock.complete()).catch(() => undefined);
       // MEM-CACHE-01: after the reply, the local model may rewrite a few quick summaries of older turns.
@@ -965,9 +965,9 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.get('/api/chat/conversations/:id/usage', async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
-    const rows = await q.all<{ model: string; tokens_in: number | null; tokens_out: number | null; replies: number }>(
-      "SELECT model, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, COUNT(*) AS replies FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND model IS NOT NULL GROUP BY model ORDER BY model", c.id);
-    return { usage: rows.map((r) => ({ model: r.model, tokensIn: Number(r.tokens_in ?? 0), tokensOut: Number(r.tokens_out ?? 0), replies: Number(r.replies) })) };
+    const rows = await q.all<{ model: string; tokens_in: number | null; tokens_out: number | null; tokens_cached: number | null; exact: number | null; replies: number }>(
+      "SELECT model, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, SUM(tokens_cached) AS tokens_cached, SUM(tokens_exact) AS exact, COUNT(*) AS replies FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND model IS NOT NULL GROUP BY model ORDER BY model", c.id);
+    return { usage: rows.map((r) => ({ model: r.model, tokensIn: Number(r.tokens_in ?? 0), tokensOut: Number(r.tokens_out ?? 0), tokensCached: r.tokens_cached === null ? null : Number(r.tokens_cached), exactReplies: Number(r.exact ?? 0), replies: Number(r.replies) })) };
   });
   // The agents this chat handed parts of the work to (newest first).
   fastify.get('/api/chat/conversations/:id/team', async (request: Req, reply) => {

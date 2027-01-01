@@ -254,7 +254,8 @@ export const sessionStopTool: Tool = {
     if (!run) return text('It was not working.');
     // The session's stop line names who stopped it (never "you stopped this reply" for the owner).
     run.requestStop(`${await agentName(context!.agentId ?? null)} (session_stop)`);
-    return text(`Stopped "${c.title ?? 'the session'}". What it did so far is kept.`);
+    // The stop is a request: a command that is already running may still finish.
+    return text(`Asked "${c.title ?? 'the session'}" to stop; it is stopping now. session_list shows when it has stopped. What it did so far is kept.`);
   },
 };
 

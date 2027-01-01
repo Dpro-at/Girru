@@ -40,6 +40,7 @@ import { MAX_SESSIONS_PER_IMPORT, chatGrew, getJob, importedSessions, latestImpo
 import { chatReadingHealth } from '../../memory/import/chat-reading-health.js';
 import { isLoopbackPeer } from './terminal.js';
 import { redactImportText } from '../../memory/import/redact.js';
+import { SESSION_CURSOR, sessionPage } from '../../memory/import/session-page.js';
 import { projectKeyOf } from '../../memory/project-keys.js';
 import { getTranslator } from '../../i18n/index.js';
 
@@ -221,6 +222,20 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
     }
     return { id: request.params.id, source: ref.source, messages, truncated: session.turns.length > messages.length || session.turns.some(t => t.text.length > 2000) };
   });
+  // SESSION-READ-01: the newest messages first, then older ones page by page. A copy to read: nothing is imported or changed.
+  const page = async (request: FastifyRequest<{ Params: { id: string; before?: string } }>, reply: FastifyReply) => {
+    const owner = localOwner(request, reply); if (!owner) return reply;
+    const { id, before } = request.params;
+    if (before !== undefined && !SESSION_CURSOR.test(before)) return reply.code(400).send({ code: 'invalid_input' });
+    const ref = await findSession(id);
+    if (!ref) return reply.code(404).send({ code: 'not_found' });
+    const { turns } = await readSession(ref);
+    const found = sessionPage(turns, before);
+    // Reverted or rewritten between two pages: the reader starts again at the newest message.
+    return found ? { id, source: ref.source, ...found } : reply.code(409).send({ code: 'conversation_changed' });
+  };
+  fastify.get<{ Params: { id: string } }>('/api/memory/import/local/sessions/:id/latest', { config }, page);
+  fastify.get<{ Params: { id: string; before: string } }>('/api/memory/import/local/sessions/:id/before/:before', { config }, page);
   fastify.get<{ Params: { id: string } }>('/api/memory/import/local/jobs/:id', { config }, async (request, reply) => {
     const owner = localOwner(request, reply);
     if (owner === null) return reply;

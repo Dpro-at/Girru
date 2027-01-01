@@ -7,5 +7,6 @@
   "couldNotStart": "The import could not start. Reload to check the saved job before trying again.",
   "connectionLost": "Connection lost. The server may still be importing; reload to check saved progress.",
   "previewFailed": "This conversation could not be previewed.",
-  "progressUnavailable": "Progress is unavailable. The import remains saved on this computer; reopen this page to check it."
+  "progressUnavailable": "Progress is unavailable. The import remains saved on this computer; reopen this page to check it.",
+  "conversationChanged": "The conversation changed meanwhile. It starts again at its newest message."
 }

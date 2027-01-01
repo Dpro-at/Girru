@@ -171,7 +171,7 @@ test('a helper keeps working when the main agent\'s reply ends, the owner writes
   stopDelegations(main.id);
   assert.equal(helper.status, 'running', 'still working after the main reply ended and a stop of the main chat');
   // An explicit session_stop by the main agent stops it and its chat says who stopped it.
-  assert.match(text(await s.sessionStopTool.execute({ session_id: helperId }, ctx({ sessionId: main.id }))), /Stopped/);
+  assert.match(text(await s.sessionStopTool.execute({ session_id: helperId }, ctx({ sessionId: main.id }))), /is stopping now/, 'a stop is a request, not yet a fact');
   releaseHelper?.();
   await settle();
   const reply = db.prepare("SELECT status, parts FROM chat_messages WHERE session_id = ? AND role = 'assistant' ORDER BY rowid DESC LIMIT 1").get(helperId);

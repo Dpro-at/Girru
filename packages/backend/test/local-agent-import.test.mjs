@@ -243,6 +243,15 @@ test('conversation preview is owner-only, bounded and redacted without changing 
   assert.match(body.messages[0].text, /REDACTED/);
   assert.equal(readFileSync(source, 'utf8'), before);
   assert.equal((await call('GET', '/api/memory/import/local/sessions/' + 'f'.repeat(32))).statusCode, 404);
+  // SESSION-READ-01: the newest page has the same owner, secret and source rules.
+  assert.equal((await call('GET', path + '/latest', undefined, 'li-user')).statusCode, 403);
+  const latest = await call('GET', path + '/latest');
+  assert.equal(latest.statusCode, 200); assert.equal(latest.json().messages.length, 2); assert.equal(latest.json().older, null);
+  assert.ok(!latest.body.includes(SECRET) && !latest.body.includes(claudeDir));
+  assert.deepEqual([(await call('GET', path + '/before/1-0123456789abcdef')).statusCode, (await call('GET', path + '/before/1-0123456789abcdef')).json().code], [409, 'conversation_changed']);
+  assert.equal((await call('GET', path + '/before/0')).statusCode, 400);
+  assert.equal((await call('GET', '/api/memory/import/local/sessions/' + 'f'.repeat(32) + '/latest')).statusCode, 404);
+  assert.equal(readFileSync(source, 'utf8'), before);
 });
 
 test('model disconnection retains the unfinished cursor for explicit resume', async () => {

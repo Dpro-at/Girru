@@ -150,5 +150,8 @@
   "hidePart": "Diesen Abschnitt ausblenden",
   "allPartsHidden": "Alle Abschnitte sind ausgeblendet.",
   "showAll": "Alle anzeigen",
-  "dragToMoveOrAlt": "Klicken zum Ein- oder Ausblenden · Ziehen oder Alt+↑/↓ zum Verschieben"
+  "dragToMoveOrAlt": "Klicken zum Ein- oder Ausblenden · Ziehen oder Alt+↑/↓ zum Verschieben",
+  "reusedFromCache": "Aus dem Zwischenspeicher",
+  "countedByTheApp": "Von der App selbst gezählt",
+  "estimatedByGirru": "Von Girru geschätzt"
 }
