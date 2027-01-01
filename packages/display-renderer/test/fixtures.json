@@ -616,5 +616,11 @@
   "GifCard": {
     "id": "3o7abKhOpu0NwenH3O",
     "title": "Celebrate"
+  },
+  "PlannerPosts": {
+    "ids": [
+      "p1",
+      "p2"
+    ]
   }
 }

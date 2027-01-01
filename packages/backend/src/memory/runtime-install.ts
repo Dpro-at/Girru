@@ -153,6 +153,9 @@ async function installWindows(work: string): Promise<void> {
   if ((await deps.run(exe, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], 15 * 60_000)).code !== 0) throw new InstallFailure('install');
 }
 
+/** Can Girru install it itself here? On Linux the owner's password is needed (terminal). */
+export function runtimeInstallable(): boolean { return deps.platform === 'darwin' || deps.platform === 'win32'; }
+
 /** Starts the install (once at a time) and returns at once with the state; the UI reads progress from the helper view. */
 export function installRuntime(): InstallState {
   if (running) return runtimeInstallStatus();

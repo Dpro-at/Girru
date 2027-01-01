@@ -19,6 +19,7 @@ import {redactSelectedMemoryToolResult} from '../memory/encryption/tool-result.j
 import { requiresReviewerApproval } from '../auth/verification/reviewer-quorum.js';
 import { currentChatRun } from '../services/chat-run-context.js';
 import { modeFor, permissionCategory } from './agent-permissions.js';
+import { canAlwaysAllow, isAlwaysAllowed } from './always-allow.js';
 import type { Tool, ToolResult, ToolExecutionContext } from './types.js';
 import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPolicy, isToolExecClass, isTrustedBuildTool, isTrustedReadTool } from './exec-policy.js';
 import { channelToolCallRefusal, isToolAllowedInChannel } from './channel-policy.js';
@@ -32,7 +33,7 @@ import { hasSecretRef, resolveSecretRefs, scrubSecretValues, vaultToolResult } f
 const KEEPS_TEXT = /^(?:memory_|board_|task_|handoff_|session_|rule_suggest$|plan_steps$|ask_choice$|create_reminder$)/;
 
 /** Self-only tools need no grant; an extension or MCP tool can never claim it. */
-const SELF_ONLY_TOOLS = new Set(['plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
+const SELF_ONLY_TOOLS = new Set(['plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'schedule_task', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design', 'wallpaper_step', 'wallpaper_places', 'wallpaper_picture_make', 'wallpaper_pictures']);
 const isSelfOnly = (tool: Tool) => tool.selfOnly === true && SELF_ONLY_TOOLS.has(tool.name) && !tool.extensionId && !(tool as { mcp?: unknown }).mcp && !tool.execClass;
 /**
  * CORE-MEM-HANDOFF: the agent's own handoff note also lives in board task runs
@@ -49,6 +50,8 @@ const selfOnlyOffered = (tool: Tool, context: ToolExecutionContext) => HANDOFF_T
   : tool.name === 'meeting_attendance' ? context.meetingHost === true && context.chatPlan === true && !context.toolPolicy
   // AVATAR-MAKE-01: only the chat's own agent in the owner's own "Make your own…" chat (the owner opened it for this).
   : tool.name === 'avatar_design' ? context.avatarDesigner === true && context.chatPlan === true && !context.toolPolicy
+  // LIVE-WALLPAPER-STEPS-01: only the chat's own agent in the owner's chat beside a live wallpaper.
+  : tool.name === 'wallpaper_step' || tool.name === 'wallpaper_places' || tool.name === 'wallpaper_picture_make' || tool.name === 'wallpaper_pictures' ? context.wallpaperMaker === true && context.chatPlan === true && !context.toolPolicy
   : tool.name === 'guide_read' ? !!context.agentId && context.agentId !== 'small-local-agent'
   // STORE-MAP-01 P8 (D27): working notes inside any run (registered only while P8 is on, for models not on this computer).
   : tool.name === 'run_note' ? !context.toolPolicy && context.handoffTools !== false && context.agentId !== 'small-local-agent' && (context.chatPlan === true || (!!context.taskId && !context.delegatedFrom?.length) || !!context.delegation)
@@ -65,7 +68,7 @@ export function injectedOrder(result: { content?: { type: string; text?: string 
 }
 
 /** Tools that only read, or keep text in Girru's own owner-reviewed stores, never ask because of the chat mode. */
-const MODE_FREE = new Set(['read', 'search', 'list', 'plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_list', 'session_read', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'memory_save', 'memory_search', 'memory_recall', 'team_list', 'team_results', 'web_fetch', 'web_search', 'gif_search']);
+const MODE_FREE = new Set(['read', 'search', 'list', 'plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_list', 'session_read', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'memory_save', 'memory_search', 'memory_recall', 'team_list', 'team_results', 'web_fetch', 'web_search', 'gif_search', 'wallpaper_step', 'wallpaper_places', 'wallpaper_pictures']);
 /** Girru's own file tools (in the agent's workspace). An extension or MCP tool never counts as one. */
 const isFileEdit = (tool: { name: string; extensionId?: string; mcp?: unknown }) => !tool.extensionId && !tool.mcp && (tool.name === 'write' || tool.name === 'edit');
 /**
@@ -290,7 +293,11 @@ export class ToolsRegistry {
     // AUTO-MODE-01: the owner's "Auto" already approved Girru's own work; the hard list, the agent's own "ask" rules,
     // human-review rules and saved secrets still ask.
     if (category && mode !== 'ask' && !reviewerRequired && !usesSecret && ownerAutoTurn(this.context, chatMode) && autoLifts(tool, category)) category = null;
-    if (outside === 'ask') category = 'other';
+    // ALWAYS-ALLOW-01: the owner pressed "Always allow" for this agent and tool; it counts in the owner's own Auto chat only.
+    let standing = false;
+    if (category && !reviewerRequired && !usesSecret && !currentChatRun()?.reviewTools && this.context.agentId && ownerAutoTurn(this.context, chatMode) && canAlwaysAllow(tool, params)
+      && await isAlwaysAllowed(this.context.agentId, tool)) { category = null; standing = true; }
+    if (outside === 'ask') { category = 'other'; standing = false; }
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}
@@ -328,7 +335,7 @@ export class ToolsRegistry {
       const checkpoint = currentChatRun();
       const intent = checkpoint ? await checkpoint.beforeTool(toolName, params) : undefined;
       let executionContext:ToolExecutionContext={...this.context,actor:await actorFromToolContextAsync(this.context)};
-      if(isTeamAdminTool(tool))executionContext=await bindOwnerCommand(executionContext,toolName,approvalConsumed);
+      if(isTeamAdminTool(tool))executionContext=await bindOwnerCommand(executionContext,toolName,approvalConsumed||standing);
       if(isWorkspaceControlTool(tool)){if(!controlCapability)throw Error('control_approval_required');executionContext=await bindControlCommand(executionContext,controlCapability);}
       if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){if(!computerCapability)throw Error('computer_approval_required');executionContext=bindComputerApproval(executionContext,computerCapability);}
       // Apply existing control/device capabilities before dispatching selected memory storage.

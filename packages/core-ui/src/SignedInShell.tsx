@@ -83,6 +83,10 @@ import { JoinBring } from './JoinBring';
 import { FooterOnline } from './SettingsDatabase';
 import type { FooterEntry } from './ShellFooter';
 import { footerFor } from './footer-prefs';
+import { wallpaperSide } from './WallpaperMake';
+import { WALLPAPER_STEPS } from './wallpapers-contract.js';
+import type { WallpaperStep } from './wallpapers-contract.js';
+import { useWallpaperResume, useWallpapersOn, useWallpaperWatch } from './wallpapers';
 import type { FooterSection } from './footer-prefs';
 import { ChatSearchController } from './chat-search';
 import { PaletteMemoryController } from './palette-memory';
@@ -125,6 +129,7 @@ const pages: ReadonlyArray<{ key: Page; label: string; icon: IconName | 'board' 
 const bareAddress=(url:string)=>{try{const u=new URL(url);return u.origin+u.pathname;}catch{return '';}};
 const PHONE_PAGES: readonly string[] = ['chat', 'approvals', 'board', 'agents'];
 
+const STEP_LINES={plan:'wallpapers.stepPlan',build:'wallpapers.stepBuild',movement:'wallpapers.stepMovement',agents:'wallpapers.stepAgents',ready:'wallpapers.stepReady'} as const;
 export function SignedInShell({ client, notice }: { client: SessionClient; notice: ReactNode }) {
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   // Only a real (live) owner session can still have setup steps; practice and offline modes open the workspace.
@@ -160,9 +165,18 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // An open GenVR place shows its Girru chat beside the Studio (Mohamed, 2026-12-11).
   const [worldChat,setWorldChat]=useState<string|null>(null);
   // Its button on the right hides and shows it; every place opens with the chat shown.
+  const liveDraft=useRef<{id:string;prompt:string}|null>(null);
   const [worldChatShown,setWorldChatShown]=useState(true);
+  
+  const wallpapersOn=useWallpapersOn(client);
+  const [wallpaperBeside,setWallpaperBeside]=useState(false),sideWorld=page==='genvr'&&!!worldChat&&worldChatShown;
   useEffect(()=>{setWorldChatShown(true);},[worldChat]);
-  const sideWorld=page==='genvr'&&!!worldChat&&worldChatShown;
+  /** A step under a wallpaper puts its first words into the empty message box beside it; the owner sends them. */
+  const wallpaperStep=(step:WallpaperStep)=>{
+    const s=chat?.getSnapshot();if(!chat||!s||s.activeId!==worldChat)return;
+    const lines=WALLPAPER_STEPS.map(x=>tr(STEP_LINES[x]));if(s.draft.trim()&&!lines.includes(s.draft))return;
+    setWorldChatShown(true);chat.edit(tr(STEP_LINES[step]));
+  };
   const [browserChat,setBrowserChat]=useState(false),[browserTab,setBrowserTab]=useState<BrowserActiveTab|null>(null),[browserAttach,setBrowserAttach]=useState(true);
   const readBrowserPage=async()=>{if(!browserTab||browserTab.agentId!=='owner'||!browserTab.url)return null;const r=await client.request({method:'POST',path:BROWSER_APP_PATH,body:{action:'page-context',id:browserTab.id}} as never);if(r.status!==200)return null;const p=(r.body as {page?:{title:string;url:string;selection:string;text:string}}).page;if(!p)return null;
    // The address goes without its query and #part: they can carry sign-in codes or private ids.
@@ -171,7 +185,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
    return {name:`Page — ${(p.title||new URL(p.url).hostname).replace(/[`\n]/g,' ').slice(0,80)}.md`,text:text.slice(0,59000)};};
   // CP11c: a system notice when a sent task finishes or another computer needs Allow.
   useComputerNotices(client.getSnapshot().user?.role === 'owner' && client.getSnapshot().mode === 'live', () => setPage('computers'), client);
-  const [genvrOpened,setGenvrOpened]=useState(false);
+  const [genvrOpened,setGenvrOpened]=useState(false),[genvrInstalled,setGenvrInstalled]=useState(true),[wallpapersRequest,setWallpapersRequest]=useState<{n:number;create?:boolean}|null>(null);
   // GV1e: Chat's Open in Studio and the GenVR page's Open in Chat.
   const [genvrRequest,setGenvrRequest]=useState<{placeId:string;n:number}|null>(null);
   const genvrOpenSeq=useRef(0);
@@ -191,12 +205,18 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // The title-bar switch goes back to "system" when it lands on the system's own theme.
   const toggleTheme = () => { const next = theme === 'dark' ? 'light' : 'dark'; const system = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; appearance.setPreference(next === system ? 'system' : next); };
   const [chat, setChat] = useState<ConversationsController>();
-  useEffect(()=>{if(!worldChat||!chat)return;void (async()=>{await chat.loadProjects();await chat.refreshList();await chat.open(worldChat);})();},[worldChat,chat]);
+  useEffect(()=>{if(!worldChat||!chat)return;void (async()=>{await chat.loadProjects();await chat.refreshList();await chat.open(worldChat);
+    const draft=liveDraft.current;
+    if(draft?.id===worldChat&&chat.getSnapshot().activeId===worldChat){
+      if(!chat.getSnapshot().draft)chat.edit(draft.prompt);
+      liveDraft.current=null;
+    }})();},[worldChat,chat]);
   useEffect(()=>{chat?.setOrigin(page==='browser'&&browserChat&&browserTab?.agentId==='owner'&&browserTab.url?{kind:'browser',title:browserTab.title.slice(0,200),url:bareAddress(browserTab.url)}:null);},[chat,page,browserChat,browserTab?.id,browserTab?.title,browserTab?.url]);
   const [connect, setConnect] = useState(false);
   const [reporting, setReporting] = useState(false); // REPORT-01
   useProblemReportKey(() => setReporting(true));
-  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'report') { setReporting(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else setPage(destination === 'home' ? 'chat' : destination); });
+  const openWallpapersRef = useRef<(create?: boolean) => void>(() => undefined);
+  useAppNavigation(destination => { if (destination === 'connect') { setConnect(true); return; } if (destination === 'report') { setReporting(true); return; } if (destination === 'new-chat') { chat?.newChat(); setPage('chat'); } else if (destination === 'wallpapers') openWallpapersRef.current(); else setPage(destination === 'home' ? 'chat' : destination); });
   const places = useSyncExternalStore(chatPlace.subscribe, chatPlace.getSnapshot, chatPlace.getSnapshot);
   // Mohamed 2026-12-14: the owner's window opens on Bot (the main agent), not Chat or Code; switching stays free.
   useEffect(() => { if (user.role === 'owner') chatPlace.set('bots'); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -314,8 +334,10 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   // Something elsewhere in Girru (a reminder, a chat card, the Film Studio) asks the Content Planner for one thing.
   const [plannerRequest,setPlannerRequest]=useState<PlannerRequest|null>(null);
   const askPlanner=(r:Omit<PlannerRequest,'n'>)=>setPlannerRequest(o=>({...r,n:(o?.n??0)+1}));
-  const openPlace=(place:string,id?:string)=>{if(place==='content-planner'&&id&&user.role==='owner'){askPlanner({post:id});setPage('content-planner');}else if(place==='settings')setPage('settings');else if(place==='downloads'){if(user.role==='owner'){setStoreRequest(r=>({updates:false,downloads:true,n:(r?.n??0)+1}));setPage('store');}}else if(place==='providers'||place.startsWith('providers:')){if(user.role==='owner'){setStoreRequest(r=>({updates:false,company:place.slice(10)||true as const,n:(r?.n??0)+1}));setPage('store');}}else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
-  useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string;id?:string}>).detail;if(typeof p?.place==='string')openPlace(p.place,typeof p.id==='string'?p.id:undefined);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
+  const openPlace=(place:string,id?:string)=>{if(place==='chat'&&id&&/^[0-9a-f-]{36}$/.test(id)&&chat){setPage('chat');void chat.open(id);}else if(place==='content-planner'&&id&&user.role==='owner'){askPlanner({post:id});setPage('content-planner');}else if(place==='settings')setPage('settings');else if(place==='downloads'){if(user.role==='owner'){setStoreRequest(r=>({updates:false,downloads:true,n:(r?.n??0)+1}));setPage('store');}}else if(place==='providers'||place.startsWith('providers:')){if(user.role==='owner'){setStoreRequest(r=>({updates:false,company:place.slice(10)||true as const,n:(r?.n??0)+1}));setPage('store');}}else if((PLACES as readonly string[]).includes(place))setPage(place as Page);};
+  // The chat is ready only after the first draw, so the listener always asks the newest openPlace.
+  const openPlaceNow=useRef(openPlace);openPlaceNow.current=openPlace;
+  useEffect(()=>{const go=(e:Event)=>{const p=(e as CustomEvent<{place?:string;id?:string}>).detail;if(typeof p?.place==='string')openPlaceNow.current(p.place,typeof p.id==='string'?p.id:undefined);};window.addEventListener('girru:open-place',go);return()=>window.removeEventListener('girru:open-place',go);},[]);
   const noticesOn=user.role!=='guest'&&mode==='live'&&!phone;
   const [runsRequest,setRunsRequest]=useState<{place:RunsPlace;n:number;chat?:{id:string;title:string}}|null>(null);
   const openRuns=(place:RunsPlace,chat?:{id:string;title:string})=>{setRunsRequest(r=>({place,n:(r?.n??0)+1,...(chat?{chat}:{})}));setPage('runs');};
@@ -326,11 +348,15 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     try{
       const result=await client.request({method:'GET',path:GENVR_RUNTIME} as never);
       if(seq!==genvrOpenSeq.current)return;
-      if(result.status===200&&['installed','bundled'].includes((result.body as {state?:string})?.state??'')){setGenvrOpened(true);setPage('genvr');return;}
+      const here=result.status===200&&['installed','bundled'].includes((result.body as {state?:string})?.state??'');
+      // The owner's My work opens without GenVR too when Live Wallpapers is on: a used one still runs, and making one offers Get GenVR.
+      if(here||(result.status===200&&user.role==='owner'&&mode==='live'&&wallpapersOn)){setGenvrInstalled(here);setGenvrOpened(true);setPage('genvr');return;}
     }catch{/* The Store explains availability and offers the existing retry action. */}
     if(seq!==genvrOpenSeq.current)return;
     setStoreRequest(r=>({updates:false,item:'girru:genvr',n:(r?.n??0)+1}));setPage('store');
   };
+  /** Live Wallpapers is a tab of GenVR › My work: ⌘K, the menu bar icon and New after a restart come here. */
+  const openWallpapers=async(create=false)=>{await openGenvr();setWallpapersRequest(v=>({n:(v?.n??0)+1,create}));};openWallpapersRef.current=create=>void openWallpapers(create);
   const openGenvrRef=useRef(openGenvr);openGenvrRef.current=openGenvr;
   useEffect(()=>{const on=(event:Event)=>{const id=(event as CustomEvent<{placeId?:unknown}>).detail?.placeId;if(typeof id!=='string'||!/^[a-zA-Z0-9_-]{1,100}$/.test(id))return;setGenvrRequest(r=>({placeId:id,n:(r?.n??0)+1}));void openGenvrRef.current();};window.addEventListener(OPEN_GENVR_EVENT,on);return()=>window.removeEventListener(OPEN_GENVR_EVENT,on);},[]);
   const openStore=(updates=false,local?:'claude-code'|'codex',mine=false)=>{setStoreRequest(r=>({updates,local,mine,n:(r?.n??0)+1}));setPage('store');};
@@ -343,6 +369,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const openMemorySettings=(target:SettingsTarget)=>{setMemoryPane(target);setSettingsTab('memory');setSettingsVisit(n=>n+1);setPage('settings');};
   const tools=[
     {id:'genvr',label:'GenVR',icon:<Icon name="dice"/>,run:()=>void openGenvr()},
+    ...(user.role==='owner'&&mode==='live'&&wallpapersOn?[{id:'wallpapers',label:tr('wallpapers.liveWallpapers'),icon:<UiIcon name="image" size={14}/>,run:()=>void openWallpapers()}]:[]),
     ...(user.role==='owner'?[
       {id:'terminal',label:tr('shell.terminal'),icon:<UiIcon name="terminal" size={14}/>,run:openTerminal},
       ...(nativeEditor||codeMissing?[{id:'code',label:tr('shell.code'),icon:<UiIcon name="code" size={14}/>,run:nativeEditor?openCode:openCodeInStore}]:[]),
@@ -382,14 +409,14 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     const p = chatPlace.getSnapshot().place === 'projects' ? c?.conversations.find(x => x.id === c.activeId)?.projectId ?? c?.projectFilter ?? '' : ''; if (p === '' && chatPlace.getSnapshot().place === 'meetings') chatPlace.set('recents'); chat?.filterProject(p); chat?.newChat(); setPage('chat'); };
   const commands: Command[] = [
     ...pages.filter(p=>p.key!=='genvr'&&(p.key!=='approvals'||user.role!=='guest')&&(p.key!=='runs'||user.role!=='guest')&&(!['library','reports'].includes(p.key)||user.role==='owner')).map(p => ({ id: `go-${p.key}`, group: tr('shell.groupGoTo'), label: p.label, icon:p.icon==='board'||p.icon==='book'||p.icon==='play'?<UiIcon name={p.icon} size={14}/>:<Icon name={p.icon}/>, run: () => setPage(p.key) })),
-    ...tools.map(t=>({...t,id:'tool-'+t.id,group:tr('shell.groupTools'),keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':'editor'})),
+    ...tools.map(t=>({...t,id:'tool-'+t.id,group:tr('shell.groupTools'),keywords:t.id==='terminal'?'console shell':t.id==='genvr'?'spaces worlds':t.id==='wallpapers'?'background desktop room':'editor'})),
     ...libraryCommands,
     // DEVICES-PROJECT-01 (CP3): my other computers, owner only.
     ...(user.role==='owner'&&mode==='live'?[{id:'go-computers',group:tr('shell.groupGoTo'),label:tr('shell.computers'),keywords:'computers other computer devices linked send task add a computer',icon:<UiIcon name="screen" size={14}/>,run:()=>setPage('computers')},{id:'settings-computers',group:tr('shell.groupSettings'),label:tr('shell.settingsComputers'),keywords:'computers account wi-fi recover forget share',icon:<UiIcon name="screen" size={14}/>,run:()=>openSettings('computers')}]:[]),
     // RUNS-01: the schedules moved from Settings to Runs › Scheduled; the old words still find them.
     ...(user.role!=='guest'?[{id:'scheduled-tasks',group:tr('shell.groupRuns'),label:tr('shell.runsScheduled'),keywords:'scheduled tasks schedules cron automation paused active settings',icon:<UiIcon name="calendar" size={14}/>,run:()=>openRuns('scheduled')},{id:'runs-failed',group:tr('shell.groupRuns'),label:tr('shell.runsFailedOrStopped'),keywords:'failed stopped errors why bug log',icon:<UiIcon name="alert" size={14}/>,run:()=>openRuns('failed')},{id:'runs-waiting',group:tr('shell.groupRuns'),label:tr('shell.runsWaiting'),keywords:'waiting approval needs you',icon:<UiIcon name="hourglass" size={14}/>,run:()=>openRuns('waiting')}]:[]),
     {id:'store-mine',group:tr('shell.groupAppStore'),label:tr('shell.appStoreMyApps'),keywords:'apps installed terminal trading genvr private',icon:<UiIcon name="layers" size={14}/>,run:openMyApps},
-    ...(user.role==='owner'?[{id:'go-store',group:tr('shell.groupAppStore'),label:tr('shell.appStoreFindMore'),keywords:'catalogue install find more get apps mcp skills specialties',icon:<UiIcon name="store" size={14}/>,run:()=>openStore(false,undefined,false)},{id:'coding-app-plugins',group:tr('shell.groupSettings'),label:tr('shell.settingsModelsAndRepliesClaude'),keywords:'plugins hooks add-ons claude codex',icon:<UiIcon name="puzzle" size={14}/>,run:()=>openSettings('replies')},{id:'store-updates',group:tr('shell.groupStore'),label:tr('shell.storeUpdates'),keywords:'new version update',icon:<UiIcon name="refresh" size={14}/>,run:()=>openStore(true)}]:[]),
+    ...(user.role==='owner'?[{id:'store-find',group:tr('shell.groupAppStore'),label:tr('shell.appStoreFindMore'),keywords:'catalogue install find more get apps mcp skills specialties',icon:<UiIcon name="store" size={14}/>,run:()=>openStore(false,undefined,false)},{id:'coding-app-plugins',group:tr('shell.groupSettings'),label:tr('shell.settingsModelsAndRepliesClaude'),keywords:'plugins hooks add-ons claude codex',icon:<UiIcon name="puzzle" size={14}/>,run:()=>openSettings('replies')},{id:'store-updates',group:tr('shell.groupStore'),label:tr('shell.storeUpdates'),keywords:'new version update',icon:<UiIcon name="refresh" size={14}/>,run:()=>openStore(true)}]:[]),
     ...(user.role==='owner'&&apps.has('app:content-planner')?[{id:'go-content-planner',group:tr('shell.groupAppStore'),label:tr('footer.contentPlanner'),keywords:'posts social calendar schedule publish',icon:<UiIcon name="calendar" size={14}/>,run:()=>setPage('content-planner')}]:[]),
     ...(user.role==='owner'?[{id:'go-trading',group:tr('shell.groupAppStore'),label:tr('shell.appStoreMyAppsTrading'),keywords:'paper practice stocks',icon:<UiIcon name="chart" size={14}/>,run:()=>setPage('trading')}]:[]),
     ...([['general',tr('shell.tabGeneral')],['replies',tr('shell.tabReplies')],['account',tr('shell.account')],['keys',tr('shell.tabSavedKeys')],['accounts',tr('shell.tabAccounts')],['channels',tr('shell.tabChannels')],['departments',tr('shell.tabDepartments')],['memory',tr('shell.memory')],['move',tr('shell.tabMoveToAnotherComputer')],['about',tr('shell.tabAboutAndUpdates')]] as const).filter(([tab])=>user.role==='owner'||!['keys','accounts','channels','departments','memory','move'].includes(tab)).map(([tab,label])=>({id:`settings-${tab}`,group:tr('shell.groupSettings'),label:tr('shell.settings3', { label: String(label) }),icon:<UiIcon name="gear" size={14}/>,run:()=>openSettings(tab)})),
@@ -408,6 +435,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
   const [renamingTitle, setRenamingTitle] = useState(false);
   const pageTitle = page === 'computers'?tr('shell.computers'):page === 'browser'?tr('shell.titleBrowser'):page === 'rules'?tr('shell.titleRules'):page === 'code'?tr('shell.code'):page === 'store'?tr('shell.appStore'):page === 'library'?tr('shell.library'):page === 'personalities'?tr('shell.titlePersonalities'):page === 'trading'?tr('shell.titleTrading'):page === 'marketing'?tr('shell.titleMarketing'):page === 'content-planner'?tr('footer.contentPlanner'):page === 'security'?tr('shell.titleSecurity'):page === 'vault'?tr('footer.vault'):page === 'specialties'?tr('shell.titleSpecialties'):page === 'chat' && active ? (active.title || tr('shell.chat')) : page === 'skills' ? tr('shell.titleSkills') : page === 'mcp' ? tr('shell.titleMcpConnections') : page === 'terminal' ? tr('shell.terminal') : pages.find(p => p.key === page)?.label ?? '';
   const footer=footerFor(client);
+  useWallpaperWatch(client,user.role==='owner'&&mode==='live');useWallpaperResume(client,user.role==='owner'&&mode==='live',()=>openWallpapersRef.current(true));
   const {prefs:footerPrefsNow}=useSyncExternalStore(footer.subscribe,footer.getSnapshot,footer.getSnapshot);
   const browser=useBrowserApp(client,user.role==='owner');
   const owner=user.role==='owner',go=(p:Page)=>()=>setPage(p);
@@ -458,7 +486,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       <div className="titlebar-tools end" ref={setTitleSlot}/>
       {!phone&&<ProblemReportButton onOpen={()=>setReporting(true)}/>}
       {/* Mirrors the sidebar button: the left edge shows the sidebar, the right edge the GenVR chat. */}
-      {page==='genvr'&&worldChat&&<button type="button" className="tool titlebar-world-chat" aria-pressed={worldChatShown} aria-label={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} title={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} onClick={()=>setWorldChatShown(v=>!v)}><UiIcon name="inspector" size={14}/></button>}
+      {page==='genvr'&&worldChat&&<button type="button" className="tool titlebar-world-chat" aria-pressed={worldChatShown} aria-label={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} title={worldChatShown?tr('shell.hideTheGenvrChat'):tr('shell.showTheGenvrChat')} onClick={()=>setWorldChatShown(v=>!v)}><UiIcon name="message" size={14}/></button>}
       <ContextMenu menu={titleMenu.menu} onClose={titleMenu.close}/>
     </header>
     <aside className="sidebar" ref={sidebarRef}>
@@ -484,7 +512,7 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
     <main id="content" className="page-area">
       {notice}
       <section className="page page-chat" aria-label={tr('shell.chat')} hidden={page !== 'chat' && page !== 'code' && !(page === 'browser' && browserChat) && !sideWorld}>
-        {chat ? <ChatView onOpenPlannerPost={user.role==='owner'?(id,edit)=>{askPlanner({post:id,edit});setPage('content-planner');}:undefined} onOpenStoreItem={user.role==='owner'?id=>{setStoreRequest(r=>({updates:false,item:id,n:(r?.n??0)+1}));setPage('store');}:undefined} onSearchStore={user.role==='owner'?q=>{setStoreRequest(r=>({updates:false,search:q,n:(r?.n??0)+1}));setPage('store');}:undefined} onOpenRuns={user.role!=='guest'?c=>openRuns('finished',c):undefined} embeddedCode={page==='code'} worldSide={sideWorld?{label:'GenVR'}:undefined} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)||sideWorld} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenAvatarSettings={() => openSettings('avatar')} onOpenApprovals={() => setPage('approvals')} onOpenMemoryQuestion={user.role === 'owner' ? item => { setApprovalsPlace(r => ({ place: 'memory', item, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined} onMemoryDecided={memoryDecisions.reload} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenAgentMemory={user.role === 'owner' ? id => { setAgentFocus(f => ({ id, tab: 'memory', n: (f?.n ?? 0) + 1 })); setPage('agents'); } : undefined} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
+        {chat ? <ChatView girruBrowser={browser.available} onOpenPlannerPost={user.role==='owner'?(id,edit,signIn)=>{askPlanner({post:id,edit,signIn});setPage('content-planner');}:undefined} onOpenStoreItem={user.role==='owner'?id=>{setStoreRequest(r=>({updates:false,item:id,n:(r?.n??0)+1}));setPage('store');}:undefined} onSearchStore={user.role==='owner'?q=>{setStoreRequest(r=>({updates:false,search:q,n:(r?.n??0)+1}));setPage('store');}:undefined} onOpenRuns={user.role!=='guest'?c=>openRuns('finished',c):undefined} embeddedCode={page==='code'} worldSide={!sideWorld?undefined:wallpaperBeside?wallpaperSide():{label:'GenVR'}} browserSide={page==='browser'&&browserChat?{pageTitle:browserTab?.agentId==='owner'?browserTab.title:'',attach:browserAttach&&!!browserTab?.url&&browserTab.agentId==='owner',onAttach:setBrowserAttach,readPage:readBrowserPage,onClose:()=>setBrowserChat(false),onNewChat:()=>chat.newChat()}:undefined} onOpenCode={nativeEditor&&owner?openProjectCode:undefined} active={page === 'chat'||page==='code'||(page==='browser'&&browserChat)||sideWorld} titleSlot={titleSlot} onChooseContext={newChat} terminalRequest={terminalRequest} boardRequest={boardRequest} placeRequest={placeRequest} controller={chat} mode={mode} client={client} onAddConnector={() => setPage('mcp')} onSetUpModel={() => openSettings('replies')} onOpenVoiceSettings={() => openSettings('voice')} onOpenAvatarSettings={() => openSettings('avatar')} onOpenApprovals={() => setPage('approvals')} onOpenMemoryQuestion={user.role === 'owner' ? item => { setApprovalsPlace(r => ({ place: 'memory', item, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined} onMemoryDecided={memoryDecisions.reload} onOpenAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} onOpenAgentMemory={user.role === 'owner' ? id => { setAgentFocus(f => ({ id, tab: 'memory', n: (f?.n ?? 0) + 1 })); setPage('agents'); } : undefined} onOpenRules={user.role === 'owner' ? (agent, category) => { setApprovalsPlace(r => ({ place: 'perms', agent, category, n: (r?.n ?? 0) + 1 })); setPage('approvals'); } : undefined}
           onOpenCard={(boardId, cardId) => { setPage('board'); void board?.reveal(boardId, cardId); }}
           onOpenMemoryPage={() => { setMemoryFocus(f => ({ scope: 'all', n: (f?.n ?? 0) + 1 })); setPage('memory'); }} onOpenProjectMemory={p => { setMemoryFocus(f => ({ chatProject: p, n: (f?.n ?? 0) + 1 })); setPage('memory'); }} onOpenProjectRules={user.role === 'owner' ? (projectId, agentId) => { setRulesFocus(f => ({ projectId, agentId, n: (f?.n ?? 0) + 1 })); setPage('rules'); } : undefined} onOpenMemory={(drawerId, memoryId) => { setMemoryFocus(f => ({ drawerId, memoryId, n: (f?.n ?? 0) + 1 })); setPage('memory'); }}/> : null}
       </section>
@@ -516,8 +544,8 @@ function Workspace({ client, notice }: { client: SessionClient; notice: ReactNod
       {user.role==='owner'&&(mounted('content-planner')||!!plannerRequest)&&<section className="page page-content-planner" hidden={page!=='content-planner'} aria-label={tr('footer.contentPlanner')}><StoreContentPlannerView client={client} active={page==='content-planner'} sidebarSlot={slot} request={plannerRequest} onOpenPlanner={()=>setPage('content-planner')} onOpenWeb={browser.available?url=>{setBrowserOpen(r=>({url,n:(r?.n??0)+1}));setPage('browser');}:undefined} onBack={openMyApps} onOpenStore={()=>{setStoreRequest(r=>({updates:false,item:'store:content-planner',n:(r?.n??0)+1}));setPage('store');}}/></section>}
       {user.role==='owner'&&<section className="page page-marketing" hidden={page!=='marketing'}><MarketingWorkspace client={client} active={page==='marketing'} onBack={openMyApps}/></section>}
       {user.role==='owner'&&<section className="page page-security" hidden={page!=='security'}><SecurityWorkspace client={client} active={page==='security'} sidebarSlot={slot} onBack={openMyApps} onInstall={()=>{setStoreRequest(r=>({updates:false,item:'waf-security',n:(r?.n??0)+1}));setPage('store');}}/></section>}
-      {user.role==='owner'&&mode==='live'&&<section className="page page-computers" hidden={page!=='computers'}><ComputersSection client={client} active={page==='computers'} sidebarSlot={slot} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onApprovals={()=>setPage('approvals')} onSettings={()=>openSettings('computers')} onUpdates={()=>openSettings('about')}/></section>}
-      <section className="page page-genvr" hidden={page !== 'genvr'}>{genvrOpened&&<GenVRPage key={user.id} client={client} active={page === 'genvr'} sidebarSlot={slot} request={genvrRequest} onWorldChat={setWorldChat} onVoiceSettings={()=>{requestNewVoice();openSettings('voice');}} onDownloads={()=>openPlace('downloads')} onSendFilm={film=>askPlanner({film})} onAgentChat={id=>{const own=chat?.getSnapshot().conversations.find(c=>c.agentId===id&&!c.projectId);if(own)void chat?.open(own.id);else{chat?.newChatIn('');chat?.selectAgent(id);}setPage('chat');}} onOpenChat={id=>{void (async()=>{await chat?.loadProjects();await chat?.refreshList();await chat?.open(id);})();setPage('chat');}}/>}</section>
+      {user.role==='owner'&&mode==='live'&&<section className="page page-computers" hidden={page!=='computers'}><ComputersSection client={client} active={page==='computers'} sidebarSlot={slot} onOpenChat={id=>{void chat?.open(id);setPage('chat');}} onApprovals={()=>setPage('approvals')} onSettings={()=>openSettings('computers')} onAccount={()=>openSettings('account')} onUpdates={()=>openSettings('about')}/></section>}
+      <section className="page page-genvr" hidden={page !== 'genvr'}>{genvrOpened&&<GenVRPage key={user.id} client={client} active={page === 'genvr'} sidebarSlot={slot} request={genvrRequest} onWorldChat={(id,wallpaper)=>{setWorldChat(id);setWallpaperBeside(!!wallpaper);}} installed={genvrInstalled} onWallpaperStep={wallpaperStep} wallpapers={wallpapersRequest} onLiveDraft={(id,prompt)=>{liveDraft.current={id,prompt};setWorldChatShown(true)}} onVoiceSettings={()=>{requestNewVoice();openSettings('voice');}} onDownloads={()=>openPlace('downloads')} onSendFilm={film=>{askPlanner({film});/* Without the app there is no sheet to show: its page says how to add it, and the film waits there. */if(!apps.has('app:content-planner'))setPage('content-planner');}} onAgentChat={id=>{const own=chat?.getSnapshot().conversations.find(c=>c.agentId===id&&!c.projectId);if(own)void chat?.open(own.id);else{chat?.newChatIn('');chat?.selectAgent(id);}setPage('chat');}} onOpenChat={id=>{void (async()=>{await chat?.loadProjects();await chat?.refreshList();await chat?.open(id);})();setPage('chat');}}/>}</section>
       {page === 'settings' && <section className="page page-settings"><AppSettings onOpenDeviceChat={id=>{void chat?.open(id);setPage('chat');}} key={settingsVisit} mcpOpenId={mcpOpen} onOpenChannelsStore={()=>{setStoreRequest(r=>({updates:false,item:'store:agent-connect',n:(r?.n??0)+1}));setPage('store');}} onOpenStore={local=>openStore(false,local)} onOpenTerminal={openTerminal} initialTab={settingsTab} initialMemoryPane={memoryPane} sidebarSlot={slot} active signedIn client={client} preference={appearance.preference} onTheme={appearance.setPreference} onAccount={() => openSettings('account')} onAgents={() => setPage('agents')} onOpenMemory={() => setPage('memory')} onOpenChat={() => setPage('chat')} onOpenApps={openMyApps} onOpenTool={tool => setPage(tool)} onOpenGenvr={()=>void openGenvr()} onOpenVault={owner&&mode==='live'?()=>setPage('vault'):undefined} onApprovals={() => setPage('approvals')} onBoard={() => setPage('board')} onAgent={id => { setAgentFocus(f => ({ id, n: (f?.n ?? 0) + 1 })); setPage('agents'); }} browserApp={browser.available} browserAgentFocus={browserRulesFor}/></section>}
       </>}
     </main>

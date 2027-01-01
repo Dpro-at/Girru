@@ -4,8 +4,10 @@ import {IconButton,Popover,Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {EMPTY_FILTER,FORMATS,STATUSES,addMonths,bytes,fmt,monthDays,sendFile,weekDays,zoneName,zones} from './content-planner-data';
-import type {Account,Filter,Format,PlannerApi,PlannerHost,PlannerState,Post,Rewritten,Status} from './content-planner-data';
+import type {Account,Browser,Filter,Format,PlannerApi,PlannerHost,PlannerState,Post,Rewritten,Status} from './content-planner-data';
 import {Choice,Field,Logo,accountMore,formatIcon,formatName,statusIcon,statusName} from './ContentPlannerParts';
+import {BrowserMark,browserItems,browserName} from './content-planner-browsers';
+import type {MenuItem} from './desktop-ui';
 import {failText} from './content-planner-fail';
 import {tr,useI18n} from './i18n';
 
@@ -33,25 +35,22 @@ export function DateButton({title,day,today,onPick}:{title:string;day:string;tod
 }
 
 /** P6, third step, and again whenever a sign-in ended: who is signed in, and where the post goes. */
-export function ConfirmSheet({account,platform,isNew,api,open,onClose,onDone}:{account:Account;platform:{name:string;url:string}|undefined;isNew?:boolean;api:PlannerApi;open:(url:string)=>void;onClose:()=>void;onDone:()=>void}){
+export function ConfirmSheet({account,platform,isNew,api,browsers,browser,opened,onPick,menu,open,onClose,onDone}:{account:Account;platform:{name:string;url:string}|undefined;isNew?:boolean;api:PlannerApi;/** Empty where Girru cannot look for browsers. */browsers:readonly Browser[];browser?:Browser;opened?:boolean;onPick:(b:Browser)=>void;menu:(e:React.MouseEvent,items:MenuItem[],more?:{title?:string;start?:boolean})=>void;open:(url:string)=>void;onClose:()=>void;onDone:()=>void}){
  const [who,setWho]=useState(account.signedInAs),[error,setError]=useState(''),[busy,setBusy]=useState(false),name=platform?.name??account.platform;
  const save=async()=>{setBusy(true);setError('');try{await api.do('save-account',{id:account.id,checked:true,signedInAs:who.trim()});onDone();}catch(e){setError(failText(e));setBusy(false);}};
- return <Sheet title={tr('content-planner.isThisYou')} mark={<Logo platform={account.platform} size={22}/>} onClose={onClose} actions={<><Failed text={error}/><button type="button" onClick={onClose}>{isNew?tr('content-planner.later'):tr('content-planner.cancel')}</button><button type="button" title={tr('content-planner.notMeTip')} onClick={()=>platform&&open(platform.url)}><UiIcon name="undo" size={14}/>{tr('content-planner.notMe')}</button><button type="button" className="primary" disabled={busy} onClick={()=>void save()}><UiIcon name="check" size={14}/>{tr('content-planner.yesThisIsMe')}</button></>}>{isNew&&<small className="cplan-step">{tr('content-planner.stepOf',{step:3,all:3})}</small>}
-  <div className="cplan-confirm"><button type="button" onClick={()=>open(account.url||platform?.url||'')}><UiIcon name="open" size={14}/>{tr('content-planner.lookOn',{platform:name})}</button>
+ return <Sheet title={tr('content-planner.isThisYou')} mark={<Logo platform={account.platform} size={22}/>} onClose={onClose} actions={<><Failed text={error}/><button type="button" onClick={onClose}>{isNew?tr('content-planner.later'):tr('content-planner.cancel')}</button>{!browsers.length&&<button type="button" title={tr('content-planner.notMeTip')} onClick={()=>platform&&open(platform.url)}><UiIcon name="undo" size={14}/>{tr('content-planner.notMe')}</button>}<button type="button" className="primary" disabled={busy} onClick={()=>void save()}><UiIcon name="check" size={14}/>{tr('content-planner.yesThisIsMe')}</button></>}>{isNew&&<small className="cplan-step">{tr('content-planner.stepOf',{step:3,all:3})}</small>}
+  <div className="cplan-confirm">{browsers.length?<>{browser&&<p>{opened?tr('content-planner.isOpenIn',{platform:name,browser:browserName(browser)}):tr('content-planner.lookWhoIsThere',{platform:name,browser:browserName(browser)})}</p>}
+   <div className="cplan-browser-row"><BrowserMark browser={browser} size={20}/><b>{browser?browserName(browser):account.browser?.name}</b><button type="button" title={tr('content-planner.notMeTip')} onClick={()=>open(platform?.url||account.url)}>{tr('content-planner.openName',{platform:name})}</button>{browsers.length>1&&<button type="button" onClick={e=>menu(e,browserItems(browsers,browser?.id,onPick),{title:tr('content-planner.signInWith')})}>{tr('content-planner.changeBrowser')}</button>}</div></>
+   :<button type="button" onClick={()=>open(account.url||platform?.url||'')}><UiIcon name="open" size={14}/>{tr('content-planner.lookOn',{platform:name})}</button>}
    <Field label={tr('content-planner.signedInAs')} wide><input dir="auto" value={who} placeholder={tr('content-planner.theNameYouSeeThere')} onChange={e=>setWho(e.target.value)}/></Field>
    <Field label={tr('content-planner.postsGoTo')} wide><span className="cplan-with-logo"><Logo platform={account.platform} size={20}/><b dir="auto">{account.name}</b><bdi>{accountMore(account)}</bdi></span></Field>
    <p className="fine-print">{tr('content-planner.youSignInYourself')}</p>{account.type==='group'&&<p className="cplan-hint"><UiIcon name="info" size={14}/><span>{tr('content-planner.aGroupMayNeedAModerator')}</span></p>}</div></Sheet>;
 }
 
-/** P12: a look at Post Studio before anything is copied. */
-export function ImportSheet({api,onClose,onDone}:{api:PlannerApi;onClose:()=>void;onDone:(added:number)=>void}){
- const [look,setLook]=useState<{posts:number;known:number;notes:number;ideas:number;zone:string}|null>(null),[zone,setZone]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),all=useMemo(zones,[]);
- useEffect(()=>{let on=true;api.do<NonNullable<typeof look>>('import-look').then(l=>{if(on){setLook(l);setZone(l.zone);}},e=>{if(on)setError(failText(e));});return()=>{on=false;};},[api]);
- const go=async()=>{setBusy(true);setError('');try{onDone((await api.do<{added:number}>('import',{zone})).added);}catch(e){setError(failText(e));setBusy(false);}};
- const none=!!look&&!look.posts&&!look.notes&&!look.ideas;
- return <Sheet title={tr('content-planner.bringInPostStudio')} onClose={onClose} actions={<><Failed text={error}/><button type="button" onClick={onClose}>{tr('content-planner.cancel')}</button><button type="button" className="primary" disabled={busy||!look||none} onClick={()=>void go()}><UiIcon name="download" size={14}/>{busy?tr('content-planner.oneMoment'):tr('content-planner.copyItIn')}</button></>}>
-  <p>{tr('content-planner.onlyALook')}</p>{!look?!error&&<p role="status">{tr('content-planner.oneMoment')}</p>:<><ul className="cplan-lines"><Line icon="calendar">{tr('content-planner.newPosts',{count:look.posts})}</Line><Line icon="note">{tr('content-planner.newNotes',{count:look.notes})}</Line><Line icon="bulb">{tr('content-planner.newIdeas',{count:look.ideas})}</Line>{look.known>0&&<Line icon="check">{tr('content-planner.alreadyHere',{count:look.known})}</Line>}</ul>
-   <Field label={tr('content-planner.noTimeZoneSaved')} wide><select value={zone} onChange={e=>setZone(e.target.value)}>{(all.includes(zone)?all:[zone,...all]).map(z=><option key={z} value={z}>{zoneName(z)}</option>)}</select></Field><p className="fine-print">{tr('content-planner.everyPostArrivesUnapproved')}</p></>}</Sheet>;
+/** P19: the browser an account was signed in with is gone. Nothing is sent; the owner says where it is now. */
+export function BrowserGoneSheet({was,name,browsers,onPick,onClose}:{was:string;name:string;browsers:readonly Browser[];onPick:(b:Browser)=>void;onClose:()=>void}){
+ return <Sheet title={tr('content-planner.browserIsGone',{browser:was})} mark={<UiIcon name="alert" size={18}/>} onClose={onClose} actions={<button type="button" onClick={onClose}>{tr('content-planner.cancel')}</button>}>
+  <p>{tr('content-planner.chooseWhereNow',{name})}</p><div className="cplan-browser-list" role="group" aria-label={tr('content-planner.signInWith')}>{browsers.map(b=><button key={b.id} type="button" onClick={()=>onPick(b)}><BrowserMark browser={b} size={20}/><span>{browserName(b)}</span>{b.usual&&<small>{tr('content-planner.yourUsualOne')}</small>}</button>)}</div></Sheet>;
 }
 
 /** P11: a look before anything is removed, and only the planner's own copies. */

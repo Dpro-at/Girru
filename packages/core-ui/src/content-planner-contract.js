@@ -1,6 +1,6 @@
 /** Content Planner app routes the page may use. The rules themselves live in the app; this only narrows what may be asked. */
 const PREFIX='/api/ext/content-planner/';
-const OPS=['calendar','needs','save-post','remove-post','ask-review','approve','take-back','handoff','result','history','save-account','remove-account','save-platform','save-note','remove-note','save-settings','free-times','posters','save-poster','media','import','import-look','post','twins','check-link','reschedule','remove-platform','signed-out','upload-start','upload-part','upload-film','upload-drop','tidy-look','tidy','backup','restore-look','restore'];
+const OPS=['calendar','needs','save-post','remove-post','ask-review','approve','take-back','handoff','result','history','save-account','remove-account','save-platform','save-note','remove-note','save-settings','free-times','posters','save-poster','media','post','look','twins','check-link','reschedule','remove-platform','signed-out','upload-start','upload-part','upload-film','upload-drop','tidy-look','tidy','backup','restore-look','restore'];
 const record=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 export const plannerRoute=path=>typeof path==='string'&&path.startsWith(PREFIX);
 export function allowedPlanner(method,path,body){if(!plannerRoute(path))return false;const op=path.slice(PREFIX.length);return op==='state'?method==='GET'&&body===undefined:method==='POST'&&OPS.includes(op)&&record(body);}

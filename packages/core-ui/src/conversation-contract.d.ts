@@ -57,7 +57,8 @@ export type WireToolCall = { id: string; name: string; input: string; output?: s
 export type WirePart = { kind: 'text'; text: string } | { kind: 'reasoning'; text: string; ms?: number } | { kind: 'tools'; step: number; calls: WireToolCall[] }
   | { kind: 'steer'; text: string; step: number } | { kind: 'notice'; code: 'injection' | 'summarized' | 'plan_limit' | 'images_not_seen' | 'not_signed_in' | 'run_stopped' | 'claim_unchecked'; text?: string }
   | { kind: 'images'; images: { id: string; type: string; name: string }[] }
-  | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' };
+  | { kind: 'voice'; id: string; seconds: number; from: 'owner' | 'agent' }
+  | { kind: 'news'; from: string; code: string; title?: string; chatId?: string; posts?: string[]; count?: number; total?: number };
 export type WireMessage = { id: string; role: 'user' | 'assistant' | 'system'; content: string; parts: WirePart[] | null; status: 'complete' | 'stopped' | 'error'; runId: string | null; durationMs: number | null; createdAt: string; agentId?: string; model?: string; code?: 'run_interrupted' | 'model_unavailable' | 'local_model_missing' | 'lmstudio_not_running' | 'subscription_org_blocked' | 'usage_limit' | ProviderCode; changes?: { files: number; undone: boolean; unavailable?: boolean; added?: number; removed?: number } };
 export type RunEvent = ({ seq: number; at?: number }) & (
   | { type: 'text' | 'reasoning'; content: string }

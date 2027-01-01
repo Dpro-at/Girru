@@ -130,6 +130,7 @@ generated from that one definition, and the server checks every argument itself:
   native tools, the subscription JSON protocol and MCP. Grants, policies and approvals are unchanged.
 - **Guides (`GIRRU_STORE_P2`):** `guide_read` loads the full text of one of the agent's own skills
   or specialties; the prompt lists them by name and first line only.
+  The agent of a chat that works with a bundled skill can load that skill here too.
 - **Memory quality (`GIRRU_STORE_P9B`, [`memory/trust.ts`](memory/trust.ts)):** `memory_trust_review`
   (read only: memories corrected after use and open questions, in the owner's own turns and open
   drawers only), `memory_corrected_checked`, `memory_question_answer` and `memory_question_forget`.
@@ -308,6 +309,22 @@ safe configuration subset with `expectedVersion`. Both use the same repository
 commands as the owner UI. Model selection resolves through the server catalogue.
 Credentials, grants, primary status, schedules and reserved local-agent settings
 are not accepted.
+
+Several agents are one request: `team_agent_update` with `draft.changes` (up to 50,
+each with `agentId` and `expectedVersion`) and `team_access_apply` action
+`grants_many`. Every change is checked before the first is saved; the request
+lists each agent by name with old and new values.
+
+The primary agent has every tool of Girru, the installed apps and the bundled
+GenVR from the start, also tools that arrive later, until the owner edits its
+tools (`mainAgentGrantsStep` in `grants.ts`). Having a tool never skips its
+approval. An approval can be answered with the button, by the owner writing only
+"approve" / "موافق" in that chat (`services/approve-by-word.ts`), or once and for
+all with "Always allow" where the kind may stand (`always-allow.ts`). One word
+answers one waiting request; "approve all" answers the others too, but each
+sensitive one is still answered on its own. A plain "yes" is never enough for a
+sensitive tool, a command or a connection. The tools an agent has only for being
+the primary one leave with that role.
 
 `team_list` marks an agent whose saved setting cannot run on this computer with
 `runsOn` (for example a Claude API model with no key, which falls back to the

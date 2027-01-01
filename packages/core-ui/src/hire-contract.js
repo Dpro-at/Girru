@@ -61,6 +61,13 @@ export function permissionsAgentId(path) {
   return m && validAgentId(m[1]) ? m[1] : null;
 }
 
+/** ALWAYS-ALLOW-01: DELETE takes an "Always allow" back (the tool asks again). */
+export function alwaysAllowedPath(path) {
+  const m = /^\/api\/agents\/([^/?#]+)\/always-allowed\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+  return m && validAgentId(m[1]) ? { agentId: m[1], tool: m[2] } : null;
+}
+const alwaysList = x => { if (!Array.isArray(x) || x.length > 1000 || !x.every(t => typeof t === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(t))) fail(); return [...x]; };
+
 const kindList = x => Array.isArray(x) && x.length <= drawerKinds.length && x.every(k => drawerKinds.includes(k)) && new Set(x).size === x.length;
 const modeMap = x => record(x) && Object.keys(x).length === permissionCategories.length && permissionCategories.every(c => permissionModes.includes(x[c]));
 
@@ -152,6 +159,7 @@ export function allowedHire(method, path, body) {
   const batch = batchPath(path);
   if (batch) return batch.run ? method === 'POST' && validRunBody(body) : method === 'GET' && body === undefined;
   if (permissionsAgentId(path)) return (method === 'GET' && body === undefined) || (method === 'PUT' && validPermissionsBody(body));
+  if (alwaysAllowedPath(path)) return method === 'DELETE' && body === undefined;
   if (path === '/api/agents') return method === 'POST' && validCreateBody(body);
   if (!grantsAgentId(path)) return false;
   if (method === 'GET') return body === undefined;
@@ -161,7 +169,7 @@ export function allowedHire(method, path, body) {
 /** True when this response belongs to the hire contract (create result or a grants path). */
 export function hireRoute(path, status) {
   return path === TEAM_RESOURCES_PATH || path === CATALOGUE_PATH || path === PLAN_PATH || path === DISTRIBUTION_PATH || path === BATCHES_PATH || batchPath(path) !== null
-    || grantsAgentId(path) !== null || permissionsAgentId(path) !== null || (path === '/api/agents' && (status === 201 || status === 400 || status === 403));
+    || grantsAgentId(path) !== null || permissionsAgentId(path) !== null || alwaysAllowedPath(path) !== null || (path === '/api/agents' && (status === 201 || status === 400 || status === 403));
 }
 
 const fail = () => { throw Error('Invalid hire response'); };
@@ -308,7 +316,7 @@ function permissionsView(agentId, b) {
   if (!record(b) || b.agentId !== agentId || !kindList(b.memoryRead) || !kindList(b.memoryWrite) || typeof b.sharedMemory !== 'boolean' || !modeMap(b.modes)
     || !Number.isSafeInteger(b.version) || b.version < 0) fail();
   return { agentId, memoryRead: [...b.memoryRead], memoryWrite: b.memoryWrite.filter(k => b.memoryRead.includes(k)), sharedMemory: b.sharedMemory,
-    modes: Object.fromEntries(permissionCategories.map(c => [c, b.modes[c]])), version: b.version };
+    modes: Object.fromEntries(permissionCategories.map(c => [c, b.modes[c]])), version: b.version, ...(b.always !== undefined ? { always: alwaysList(b.always) } : {}) };
 }
 
 function permissionsResult(agentId, status, body) {
@@ -332,6 +340,7 @@ export function hireResponse(path, status, body) {
   if (batch) return batchResult(batch, status, body);
   const permAgent = permissionsAgentId(path);
   if (permAgent) return permissionsResult(permAgent, status, body);
+  if (alwaysAllowedPath(path)) return status === 200 ? { always: alwaysList(record(body) ? body.always : null) } : null;
   if (path === '/api/agents') return createResult(status, body);
   const agentId = grantsAgentId(path);
   if (!agentId) fail();

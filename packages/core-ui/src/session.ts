@@ -67,6 +67,7 @@ import { allowedDiscovery, discoveryRoute, discoveryResponse } from './discovery
 import { allowedMemoryDesktop, memoryDesktopRoute, memoryDesktopResponse } from './memory-desktop-contract.js';
 import { allowedTerminal, terminalPath, terminalRoute, terminalResponse, TerminalEventParser, TERMINAL_STREAM_MS } from './terminal-contract.js';
 import { allowedFooter, footerRoute, footerResponse } from './footer-contract.js';
+import { allowedWallpapers, wallpapersRoute, wallpapersResponse } from './wallpapers-contract.js';
 import { allowedNotice, noticeRoute, noticeResponse } from './notifications-contract.js';
 import { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } from './memory-helper-contract.js';
 import { allowedDownloads, downloadsRoute, downloadsResponse } from './downloads-contract.js';
@@ -182,6 +183,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (templatePath(path)) return allowedTemplates(method,path,body);
   if (skillLibraryPath(path)) return allowedSkillLibrary(method,path,body);
   if (footerRoute(path)) return allowedFooter(method, path, body);
+  if (wallpapersRoute(path)) return allowedWallpapers(method, path, body);
   if (noticeRoute(path)) return allowedNotice(method, path, body);
   if (path === '/api/me/agent-commands') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'on' && typeof body.on === 'boolean';
   if (path === MIND_REACH_PATH) return allowedMePrefs(method, path, body);
@@ -315,6 +317,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (cardRoute(path)) return { status: response.status, body: agentCardResponse(path, response.status, response.body) };
   if (terminalRoute(path)) return { status: response.status, body: terminalResponse(path, response.status, response.body) };
   if (footerRoute(path)) return { status: response.status, body: footerResponse(response.status, response.body) };
+  if (wallpapersRoute(path)) return { status: response.status, body: wallpapersResponse(response.status, response.body) };
   if (noticeRoute(path)) return { status: response.status, body: noticeResponse(response.status, response.body, path) };
   if (path === '/api/me/agent-commands') return { status: response.status, body: record(response.body) && typeof response.body.on === 'boolean' ? { on: response.body.on } : {} };
   if (path === MIND_REACH_PATH) return { status: response.status, body: response.status === 200 ? mindReachView(response.body) : mePrefsResponse(path, response.status, response.body) };

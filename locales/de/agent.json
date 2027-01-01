@@ -622,5 +622,7 @@
   "avatarSizeHint": "Zum Ändern der Größe ziehen · Doppelklick für volle Größe",
   "avatarFullSize": "Avatar in voller Größe",
   "builtInOrigin": "in Girru integriert",
-  "extensionOrigin": "von der Erweiterung festgelegt"
+  "extensionOrigin": "von der Erweiterung festgelegt",
+  "alwaysAllowedInYourChat": "In Ihrem Chat immer erlaubt",
+  "askMeAgain": "Wieder fragen"
 }

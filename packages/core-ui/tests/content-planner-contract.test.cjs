@@ -24,3 +24,8 @@ test('the page may ask an agent only for one text, and only for its own job',asy
  assert.equal(rewriteRoute('/api/store/apps/trading/rewrite'),false);
  const job=at+'/3f0c2b6e-1d2a-4f4e-9b1a-6c7d8e9f0a1b';assert.deepEqual(rewriteResponse(job,200,{state:'done',title:'a',body:'b',note:'',secret:1}),{state:'done',title:'a',body:'b',note:''});
 });
+
+test('a film sent from GenVR never ends in silence: without the app its page opens and says how to add it', () => {
+  const shell = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/SignedInShell.tsx'), 'utf8');
+  assert.match(shell, /onSendFilm=\{film=>\{askPlanner\(\{film\}\);[^}]*if\(!apps\.has\('app:content-planner'\)\)setPage\('content-planner'\);\}\}/);
+});

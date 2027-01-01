@@ -192,6 +192,7 @@ ipcMain.handle('dpro:open-chat-window', async (event, id) => {
 
 function showPage(name, query = {}) {
   appOrigin = null;
+  liveWallpaper?.stop();
   for (const win of chatWindows) win.close();
   return mainWindow.loadFile(path.join(PAGES, name), { query });
 }
@@ -247,7 +248,10 @@ async function startLocal() {
       extraEnv: { ...(dev && process.env.GIRRU_AVATAR_SETS_DIR ? {
         GIRRU_AVATAR_SETS_DIR: path.resolve(process.env.GIRRU_AVATAR_SETS_DIR),
         ...(process.env.GIRRU_STORE_REPO === 'off' ? { GIRRU_STORE_REPO: 'off' } : {}),
-      } : {}), ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), ...computerIdEnv(), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
+      } : {}),
+      // A trial copy keeps its own GenVR: without this its engine would use the installed app's Studio and worlds.
+      ...(dev ? Object.fromEntries(['DPRO_GENVR_CONNECTION', 'GIRRU_GENVR_WORLDS'].filter(name => process.env[name]).map(name => [name, path.resolve(process.env[name])])) : {}),
+      ...(secretsInKeychain?{GIRRU_SECRETS_CUSTODY:'desktop'}:{}), ...computerIdEnv(), MCP_SERVERS_DIR: mcpServersDir(), DPRO_BROWSER_CONNECTION_FILE:browserRuntime.connectionFile, AGENT_TERMINAL: 'true', DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_APP_RUNTIMES_DIR: appRuntimesDir(), GIRRU_CODE_RUNTIME_BUNDLED: codeRuntime()?.source === 'bundled' ? '1' : '0', ...(path.basename(dataDir()) === '.data' ? { AGENT_PLAYER_DATA_DIR: undefined } : {}), ...(app.isPackaged ? {} : { GIRRU_SOURCE_RUN: '1' }) },
       createBridge: ({ upstreamPort, launchToken }) => createApplicationServer({ devUiPort: dev ? dev.uiPort : null, packageRoot: payload.coreUiDir, genvrRuntimesDir:appRuntimesDir(), storeAppsDataDir:dataDir(), channel: 'candidate', upstreamPort, launchToken, browserController:browserRuntime }),
       onLog: line => log.write(line),
       onBackendExit: ({ code, signal }) => {
@@ -515,6 +519,12 @@ function openConnect() {
 
 // Only this computer's own Girru page or the app's start page may ask; a page from another Girru never may.
 const fromLocalAppPage = event => fromAppPage(event) && appOrigin.startsWith('http://127.0.0.1:');
+// CONTENT-PLANNER-BROWSER-01: the browsers on this computer, and a web address opened in the chosen one.
+let installedBrowsers = null;
+const browsersHere = () => (installedBrowsers ??= require('./installed-browsers.cjs').createInstalledBrowsers({ app, nativeImage: require('electron').nativeImage }));
+ipcMain.handle('dpro:browsers', event => fromLocalAppPage(event) ? browsersHere().list() : []);
+ipcMain.handle('dpro:browser-open', (event, id, url) => fromLocalAppPage(event) ? browsersHere().open(id, url) : false);
+// END CONTENT-PLANNER-BROWSER-01
 const fromConnectForm = event => fromLocalAppPage(event) || fromFailed(event);
 
 ipcMain.handle('dpro:connect', async (event, input) => {
@@ -596,6 +606,10 @@ app.on('will-quit', () => {
 });
 let systemTray = null;
 const fromAppPage = event => !!mainWindow && !!appOrigin && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame;
+// Live Wallpapers: only the main window's own Girru page chooses what runs behind the windows.
+let liveWallpaper = null;
+ipcMain.handle('dpro:wallpaper-set', (event, value) => fromAppPage(event) && liveWallpaper ? liveWallpaper.set(value) : null);
+ipcMain.handle('dpro:wallpaper-state', event => fromAppPage(event) && liveWallpaper ? liveWallpaper.state() : null);
 ipcMain.handle('dpro:open-local-model-provider', async (event, provider) => {
   if(!fromAppPage(event)||!['ollama','lmstudio'].includes(provider))return false;
   const home=app.getPath('home'),candidates=process.platform==='darwin'
@@ -830,7 +844,10 @@ async function boot() {
   hardenSession();
   buildMenu();
   mainWindow = createMainWindow();
-  systemTray = require('./system-tray.cjs').createSystemTray({ electron, platform: process.platform, getWindow: () => mainWindow, navigate, checkUpdates: () => updater?.check() });
+  liveWallpaper = require('./live-wallpaper.cjs').createLiveWallpaper({ electron, platform: process.platform, getOrigin: () => appOrigin, onChange: value => { systemTray?.refresh?.(); if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('dpro:wallpaper-state', value); } });
+  // Its windows must not keep Girru open: closing the main window closes them, and Girru quits as always.
+  mainWindow.on('closed', () => liveWallpaper.stop());
+  systemTray = require('./system-tray.cjs').createSystemTray({ electron, platform: process.platform, wallpaper: liveWallpaper, getWindow: () => mainWindow, navigate, checkUpdates: () => updater?.check() });
   const payload = resolvePayload({ packaged: app.isPackaged, resourcesPath: process.resourcesPath });
   nabuEditor = installNabuEditor({
     win: mainWindow, electron, getOrigin: () => appOrigin,

@@ -74,6 +74,12 @@ contextBridge.exposeInMainWorld('dproApp', {
   },
   // BROWSER-IN-01: where the Browser page's content area is, so its pages are placed there (no other data).
   browserLayout: value => ipcRenderer.send('dpro:browser-layout', value && typeof value === 'object' ? { x: Number(value.x), y: Number(value.y), width: Number(value.width), height: Number(value.height), visible: value.visible === true, ...(value.devtools && typeof value.devtools === 'object' ? { devtools: { x: Number(value.devtools.x), y: Number(value.devtools.y), width: Number(value.devtools.width), height: Number(value.devtools.height) } } : {}) } : { visible: false }),
+  // Live Wallpapers: the room behind the windows of this computer (live-wallpaper.cjs checks every value).
+  wallpaper: {
+    set: value => ipcRenderer.invoke('dpro:wallpaper-set', value ?? null),
+    state: () => ipcRenderer.invoke('dpro:wallpaper-state'),
+    onState: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on('dpro:wallpaper-state', listener); return () => ipcRenderer.removeListener('dpro:wallpaper-state', listener); },
+  },
   openChatWindow: id => ipcRenderer.invoke('dpro:open-chat-window', String(id)),
   // SIGNIN-01: the owner's name for the sign-in card; Connect as a sheet; Uninstall Girru… (each checked by the app).
   workspaceOwner: () => ipcRenderer.invoke('dpro:workspace-owner'),
@@ -88,6 +94,9 @@ contextBridge.exposeInMainWorld('dproApp', {
   revealFolder: folder => ipcRenderer.invoke('dpro:reveal-folder', String(folder)),
   // CODE-OPEN-01: one file in Finder / Explorer (the fallback when Code is not installed).
   revealFile: file => ipcRenderer.invoke('dpro:reveal-file', String(file)),
+  // The browsers on this computer (names and icons, no paths), and a web address opened in one of them.
+  browsers: () => ipcRenderer.invoke('dpro:browsers'),
+  openInBrowser: (id, url) => ipcRenderer.invoke('dpro:browser-open', String(id), String(url)),
   openLocalModelProvider: provider => ipcRenderer.invoke('dpro:open-local-model-provider', String(provider)),
   info: () => ipcRenderer.invoke('dpro:app-info'),
   // MACAPP-01: updates of the installed app. The page reads and asks; installing is confirmed by the app itself.
@@ -105,7 +114,7 @@ contextBridge.exposeInMainWorld('dproApp', {
   // REPORT-01: the last 10 minutes of the backend log and the system name, for a problem report.
   problemLog: () => ipcRenderer.invoke('dpro:problem-log'),
   onNavigate: callback => {
-    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'connect', 'report'].includes(destination)) callback(destination); };
+    const listener = (_event, destination) => { if (['home', 'settings', 'account', 'about', 'new-chat', 'agents', 'library', 'board', 'memory', 'wallpapers', 'connect', 'report'].includes(destination)) callback(destination); };
     ipcRenderer.on('dpro:navigate', listener);
     return () => ipcRenderer.removeListener('dpro:navigate', listener);
   },
