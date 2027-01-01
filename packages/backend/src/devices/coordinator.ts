@@ -33,6 +33,7 @@ export const BLOCKED: Record<string, string> = {
   computer_no_ai_tool: 'No AI tool is signed in on this computer. Sign in to one, then try again.',
   computer_tasks_off: 'Tasks from your other computers are off here. Open the project on this computer and save it, then try again.',
   computer_not_taking: 'This computer is not taking new tasks. Turn on “Takes new tasks”, then try again.',
+  computer_other_version: 'These two computers run different versions of Girru. Update both to the same version, then send it again.',
   computer_local_authority_unavailable: 'Only the owner of this computer can run tasks here.',
 };
 const blockedReason = (error: unknown) => BLOCKED[error instanceof Error ? error.message : ''] ?? 'This task could not start here. Try again.';
@@ -58,6 +59,8 @@ export class ComputerCoordinator {
     private lastAdvertisement=Number.NEGATIVE_INFINITY;
     private advertising=false;
     private authorityTimer:NodeJS.Timeout|null=null;
+    /** The account's word on new tasks between this computer and another one: a reason to refuse, or null. Checked when a task is asked for, again before it leaves, and where it arrives. Cancelling and results are never held. */
+    taskGate:((peer:string,moment:'ask'|'send'|'receive')=>string|null)|null=null;
     private syncStatusReceiver:((peer:string,payload:Extract<Envelope,{kind:'sync_status'}>['payload'])=>Promise<void>)|null=null;
     onSyncStatus(receiver:(peer:string,payload:Extract<Envelope,{kind:'sync_status'}>['payload'])=>Promise<void>){this.syncStatusReceiver=receiver;}
     async sendSyncStatus(peer:string,payload:Extract<Envelope,{kind:'sync_status'}>['payload']){return this.queue(peer,'sync_status',payload,payload.recordId);}
@@ -88,7 +91,9 @@ export class ComputerCoordinator {
         }
     } for (const row of await this.repo.pending()) {
         try {
-            await this.transport.send(readEnvelope(row.envelope_json));
+            const envelope = readEnvelope(row.envelope_json);
+            if (envelope.kind === 'task' && this.taskGate?.(envelope.target, 'send')) continue; /* It waits here; it can still be cancelled. */
+            await this.transport.send(envelope);
         }
         catch { /* Revoked/offline work stays local and cannot execute. */ }
     } }
@@ -99,7 +104,7 @@ export class ComputerCoordinator {
         }
         catch { /* Presence is transient; never queued as a future live claim. */ }
     } }
-    async dispatch(actor: Actor, target: string, input: unknown) { if(this.stopped)throw Error('computer_application_stopped');await this.membership.assertOwner(actor); const payload = taskPayload.parse(input);readExecutionTiming(payload.timing,this.now()); if (redactImportText(payload.text).total)
+    async dispatch(actor: Actor, target: string, input: unknown) { if(this.stopped)throw Error('computer_application_stopped');await this.membership.assertOwner(actor); const payload = taskPayload.parse(input);const held=this.taskGate?.(target,'ask');if(held)throw Error(held);readExecutionTiming(payload.timing,this.now()); if (redactImportText(payload.text).total)
         throw Error('computer_credentials_refused'); const peer = await this.membership.current(target);if(payload.source?.conversationId){const c=await findConversation(actor.userId!,payload.source.conversationId);if(!c||c.projectId&&!await findProject(actor.userId!,c.projectId))throw Error('computer_source_conversation_changed');}if(payload.source?.cardId){if(!payload.source.boardId)throw Error('computer_source_card_changed');const card=(await getBoard(actor.userId!,payload.source.boardId)).cards.find(c=>c.id===payload.source!.cardId);if(!card||card.version!==payload.source.cardVersion)throw Error('computer_source_card_changed');}const a = await this.repo.reserve({ local_device_id: this.repo.localId, owner_id: this.membership.ownerId, source_id: this.repo.localId, target_id: target, task_id: payload.taskId, attempt_id: payload.attemptId, payload_hash: fingerprint(payload), payload_json: canonical(payload), epoch: Number(peer.epoch), state: 'queued', fence: randomUUID(), session_id: null, run_id: null, approval_id: null, status_sequence: 0, detail: 'Queued on this computer; awaiting target receipt.' }); if(a.source_id===this.repo.localId&&payload.source)await this.repo.runner.read(run('UPDATE computer_attempts SET source_session_id=?,source_card_id=? WHERE local_device_id=? AND task_id=?',payload.source.conversationId??null,payload.source.cardId??null,this.repo.localId,payload.taskId));if (a.state === 'queued')
         await this.queue(target, 'task', payload, payload.attemptId); return this.viewAttempt(a); }
     async cancel(actor: Actor, taskId: string) { await this.membership.assertOwner(actor); const a = await this.repo.attempt(taskId);if(a?.target_id===this.repo.localId&&['waiting_approval','blocked','scheduled'].includes(a.state)){if(a.approval_id)await denyApproval(a.approval_id,actor.userId!).catch(()=>undefined);await this.change(taskId,'cancelled','The target owner cancelled before execution.');return this.viewAttempt((await this.repo.attempt(taskId))!);} if (!a || a.source_id !== this.repo.localId)
@@ -162,6 +167,8 @@ export class ComputerCoordinator {
         const receiptBinding=this.binding.get(p.projectBinding);if(receiptBinding&&!a.target_card_id){const owner=this.membership.ownerId,landing=await this.landingColumn(owner,receiptBinding.boardId);await this.repo.mutate(a.task_id,function*(current){if(current.target_card_id)return;const active=yield* one<any>('SELECT role,status FROM users WHERE id=?',owner);const project=yield* one('SELECT id FROM chat_projects WHERE id=? AND user_id=?',receiptBinding.projectId,owner);if(active?.role!=='owner'||active.status!=='active'||!project)throw Error('computer_receipt_owner_changed');const card=yield* createCardSteps(owner,receiptBinding.boardId,{columnId:landing??receiptBinding.columnId,title:(p.title??p.text).slice(0,160),/* A sign only Girru writes: it came from another computer and waits for the owner here. The sender's priority is not used. */description:'From another of your computers · waits for your OK here.\n\n'+p.text,agents:[receiptBinding.agentId],type:'request'},{});yield* run('UPDATE computer_attempts SET target_card_id=?,target_card_version=? WHERE local_device_id=? AND task_id=?',card.id,card.version,current.local_device_id,current.task_id);});a=(await this.repo.attempt(a.task_id))!;}
         let b: LocalComputerBinding;
         try {
+            const held = this.taskGate?.(e.sender, 'receive');
+            if (held) throw Error(held);
             b = await this.resources(p);
         }
         catch (error) {

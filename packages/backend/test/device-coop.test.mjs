@@ -79,6 +79,16 @@ test('CP10a copy: one computer asks for a project, the other owner allows, the f
  await until(async()=>(await receiver.view(actor)).copies.find(x=>x.requestId===second.requestId)?.state==='refused');
  await assert.rejects(()=>sender.allowProjectCopy(actor,second.requestId,site.id),/copy_missing/);
 });
+test('a task that waits is checked again before it leaves; while it is held it can still be cancelled',async()=>{
+ let gate=null;const moments=[];sender.taskGate=(peer,moment)=>{moments.push([peer,moment]);return gate;};
+ try{receiver.transport.stop();await sender.dispatch(actor,b.id,task('held_task'));await sender.dispatch(actor,b.id,task('held_cancel'));
+  gate='computer_other_version';await assert.rejects(()=>sender.dispatch(actor,b.id,task('refused_task')),/computer_other_version/);assert.equal(await senderRepo.attempt('refused_task'),undefined);
+  await receiver.transport.start();await until(async()=>receiver.transport.connector.isReady);await new Promise(r=>setTimeout(r,600));
+  assert.equal(await receiverRepo.attempt('held_task'),undefined,'it does not leave while the versions differ');assert.equal((await senderRepo.attempt('held_task')).state,'queued');assert.ok(moments.some(([peer,moment])=>peer===b.id&&moment==='send'));
+  await sender.cancel(actor,'held_cancel');
+  gate=null;await until(async()=>(await receiverRepo.attempt('held_task'))?.approval_id);await until(async()=>(await senderRepo.attempt('held_cancel'))?.state==='cancelled');
+  await denyApproval((await receiverRepo.attempt('held_task')).approval_id,owner);await until(async()=>(await senderRepo.attempt('held_task'))?.state==='cancelled');
+ }finally{sender.taskGate=null;}});
 test('local missing bindings block, cancellation waits for target acknowledgment, revocation and restore fail closed',async()=>{
  await sender.dispatch(actor,b.id,task('disconnect_task'));await until(async()=> (await receiverRepo.attempt('disconnect_task'))?.approval_id);await approve('disconnect_task');sender.transport.stop();await until(async()=> (await receiverRepo.attempt('disconnect_task'))?.state==='completed');assert.notEqual((await senderRepo.attempt('disconnect_task')).state,'completed');await sender.transport.start();await until(async()=> (await senderRepo.attempt('disconnect_task'))?.state==='completed');assert.equal((await listConversations(owner)).length,2);
  await sender.dispatch(actor,b.id,{...task('blocked_task'),projectBinding:'missing'});await until(async()=> (await senderRepo.attempt('blocked_task'))?.state==='blocked');

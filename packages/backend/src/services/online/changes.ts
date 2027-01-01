@@ -24,7 +24,7 @@ const LOCAL_TABLES = new Set([
   'auth_sessions', 'login_attempts', 'login_devices', 'gateway_sessions', 'session_capabilities',
   'verification_challenges', 'verification_receipts',
   'credentials', 'skill_secrets', 'ssh_hosts',
-  'dpro_trusted_devices', 'dpro_local_principals', 'dpro_workspaces', 'dpro_workspace_resources', 'dpro_import_requests',
+  'dpro_trusted_devices', 'dpro_local_principals', 'dpro_account_standing', 'dpro_workspaces', 'dpro_workspace_resources', 'dpro_import_requests',
   'job_executions', 'audit_logs', 'interactive_usage', 'paid_usage', 'cost_analytics', 'change_events', 'change_scopes',
   'projection_state', 'camera_sessions', 'coding_app_runs', 'performance_profiles', 'local_agent_imports',
   'memory_key_state', 'memory_cache_revisions', 'memory_consolidation_log', 'memory_recall_changes',
