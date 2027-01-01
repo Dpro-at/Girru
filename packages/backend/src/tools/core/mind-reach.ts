@@ -9,8 +9,7 @@
  * AppData: the Keychain lives there), Girru's own data, files the sandbox refuses (.env, keys, databases), and
  * anything outside this user's home (other people's folders, system folders). Other agents keep their projects.
  * Only Girru's own file tools (read, write, edit) use it; coding apps keep their working folder.
- * A level the owner chose stays. One that Girru had set by itself before 2027-01-01 ('read' or 'projects') becomes
- * 'change' once. Files that start programs (dot files in the home folder, .git, the running Girru program) still ask.
+ * A stored level stays as it is, also one an older Girru had set: only the owner opens more. Files that start programs (dot files in the home folder, .git, the running Girru program) still ask.
  */
 import os from 'node:os';
 import path from 'node:path';
@@ -22,30 +21,22 @@ import type { ToolExecutionContext } from '../types.js';
 import { overlapsRunningApp } from '../../config/backend-root.js';
 
 export const MIND_REACH_PREF = 'mind-reach';
-const SETTLED_PREF = 'mind-reach-settled';
 export type MindReach = 'projects' | 'read' | 'change';
 export const MIND_REACH_LEVELS: readonly MindReach[] = ['projects', 'read', 'change'];
 const valid = (v: unknown): v is MindReach => typeof v === 'string' && (MIND_REACH_LEVELS as readonly string[]).includes(v);
 
 /** The owner's choice; without one, the start level (settled once). */
 export async function mindReach(ownerId: string): Promise<MindReach> {
-  let v: unknown, settled: unknown;
+  let v: unknown;
   // Unreadable settings never open more.
-  try { v = await getPref(ownerId, MIND_REACH_PREF); settled = await getPref(ownerId, SETTLED_PREF); } catch { return 'projects'; }
-  if (valid(v)) {
-    if (settled === true) return v;
-    // Every choice of the owner is in the audit log; without one, Girru had set this level itself. Unreadable: a choice.
-    const chosen = await q.one("SELECT 1 AS x FROM audit_logs WHERE action = 'mind_reach.set' AND resource_id = ? LIMIT 1", ownerId).catch(() => ({ x: 1 }));
-    if (chosen) { await setPref(ownerId, SETTLED_PREF, true).catch(() => undefined); return v; }
-  }
+  try { v = await getPref(ownerId, MIND_REACH_PREF); } catch { return 'projects'; }
+  if (valid(v)) return v;
   await setPref(ownerId, MIND_REACH_PREF, 'change').catch(() => undefined);
-  await setPref(ownerId, SETTLED_PREF, true).catch(() => undefined);
   return 'change';
 }
 export async function setMindReach(ownerId: string, level: unknown): Promise<MindReach> {
   if (!valid(level)) throw new Error('Choose projects, read or change');
   await setPref(ownerId, MIND_REACH_PREF, level);
-  await setPref(ownerId, SETTLED_PREF, true);
   return level;
 }
 

@@ -40,15 +40,11 @@ const { homeReadRefusal } = await import(join(backend, 'src/tools/folder-guard.t
 const text = (r) => r.content.map((b) => b.text ?? '').join('\n');
 test.after(() => { closeDatabase(); process.chdir(backend); rmSync(dir, { recursive: true, force: true }); });
 
-test('everybody starts with Read and change; a level the owner chose stays, one Girru had set by itself moves once', async () => {
+test('without a stored level the start is Read and change; a stored level never opens by itself', async () => {
   const { setPref } = await import(join(backend, 'src/repositories/user-prefs.ts'));
   assert.equal(await mindReach('owner'), 'change');
   await setPref('member', 'mind-reach', 'projects');
-  assert.equal(await mindReach('member'), 'change', 'set by an older Girru, not by the owner');
-  db.prepare("INSERT INTO users(id,email,username,password_hash,role,status) VALUES('chose','c@example.test','chose','x','user','active')").run();
-  await setPref('chose', 'mind-reach', 'projects');
-  db.prepare("INSERT INTO audit_logs(event_type,event_category,severity,resource_type,resource_id,action,success) VALUES('data.update','data_modification','warning','mind_reach','chose','mind_reach.set',1)").run();
-  assert.equal(await mindReach('chose'), 'projects', 'the owner had chosen it');
+  assert.equal(await mindReach('member'), 'projects', 'nobody but the owner opens more');
   await setMindReach('owner', 'projects'); assert.equal(await mindReach('owner'), 'projects'); await setMindReach('owner', 'read');
   await assert.rejects(setMindReach('owner', 'everything'));
 });

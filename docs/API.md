@@ -95,7 +95,7 @@ Agents cannot write their own notes; only the owner saves them.
 | Route | What it does |
 |---|---|
 | `GET /api/me/mind-reach` | any signed-in person: `{ level, levels, canChange, projects, mac }` (project names and `mac` for the owner only); `level` is `projects`, `read` or `change`; `mac` is `given`, `missing`, `not-mac` or `not-needed` |
-| `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). The default is `change`; a level the owner chose stays |
+| `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). Without a stored level the default is `change`; a stored level stays until the owner changes it |
 
 Mind (the primary agent, in the owner's own chat) may then read any folder in the owner's home folder with Girru's file tools. Key and password folders, the app-settings folders (Library, .config, AppData), Girru's own data, `.env`/key/database files and other people's folders are never opened. With `read`, a change outside a project always waits for the owner's approval; with `change` it follows the chat mode. Deleting always asks. Other agents keep their projects and the folders they are given. The MCP tool `mind_reach` only reads it (`read`); a coding app cannot change it. Mind itself may ask with the tool `mind_reach_apply`, which always waits for the owner's Allow in Approvals.
 

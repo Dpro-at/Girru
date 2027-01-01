@@ -256,6 +256,30 @@ test('commands open no closed file and show nothing from one', async () => {
   }
 });
 
+test('commands stay in the given folder: no outer repository, no key folders, no coloured output past the filter', async () => {
+  const { runCommandTool, withoutClosedFiles, allowedCommand } = await import(join(backend, 'src/tools/core/run-command.ts'));
+  const { setPref } = await import(join(backend, 'src/repositories/user-prefs.ts'));
+  await setPref('owner', 'agent-commands', true);
+  const ctx = (agentId, extra = {}) => ({ userId: 'owner', sessionId: chat.id, agentId, workspaceDir: app, fileReadRoot: app, memoryDrawers: [], ...extra });
+  const mind = ctx('mind', { chatPlan: true }), arden = ctx('arden', { delegatedFrom: ['mind'], chatPlan: false });
+  const go = (command, folder, c) => run('auto', () => runCommandTool.execute({ command, ...(folder ? { folder } : {}) }, c));
+  // app is a repository (test above); docs inside it is the given folder.
+  const row = await paths.giveAgentPaths('owner', [{ agentId: 'arden', path: join(app, 'docs'), access: 'edit' }]);
+  assert.match(text(await go('cat a.md', join(app, 'docs'), arden)), /Exit code 0/);
+  for (const c of ['git log -p', 'git status', 'git pull']) assert.equal((await go(c, join(app, 'docs'), arden)).error, 'owner_run_required', c);
+  assert.equal((await go('git pull', undefined, arden)).error, 'folder_not_given', 'the project is read only for a part');
+  await paths.takeAgentPath('owner', row[0].id);
+  // The main agent: a home folder yes, key folders never, also not through a search over their parent.
+  mkdirSync(join(other, '.gnupg'), { recursive: true }); writeFileSync(join(other, '.gnupg', 'note.txt'), 'tok-gpg\n');
+  assert.match(text(await go('grep -rn other .', other, mind)), /other/);
+  const walked = text(await go('grep -rn tok-gpg .', other, mind)); assert.doesNotMatch(walked, /note\.txt/); assert.match(walked, /left out/);
+  assert.equal((await go('cat .gnupg/note.txt', other, mind)).error, 'owner_run_required');
+  assert.ok((await go('ls', ssh, mind)).error); assert.ok((await go('ls', home, mind)).error);
+  const red = '\x1b[1mdiff --git a/.env b/.env\x1b[m\n\x1b[32m+KEY=tok-env\x1b[m\n';
+  assert.doesNotMatch(withoutClosedFiles(['git', 'diff'], red), /tok-env/);
+  assert.ok(allowedCommand('git diff', app).includes('color.diff=false'));
+});
+
 test('owner routes: add, change and take a folder, take all back, files in use and release; nobody else gets in', async () => {
   const { buildServer } = await import(join(backend, 'src/api/app.ts'));
   const { generateToken } = await import(join(backend, 'src/auth/jwt.ts'));

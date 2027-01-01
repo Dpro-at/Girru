@@ -52,6 +52,10 @@ was given for that (`team_folders`, or Agents › an agent › Permissions › P
 - `write` replaces an existing file only after this agent read it, and not when it
   changed since. `edit` compares the exact text it replaces.
 
+Commands follow the same rules. In a given folder that is only a part of a bigger
+git repository, git commands go to the owner. A delegated agent pulls only where it
+may edit.
+
 What these rules do not cover: a coding app opened outside Girru, other programs,
 the owner's own editor, and a command the owner approved to run on the computer.
 When a Claude reply edits with its own tools, or Claude Code is asked for help,
