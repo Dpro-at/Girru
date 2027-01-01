@@ -353,5 +353,17 @@
   "makeDrafts_one": "{count} taslak oluştur",
   "makeDrafts_other": "{count} taslak oluştur",
   "notRewritten_one": "Ajan yanıt vermediği için {count} taslakta kendi metnin kaldı.",
-  "notRewritten_other": "Ajan yanıt vermediği için {count} taslakta kendi metnin kaldı."
+  "notRewritten_other": "Ajan yanıt vermediği için {count} taslakta kendi metnin kaldı.",
+  "signInWith": "Şununla oturum aç",
+  "signInAgain": "Yeniden oturum aç…",
+  "yourUsualOne": "Her zamanki",
+  "forAccountsWithoutOne": "Henüz kendi tarayıcısı olmayan her hesap için",
+  "isOpenIn": "{platform}, {browser} içinde açık. Orada oturum aç, sonra geri dön.",
+  "lookWhoIsThere": "{platform} sitesini {browser} içinde aç ve orada kimin oturum açtığına bak.",
+  "changeBrowser": "Değiştir…",
+  "opensIn": "{platform}, oturum açtığın {browser} içinde açılır.",
+  "browserIsGone": "{browser} artık bu bilgisayarda değil",
+  "chooseWhereNow": "{name} hesabının şimdi nerede açık olduğunu seç. Gönderi bekliyor.",
+  "browserDidNotOpen": "{browser} açılmadı. Yeniden dene ya da başka bir tarayıcı seç.",
+  "openAccountIn": "Hesabı {browser} içinde aç"
 }

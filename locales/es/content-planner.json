@@ -353,5 +353,17 @@
   "makeDrafts_one": "Crear {count} borrador",
   "makeDrafts_other": "Crear {count} borradores",
   "notRewritten_one": "{count} borrador conservó tu propio texto porque el agente no respondió.",
-  "notRewritten_other": "{count} borradores conservaron tu propio texto porque el agente no respondió."
+  "notRewritten_other": "{count} borradores conservaron tu propio texto porque el agente no respondió.",
+  "signInWith": "Iniciar sesión con",
+  "signInAgain": "Iniciar sesión de nuevo…",
+  "yourUsualOne": "El habitual",
+  "forAccountsWithoutOne": "Para cada cuenta que aún no tiene su propio navegador",
+  "isOpenIn": "{platform} está abierto en {browser}. Inicia sesión allí y luego vuelve.",
+  "lookWhoIsThere": "Abre {platform} en {browser} y mira quién ha iniciado sesión allí.",
+  "changeBrowser": "Cambiar…",
+  "opensIn": "{platform} se abre en {browser}, donde has iniciado sesión.",
+  "browserIsGone": "{browser} ya no está en este ordenador",
+  "chooseWhereNow": "Elige dónde tiene ahora la sesión {name}. La publicación espera.",
+  "browserDidNotOpen": "{browser} no se ha abierto. Inténtalo de nuevo o elige otro navegador.",
+  "openAccountIn": "Abrir la cuenta en {browser}"
 }

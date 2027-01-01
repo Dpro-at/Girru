@@ -6,13 +6,15 @@ export type FormatInfo={works:Works;schedule:Works;limits:string;source:string;c
 export type Platform={id:string;name:string;url:string;composeUrl:string;allowsProgram:Works;ruleNote:string;ruleSource:string;formats:Record<Format,FormatInfo>;steps:string;checkedAt:string|null};
 export type Strategy=Partial<Record<'about'|'topics'|'language'|'tone'|'daily'|'times'|'hashtags'|'rules'|'lesson',string>>;
 export type AccountType='profile'|'page'|'group'|'channel';
-export type Account={id:string;platform:string;type:AccountType;name:string;handle:string;url:string;checkedAt:string|null;signedInAs:string;signedOut:boolean;paused:boolean;strategy:Strategy};
+export type Account={id:string;platform:string;type:AccountType;name:string;handle:string;url:string;checkedAt:string|null;signedInAs:string;signedOut:boolean;paused:boolean;/** Where the owner signs in for this account; empty means the usual one. */browser?:{id:string;name:string}|null;strategy:Strategy};
+/** A browser on this computer. `usual`: the one the system opens links in. */
+export type Browser={id:string;name:string;icon:string;usual:boolean};
 export type Media={name:string;type:string;size:number;path:string;seconds:number|null;own:boolean;tidied:boolean;/** The same film in two files has the same one. */sha256?:string};
 export type Post={id:string;account:string;title:string;body:string;format:Format;media:Media[];day:string|null;time:string|null;zone:string;status:Status;revision:number;approvedAt:string|null;link:string|null;publishedAt:string|null;problem:string;problemKind:''|'problem'|'unsure'|'stopped';linkCheck:''|'platform'|'you';linkCheckedAt:string|null;tidiedAt:string|null;topic:string;note:string;source:string;hasPoster:boolean};
 export type Twin={id:string;title:string;day:string|null;time:string|null;status:Status};
 export type Note={id:string;account:string|null;body:string;source:string;createdAt:string};
 export type View='day'|'week'|'month';
-export type Settings={zone:string;view:View|'last';last:View;tidy:number;openIn:'girru'|'system'};
+export type Settings={zone:string;view:View|'last';last:View;tidy:number;/** `girru`, `system`, or the id of a browser on this computer. */openIn:string};
 export type PlannerState={platforms:Platform[];gonePlatforms:{id:string;name:string}[];accounts:Account[];settings:Settings;notes:Note[];needs:number};
 export type Handoff={post:Post;account:Account;platform:Pick<Platform,'id'|'name'|'allowsProgram'|'ruleNote'|'steps'>;openUrl:string;canCheckLink:boolean;canScheduleThere:Works;limits:string;files:{name:string;path:string;ready:boolean}[];twins:Twin[]};
 export type NeedItem={why:'signin'|'problem'|'check'|'hand'|'link'|'review';account:string;post:Post|null};
@@ -20,9 +22,9 @@ export type NeedItem={why:'signin'|'problem'|'check'|'hand'|'link'|'review';acco
 export type LinkLook={state:'match'|'seen'|'account_only'|'other_account'|'other_text'|'not_visible'|'not_possible';link:string;platform:string;author?:string;title?:string;post?:Post};
 export type Rewritten={title:string;body:string;note:string};
 /** What only Girru itself can do for the page: its Browser, its agents. */
-export type PlannerHost={openBrowser?:(url:string)=>void;openPlanner?:()=>void;agents?:()=>Promise<{id:string;name:string}[]>;rewrite?:(v:{agentId:string;title:string;body:string;platform:string;format:string;limits:string;strategy:Record<string,string>},live:()=>boolean)=>Promise<Rewritten>};
+export type PlannerHost={openBrowser?:(url:string)=>void;/** Empty where Girru cannot look. */browsers?:()=>Promise<Browser[]>;openIn?:(id:string,url:string)=>Promise<boolean>;openPlanner?:()=>void;agents?:()=>Promise<{id:string;name:string}[]>;rewrite?:(v:{agentId:string;title:string;body:string;platform:string;format:string;limits:string;strategy:Record<string,string>},live:()=>boolean)=>Promise<Rewritten>};
 /** Something outside asks for the planner: a post to open, or a film from the Film Studio. */
-export type PlannerRequest={n:number;post?:string;edit?:boolean;film?:{blob:Blob;name:string}};
+export type PlannerRequest={n:number;post?:string;edit?:boolean;/** The browser chosen in the chat's card. */signIn?:Browser;film?:{blob:Blob;name:string}};
 export type Filter={platform:string[];format:Format[];status:Status[]};
 export type PlannerClient={request:(r:{method:string;path:string;body?:unknown},signal?:AbortSignal)=>Promise<{status:number;body:unknown}>};
 export const FORMATS:readonly Format[]=['text','image','short-video','long-video','carousel','story','link'];

@@ -9,23 +9,26 @@ import { initial, tileColour } from './memory-desktop';
 import { AgentFace } from './AgentFace';
 import { tr } from './i18n';
 
-export type MenuItem = { label: string; run: () => void; icon?: UiIconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean; /** A quiet second line (where a moved section lives now). */ hint?: string } | 'sep';
-export type MenuAt = { x: number; y: number; items: MenuItem[]; invoker?: HTMLElement } | null;
+export type MenuItem = { label: string; run: () => void; icon?: UiIconName; shortcut?: string; danger?: boolean; disabled?: boolean; checked?: boolean; /** A quiet second line (where a moved section lives now). */ hint?: string; /** A picture in place of the icon. */ picture?: ReactNode; /** Quiet words at the end of the row. */ note?: string; /** Opens a second menu beside this one. */ more?: { title?: string; items: MenuItem[] } } | 'sep';
+export type MenuAt = { x: number; y: number; items: MenuItem[]; title?: string; invoker?: HTMLElement } | null;
 
 /** Opens a menu at the pointer (right-click) or under a button (⋯). */
 export function useMenu() {
   const [menu, setMenu] = useState<MenuAt>(null);
-  const at = (e: ReactMouseEvent | ReactKeyboardEvent, items: MenuItem[]) => {
+  const at = (e: ReactMouseEvent | ReactKeyboardEvent, items: MenuItem[], more: { title?: string; /** Lined up with the start of its button. */ start?: boolean } = {}) => {
     e.preventDefault(); e.stopPropagation();
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const anchored = e.type === 'click' || e.type === 'keydown';
-    setMenu({ x: anchored ? r.right : (e as ReactMouseEvent).clientX, y: anchored ? r.bottom + 4 : (e as ReactMouseEvent).clientY, items, invoker: e.currentTarget as HTMLElement });
+    const startX = document.documentElement.dir === 'rtl' ? Math.max(0, r.right - 260) : r.left > window.innerWidth - 268 ? r.right - 260 : r.left;
+    setMenu({ title: more.title, x: anchored ? (more.start ? startX : r.right) : (e as ReactMouseEvent).clientX, y: anchored ? r.bottom + 4 : (e as ReactMouseEvent).clientY, items, invoker: e.currentTarget as HTMLElement });
   };
   return { menu, at, close: () => setMenu(null) };
 }
 
 export function ContextMenu({ menu, onClose }: { menu: MenuAt; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<{ i: number; left: number; top: number } | null>(null);
+  useEffect(() => setSide(null), [menu]);
   useEffect(() => {
     if (!menu) return;
     const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
@@ -35,22 +38,39 @@ export function ContextMenu({ menu, onClose }: { menu: MenuAt; onClose: () => vo
     return () => { window.removeEventListener('mousedown', close, true); window.removeEventListener('keydown', key, true); window.removeEventListener('blur', onClose); };
   }, [menu, onClose]);
   if (!menu) return null;
-  const width = 260;
+  const width = 260, tall = (items: MenuItem[], title?: string) => (title ? 26 : 0) + items.reduce((n, m) => n + (m !== 'sep' && m.picture ? 34 : 28), 0);
   const left = typeof window === 'undefined' ? menu.x : Math.max(8, Math.min(menu.x - (menu.x > window.innerWidth - width ? width : 0), window.innerWidth - width - 8));
-  const top = typeof window === 'undefined' ? menu.y : Math.min(menu.y, window.innerHeight - 24 - menu.items.length * 28);
+  const top = typeof window === 'undefined' ? menu.y : Math.min(menu.y, window.innerHeight - 24 - tall(menu.items, menu.title));
   function move(e: React.KeyboardEvent) {
+    const inside = (e.target as HTMLElement).closest('.dk-menu'), rtl = document.documentElement.dir === 'rtl';
+    if (side && inside !== ref.current && e.key === (rtl ? 'ArrowRight' : 'ArrowLeft')) { e.preventDefault(); ref.current?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')?.focus(); setSide(null); return; }
+    if (e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') && (e.target as HTMLElement).getAttribute('aria-haspopup')) { e.preventDefault(); (e.target as HTMLElement).click(); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const all = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
+    const all = [...(inside?.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled)') ?? [])];
     const i = all.indexOf(document.activeElement as HTMLButtonElement);
     all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
   }
   // Drawn in the app shell, so a blurred or transformed bar (the chat's top bar) cannot shift or clip it.
   const host = typeof document === 'undefined' ? null : menu.invoker?.closest<HTMLElement>('.app-shell') ?? null;
-  const list = <div ref={ref} className="dk-menu" role="menu" style={{ left, top, inlineSize: width }} onKeyDown={move}>
-    {menu.items.map((m, i) => m === 'sep' ? <hr key={i}/> : <button key={i} type="button" role={m.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={m.checked} disabled={m.disabled} data-danger={m.danger || undefined} onClick={() => { onClose(); m.run(); }}>
-      {m.checked !== undefined && <span className="dk-menu-check">{m.checked && <UiIcon name="check" size={13}/>}</span>}{m.icon ? <UiIcon name={m.icon} size={14}/> : <span className="dk-menu-gap"/>}{m.hint ? <span className="dk-menu-two"><span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span><small className="dk-menu-hint">{m.hint}</small></span> : <span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span>}{m.shortcut && <kbd>{m.shortcut}</kbd>}
-    </button>)}
+  const beside = (el: HTMLElement, i: number, more: { title?: string; items: MenuItem[] }) => {
+    const r = el.getBoundingClientRect(), after = r.right + 8, before = r.left - width - 8, rtl = document.documentElement.dir === 'rtl';
+    const fits = after + width <= window.innerWidth - 8;
+    setSide({ i, left: rtl ? (before >= 8 ? before : after) : fits ? after : Math.max(8, before), top: Math.max(8, Math.min(r.top - 4, window.innerHeight - 24 - tall(more.items, more.title))) });
+  };
+  const rows = (items: MenuItem[], first: boolean) => items.map((m, i) => {
+    if (m === 'sep') return <hr key={i}/>;
+    const label = <span className="dk-menu-label" title={m.label.length > 32 ? m.label : undefined}>{m.label}</span>, atEnd = m.checked !== undefined && !!m.picture;
+    return <button key={i} type="button" role={m.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={m.checked} aria-haspopup={m.more ? 'menu' : undefined} aria-expanded={m.more ? side?.i === i : undefined} disabled={m.disabled} data-danger={m.danger || undefined} data-picture={m.picture ? true : undefined}
+      onMouseEnter={first ? e => { if (m.more) beside(e.currentTarget, i, m.more); else setSide(null); } : undefined}
+      onClick={e => { if (m.more) { beside(e.currentTarget, i, m.more); setTimeout(() => ref.current?.querySelector<HTMLButtonElement>('.dk-menu button')?.focus(), 0); return; } onClose(); m.run(); }}>
+      {m.checked !== undefined && !atEnd && <span className="dk-menu-check">{m.checked && <UiIcon name="check" size={13}/>}</span>}{m.picture ?? (m.icon ? <UiIcon name={m.icon} size={14}/> : <span className="dk-menu-gap"/>)}{m.hint ? <span className="dk-menu-two">{label}<small className="dk-menu-hint">{m.hint}</small></span> : label}{m.note && <small className="dk-menu-hint">{m.note}</small>}{atEnd && m.checked && <UiIcon name="check" size={14}/>}{m.shortcut && <kbd>{m.shortcut}</kbd>}{m.more && <UiIcon name="chevron" size={13}/>}
+    </button>;
+  });
+  const head = (title?: string) => title ? <p className="dk-menu-title">{title}</p> : null, open = side ? menu.items[side.i] : undefined, more = open && open !== 'sep' ? open.more : undefined;
+  const list = <div ref={ref} className="dk-menu" role="menu" aria-label={menu.title} style={{ left, top, inlineSize: width }} onKeyDown={move}>
+    {head(menu.title)}{rows(menu.items, true)}
+    {side && more && <div className="dk-menu" role="menu" aria-label={more.title} style={{ left: side.left, top: side.top, inlineSize: width }}>{head(more.title)}{rows(more.items, false)}</div>}
   </div>;
   return host ? createPortal(list, host) : list;
 }
@@ -83,7 +103,8 @@ export function Sheet({ title, mark, onClose, children, actions, wide }: { title
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close.current(); } };
+    // Esc closes a menu opened from this sheet first, the sheet after that.
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.dk-menu[role=menu]')) { e.preventDefault(); e.stopPropagation(); close.current(); } };
     window.addEventListener('keydown', key, true);
     const first = ref.current?.querySelector<HTMLElement>('[autofocus], textarea, input, select, button.primary');
     first?.focus();

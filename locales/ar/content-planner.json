@@ -422,5 +422,17 @@
   "postedAndLookedAt": "نُشر. فُتح الرابط وتم التأكد منه.",
   "yesOpensNext": "موافقتك تفتح التالي",
   "postOf": "المنشور {n} من {all}",
-  "lookThroughThem": "مرّ عليها"
+  "lookThroughThem": "مرّ عليها",
+  "signInWith": "سجّل الدخول عبر",
+  "signInAgain": "تسجيل الدخول من جديد…",
+  "yourUsualOne": "متصفحك المعتاد",
+  "forAccountsWithoutOne": "لكل حساب ليس له متصفح خاص به بعد",
+  "isOpenIn": "{platform} مفتوح في {browser}. سجّل الدخول هناك ثم عد إلى هنا.",
+  "lookWhoIsThere": "افتح {platform} في {browser} وانظر من سجّل الدخول هناك.",
+  "changeBrowser": "تغيير…",
+  "opensIn": "يفتح {platform} في {browser}، حيث سجّلت الدخول.",
+  "browserIsGone": "لم يعد {browser} موجودًا على هذا الكمبيوتر",
+  "chooseWhereNow": "اختر أين سُجّل الدخول إلى {name} الآن. المنشور ينتظر.",
+  "browserDidNotOpen": "لم يفتح {browser}. حاول مرة أخرى أو اختر متصفحًا آخر.",
+  "openAccountIn": "فتح الحساب في {browser}"
 }

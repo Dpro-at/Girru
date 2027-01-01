@@ -362,5 +362,17 @@
   "postedAndLookedAt": "Veröffentlicht. Der Link wurde geöffnet und geprüft.",
   "yesOpensNext": "Ihr Ja öffnet den nächsten",
   "postOf": "Beitrag {n} von {all}",
-  "lookThroughThem": "Durchsehen"
+  "lookThroughThem": "Durchsehen",
+  "signInWith": "Anmelden mit",
+  "signInAgain": "Erneut anmelden…",
+  "yourUsualOne": "Dein üblicher",
+  "forAccountsWithoutOne": "Für jedes Konto, das noch keinen eigenen Browser hat",
+  "isOpenIn": "{platform} ist in {browser} geöffnet. Melde dich dort an und komm dann zurück.",
+  "lookWhoIsThere": "Öffne {platform} in {browser} und sieh nach, wer dort angemeldet ist.",
+  "changeBrowser": "Ändern…",
+  "opensIn": "{platform} öffnet sich in {browser}, wo du angemeldet bist.",
+  "browserIsGone": "{browser} ist nicht mehr auf diesem Computer",
+  "chooseWhereNow": "Wähle, wo {name} jetzt angemeldet ist. Der Beitrag wartet.",
+  "browserDidNotOpen": "{browser} wurde nicht geöffnet. Versuche es noch einmal oder wähle einen anderen Browser.",
+  "openAccountIn": "Konto in {browser} öffnen"
 }

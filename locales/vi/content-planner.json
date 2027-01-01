@@ -191,5 +191,17 @@
   "moreLater_one": "{count} mục nữa đang chờ, cho những ngày sau.",
   "moreLater_other": "{count} mục nữa đang chờ, cho những ngày sau.",
   "broughtIn_one": "Đã sao chép {count} bài đăng vào",
-  "broughtIn_other": "Đã sao chép {count} bài đăng vào"
+  "broughtIn_other": "Đã sao chép {count} bài đăng vào",
+  "signInWith": "Đăng nhập bằng",
+  "signInAgain": "Đăng nhập lại…",
+  "yourUsualOne": "Trình duyệt quen dùng",
+  "forAccountsWithoutOne": "Cho mỗi tài khoản chưa có trình duyệt riêng",
+  "isOpenIn": "{platform} đang mở trong {browser}. Hãy đăng nhập ở đó rồi quay lại.",
+  "lookWhoIsThere": "Mở {platform} trong {browser} và xem ai đang đăng nhập ở đó.",
+  "changeBrowser": "Đổi…",
+  "opensIn": "{platform} mở trong {browser}, nơi bạn đã đăng nhập.",
+  "browserIsGone": "{browser} không còn trên máy tính này",
+  "chooseWhereNow": "Chọn nơi {name} đang đăng nhập. Bài đăng vẫn chờ.",
+  "browserDidNotOpen": "{browser} không mở được. Hãy thử lại hoặc chọn trình duyệt khác.",
+  "openAccountIn": "Mở tài khoản trong {browser}"
 }

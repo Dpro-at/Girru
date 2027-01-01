@@ -519,6 +519,12 @@ function openConnect() {
 
 // Only this computer's own Girru page or the app's start page may ask; a page from another Girru never may.
 const fromLocalAppPage = event => fromAppPage(event) && appOrigin.startsWith('http://127.0.0.1:');
+// CONTENT-PLANNER-BROWSER-01: the browsers on this computer, and a web address opened in the chosen one.
+let installedBrowsers = null;
+const browsersHere = () => (installedBrowsers ??= require('./installed-browsers.cjs').createInstalledBrowsers({ app, nativeImage: require('electron').nativeImage }));
+ipcMain.handle('dpro:browsers', event => fromLocalAppPage(event) ? browsersHere().list() : []);
+ipcMain.handle('dpro:browser-open', (event, id, url) => fromLocalAppPage(event) ? browsersHere().open(id, url) : false);
+// END CONTENT-PLANNER-BROWSER-01
 const fromConnectForm = event => fromLocalAppPage(event) || fromFailed(event);
 
 ipcMain.handle('dpro:connect', async (event, input) => {

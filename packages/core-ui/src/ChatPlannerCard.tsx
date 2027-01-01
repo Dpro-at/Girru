@@ -3,24 +3,27 @@
 import {useCallback,useEffect,useMemo,useState} from 'react';
 import type {SessionClient} from './session';
 import {clock,fmt,plannerApi} from './content-planner-data';
-import type {PlannerApi,PlannerState,Post} from './content-planner-data';
+import type {Browser,PlannerApi,PlannerState,Post} from './content-planner-data';
 import {Logo,accountMore,formatIcon,formatName} from './ContentPlannerParts';
 import {Film,Pictures,Posters} from './content-planner-media';
+import {browserItems} from './content-planner-browsers';
+import {installedBrowsers} from './installed-browsers';
+import {ContextMenu,useMenu} from './desktop-ui';
 import {failText} from './content-planner-fail';
 import {PLANNER_CHANGED,accountOf,byTime,groupPosts,isPlan,nextStep,nowIn,planDays,plannerChanged,timeBefore,waits} from './chat-planner';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {tr,useI18n} from './i18n';
 
-type Open=(id:string,edit?:boolean)=>void;
-type Shared={api:PlannerApi;posters:Posters;state:PlannerState;put:(p:Post)=>void;onOpen:Open;lang:string};
+type Open=(id:string,edit?:boolean,signIn?:Browser)=>void;
+type Shared={api:PlannerApi;posters:Posters;state:PlannerState;put:(p:Post)=>void;onOpen:Open;lang:string;browsers:readonly Browser[]};
 const MOST=60;
 const when=(p:{day:string|null;time:string|null},lang:string)=>p.day?`${fmt(p.day,lang,{weekday:'short',day:'numeric',month:'long'})}${p.time?` · ${p.time}`:''}`:tr('content-planner.noDay');
-function Btn({icon,main,busy,tip,onClick,children}:{icon:UiIconName;main?:boolean;busy?:boolean;tip?:string;onClick:()=>void;children:string}){return <button type="button" className="chat-store-btn" data-icon={icon} data-main={main||undefined} disabled={busy} title={tip} onClick={onClick}><UiIcon name={icon} size={13}/>{children}</button>;}
+function Btn({icon,main,busy,tip,onClick,children}:{icon:UiIconName;main?:boolean;busy?:boolean;tip?:string;onClick:(e:React.MouseEvent)=>void;children:string}){return <button type="button" className="chat-store-btn" data-icon={icon} data-main={main||undefined} disabled={busy} title={tip} onClick={onClick}><UiIcon name={icon} size={13}/>{children}</button>;}
 
 /** One post: its facts, its text and its one next step. `after` runs after a yes (the look-through goes on). */
 function PostSide({p,s,named,after,skip,noFile}:{p:Post;s:Shared;named:boolean;after?:()=>void;skip:()=>void;noFile:boolean}){
- const {api,state,lang,put,onOpen}=s,a=accountOf(state,p),platform=state.platforms.find(x=>x.id===a?.platform)?.name??'',[busy,setBusy]=useState(false),[said,setSaid]=useState(''),[was,setWas]=useState<{day:string;time:string}|null>(null);
+ const {api,state,lang,put,onOpen}=s,a=accountOf(state,p),platform=state.platforms.find(x=>x.id===a?.platform)?.name??'',{menu,at,close}=useMenu(),[busy,setBusy]=useState(false),[said,setSaid]=useState(''),[was,setWas]=useState<{day:string;time:string}|null>(null);
  const step=nextStep(p,a,noFile,nowIn(p.zone));
  useEffect(()=>{setSaid('');},[p.id]);
  useEffect(()=>{setWas(null);if(p.revision<2||!waits(p))return;let live=true;void api.do<{events:{action:string;detail:string;revision:number}[]}>('history',{id:p.id}).then(r=>{if(live)setWas(timeBefore(r.events,p));},()=>{});return()=>{live=false;};},[api,p.id,p.revision,p.status]);
@@ -43,7 +46,7 @@ function PostSide({p,s,named,after,skip,noFile}:{p:Post;s:Shared;named:boolean;a
   <footer>
    {step==='review'&&<>{yes}{was?<Btn icon="undo" busy={busy} onClick={undo}>{tr('content-planner.undo')}</Btn>:edit}{(!was||after)&&skipBtn}</>}
    {step==='time'&&<><Btn icon="calendar" main onClick={()=>onOpen(p.id,true)}>{tr('content-planner.chooseADay')}</Btn>{skipBtn}</>}
-   {step==='signin'&&<Btn icon="person" main onClick={()=>onOpen(p.id)}>{tr('content-planner.signIn')}</Btn>}
+   {step==='signin'&&<Btn icon="person" main onClick={e=>{/* An older planner app keeps no browser for an account: it asks on its own page. */if(!a||a.browser===undefined||!s.browsers.length)onOpen(p.id);else if(s.browsers.length===1)onOpen(p.id,false,s.browsers[0]);else at(e,browserItems(s.browsers,a.browser?.id,b=>onOpen(p.id,false,b)),{title:tr('content-planner.signInWith'),start:true});}}>{tr('content-planner.signIn')}</Btn>}
    {step==='file'&&<Btn icon="film" main onClick={()=>onOpen(p.id,true)}>{tr('content-planner.chooseFile')}</Btn>}
    {step==='problem'&&<Btn icon="eye" main onClick={()=>onOpen(p.id)}>{tr('content-planner.look')}</Btn>}
    {step==='hand'&&<Btn icon="hand" main onClick={()=>onOpen(p.id)}>{tr('content-planner.postItNow')}</Btn>}
@@ -51,7 +54,7 @@ function PostSide({p,s,named,after,skip,noFile}:{p:Post;s:Shared;named:boolean;a
    {step==='posted'&&p.link&&/^https?:\/\//.test(p.link)&&<Btn icon="link" main onClick={()=>window.open(p.link!,'_blank','noopener')}>{tr('content-planner.openThePost')}</Btn>}
    {after&&step!=='review'&&step!=='time'&&skipBtn}
    <span role="status">{said||(step==='review'?after?tr('content-planner.yesOpensNext'):tr('content-planner.notSentBeforeYouApprove'):'')}</span>
-  </footer></>;
+  </footer><ContextMenu menu={menu} onClose={close}/></>;
 }
 /** The film on one side, the accounts and the chosen one's own text on the other. */
 function PostCard({posts,s,after,skip,head}:{posts:Post[];s:Shared;after?:()=>void;skip:(id:string)=>void;head?:boolean}){
@@ -70,18 +73,20 @@ function PostCard({posts,s,after,skip,head}:{posts:Post[];s:Shared;after?:()=>vo
    :<header><Logo platform={a?.platform??''} size={18}/><b dir="auto">{a?.name??tr('content-planner.removedAccount')}</b>{a&&<bdi>{accountMore(a)}</bdi>}<span>{when(p,lang)}</span></header>}
    <PostSide p={p} s={s} named={posts.length>1&&!head} noFile={noFile} after={after} skip={()=>skip(p.id)}/></div></article>;
 }
-export function ChatPlannerCard({client,ids,onOpen}:{client:SessionClient;ids:readonly string[];/** Opens this post in the planner; `edit` opens it to write. */onOpen:Open}){
+export function ChatPlannerCard({client,ids,onOpen,girruBrowser}:{/** Girru's own Browser is added. */girruBrowser?:boolean;client:SessionClient;ids:readonly string[];/** Opens this post in the planner; `edit` opens it to write. */onOpen:Open}){
  const {lang}=useI18n(),api=useMemo(()=>plannerApi(client as never),[client]),posters=useMemo(()=>new Posters(api),[api]);
- const [state,setState]=useState<PlannerState|null>(null),[posts,setPosts]=useState<Post[]>([]),[hidden,setHidden]=useState<string[]>([]),[at,setAt]=useState<string|null>(null),shown=ids.slice(-MOST),key=shown.join();
+ const [state,setState]=useState<PlannerState|null>(null),[posts,setPosts]=useState<Post[]>([]),[hidden,setHidden]=useState<string[]>([]),[at,setAt]=useState<string|null>(null),[browsers,setBrowsers]=useState<Browser[]>([]),shown=ids.slice(-MOST),key=shown.join();
  useEffect(()=>{posters.open();return()=>posters.close();},[posters]);
  useEffect(()=>{let live=true,wait:ReturnType<typeof setTimeout>|undefined;
   const read=async()=>{try{const s=await api.state(),found=await Promise.all(shown.map(id=>api.do<{post:Post}>('post',{id}).then(r=>r.post,()=>null)));if(live){setState(s);setPosts(found.filter((p):p is Post=>!!p));}}catch{/* the app is off or gone: the reply's own words stay */}};
   const soon=()=>{clearTimeout(wait);wait=setTimeout(()=>void read(),300);};void read();window.addEventListener('focus',soon);window.addEventListener(PLANNER_CHANGED,soon);
   return()=>{live=false;clearTimeout(wait);window.removeEventListener('focus',soon);window.removeEventListener(PLANNER_CHANGED,soon);};},[api,key]);
+ const signedOut=!!state?.accounts.some(a=>a.signedOut);
+ useEffect(()=>{if(!signedOut)return;let live=true;void installedBrowsers(!!girruBrowser).then(l=>{if(live)setBrowsers(l);});return()=>{live=false;};},[signedOut,girruBrowser]);
  const put=useCallback((p:Post)=>setPosts(l=>l.map(x=>x.id===p.id?p:x)),[]);
  const list=posts.filter(p=>!hidden.includes(p.id));
  if(!state||!list.length)return null;
- const s:Shared={api,posters,state,put,onOpen,lang},frame='moment-card chat-store-card chat-planner-card';
+ const s:Shared={api,posters,state,put,onOpen,lang,browsers},frame='moment-card chat-store-card chat-planner-card';
  const hide=(id:string)=>setHidden(h=>[...h,id]);
  if(!isPlan(posts))return <div className={frame} role="group" aria-label={tr('content-planner.contentPlanner')}>{groupPosts(list).map(g=><PostCard key={g.key} posts={g.posts} s={s} skip={hide}/>)}</div>;
  const all=[...posts].sort(byTime),waiting=all.filter(waits),i=at?all.findIndex(p=>p.id===at):-1,open=all[i];

@@ -362,5 +362,17 @@
   "postedAndLookedAt": "Posted. The link was opened and checked.",
   "yesOpensNext": "Your yes opens the next one",
   "postOf": "Post {n} of {all}",
-  "lookThroughThem": "Look through them"
+  "lookThroughThem": "Look through them",
+  "signInWith": "Sign in with",
+  "signInAgain": "Sign in again…",
+  "yourUsualOne": "Your usual one",
+  "forAccountsWithoutOne": "For every account that has no browser of its own yet",
+  "isOpenIn": "{platform} is open in {browser}. Sign in there, then come back.",
+  "lookWhoIsThere": "Open {platform} in {browser} and see who is signed in there.",
+  "changeBrowser": "Change…",
+  "opensIn": "{platform} opens in {browser}, where you are signed in.",
+  "browserIsGone": "{browser} is not on this computer any more",
+  "chooseWhereNow": "Choose where {name} is signed in now. The post waits.",
+  "browserDidNotOpen": "{browser} did not open. Try again, or choose another browser.",
+  "openAccountIn": "Open the account in {browser}"
 }

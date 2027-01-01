@@ -94,6 +94,9 @@ contextBridge.exposeInMainWorld('dproApp', {
   revealFolder: folder => ipcRenderer.invoke('dpro:reveal-folder', String(folder)),
   // CODE-OPEN-01: one file in Finder / Explorer (the fallback when Code is not installed).
   revealFile: file => ipcRenderer.invoke('dpro:reveal-file', String(file)),
+  // The browsers on this computer (names and icons, no paths), and a web address opened in one of them.
+  browsers: () => ipcRenderer.invoke('dpro:browsers'),
+  openInBrowser: (id, url) => ipcRenderer.invoke('dpro:browser-open', String(id), String(url)),
   openLocalModelProvider: provider => ipcRenderer.invoke('dpro:open-local-model-provider', String(provider)),
   info: () => ipcRenderer.invoke('dpro:app-info'),
   // MACAPP-01: updates of the installed app. The page reads and asks; installing is confirmed by the app itself.
