@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS people (user TEXT NOT NULL, account TEXT NOT NULL, pe
 CREATE TABLE IF NOT EXISTS notes (user TEXT NOT NULL, account TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user, account, key));
 `;
 
+const KEPT_DELETED = 2000;
+
 export class FriendStore {
   private db: Database.Database;
   private key: Buffer;
@@ -101,6 +103,7 @@ export class FriendStore {
   unread(s: Scope) { return this.count("direction='in' AND read=0 AND gone=0", s); }
   /** Received since a time, deleted ones included: for the limit per friend. */
   receivedSince(s: Scope, person: string, at: number) { return this.count("person=? AND direction='in' AND at>?", s, person, at); }
+  unreadFrom(s: Scope, person: string) { return this.count("person=? AND direction='in' AND read=0 AND gone=0", s, person); }
   waiting(s: Scope, person: string) { return this.count("person=? AND direction='out' AND state='waiting' AND gone=0", s, person); }
 
   /** Everything still to send, in the order it was written: messages, and deletions of messages the friend may have. */
@@ -126,6 +129,8 @@ export class FriendStore {
   /** The friend deleted their own message. Not here yet: its ID is kept, so a late copy stays away. */
   removedByFriend(s: Scope, person: string, link: string, id: string) {
     if (this.remove(s, person, 'in', id, false)) return;
+    // Only so many are kept per friend, the newest ones.
+    this.db.prepare('DELETE FROM messages WHERE user=? AND account=? AND person=? AND gone=1 AND n<=(SELECT n FROM messages WHERE user=? AND account=? AND person=? AND gone=1 ORDER BY n DESC LIMIT 1 OFFSET ?)').run(s.user, s.account, person, s.user, s.account, person, KEPT_DELETED);
     this.db.prepare("INSERT INTO messages(user,account,id,direction,person,link,body,state,at,read,gone) VALUES(?,?,?,'in',?,?,NULL,'received',?,1,1) ON CONFLICT DO NOTHING").run(s.user, s.account, id, person, link, Date.now());
   }
   /** The whole chat, here only. What still waited is not sent. */

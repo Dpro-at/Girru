@@ -80,7 +80,8 @@ export const CARRIED_SECRETS = ['MASTER_ENCRYPTION_KEY', 'ENCRYPTION_KEY', 'WORK
 /** QSL-01 Q5: carried when present (an older computer has none), so both computers open the same backups. */
 export const CARRIED_OPTIONAL = ['BACKUP_ENCRYPTION_KEY'] as const;
 const carriedValue = (v: unknown): v is string => typeof v === 'string' && v.length >= 32 && v.length <= 512 && /^[\x21-\x7e]+$/.test(v);
-const SKIP_TOP = new Set([TRIES_FILE, JOINED_PRINCIPAL_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, OLD_SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
+/** `friends`: messages with friends stay on the two computers only (accounts/friend-store.ts), so neither they nor their key are ever saved or put back. */
+const SKIP_TOP = new Set(['friends', TRIES_FILE, JOINED_PRINCIPAL_FILE, 'backups', 'logs', 'tmp', 'run', 'home', 'browser', 'python', 'node_modules', STATE_FILE, RESTORE_MARKER, KEY_FILE, OLD_SYNC_STATE_FILE, JOIN_FILE, 'secrets.before-join.env', CARRIED_FILE_NAME, 'secrets.before-join.sealed', RESTORE_STAGING, SEALED_FILE_NAME, 'secrets.env', LEDGER_KEY_FILE, REPLAY_MARKER]);
 /** The SQLite stores Girru itself writes (relative to the data root). Every other file, uploads included, is copied byte for byte. */
 const STORES = ['audit/audit.db', 'encryption/keys.db', 'encryption/credentials.db', 'multi-agent/orchestrator.db', 'webhooks/webhooks.db', 'memory/memory.db'];
 /** Saved, but a restore leaves the current ones (configuration and identity). */

@@ -29,8 +29,6 @@ test('messages are not in the work database, not readable in their file and not 
  for(const i of [0,1]){assert.ok(bytes(i).length>0);assert.ok(!bytes(i).includes(word));
   for(const f of fs.readdirSync(path.join(h.root,'profile-'+i)).filter(f=>f.startsWith('app.db')))assert.ok(!fs.readFileSync(path.join(h.root,'profile-'+i,f)).includes(word),f);}
  for(const f of fs.readdirSync(path.join(h.root,'server')))assert.ok(!fs.readFileSync(path.join(h.root,'server',f)).includes(word),f);
- const {isLocalTable}=await import('../src/services/online/changes.ts');assert.equal(typeof isLocalTable,'function');
- assert.ok(!/friends/.test(fs.readFileSync(new URL('../src/services/backups.ts',import.meta.url),'utf8')),'the backup does not take the friends folder');
 });
 test('Delete for me stays here; Delete for both removes the own message on both, never the friend\'s',async()=>{
  const mine=(await people(mohamed,'messages',{publicId:s.publicId})).messages,find=t=>mine.find(x=>x.text===t);

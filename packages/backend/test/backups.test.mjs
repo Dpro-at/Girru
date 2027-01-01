@@ -47,6 +47,10 @@ for (const f of ['encryption/keys.db', 'audit/audit.db']) {
 writeFileSync(join(data, 'agents', 'g-lead', 'rules.md'), 'be kind\n');
 writeFileSync(join(data, 'secrets.env'), 'JWT_SECRET=throwaway\n');
 writeFileSync(join(data, 'logs', 'backend.log'), 'not saved\n');
+const { FriendStore } = await import(join(backendDir, 'src/accounts/friend-store.ts'));
+const friend = { user: 'b-owner', account: 'a' }, letter = (id, text) => ({ id, direction: 'in', person: 'GR-AAAA-BBBB', name: 'sara', link: 'l', text, state: 'received', at: 1, read: false });
+const friends = new FriendStore(join(data, 'friends'));
+friends.add(friend, letter('1', 'hello'));
 
 const B = await import(join(backendDir, 'src/services/backups.ts'));
 const { generateToken } = await import(join(backendDir, 'src/auth/jwt.ts'));
@@ -76,6 +80,7 @@ test('a backup copies the whole data folder outside it, checked, owner-only', as
   for (const p of ['agent-player.db', join('encryption', 'keys.db'), join('audit', 'audit.db'), join('agents', 'g-lead', 'rules.md')]) assert.ok(paths.includes(p), p);
   assert.ok(!paths.includes('secrets.env'), 'the root secrets are never in a backup (QSL-01 Q5; a restore kept them anyway)');
   assert.ok(!paths.some((p) => p.startsWith('logs')), 'logs are not saved');
+  assert.ok(existsSync(join(data, 'friends', 'messages.key')) && !paths.some((p) => p.startsWith('friends')), 'messages with friends and their key are never in a backup');
   assert.ok(!paths.some((p) => /-(wal|shm)$/.test(p)), 'no SQLite side files');
   for (const e of m.entries.filter((x) => x.type === 'sqlite')) assert.equal(e.check, 'ok', e.path);
   // The stored keys DB is encrypted (QSL-01 Q5); opened, it is gzip'd, not the plain file.
@@ -269,6 +274,7 @@ test('restore: backs up first, then on the next start puts the backup in place',
   const target = (await ok(call('b-owner', 'POST', '/api/backups', {}))).backup;
   db.prepare(`INSERT INTO users (id, email, username, full_name, password_hash, role, status, email_verified) VALUES ('b-late', 'late@example.test', 'late', 'late', 'x', 'user', 'active', 1)`).run();
   writeFileSync(join(data, 'agents', 'g-lead', 'new.md'), 'made after\n');
+  friends.add(friend, letter('2', 'after the backup')); friends.close();
   const before = (await ok(call('b-owner', 'GET', '/api/backups'))).backups.length;
   const asked = await ok(call('b-owner', 'POST', `/api/backups/${target.id}/restore`));
   assert.equal(asked.restarting, false, 'no restart handler in tests');
@@ -288,6 +294,7 @@ test('restore: backs up first, then on the next start puts the backup in place',
   assert.ok(!existsSync(join(data, 'agents', 'g-lead', 'new.md')), 'files made after leave');
   assert.ok(existsSync(join(data, 'agents', 'g-lead', 'rules.md')));
   assert.ok(existsSync(join(data, 'secrets.env')), 'configuration stays');
+  const still = new FriendStore(join(data, 'friends')); assert.deepEqual(still.messages(friend, 'GR-AAAA-BBBB').messages.map((x) => x.text), ['hello', 'after the backup'], 'a restore leaves the messages with friends alone'); still.close();
   assert.equal(new Database(join(data, 'encryption', 'keys.db'), { readonly: true }).prepare('SELECT v FROM t').get().v, 'encryption/keys.db');
   assert.equal(B.backupStatus().lastRestore.ok, true);
 

@@ -12,7 +12,7 @@ import type {PeopleLink} from './people-tasks.js';
 import {FriendStore, type Scope} from './friend-store.js';
 
 export const FRIEND_MESSAGE_CHARS = 4000;
-const MAX_WAITING_PER_FRIEND = 200, MAX_RECEIVED_PER_MINUTE = 60;
+const MAX_WAITING_PER_FRIEND = 200, MAX_RECEIVED_PER_MINUTE = 60, MAX_UNREAD_PER_FRIEND = 1000;
 const LINKS_EVERY_MS = 60_000, RETRY_EVERY_MS = 15_000, LOOKING_MS = 8_000;
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/, PUBLIC_ID = /^GR-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
 
@@ -107,8 +107,9 @@ export class FriendMessages {
     // Who is a friend, and which computer is their main one, is asked again right before anything leaves.
     const friends = await this.deps.friends(true), byPerson = new Map(friends.map(l => [l.person.publicId, l]));
     for (const l of friends) this.store.name(s, l.person.publicId, nameOf(l.person));
-    const out = this.store.outbox(s);
-    if (!out.length || !(await this.deps.main(true)).here) return;
+    // Asked also when nothing waits: this is how every computer notices that the main one was changed.
+    const main = await this.deps.main(true), out = this.store.outbox(s);
+    if (!out.length || !main.here) return;
     const perFriend = new Map<string, typeof out>();
     for (const m of out) perFriend.set(m.person, [...perFriend.get(m.person) ?? [], m]);
     await Promise.all([...perFriend].map(async ([person, messages]) => {
@@ -139,24 +140,27 @@ export class FriendMessages {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('account_input_invalid');
     const fields = Object.keys(input).sort().join(',');
     if (request.operation === 'person.message.delete' && fields === 'messageId') {
+      const id = messageId(input.messageId);
+      // A message that is not here costs a row, so it counts like a new one.
+      if (!this.store.one(s, person, 'in', id) && this.store.receivedSince(s, person, Date.now() - 60_000) >= MAX_RECEIVED_PER_MINUTE) throw Error('account_people_capacity');
       this.store.name(s, person, name);
-      this.store.removedByFriend(s, person, link.linkId, messageId(input.messageId));
+      this.store.removedByFriend(s, person, link.linkId, id);
       return {received: true};
     }
     if (request.operation !== 'person.message.send' || fields !== 'messageId,text') throw Error('account_input_invalid');
     const id = messageId(input.messageId), text = messageText(input.text), at = Date.now();
     if (this.store.one(s, person, 'in', id)) return {received: true};
-    if (this.store.receivedSince(s, person, at - 60_000) >= MAX_RECEIVED_PER_MINUTE) throw Error('account_people_capacity');
+    if (this.store.receivedSince(s, person, at - 60_000) >= MAX_RECEIVED_PER_MINUTE || this.store.unreadFrom(s, person) >= MAX_UNREAD_PER_FRIEND) throw Error('account_people_capacity');
     const open = (this.looking.get(person) ?? 0) > at;
     if (this.store.add(s, {id, direction: 'in', person, name, link: link.linkId, text, state: 'received', at, read: false}) && !open) await this.deps.tell(person, name).catch(() => undefined);
     return {received: true};
   }
 
-  /** What was last known about the main computer, so a change made elsewhere is told once. */
-  async mainSeen(deviceId: string | null) {
+  /** A main computer that is not the last known one is told once; it counts as known only after the owner was told. */
+  async mainSeen(deviceId: string | null, tell: () => Promise<unknown>) {
     const s = await this.where(), old = this.store.note(s, 'main');
-    if (!deviceId || old === deviceId) return false;
+    if (!deviceId || old === deviceId) return;
+    if (old !== null) await tell();
     this.store.setNote(s, 'main', deviceId);
-    return old !== null;
   }
 }
