@@ -23,10 +23,10 @@ export const PERSON_TASK_CHARS=4000;
 export const PERSON_ANSWER_CHARS=8000;
 const MAX_WAITING_PER_PERSON=20;
 /** People get their own small pool of relay slots, so they can never use up the owner's own computers' slots. */
-const MAX_PEOPLE_PINS=16;
+const MAX_PEOPLE_PINS=40;
 
 /** What the account service shares about a person's computer: only its key (to seal and deliver) and whether it is on. */
-export interface PeopleComputer {publicKey:string;presence:string;viaGoogle?:boolean}
+export interface PeopleComputer {publicKey:string;presence:string;viaGoogle?:boolean;/** Their main computer: what friends send goes there. Absent from older services and while they have not chosen one. */main?:boolean}
 export interface PeopleLink {linkId:string;person:{publicId:string;nickname:string|null};computers:PeopleComputer[]}
 export interface PersonTaskRow {id:string;direction:'out'|'in';link_id:string;person_id:string;person_name:string;device_id:string;text:string;state:'waiting'|'running'|'review'|'done'|'declined'|'failed';answer:string;session_id:string|null;delivered:number;created_at:number;updated_at:number}
 
@@ -51,6 +51,8 @@ export class PeopleTasks {
   private stopHook:(()=>void)|null=null;
   /** Computers this module pinned for linked people (never the owner's own computers). */
   private peoplePins=new Set<string>();
+  private pinnedOn:ComputerOwnerChannel|null=null;
+  private retrying:Promise<void>|null=null;
   constructor(private deps:Deps){}
 
   start(){if(!this.stopHook)this.stopHook=onSessionRunFinished((sessionId,runId,status)=>this.sessionFinished(sessionId,runId,status));}
@@ -59,13 +61,17 @@ export class PeopleTasks {
   /** Pins linked people's computers so the relay lets them reach this one. A computer added by Google sign-in alone counts only after its owner confirmed it (Keep or a code compare on another of their computers). Every task still waits for Allow, every answer for Send. */
   async pinLinked(force=false){
     const control=this.deps.control();if(!control)return [];
+    /* After a new sign-in there is a new channel and nobody is known to it yet. */
+    if(this.pinnedOn!==control){this.pinnedOn=control;this.peoplePins.clear();}
     const links=await this.deps.linked(force);
+    if(this.pinnedOn!==control)return links;
     /* Rebuilt from the current links each time: a removed person's computers lose their slot at once. */
     const wanted=new Map<string,string>();
-    for(const link of links)for(const c of link.computers)if(!c.viaGoogle&&wanted.size<MAX_PEOPLE_PINS)wanted.set(peerOf(c),c.publicKey);
+    /* Main computers first, so they are never the ones without a place. */const all=links.flatMap(l=>l.computers.filter(c=>!c.viaGoogle)).sort((x,y)=>(y.main?1:0)-(x.main?1:0));for(const c of all)if(wanted.size<MAX_PEOPLE_PINS)wanted.set(peerOf(c),c.publicKey);
     for(const id of [...this.peoplePins])if(!wanted.has(id)){control.unpin(id);this.peoplePins.delete(id);}
     for(const [id,key] of wanted){if(this.peoplePins.has(id)||control.pinnedPublicKey(id))continue;try{control.pin(key);this.peoplePins.add(id);}catch{/* the channel is full: this one waits */}}
-    await this.retryUndelivered().catch(()=>{});
+    /* Not waited for: a computer that is off takes seconds to give up, and the list is needed now. */
+    this.retrying??=this.retryUndelivered().catch(()=>{}).finally(()=>{this.retrying=null;});
     return links;
   }
 
@@ -86,7 +92,7 @@ export class PeopleTasks {
     if(typeof linkId!=='string'||!ID.test(linkId))throw Error('account_input_invalid');
     const body=typeof text==='string'?text.trim():'';if(!body||body.length>PERSON_TASK_CHARS)throw Error('account_people_task_text');
     const link=(await this.pinLinked(true)).find(l=>l.linkId===linkId);if(!link)throw Error('account_people_unavailable');
-    const targets=link.computers.filter(c=>!c.viaGoogle).sort((x,y)=>(y.presence==='online'?1:0)-(x.presence==='online'?1:0));
+    const main=link.computers.filter(c=>c.main&&!c.viaGoogle),targets=(main.length?main:link.computers.filter(c=>!c.viaGoogle)).sort((x,y)=>(y.presence==='online'?1:0)-(x.presence==='online'?1:0));
     if(!targets.length)throw Error('account_people_offline');
     const id=randomUUID(),[u,a]=this.where(),now=Date.now();
     for(const target of targets){
