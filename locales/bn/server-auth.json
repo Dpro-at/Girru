@@ -1,0 +1,19 @@
+{
+  "missingCredentials": "সাইন ইনের তথ্য দেওয়া হয়নি",
+  "emailAndPasswordAreRequired": "ইমেইল আর পাসওয়ার্ড দুটোই লাগবে",
+  "tooManyAttempts": "অনেক বেশিবার চেষ্টা করা হয়েছে",
+  "tooManyFailedSignIn": "অনেকবার ভুল সাইন ইন হয়েছে। {minutes} মিনিট{value} পরে আবার চেষ্টা করুন।",
+  "forbidden": "অনুমতি নেই",
+  "thisAccountUsesADefault": "এই অ্যাকাউন্টে ডিফল্ট পাসওয়ার্ড আছে, তাই এটা বন্ধ রাখা হয়েছে। CLI থেকে পাসওয়ার্ড রিসেট করুন।",
+  "tooManyVerificationChallenges": "অনেক বেশিবার ভেরিফিকেশন চাওয়া হয়েছে",
+  "signInIsNotAvailable": "এখন সাইন ইন করা যাচ্ছে না",
+  "unauthorized": "সাইন ইন করা নেই",
+  "missingOrInvalidAuthorizationHeader": "Authorization হেডার নেই বা সঠিক নয়",
+  "sessionExpired": "সেশনের মেয়াদ শেষ",
+  "invalidSession": "সেশন সঠিক নয়",
+  "invalidOrExpiredSession": "সেশন সঠিক নয় বা মেয়াদ শেষ",
+  "missingFields": "কিছু ঘর ফাঁকা আছে",
+  "currentpasswordAndNewpasswordAreRequired": "currentPassword আর newPassword দুটোই লাগবে",
+  "weakPassword": "পাসওয়ার্ড দুর্বল",
+  "currentPasswordIsIncorrect": "বর্তমান পাসওয়ার্ড ভুল"
+}
