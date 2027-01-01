@@ -1,3 +1,4 @@
+import { onlyMineSql, schedulesRunHere } from '../../services/online/schedules.js';
 import { codingAppOf, providerOfModel } from '../../llm/provider-registry.js';
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
 import fs from 'node:fs';
@@ -788,7 +789,7 @@ export async function startReadyCards(): Promise<number> {
     WHERE c.archived = 0 AND c.card_type = 'task' AND c.conversation_id IS NOT NULL AND lower(replace(trim(col.name), ' ', '')) = 'todo'
       AND NOT EXISTS (SELECT 1 FROM card_schedules s WHERE s.card_id = c.id)
       AND EXISTS (SELECT 1 FROM board_card_agents a WHERE a.card_id = c.id)
-      AND NOT EXISTS (SELECT 1 FROM board_card_chats h WHERE h.card_id = c.id AND h.conversation_id <> c.conversation_id)
+      AND NOT EXISTS (SELECT 1 FROM board_card_chats h WHERE h.card_id = c.id AND h.conversation_id <> c.conversation_id)${onlyMineSql('board_cards', 'c.id')}
     ORDER BY c.position, c.created_at LIMIT 20`);
   let started = 0;
   for (const r of rows) {
@@ -874,7 +875,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   if (!approvalListener) {
     approvalListener = true; addApprovalDecidedListener((id) => { void continueAfterApproval(id).catch(() => null); });
     // CHAT-BUILD-01 stage 4: chats on a schedule, checked once a minute while the background is on.
-    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); void startReadyCards().catch(() => 0); }, 60_000).unref();
+    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{if(!schedulesRunHere())return;await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); void startReadyCards().catch(() => 0); }, 60_000).unref();
   }
   fastify.addHook('preHandler', async (request, reply) => {
     const user = authenticateActiveUser(request);

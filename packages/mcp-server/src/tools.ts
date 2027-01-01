@@ -176,8 +176,8 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name:'workspace_database',title:'Your work online',
-    description:'Owner-session only. Settings › Database: the owner’s work (agents, projects, memory of the app, chats, tasks) can be kept online on the owner’s own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner’s key, and the owner’s other computers bring it in. Read: status (on or off, the server, when the last change was sent and brought, changes waiting, a problem, whether this Girru needs an update, the computers seen) and servers (places that can keep the work online: SFTP and folder places, never a sign-in). check (placeId) signs in and tests that Girru can write there and whether the sign-in is root or sudo. Only on the owner’s explicit instruction: send_now (send what waits and bring other computers’ changes), full_copy (put a fresh locked full copy on the server, for a new computer). Only on the owner’s explicit instruction for that exact server, with confirmed: true: turn_on (placeId: keep the work online there; check it first), own_user (placeId: make a Girru-only user on that server with a root or sudo sign-in; it returns a new place to turn on with), stop (stop keeping the work online; the work here stays). The recovery key is shown only to the owner in Settings › Database and never returned here. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.',
-    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','servers','check','send_now','full_copy','turn_on','own_user','stop']},placeId:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'a place id from servers (check, turn_on, own_user)'},confirmed:{type:'boolean',const:true,description:'turn_on, own_user, stop: true only after the owner asked for this exact step'}},required:['operation'],additionalProperties:false},
+    description:'Owner-session only. Settings › Database: the owner’s work (agents, projects, memory of the app, chats, tasks) can be kept online on the owner’s own server (SFTP) or a mounted folder. The database stays on each computer; every change is sent locked with the owner’s key, and the owner’s other computers bring it in. Read: status (on or off, the server, when the last change was sent and brought, changes waiting, a problem, whether this Girru needs an update, the computers seen) and servers (places that can keep the work online: SFTP and folder places, never a sign-in). check (placeId) signs in and tests that Girru can write there and whether the sign-in is root or sudo. Only on the owner’s explicit instruction: send_now (send what waits and bring other computers’ changes), full_copy (put a fresh locked full copy on the server, for a new computer). Only on the owner’s explicit instruction for that exact server, with confirmed: true: turn_on (placeId: keep the work online there; check it first), own_user (placeId: make a Girru-only user on that server with a root or sudo sign-in; it returns a new place to turn on with), stop (stop keeping the work online; the work here stays), run_schedules_here (scheduled chats, cards, reminders and jobs run on one computer only; move them to this one, for example when the other computer is no longer used). The recovery key is shown only to the owner in Settings › Database and never returned here. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use; there is no tool for it.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['status','servers','check','send_now','full_copy','turn_on','own_user','stop','run_schedules_here']},placeId:{type:'string',pattern:'^[0-9a-f-]{36}$',description:'a place id from servers (check, turn_on, own_user)'},confirmed:{type:'boolean',const:true,description:'turn_on, own_user, stop, run_schedules_here: true only after the owner asked for this exact step'}},required:['operation'],additionalProperties:false},
   },
   {
     name:'skill_library',title:'Skill library',
@@ -871,6 +871,7 @@ function onlineWords(v:Record<string,any>):string{
  const at=(t:unknown)=>typeof t==='number'?new Date(t).toISOString():typeof t==='string'?t:'never';
  const parts=[`Kept online${where}. Last sent ${at(v.lastSentAt)}, last brought ${at(v.lastReceivedAt)}.`];
  if(typeof v.waiting==='number'&&v.waiting>0)parts.push(`${v.waiting} change${v.waiting===1?'':'s'} waiting to be sent.`);
+ if(record(v.schedules))parts.push(v.schedules.here===false?'Scheduled work runs on another computer of the owner, not here.':'Scheduled work runs on this computer.');
  if(v.needsUpdate===true)parts.push('Another computer uses a newer Girru: tell the owner to update this one.');
  if(v.problem==='online_memory_encrypted')parts.push('Paused: memory encryption is on on this computer and its key stays here, so nothing is sent. Tell the owner.');
  else if(typeof v.problem==='string'&&v.problem)parts.push(`The server did not answer: ${v.problem.slice(0,200)} Tell the owner.`);
@@ -879,7 +880,7 @@ function onlineWords(v:Record<string,any>):string{
 function onlineView(r:Record<string,any>):Record<string,unknown>{
  const place=record(r.place)?{id:text(r.place.id,64),name:text(r.place.label,120),kind:text(r.place.type,16),where:text(r.place.where,300)}:null;
  const computers=(Array.isArray(r.computers)?r.computers:[]).slice(0,20).map((c:unknown)=>{const x=obj(c);return{id:text(x.id,64),thisComputer:x.me===true,lastAt:typeof x.lastAt==='number'||typeof x.lastAt==='string'?x.lastAt:null};});
- return{on:r.on===true,place,since:text(r.since,40),sending:r.busy===true,waiting:typeof r.waiting==='number'?r.waiting:0,lastSentAt:r.lastSentAt??null,lastReceivedAt:r.lastReceivedAt??null,problem:text(r.problem,300),needsUpdate:r.needsUpdate===true,computers};
+ return{on:r.on===true,place,since:text(r.since,40),sending:r.busy===true,waiting:typeof r.waiting==='number'?r.waiting:0,lastSentAt:r.lastSentAt??null,lastReceivedAt:r.lastReceivedAt??null,problem:text(r.problem,300),needsUpdate:r.needsUpdate===true,computers,...(record(r.schedules)?{schedulesRunHere:r.schedules.here===true}:{})};
 }
 async function workspaceDatabaseTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  const op=args.operation;
@@ -915,6 +916,12 @@ async function workspaceDatabaseTool(args:Record<string,unknown>,{backend}:Handl
   if(args.confirmed!==true)throw new InputError('stop needs confirmed: true, only after the owner asked to stop keeping the work online');
   const r=obj(await backend.request('DELETE','/api/backups/online'));
   return ok('Your work is no longer kept online; the work on this computer stays as it is.',onlineView(r));
+ }
+ if(op==='run_schedules_here'){
+  only(args,['operation','confirmed']);
+  if(args.confirmed!==true)throw new InputError('run_schedules_here needs confirmed: true, only after the owner asked to run the schedules on this computer');
+  const r=obj(await backend.request('POST','/api/backups/online/schedules-here'));
+  return ok('Scheduled work runs on this computer now. The other computer stops once it has seen the change, so it should be online or off.',onlineView(r));
  }
  throw new InputError(DATABASE_REFUSED);
 }

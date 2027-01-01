@@ -52,7 +52,7 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `workspace_backups` | Backups | `status`, `back_up_now`, `places`, `set_place_folder`, `recovery_status`, `ask_recovery_code` |
 | `workspace_vault` | Vault | `status`, `ask_unlock`, `list`, `use_http`, `request_reveal` (acts as the agent "Coding apps (MCP)"; only items the owner gave it; secrets hidden) |
 | `security_status` | Security status | `status`, `check` (read only; plain words per protection; `details: true` adds the standards by name) |
-| `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop` |
+| `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop`, `run_schedules_here` |
 | `skill_library` | Skill library | `versions`, `list`, `read`, `agent`, `catalogue`, `found`, `look`, `look_status`, `preview`, `add` |
 | `personality_library` | Personality library | `list`, `read`, `team`, `versions`, `exams`, `save`, `preview`, `assign`, `archive`, `blend`, `assess`, `try`, `assignment`, `tune`, `mode`, `agentCurrent`, `agentVersions`, `lock`, `unlock`, `restore`, `proposals`, `proposal` |
 | `specialty_library` | Specialty library | `list`, `read`, `catalogue`, `agents`, `assigned`, `impact`, `versions`, `version`, `draft`, `preview`, `save`, `hire`, `updates`, `update_review`, `update_apply`, `update_prepare_review` |

@@ -17,6 +17,7 @@
  *   DELETE /api/backups/online       stop keeping it online (the work here stays as it is)
  *   POST   /api/backups/online/check { placeId } DB2: sign in, can Girru write there, can the sign-in do everything
  *   POST   /api/backups/online/own-user { placeId } DB2: make the Girru-only user; returns its new place id
+ *   POST   /api/backups/online/schedules-here  this computer runs the scheduled work from now on
  *   POST   /api/backups/online/full-copy DB2 step 3: put the first (or a fresh) locked full copy on the server
  *   GET    /api/backups/online/recovery-key DB2 step 4: the key, to keep safe (owner only)
  *   POST   /api/backups/online/unlock { placeId, password | key } DB4 1b: no other computer is on; open the work with the Girru password (or an older recovery key)
@@ -77,6 +78,7 @@ export async function backupRoutes(fastify: FastifyInstance) {
   const online = async () => (await import('../../services/online/runtime.js')).onlineWorkspace();
   const onlineFail = (reply: FastifyReply, err: unknown, what: string) => {
     const code = err instanceof Error ? err.message.split(':')[0] : '';
+    if (code === 'online_not_on') return reply.code(409).send({ error: 'Your work is not kept online', code });
     if (code === 'online_already_on') return reply.code(409).send({ error: 'Your work is already kept online', code });
     if (code === 'online_memory_encrypted') return reply.code(409).send({ error: MEMORY_LOCKED_WORDS, code });
     if (code === 'online_key_invalid') return reply.code(400).send({ error: 'That is not a recovery key. It has 13 groups of 4 letters and numbers.', code });
@@ -133,6 +135,10 @@ export async function backupRoutes(fastify: FastifyInstance) {
   });
   fastify.post('/api/backups/online/send', async (request, reply) => {
     try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const w = await online(); await w.roundNow(); return w.view(); } catch (err) { return onlineFail(reply, err, 'Send now'); }
+  });
+  // ONLINE-SCHEDULES-01: the scheduled work runs on one computer; the owner moves it to this one.
+  fastify.post('/api/backups/online/schedules-here', async (request, reply) => {
+    try { getUserIdFromRequest(request); if (!sqliteOnly(reply)) return; const w = await online(); w.runSchedulesHere(); void w.roundNow().catch(() => undefined); return w.view(); } catch (err) { return onlineFail(reply, err, 'Run schedules here'); }
   });
   fastify.post<{ Body: { placeId?: unknown } | undefined }>('/api/backups/online/check', async (request, reply) => {
     try {

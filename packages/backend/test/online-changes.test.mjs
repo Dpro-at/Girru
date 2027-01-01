@@ -38,7 +38,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 test('only shared tables are recorded: no sessions, no search index, no keyless table', () => {
   const db = computer('a-only');
   const names = C.syncedTables(db).map(t => t.name);
-  assert.deepEqual(names, ['agents', 'board_card_labels', 'memories']);
+  assert.deepEqual(names, ['agents', 'board_card_labels', 'memories', 'schedule_runner']);
   assert.equal(C.isLocalTable('computer_peers'), true);
   assert.equal(C.isLocalTable('discovery_places'), true);
   assert.equal(C.isLocalTable('chat_messages'), false);

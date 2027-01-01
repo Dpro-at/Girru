@@ -1,3 +1,4 @@
+import { schedulesRunHere } from '../services/online/schedules.js';
 import {storeHostEnabled} from '../services/store-host-apps.js';
 import { safeConsole } from '../services/safe-error-log.js';
 /**
@@ -90,7 +91,7 @@ export class CronEngine extends EventEmitter implements ICronEngine {
       const registration:PaperRegistration=Object.freeze({generation:++this.generation,epoch:this.epoch,timeZone:captured.timeZone,fence:captured.fence});
       this.paperRegistrations.set(job.id,registration);
       const task=cron.schedule(captured.persisted.cronExpression,()=>{
-        if(!this.paperCurrent(job.id,registration))return;
+        if(!this.paperCurrent(job.id,registration)||!schedulesRunHere())return;
         return this.executePaper(job.id,'scheduled',registration);
       },{timezone:registration.timeZone});
       this.tasks.set(job.id,task);
@@ -225,7 +226,7 @@ export class CronEngine extends EventEmitter implements ICronEngine {
     const task = cron.schedule(
       job.cronExpression,
       async () => {
-        if(!current())return;
+        if(!current()||!schedulesRunHere())return; // another computer of the owner runs the schedules
         // B2.2c: on PostgreSQL several processes fire the same tick; only the
         // one that claims its slot runs it (store.ts claimRun). SQLite: always.
         try {

@@ -103,3 +103,25 @@ test('a server that cannot be reached at turn-on changes nothing here', async ()
   assert.equal(vault.size, 0);
   assert.equal(a.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name LIKE '_girru_%'").get().n, 0);
 });
+
+test('ONLINE-SCHEDULES-01: one computer runs the schedules; after a sleep it looks first; turning off gives them back', async () => {
+  const clock = { t: 20_000_000 }, vault = new Map(), server = join(dir, 'srv5');
+  const a = setup('first', server, clock, vault), b = setup('second', server, clock, vault);
+  assert.equal(a.ws.runsSchedules(), true, 'not online: always here');
+  await a.ws.turnOn('place-5'); a.ws.stop();
+  await a.ws.roundNow(); await a.ws.roundNow();
+  assert.deepEqual(a.ws.view().schedules, { here: true, computer: 'first' });
+  await b.ws.turnOn('place-5', vault.get('cred-first')); b.ws.stop(); await b.ws.roundNow();
+  assert.deepEqual(b.ws.view().schedules, { here: false, computer: 'first' }, 'the second computer finds the choice and keeps it');
+  assert.deepEqual([a.ws.runsSchedules(), b.ws.runsSchedules()], [true, false]);
+  clock.t += 3600_000; // the first computer slept; meanwhile the owner moved the schedules
+  b.ws.runSchedulesHere(); await b.ws.roundNow();
+  assert.equal(a.ws.runsSchedules(), false, 'nothing runs before it has looked');
+  await a.ws.roundNow();
+  assert.deepEqual([a.ws.runsSchedules(), b.ws.runsSchedules()], [false, true]);
+  a.setDown(true); clock.t += 3600_000; await a.ws.roundNow();
+  assert.equal(a.ws.runsSchedules(), false, 'a server that is down does not give them back');
+  await a.ws.turnOff(); await b.ws.turnOff();
+  assert.equal(a.ws.runsSchedules(), true);
+  assert.equal(a.db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name = 'schedule_runner'").get().n, 0);
+});

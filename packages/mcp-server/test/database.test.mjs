@@ -24,7 +24,7 @@ test('database MCP tool (REMOTE-DB-01): reads, checks, sends on instruction',asy
 test('database MCP tool: turn on, own user and stop need confirmed; the recovery key is never given',async()=>{
  const {calls,backend}=fake();
  const before=calls.length;
- for(const input of [{operation:'turn_on',placeId:id},{operation:'own_user',placeId:id},{operation:'stop'},{operation:'turn_on',placeId:'../x',confirmed:true},{operation:'recovery_key'},{operation:'status',placeId:id},{operation:'stop',confirmed:true,key:'x'},{operation:'restore'}])
+ for(const input of [{operation:'turn_on',placeId:id},{operation:'own_user',placeId:id},{operation:'stop'},{operation:'run_schedules_here'},{operation:'turn_on',placeId:'../x',confirmed:true},{operation:'recovery_key'},{operation:'status',placeId:id},{operation:'stop',confirmed:true,key:'x'},{operation:'restore'}])
   assert.equal((await callTool('workspace_database',input,{backend})).isError,true,JSON.stringify(input));
  assert.equal(calls.length,before,'nothing is sent');
  let r=await callTool('workspace_database',{operation:'turn_on',placeId:id,confirmed:true},{backend});
@@ -33,7 +33,11 @@ test('database MCP tool: turn on, own user and stop need confirmed; the recovery
  assert.match(JSON.stringify(r),/33333333/);
  r=await callTool('workspace_database',{operation:'stop',confirmed:true},{backend});
  assert.deepEqual(calls.at(-1),{method:'DELETE',path:'/api/backups/online',body:undefined});
+ r=await callTool('workspace_database',{operation:'run_schedules_here',confirmed:true},{backend});
+ assert.notEqual(r.isError,true);assert.deepEqual(calls.at(-1),{method:'POST',path:'/api/backups/online/schedules-here',body:undefined});
+ r=await callTool('workspace_database',{operation:'status'},{backend:{async request(){return {...view,schedules:{here:false,computer:'c2'}};}}});
+ assert.match(r.content[0].text,/runs on another computer/);
  assert.ok(!calls.some(c=>c.path.includes('recovery-key')));
  const def=TOOL_DEFINITIONS.find(t=>t.name==='workspace_database');
- assert.deepEqual(def.inputSchema.properties.operation.enum,['status','servers','check','send_now','full_copy','turn_on','own_user','stop']);
+ assert.deepEqual(def.inputSchema.properties.operation.enum,['status','servers','check','send_now','full_copy','turn_on','own_user','stop','run_schedules_here']);
 });

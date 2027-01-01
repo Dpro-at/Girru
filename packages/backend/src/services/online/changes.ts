@@ -41,6 +41,8 @@ const STATE_TABLE = '_girru_online_state';
 const CLOCK_TABLE = '_girru_row_clock';
 /** KEEP-ONLINE: when the same row was changed on two computers, the edit that lost is kept here (on this computer only, the newest few thousand). */
 export const HISTORY_TABLE = '_girru_row_history';
+/** ONLINE-SCHEDULES-01: one row, shared like the work itself: the computer that runs the schedules (see schedules.ts). */
+export const RUNNER_TABLE = 'schedule_runner';
 const HISTORY_KEEP = 5000;
 const TRIGGER_PREFIX = '_girru_t_';
 
@@ -81,6 +83,7 @@ export function installCapture(db: Database.Database, computerId: string): { tab
     CREATE TABLE IF NOT EXISTS ${CHANGES_TABLE} (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, pk TEXT NOT NULL, op TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS ${STATE_TABLE} (id INTEGER PRIMARY KEY CHECK (id = 1), me TEXT NOT NULL, applying INTEGER NOT NULL DEFAULT 0, sent_seq INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS ${CLOCK_TABLE} (tbl TEXT NOT NULL, pk TEXT NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, PRIMARY KEY (tbl, pk)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS ${RUNNER_TABLE} (id INTEGER PRIMARY KEY CHECK (id = 1), computer TEXT NOT NULL, since INTEGER NOT NULL);
   `);
   db.prepare(`INSERT INTO ${STATE_TABLE} (id, me) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET me = excluded.me`).run(computerId);
   const tables = syncedTables(db);
@@ -117,6 +120,7 @@ export function removeCapture(db: Database.Database): void {
     for (const t of triggers) db.exec(`DROP TRIGGER IF EXISTS ${q(t.name)}`);
     const own = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '\\_girru\\_%' ESCAPE '\\'").all() as { name: string }[];
     for (const t of own) db.exec(`DROP TABLE IF EXISTS ${q(t.name)}`);
+    db.exec(`DROP TABLE IF EXISTS ${RUNNER_TABLE}`);
   })();
 }
 
