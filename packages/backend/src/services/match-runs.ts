@@ -28,11 +28,17 @@ const OPENS = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)(["'`]?\s*(?::=|=>|[:=])\s*)(
  */
 function openedInside(rule: MatchRule, value: string, text: string, end: number): RegExpExecArray | null {
   const places = [...value.matchAll(OPENS)].filter((place) => !rule.has || rule.has.test(place[1])) as RegExpExecArray[];
-  const goesOn = places.some((place) => {
-    if (value.lastIndexOf(place[3]) >= place.index + place[0].length) return false; // closed inside
-    const close = text.indexOf(place[3], end + 1);
-    return close >= 0 && !text.slice(end, close).includes('\n');
-  });
+  // Both answers depend only on the kind of quote, so each kind is searched once however many names there are.
+  const kinds = new Map<string, { last: number; after: boolean }>();
+  const kind = (quote: string) => {
+    let known = kinds.get(quote);
+    if (!known) {
+      const close = text.indexOf(quote, end + 1);
+      kinds.set(quote, known = { last: value.lastIndexOf(quote), after: close >= 0 && !text.slice(end, close).includes('\n') });
+    }
+    return known;
+  };
+  const goesOn = places.some((place) => kind(place[3]).last < place.index + place[0].length && kind(place[3]).after);
   return goesOn ? places[0] : null;
 }
 
