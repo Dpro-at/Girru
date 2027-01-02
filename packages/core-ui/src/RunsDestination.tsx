@@ -87,8 +87,10 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const [wanted,setWanted]=useState<string|null>(null),[asked,setAsked]=useState('');
  useEffect(()=>{if(!wanted||!outside)return;const found=()=>{const s=outside.getSnapshot();if(s.phase==='idle'||s.phase==='loading')return;setWanted(null);if(s.phase==='error'){say(tr('runs.linkNotShown'));return;}if(!s.sessions.some(x=>x.id===wanted)){say(tr('runs.linkNotShown'));return;}setAsked(wanted);setOut({reader:outside,id:wanted});setInspector(true);};
   const off=outside.subscribe(found),s=outside.getSnapshot();if(s.phase==='ready'&&s.sessions.some(x=>x.id===wanted))found();else if(s.phase!=='loading')void outside.load();return off;},[wanted,outside]);
- const chooseOut=(id:string)=>{if(!outside)return;setOut({reader:outside,id});setMenu(null);if(isNarrowWindow())setInspector(true);};
- const choose=(id:string)=>{setOut(null);setSelected(id);if(isNarrowWindow())setInspector(true);};
+ // Leaving Runs or choosing something else ends the search for the asked one.
+ useEffect(()=>{if(!active)setWanted(null);},[active]);
+ const chooseOut=(id:string)=>{if(!outside)return;setWanted(null);setOut({reader:outside,id});setMenu(null);if(isNarrowWindow())setInspector(true);};
+ const choose=(id:string)=>{setWanted(null);setOut(null);setSelected(id);if(isNarrowWindow())setInspector(true);};
  const scheduled=place==='scheduled';
 
  // The list of the place (live while something runs or waits).

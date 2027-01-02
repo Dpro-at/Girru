@@ -143,9 +143,10 @@ test('a secret that crosses the end of the name is taken out before the name is 
 });
 
 test('a very long first message does not hold up the list', async () => {
+  const before = (await listLocalSessions()).length;
   log('long', `Long one ${'a-'.repeat(100_000)}`); // unbounded, this takes over a minute
-  const from = performance.now(), s = (await listLocalSessions()).find((x) => x.title.startsWith('Long one'));
-  assert.ok(s); assert.ok(performance.now() - from < 3000);
+  const from = performance.now(), after = await listLocalSessions();
+  assert.equal(after.length, before + 1); assert.ok(performance.now() - from < 3000);
 });
 
 test('a folder or file that cannot be read now is not called deleted', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
@@ -162,10 +163,27 @@ test('a folder or file that cannot be read now is not called deleted', { skip: p
 
 test('a secret whose end lies beyond the part that is read never shows its start; a long normal message keeps its name', async () => {
   const pass = randomBytes(3000).toString('hex'); // fake, test only
-  for (const [name, text] of [['far-url', `Far url https://someone:${pass}@example.invalid/x`], ['far-gap', `Far gap ${' '.repeat(4060)}${SECRET}`], ['far-lines', `Far lines ${'\n'.repeat(4088)}https://someone:${pass}@example.invalid/x`]]) {
-    log(name, text); const s = (await listLocalSessions()).find((x) => x.title.startsWith(text.slice(0, 7))); assert.ok(s, name);
-    for (const piece of [pass.slice(0, 8), 'sk-ant-api03']) assert.ok(!s.title.includes(piece), name);
-    assert.equal((await put(s.id, 'c1', null)).status, 200); assert.ok(!JSON.stringify(row(s.id)).includes(pass.slice(0, 8)));
+  const before = new Set((await listLocalSessions()).map((s) => s.id));
+  for (const [name, text] of [['far-url', `Far url https://someone:${pass}@example.invalid/x`], ['far-gap', `Far gap ${' '.repeat(4060)}${SECRET} ${'word '.repeat(900)}`], ['far-lines', `Far lines ${'\n'.repeat(4088)}https://someone:${pass}@example.invalid/x`],
+    ['far-quote', `-----BEGIN PRIVATE KEY-----${'A'.repeat(3700)}-----END PRIVATE KEY----- password: "${'open words '.repeat(44)}" ${'word '.repeat(900)}`]]) {
+    log(name, text); const s = (await listLocalSessions()).find((x) => !before.has(x.id)); assert.ok(s, name); before.add(s.id);
+    for (const piece of [pass.slice(0, 8), 'sk-ant-api03', 'open words']) assert.ok(!s.title.includes(piece), name);
+    assert.equal((await put(s.id, 'c1', null)).status, 200); for (const piece of [pass.slice(0, 8), 'sk-ant-api03', 'open words']) assert.ok(!JSON.stringify(row(s.id)).includes(piece), name);
   }
   log('wordy', `Wordy start ${'with many normal words '.repeat(500)}`); assert.ok((await listLocalSessions()).some((s) => s.title.startsWith('Wordy start with many normal') && s.title.length > 100));
+});
+
+test('Gemini CLI: a conversation in a log that cannot be read now is not called deleted', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const { sessionPresence } = await load('src/memory/import/local-agents.ts');
+  const proj = join(dir, '.gemini', 'tmp', 'demo'), logs = join(proj, 'logs.json'); mkdirSync(join(proj, 'chats'), { recursive: true });
+  const entry = (id, text) => ({ sessionId: id, messageId: 0, type: 'user', message: text, timestamp: '2027-01-02T10:00:00Z' });
+  writeFileSync(join(proj, 'chats', 'session-1.json'), JSON.stringify({ sessionId: 'g-1', startTime: '2027-01-02T10:00:00Z', messages: [{ type: 'user', content: 'Gemini kept' }] }));
+  writeFileSync(logs, JSON.stringify([entry('g-2', 'Gemini in the log')]));
+  const id = (await listLocalSessions()).find((s) => s.title === 'Gemini in the log').id;
+  const verdict = async () => { const p = await sessionPresence([id]); return p.found.has(id) ? 'found' : p.sources.has('gemini-cli') && !p.unsure.has(id) ? 'missing' : 'unknown'; };
+  assert.equal(await verdict(), 'found');
+  writeFileSync(logs, ''); assert.equal(await verdict(), 'unknown', 'empty just now');
+  writeFileSync(logs, '{ broken'); assert.equal(await verdict(), 'unknown', 'not readable');
+  writeFileSync(logs, JSON.stringify([entry('g-3', 'Another')])); assert.equal(await verdict(), 'missing');
+  rmSync(logs); assert.equal(await verdict(), 'missing');
 });

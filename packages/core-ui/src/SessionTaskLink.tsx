@@ -82,10 +82,11 @@ export function useTaskLink(x: { id: string; source: string; title: string }, ow
     if (typeof r === 'string') {
       if (task && r === 'task_closed') { if (alive.current) setError(tr(FAILED[r])); return; }
       // No clear answer, or someone was faster: shows what is saved now and never sends it again by itself.
-      if (alive.current) { close(); setLink(null); void read(); } tools.say(tr(FAILED[r])); return;
+      if (alive.current) { close(); setLink(null); } changed(); tools.say(tr(FAILED[r])); return;
     }
     turn.current++; // an older read still on its way must not replace this
     if (alive.current) { setLink(r); close(); }
+    changed();
     tools.say(task ? tr('runs.linkedTo', { task: nameOf(task) }) : tr('runs.linkUnlinked'), () => void writeSessionLink(client, x.id, before, r.rev).then(u => {
       changed(); if (typeof u === 'string') tools.say(tr(FAILED[u]));
     }));

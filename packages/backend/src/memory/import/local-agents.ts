@@ -374,7 +374,7 @@ async function enumerate(source: LocalSource, home?: string, gaps?: Gaps): Promi
     const roots = new Set<string>();
     for (const root of sourceRoots(source, home)) {
       // The sandbox folder may be a link to the usual one: each real folder is read once.
-      const real = await discoveryFs.realpath(root).catch(() => null); if (!real || roots.has(real)) continue; roots.add(real);
+      const real = await discoveryFs.realpath(root).catch((e) => { if (!notThere(e)) unread(); return null; }); if (!real || roots.has(real)) continue; roots.add(real);
       let dirs: Dirent[]; try { dirs = await discoveryFs.readdir(root, { withFileTypes: true }); } catch { unread(); dirs = []; }
       for (const d of dirs) {
         if (!d.isDirectory()) continue;
@@ -385,11 +385,13 @@ async function enumerate(source: LocalSource, home?: string, gaps?: Gaps): Promi
           const file = path.join(dir, 'chats', f.name);
           if (!f.isFile() || !readable(source, file, home)) continue;
           const st = await statOf(file); if (!st) { skipped(file); continue; }
-          try { const c = await readGeminiChat(file, home); if (c?.key) seen.add(c.key); } catch { /* skipped */ }
+          try { const c = await readGeminiChat(file, home); if (c?.key) seen.add(c.key); } catch { unread(); /* skipped */ }
           out.push({ source, file, ...st });
         }
         const log = path.join(dir, 'logs.json');
         const st = await statOf(log);
+        // No log is normal; one that is empty or closed to us may hold the conversation that is looked for.
+        if (!st || !readable(source, log, home)) await discoveryFs.lstat(log).then(unread, (e) => { if (!notThere(e)) unread(); });
         if (st && readable(source, log, home)) {
           try { for (const c of geminiLog(await readJson(log, home))) if (!seen.has(c.key)) out.push({ source, file: log, key: c.key, mtime: st.mtime, size: c.turns.reduce((n, t) => n + t.text.length, 0) }); } catch { unread(); /* skipped */ }
         }
@@ -468,12 +470,15 @@ const TITLE_READ = 4096;
 /**
  * The name shown for a conversation. Secrets go out before the cut: a key cut in half is no longer recognised. The rules
  * get slow on very long runs, so they see only the start; a word that reaches past that start is left out whole, since
- * its end (the @ of an address with a password, say) is what would give it away.
+ * its end (the @ of an address with a password, say) is what would give it away. When too little is left after the name to
+ * see where a secret in it ends, there is no name ('' shows as an untitled session).
  */
+const TITLE_ROOM = 600; // a quoted secret is at most 500 characters
 const shownTitle = (text: string, max: number): string => {
-  let head = text.replace(/\s+/g, ' ').trim();
-  if (head.length > TITLE_READ) { head = head.slice(0, TITLE_READ + 1); head = head.slice(0, head.lastIndexOf(' ') + 1); }
-  return redactImportText(head).text.slice(0, max).trim();
+  let head = text.replace(/\s+/g, ' ').trim(); const long = head.length > TITLE_READ;
+  if (long) { head = head.slice(0, TITLE_READ + 1); head = head.slice(0, head.lastIndexOf(' ') + 1); }
+  const clean = redactImportText(head).text;
+  return long && clean.length < max + TITLE_ROOM ? '' : clean.slice(0, max).trim();
 };
 type LogState = { source: 'claude-code' | 'codex'; own: string | null; inCopy: boolean; lastMs?: number; parentId: string | null; title: string | null;
   others: (sid: string) => boolean; seenUser: Set<string>; stats: ReadStats };
