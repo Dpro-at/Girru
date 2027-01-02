@@ -55,7 +55,7 @@ test('the live preview of a long reply shows no end of a secret whose start lies
 });
 
 test('a quoted secret still being written never shows in the live preview, at any point of the reply', () => {
-  for (const [name, text] of [['plain', 'Use password: "loose words here" and go on now '], ['json', '{ "api_key": "loose words here", "next": "x y" } '], ['single', "token = 'loose words here' then more "], ['next line', 'password:\n  "loose words here" then more ']]) {
+  for (const [name, text] of [...['password = ', 'Password : ', 'PASSWORT=', 'my pin = "1" passcode : ', 'api_key => ', 'secret token: ', 'auth_key = '].map((name) => [name, `${name}"loose words here" then more `]), ['plain', 'Use password: "loose words here" and go on now '], ['json', '{ "api_key": "loose words here", "next": "x y" } '], ['single', "token = 'loose words here' then more "], ['next line', 'password:\n  "loose words here" then more ']]) {
     for (let end = 1; end <= text.length; end++) { const shown = previewText(text.slice(0, end)); assert.ok(!/loose|words|here/.test(shown), `${name} ${end}: ${shown}`); }
     assert.ok(/go on now|next|then more/.test(previewText(text)), name);
   }
@@ -65,6 +65,8 @@ test('a quoted secret still being written never shows in the live preview, at an
 });
 
 test('the title of a plan step is cut after the scan, not before', () => {
+  const cut = JSON.stringify({ steps: [{ title: 'Deploy password = "loose words', status: 'active' }] });
+  assert.ok(!/loose|words/.test(liveWork([{ kind: 'tools', calls: [{ name: 'plan_steps', input: cut }] }]).plan[0].title));
   const input = JSON.stringify({ steps: [{ title: `Deploy password: "${'loose words '.repeat(100)}" then go`, status: 'active' }] });
   const [step] = liveWork([{ kind: 'tools', calls: [{ name: 'plan_steps', input }] }]).plan;
   assert.ok(!step.title.includes('loose') && step.title.endsWith('then go') && step.title.length <= 120, step.title);

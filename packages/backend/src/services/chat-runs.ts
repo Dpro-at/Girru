@@ -32,6 +32,11 @@ export const PREVIEW_MS = 250;
 /** Characters of the newest text a preview shows (the full reply comes with the checked events at the end). */
 export const PREVIEW_CHARS = 16_000;
 /**
+ * Text for the live preview, scanned whole; the caller cuts it. A quoted value not closed yet goes first: a rule that
+ * takes only its first word, quote included, would leave the rest without a sign that it is one.
+ */
+const liveText = (text: string): string => redactImportText(hideOpenSecret(text)).text;
+/**
  * The live preview of text written so far: secrets redacted, and the last
  * unfinished word held back so a half-written key never shows. Scanned whole:
  * a value whose name was cut off is not recognised. A quoted value still being
@@ -41,7 +46,7 @@ export const PREVIEW_CHARS = 16_000;
 export function previewText(text: string): string {
   const cut = text.search(/\S+$/);
   const stable = cut < 0 ? text : text.slice(0, cut);
-  return hideOpenSecret(redactImportText(stable).text).slice(-PREVIEW_CHARS);
+  return liveText(stable).slice(-PREVIEW_CHARS);
 }
 
 /** CHAT-LIVE-01: steps one live preview lists (the newest ones). */
@@ -54,7 +59,7 @@ const shownInputs = new WeakMap<object, { raw: string; shown: string }>();
 function shownInput(call: { input?: unknown }): string {
   const raw = String(call.input ?? ''), known = shownInputs.get(call);
   if (known?.raw === raw) return known.shown;
-  const shown = hideOpenSecret(redactImportText(raw).text).slice(0, 300);
+  const shown = liveText(raw).slice(0, 300);
   shownInputs.set(call, { raw, shown });
   return shown;
 }
@@ -79,7 +84,7 @@ export function liveWork(parts: readonly TurnPart[]): { steps?: LiveStep[]; plan
     const list = (raw as { steps?: unknown })?.steps;
     if (!Array.isArray(list) || !list.length) continue;
     plan = list.slice(0, 20).filter((x) => x && typeof x === 'object' && typeof (x as { title?: unknown }).title === 'string').map((x: any) => ({
-      title: redactImportText(String(x.title).replace(/\s+/g, ' ').trim()).text.slice(0, 120),
+      title: liveText(String(x.title).replace(/\s+/g, ' ').trim()).slice(0, 120),
       status: ['pending', 'active', 'done', 'skipped'].includes(x.status) ? x.status : 'pending',
       ...(Number.isInteger(x.parent) && x.parent > 0 ? { parent: x.parent } : {}),
     }));
