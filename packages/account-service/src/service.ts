@@ -74,7 +74,7 @@ export class AccountService {
   }
   throw Error('account_operation_refused');}
 
- /** The owner picks the main computer. The first pick needs a confirmed computer; a later change also needs a fresh Google sign-in and a second proof (two-step code or Girru password). */
+ /** The owner picks the main computer. The first pick needs a confirmed computer; a later change also needs a fresh Google sign-in and a second proof (the two-step code when that is on, otherwise the Girru password). */
  private chooseMain(fresh:ReturnType<typeof requireApproved>,payload:any){
   requireApproved(fresh);exact(payload,['deviceId','confirmed','code','proof'],['deviceId','confirmed']);
   if(payload.confirmed!==true||!validId(payload.deviceId))throw Error('account_input_invalid');
@@ -84,7 +84,8 @@ export class AccountService {
   if(old.deviceId===payload.deviceId)return old;
   if(old.state!=='ask'){
    requireApproved(fresh,true,now);
-   if(account.totp_secret&&payload.code!==undefined){const counter=this.checkTotp(account,account.totp_secret,payload.code);this.store.run('UPDATE accounts SET totp_last_counter=?,totp_failures=0,totp_window_start=0 WHERE id=?',counter,account.id);}
+   /* With two-step sign-in on only its code counts: the password alone must not be enough. */
+   if(account.totp_secret){if(payload.code===undefined)throw Error('account_main_second_required');const counter=this.checkTotp(account,account.totp_secret,payload.code);this.store.run('UPDATE accounts SET totp_last_counter=?,totp_failures=0,totp_window_start=0 WHERE id=?',counter,account.id);}
    else if(account.vault&&payload.proof!==undefined)this.vaultCheck(account,JSON.parse(account.vault).verifier,payload.proof);
    else throw Error('account_main_second_required');
   }

@@ -53,3 +53,13 @@ test('a friend learns only which key to send to; a removed main computer is aske
   assert.throws(()=>request(mac,'main.choose',{deviceId:mac.id,confirmed:true}),/second_required/);
   assert.equal(request(mac,'main.choose',{deviceId:mac.id,confirmed:true,proof}).deviceId,mac.id);
 });
+test('with two-step sign-in on, the Girru password alone never changes the main computer',async()=>{
+  const T=await import('../../backend/src/auth/verification/totp.ts'),codeNow=s=>T.hotp(T.decodeSecret(s),BigInt(Math.floor(now/30000)));
+  const next=peer();await login(next,'1',{addByGoogle:true});store.transaction(()=>store.run("UPDATE devices SET approved_via='kept' WHERE id=?",next.id));
+  const {secret:own}=request(mac,'twofactor.setup');request(mac,'twofactor.enable',{code:codeNow(own)});now+=30000;
+  assert.equal(request(mac,'people.main').second,'code');
+  const before=request(mac,'people.main').deviceId,other=before===mac.id?next:mac;
+  assert.throws(()=>request(mac,'main.choose',{deviceId:other.id,confirmed:true,proof}),/second_required/);
+  assert.equal(request(mac,'people.main').deviceId,before);
+  assert.equal(request(mac,'main.choose',{deviceId:other.id,confirmed:true,code:codeNow(own)}).deviceId,other.id);
+});
