@@ -523,6 +523,11 @@ func bringForward(_ app: NSRunningApplication) {
   NSWorkspace.shared.openApplication(at: url, configuration: c)
 }
 
+/// A button of the bar with the same room on both sides of its icon and words.
+final class PillButton: NSButton {
+  override var intrinsicContentSize: NSSize { let s = super.intrinsicContentSize; return NSSize(width: ceil(s.width) + 24, height: 30) }
+}
+
 /// The small bar above every window. It never takes the keyboard.
 final class GuardBar: NSObject {
   enum State { case working, asking, paused(String, String), stopped, done(String) }
@@ -543,9 +548,9 @@ final class GuardBar: NSObject {
     panel.hasShadow = true; panel.becomesKeyOnlyIfNeeded = true
     let back = NSView(); back.wantsLayer = true
     back.layer?.backgroundColor = NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.14, alpha: 0.98).cgColor
-    back.layer?.cornerRadius = 11
-    stack.orientation = .horizontal; stack.spacing = 9; stack.alignment = .centerY
-    stack.edgeInsets = NSEdgeInsets(top: 7, left: 13, bottom: 7, right: 8)
+    back.layer?.cornerRadius = 14
+    stack.orientation = .horizontal; stack.spacing = 10; stack.alignment = .centerY
+    stack.edgeInsets = NSEdgeInsets(top: 9, left: 16, bottom: 9, right: 10)
     stack.translatesAutoresizingMaskIntoConstraints = false
     back.addSubview(stack)
     NSLayoutConstraint.activate([stack.leadingAnchor.constraint(equalTo: back.leadingAnchor), stack.trailingAnchor.constraint(equalTo: back.trailingAnchor),
@@ -575,12 +580,14 @@ final class GuardBar: NSObject {
     let v = NSImageView(image: NSImage(systemSymbolName: name, accessibilityDescription: nil) ?? NSImage()); v.contentTintColor = .white; return v
   }
   private func button(_ title: String, _ symbol: String, _ action: Selector) -> NSButton {
-    let b = NSButton(title: " " + title, target: self, action: action)
-    b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil); b.imagePosition = .imageLeading
-    b.isBordered = false; b.contentTintColor = .white; b.wantsLayer = true; b.layer?.cornerRadius = 7
+    let b = PillButton(title: " " + title, target: self, action: action)
+    b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil); b.imagePosition = .imageLeading; b.imageHugsTitle = true
+    b.symbolConfiguration = .init(pointSize: 11, weight: .semibold)
+    b.isBordered = false; b.contentTintColor = .white; b.wantsLayer = true; b.layer?.cornerRadius = 8
     b.layer?.backgroundColor = NSColor(white: 0.23, alpha: 1).cgColor
-    b.attributedTitle = NSAttributedString(string: " " + title + "  ", attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 13)])
-    b.heightAnchor.constraint(equalToConstant: 27).isActive = true; b.setAccessibilityLabel(title)
+    b.attributedTitle = NSAttributedString(string: " " + title, attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 13, weight: .medium)])
+    b.setContentHuggingPriority(.required, for: .horizontal); b.setContentCompressionResistancePriority(.required, for: .horizontal)
+    b.setAccessibilityLabel(title)
     return b
   }
 
@@ -612,10 +619,14 @@ final class GuardBar: NSObject {
     case .done(let line): parts = [icon("checkmark"), text(word("done", "{agent} is finished"), strong: true), text(line, strong: false), open]; ends = true
     }
     parts.forEach { stack.addArrangedSubview($0) }
+    // The words and the buttons are two groups.
+    if let first = parts.firstIndex(where: { $0 is PillButton }), first > 0 { stack.setCustomSpacing(18, after: parts[first - 1]) }
+    for b in parts.dropLast() where b is PillButton { stack.setCustomSpacing(8, after: b) }
     let rtl = words["direction"] == "rtl"
     stack.userInterfaceLayoutDirection = rtl ? .rightToLeft : .leftToRight
     panel.contentView?.layoutSubtreeIfNeeded()
-    let size = stack.fittingSize
+    // A centred row does not count its room above and below, so the height is set here.
+    let size = NSSize(width: ceil(stack.fittingSize.width), height: 50)
     let mouse = NSEvent.mouseLocation
     if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
       panel.setFrame(NSRect(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 10, width: size.width, height: size.height), display: true)
