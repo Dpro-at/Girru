@@ -173,9 +173,14 @@ export function subscriptionAnswer(kind:SubscriptionKind,stdout:string,streamed=
 export const SUBSCRIPTION_TIMEOUT_MS=240000,SUBSCRIPTION_EDIT_TIMEOUT_MS=900000;
 /** A refusal the app itself named (plan limit, organisation), whatever its exit code. */
 const namedRefusal=(error:unknown):error is Error=>error instanceof Error&&(error.message==='subscription_org_blocked'||error.message==='cli_usage_limit');
+/** The folder a coding app works in: a real project folder, never the home folder or a whole disk. */
+export async function subscriptionFolder(folder:string):Promise<string>{
+ const cwd=await fs.realpath(safeChildCwd(folder));if(!(await fs.stat(cwd)).isDirectory()||cwd===os.homedir()||cwd===await fs.realpath(os.homedir()).catch(()=>os.homedir())||cwd===path.parse(cwd).root)throw Error('project_required');
+ return cwd;
+}
 export async function runSubscription(model:string,folder:string,prompt:string,signal:AbortSignal,options:{appToolsOnly?:boolean;readOnly?:boolean;editsOnly?:boolean;addDirs?:readonly string[];images?:readonly string[];thinking?:unknown;agentId?:string|null;/** Codex names its run; its pictures lie in a folder of this name. */thread?:(id:string)=>void;/** The tokens the app counted for this call; not called when it did not say. */usage?:(u:SubscriptionUsage)=>void}={}):Promise<string>{
  if(!subscriptionEnabled()||!subscriptionModel(model))throw Error('cli_disabled');
- const cwd=await fs.realpath(safeChildCwd(folder));if(!(await fs.stat(cwd)).isDirectory()||cwd===os.homedir()||cwd===await fs.realpath(os.homedir()).catch(()=>os.homedir())||cwd===path.parse(cwd).root)throw Error('project_required');
+ const cwd=await subscriptionFolder(folder);
  const kind=codingAppOf(model)!.app.kind,bin=await subscriptionBinary(kind);
  let nativeId:string|undefined;const opaque=model.split('/')[0].split(':')[2];
  if(opaque){const ref=await findSession(opaque);if(!ref||ref.source!==(kind==='claude'?'claude-code':'codex'))throw Error('session_missing');const session=await readSession(ref);if(!session.cwd||await fs.realpath(session.cwd)!==cwd)throw Error('session_folder_mismatch');nativeId=nativeSessionId(ref.source,ref.file)??undefined;if(!nativeId)throw Error('session_missing');}if(!bin)throw Error('cli_missing');if(signal.aborted)throw Error('cancelled');

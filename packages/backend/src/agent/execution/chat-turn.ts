@@ -36,7 +36,8 @@ import { all, one, sql } from '../../repositories/sql-steps.js';
 import { streamChatClaude } from './cloud-turn.js';
 import { DEFAULT_CLAUDE_MODEL, currentClaudeModel } from '../../llm/claude-models.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
-import { usageCounter } from '../../services/subscription-report.js';
+import { usageCounter, type SubscriptionUsage } from '../../services/subscription-report.js';
+import { codexSessionOn, openCodexReply, type CodexReply } from '../../services/codex-reply.js';
 import { codingStopText } from '../../services/chat-reply-text.js';
 import { channelTurnFromHeaders, type ChannelToolPolicy } from '../../tools/channel-policy.js';
 
@@ -445,16 +446,22 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         // NATIVE-BASE-01: an estimate until the coding app reports its own numbers, call by call (also when a later call fails).
         const counted=usageCounter(estimateTokens(replyPrompt));
         const keepUsage=()=>{const run=currentChatRun();if(run)run.usage={model:subscriptionSource!,...counted.total()};};keepUsage();
+        // NATIVE-SESSIONS step 5 (server switch, off by default): one connection for all steps of a reply that only uses Girru's tools.
+        let session:CodexReply|null|undefined;
         const answer=await subscriptionToolLoop({prompt:replyPrompt,signal:abort.signal,
           tools:onDemand?onDemand.definitions():allTools,
           ...(onDemand?{isOffered:(name:string)=>onDemand.has(name)}:{}),
           // Steer now: the owner's messages sent while the coding app works reach it at its next step.
           takeSteers:()=>currentChatRun()?.takeSteers?.()??[],peekSteers:()=>currentChatRun()?.hasSteers?.()??false,
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
-          reply:async prompt=>{await beforeAdmittedModel();counted.started();keepUsage();return runSubscription(subscriptionSource,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null,usage:u=>{counted.add(u);keepUsage();}});},
+          reply:async prompt=>{await beforeAdmittedModel();counted.started();keepUsage();
+            const usage=(u:SubscriptionUsage)=>{counted.add(u);keepUsage();};
+            if(session===undefined)session=ownEdits||!codexSessionOn(subscriptionSource)?null:await openCodexReply(subscriptionSource!,input.fileReadRoot!,abort.signal,{images:seen,thinking:currentChatRun()?.thinking});
+            if(session)return session.step(prompt,usage);
+            return runSubscription(subscriptionSource!,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null,usage});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},
           onTool:(name,result)=>{if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_result',step:toolStep,results:[{id:`subscription-${toolStep}`,name,output:(result.content.filter(b=>b.type==='text').map(b=>b.text??'').join('\n')||(result.error?`Error: ${String(result.error)}`:'')).slice(0,2000),isError:!!result.error}]})}\n\n`);},
-        });
+        }).finally(()=>session?.end());
         for(const content of chunkText(answer,ANSWER_FRAME_BYTES))if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content,done:false})}\n\n`);
         if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({content:'',done:true})}\n\n`);
       }catch(error){
