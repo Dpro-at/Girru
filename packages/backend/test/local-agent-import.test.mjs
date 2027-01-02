@@ -254,6 +254,39 @@ test('conversation preview is owner-only, bounded and redacted without changing 
   assert.equal(readFileSync(source, 'utf8'), before);
 });
 
+test('a text about a session is only suggested: owner only, for the linked project, waiting for review, keys hidden', async () => {
+  const rows = await listLocalSessions(dir), mine = rows.find((s) => s.source === 'claude-code'), other = rows.find((s) => s.source === 'codex');
+  const path = (id) => `/api/memory/import/local/sessions/${id}/suggest`, pending = () => db.prepare("SELECT * FROM memory_file_proposals WHERE user_id = 'li-owner' AND status = 'pending'").all();
+  const before = pending().length, stored = db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, source = readFileSync(join(claudeDir, 's1.jsonl'), 'utf8');
+  const project = db.prepare("SELECT id FROM chat_projects WHERE user_id = 'li-owner' AND name = 'App'").get().id, send = (id, text, projectId = project) => call('POST', path(id), { text, projectId });
+  // Same name, another folder: the kind of project a guess by name would take.
+  const alike = (await createProject('li-owner', { name: 'App copy', folder: join(dir, 'work') })).id;
+  assert.equal((await call('POST', path(mine.id), { text: 'x', projectId: project }, 'li-user')).statusCode, 403);
+  for (const body of [{}, { text: 'x' }, { text: '  ', projectId: project }, { text: 'x'.repeat(2001), projectId: project }, { text: 'x', projectId: project, drawer: 'owner' }]) assert.equal((await call('POST', path(mine.id), body)).statusCode, 400);
+  assert.equal((await send('f'.repeat(32), 'x')).statusCode, 404);
+  for (const [id, to] of [[other.id, project], [mine.id, alike], [mine.id, 'gone']]) { const r = await send(id, 'x', to); assert.deepEqual([r.statusCode, r.json().code], [409, 'no_project']); }
+  const secret = await send(mine.id, `The key is ${SECRET}`); assert.deepEqual([secret.statusCode, secret.json()], [422, { code: 'has_secret' }]);
+  assert.equal(pending().length, before, 'nothing was suggested by a refused call');
+  const ok = await send(mine.id, 'The menu icons use a line weight of 1.75.');
+  assert.equal(ok.statusCode, 200, ok.body); assert.deepEqual(ok.json(), { result: 'proposed', projectId: project });
+  const added = pending(); assert.equal(added.length, before + 1);
+  const p = added.find((x) => x.changes.includes('line weight')); assert.equal(p.drawer_kind, 'project'); assert.ok(!p.changes.includes(SECRET)); assert.ok(!p.changes.includes('Understood, Arabic'), 'never the conversation');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, stored, 'nothing is shared memory before the owner approves');
+  assert.equal(readFileSync(join(claudeDir, 's1.jsonl'), 'utf8'), source);
+  // Once it is shared memory, the same text is called known; nothing else is.
+const files = await loadFile(join(backendDir, 'src/memory/memory-files.ts'));
+  await files.approveProposal('li-owner', p.id, 'li-owner', (await files.getProposal('li-owner', p.id)).reviewHash);
+  assert.equal((await send(mine.id, 'The menu icons use a line weight of 1.75.')).json().result, 'already_known');
+  // A text that contradicts it waits for the owner too; the approved one stays as it is until then.
+  const known = () => db.prepare("SELECT id, content, status FROM memories WHERE content LIKE '%line weight%'").all(), held = known(); assert.equal(held.length, 1);
+  assert.equal((await send(mine.id, 'The menu icons no longer use a line weight of 1.75, they use 2.')).json().result, 'proposed');
+  assert.deepEqual(known(), held);
+  // Two projects on one folder: neither memory is guessed.
+  const twin = (await createProject('li-owner', { name: 'App twin', folder: app })).id;
+  for (const to of [project, twin]) assert.equal((await send(mine.id, 'Another fact about the icons.', to)).json().code, 'no_project');
+  db.prepare('DELETE FROM chat_projects WHERE id = ?').run(twin);
+});
+
 test('model disconnection retains the unfinished cursor for explicit resume', async () => {
   const source=join(claudeDir,'retry.jsonl');
   writeFileSync(source,line({type:'user',message:{role:'user',content:'For the Mercury project use SQLite backups every Sunday.'}}));

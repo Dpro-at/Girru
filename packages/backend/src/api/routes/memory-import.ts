@@ -42,6 +42,7 @@ import { isLoopbackPeer } from './terminal.js';
 import { redactImportText } from '../../memory/import/redact.js';
 import { SESSION_CURSOR, sessionPage } from '../../memory/import/session-page.js';
 import { projectKeyOf } from '../../memory/project-keys.js';
+import { realish } from '../../config/data-root.js';
 import { getTranslator } from '../../i18n/index.js';
 
 /** base64 of the total limit plus JSON overhead. */
@@ -66,6 +67,9 @@ function fail(reply: FastifyReply, err: unknown) {
   // Never echo an unexpected error (it could quote input text).
   return reply.code(500).send({ error: 'Import failed' });
 }
+
+/** The longest text about a session that can be suggested to shared memory. */
+export const SUGGESTION_CHARS = 2000;
 
 export async function memoryImportRoutes(fastify: FastifyInstance) {
   const config = { access: 'owner' as const };
@@ -236,6 +240,25 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
   };
   fastify.get<{ Params: { id: string } }>('/api/memory/import/local/sessions/:id/latest', { config }, page);
   fastify.get<{ Params: { id: string; before: string } }>('/api/memory/import/local/sessions/:id/before/:before', { config }, page);
+  // SESSION-MEMORY-01: the owner's own short text about a session goes to the review of the project's shared memory.
+  // Only this text, never the conversation; it is stored only after the owner approves it, like every proposal.
+  fastify.post<{ Params: { id: string } }>('/api/memory/import/local/sessions/:id/suggest', { config }, async (request, reply) => {
+    const owner = localOwner(request, reply); if (!owner) return reply;
+    const b = body(request), text = typeof b.text === 'string' ? b.text.trim() : '';
+    if (!text || text.length > SUGGESTION_CHARS || typeof b.projectId !== 'string' || Object.keys(b).length !== 2) return reply.code(400).send({ code: 'invalid_input' });
+    // Refused before anything searches, stores or logs it: the owner takes the secret out.
+    if (redactImportText(text).text !== text) return reply.code(422).send({ code: 'has_secret' });
+    if (!(await findSession(request.params.id))) return reply.code(404).send({ code: 'not_found' });
+    // Exactly the project the owner saw, and only while its folder is the session's: never one that merely looks alike.
+    const session = (await listLocalSessions()).find((s) => s.id === request.params.id), mine = (await listProjects(owner.userId!)).filter((p) => p.folder && session?.cwd && realish(p.folder) === realish(session.cwd)), project = mine.find((p) => p.id === b.projectId);
+    // Two projects on one folder: which memory is meant cannot be told from the session, so neither is taken.
+    if (!project || mine.length !== 1) return reply.code(409).send({ code: 'no_project' });
+    const { learn } = await import('../../memory/learning.js');
+    const out = await learn({ userId: owner.userId!, actor: `owner:${owner.userId}`, review: true, candidates: [{ content: text, type: 'fact', importance: 5, drawer: { kind: 'project', key: projectKeyOf(project) }, origin: 'agent' }] });
+    const result = out.proposed.length ? 'proposed' : out.classified.some((c) => c.kind === 'duplicate') ? 'already_known' : 'not_proposed';
+    audit(request, owner, 'memory_import.suggest', request.params.id, { result });
+    return { result, projectId: project.id };
+  });
   fastify.get<{ Params: { id: string } }>('/api/memory/import/local/jobs/:id', { config }, async (request, reply) => {
     const owner = localOwner(request, reply);
     if (owner === null) return reply;

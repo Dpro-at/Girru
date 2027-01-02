@@ -129,7 +129,10 @@ test('views: list groups, inspector rows, compare and task questions', async () 
   assert.match(renderToStaticMarkup(React.createElement(ProjectFilesView, { c: empty, onMenu: () => {} })), /No project writes files yet. Turn it on in a project’s details./);
 });
 
-test('task page: number and who worked on it only when the backend sends a number', () => {
+/** Runs a check as if this computer were in another time zone. */
+const inZone = (zone, run) => { const was = process.env.TZ; process.env.TZ = zone; try { return run(); } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; } };
+
+test('task page: number and who worked on it only when the backend sends a number', () => inZone('UTC', () => {
   const task = { no: 'T-12', projectId: 'girru', projectName: 'Girru', file: '.girru/tasks.md', text: 'x', task: { title: 'Fix sign-in on Windows', state: 'doing', department: '', agent: '', priority: '', done: [], left: [], next: [] },
     workedOn: [{ app: 'Claude Code', agent: 'Sara', date: '2026-11-02', at: null, what: null }, { app: 'Codex', agent: 'Rafid', date: '2026-11-03', at: '14:05', what: null }], log: [] };
   const path = '/api/boards/b1/cards/c1/task';
@@ -143,6 +146,17 @@ test('task page: number and who worked on it only when the backend sends a numbe
     assert.match(html, /T-12[\s\S]*Worked on by <b>Codex \(Rafid\)<\/b> · today 14:05[\s\S]*Earlier: Claude Code \(Sara\) · yesterday/);
   } else assert.fail('the task route parses');
   assert.equal(workedWhen('2026-11-03', '2026-11-03T09:30', new Date(2026, 10, 3, 12)), 'today 09:30');
+}));
+
+test('task page: who worked on it shows the time on this computer, the task file has UTC', () => {
+  const at = (zone, utc, now) => inZone(zone, () => workedWhen(utc.slice(0, 10), utc, new Date(now)));
+  assert.equal(at('Europe/Berlin', '2027-01-15 14:05', '2027-01-15T14:06:00Z'), 'today 15:05');
+  assert.equal(at('America/New_York', '2027-01-15 01:30', '2027-01-15T01:45:00Z'), 'today 20:30'); // still 14 January there
+  assert.equal(at('Asia/Tokyo', '2027-01-14 22:00', '2027-01-15T01:00:00Z'), 'today 07:00'); // already 15 January there
+  assert.equal(at('America/New_York', '2027-01-15 01:30', '2027-01-15T15:00:00Z'), 'yesterday');
+  // A day without a time stays as it is written.
+  assert.equal(inZone('America/New_York', () => workedWhen('2027-01-14', null, new Date('2027-01-15T01:30:00Z'))), 'today');
+  assert.equal(inZone('Asia/Tokyo', () => workedWhen('soon', '2027-01-14 22:00')), 'soon');
 });
 
 test('MEM-TRUST-01 B5: files off is never "Writing…" or "Up to date"; it has its own group and an Off chip', () => {

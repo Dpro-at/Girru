@@ -6,7 +6,8 @@ const { renderToStaticMarkup } = require('../node_modules/react-dom/server');
 const { SessionClient } = require('../src/session.ts');
 const { BoardController } = require('../src/board.ts');
 const { cardsByDue, monthGrid, sortCards, workloadMatrix } = require('../src/board-views.ts');
-const { CalendarView, TableView, WorkloadView, ViewSwitch } = require('../src/BoardViews.tsx');
+const { CalendarView, TableView, WorkloadView, ViewSwitch, today: boardToday } = require('../src/BoardViews.tsx');
+const { TaskBoard } = require('../src/TaskBoard.tsx');
 const { createLoginMock } = require('../src/session-mock.ts');
 
 const card = (id, over = {}) => ({ id, columnId: 'c1', title: id, description: '', priority: 'normal', position: 1000, dueDate: null, archived: false, version: 1,
@@ -46,7 +47,7 @@ test('views render from the open board: table with sortable headers, calendar wi
   const b = await fixture(t);
   const todo = b.getSnapshot().columns.find(c => c.name === 'To do').id;
   const agent = b.getSnapshot().agents[0].id;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = boardToday();
   await b.addCard(todo, 'Write the post');
   await b.addCard(todo, 'Undated idea');
   const first = b.getSnapshot().cards.find(c => c.title === 'Write the post');
@@ -67,6 +68,29 @@ test('views render from the open board: table with sortable headers, calendar wi
   assert.match(sw, /aria-selected="true"[^>]*>Calendar/);
 });
 
+test('today is the day on this computer, not the UTC day, in every view', async t => {
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-14T22:00:00Z') });
+  const b = await fixture(t);
+  const todo = b.getSnapshot().columns.find(c => c.name === 'To do').id;
+  const agent = b.getSnapshot().agents[0].id;
+  for (const dueDate of ['2027-01-13', '2027-01-14']) {
+    await b.addCard(todo, dueDate);
+    await b.openCard(b.getSnapshot().cards.find(c => c.title === dueDate).id); b.editDraft({ dueDate }); b.toggleAgent(agent); await b.saveCard(); b.closeCard();
+  }
+  const look = () => {
+    const red = page => [...page.matchAll(/class="board-due overdue">[^<]*?(\d{4}-\d\d-\d\d)</g)].map(m => m[1]).sort();
+    return { cards: red(html(TaskBoard, { controller: b })), table: red(html(TableView, { controller: b, busy: false })),
+      calendar: html(CalendarView, { controller: b }).match(/data-today="true" aria-label="([^"]+)"/)?.[1],
+      workload: Number(html(WorkloadView, { controller: b }).match(/class="wl-num" data-alert="true">(\d+)</)?.[1] ?? 0) };
+  };
+  process.env.TZ = 'Asia/Tokyo'; // 15 January, 07:00
+  assert.deepEqual(look(), { cards: ['2027-01-13', '2027-01-14'], table: ['2027-01-13', '2027-01-14'], calendar: '2027-01-15', workload: 2 });
+  process.env.TZ = 'America/New_York'; t.mock.timers.setTime(Date.parse('2027-01-15T01:30:00Z')); // 14 January, 20:30
+  assert.deepEqual(look(), { cards: ['2027-01-13'], table: ['2027-01-13'], calendar: '2027-01-14', workload: 1 });
+});
+
 test('workload matrix: cards per agent and column, open / overdue / due in 7 days, a row for unassigned cards', () => {
   const agents = [{ id: 'a1', name: 'Nora' }, { id: 'a2', name: 'Wren' }];
   const cards = [
@@ -81,4 +105,10 @@ test('workload matrix: cards per agent and column, open / overdue / due in 7 day
   assert.equal(m.rows[1].open, 0);
   assert.deepEqual([m.unassigned.open, m.unassigned.dueSoon], [1, 0]);
   assert.equal(m.lastColumn, 'c3');
+});
+
+test('calendar: a long task name stays inside its day', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/styles.css'), 'utf8');
+  assert.match(css, /\.board-cal-day, \.board-cal-day ul \{ grid-template-columns:minmax\(0,1fr\); \}/);
+  assert.match(css, /\.board-cal-card \{[^}]*overflow:hidden; text-overflow:ellipsis; white-space:nowrap;/);
 });

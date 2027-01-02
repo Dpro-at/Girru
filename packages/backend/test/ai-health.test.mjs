@@ -30,6 +30,7 @@ test('a failure says not signed in when no login is saved, otherwise no answer; 
   assert.equal((await checkAiTool('claude', { tools: tools([tool()]), run: fail('cli_failed') })).state, 'no_answer', 'a saved login that does not answer is not "connected"');
   assert.equal((await checkAiTool('claude', { tools: tools([tool()]), run: fail('subscription_org_blocked') })).state, 'plan_blocked');
   assert.equal((await checkAiTool('claude', { tools: tools([tool()]), run: async () => 'I cannot help with that.' })).state, 'no_answer');
+  assert.equal((await checkAiTool('claude', { tools: tools([tool()]), run: async () => 'I may not simply say yes to that.' })).state, 'no_answer', 'a refusal that contains the word is not an answer');
 });
 
 test('a slow app is stopped at the time limit', async () => {

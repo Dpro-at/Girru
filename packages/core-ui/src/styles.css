@@ -246,6 +246,8 @@ form > label { display:block; margin-block-end:8px; }
 .chat-composer.stacked textarea { grid-area:input; } .chat-composer.stacked .composer-agent { grid-area:agent; } .chat-composer.stacked .round-button { grid-area:send; }
 .chat-composer textarea { border:0; outline:0; background:transparent; resize:none; inline-size:100%; min-block-size:26px; max-block-size:150px; font-size:13px; line-height:1.45; padding:4px 2px; color:var(--text); }
 .chat-composer textarea::placeholder { color:var(--text-3); }
+/* An empty field has no text to take its direction from, so its hint follows the window. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown { direction:rtl; }
 .chat-composer textarea:focus-visible { outline:0; box-shadow:none; }
 .composer-agent { display:flex !important; margin:0 !important; align-self:center; }
 .composer-agent input { inline-size:7.5rem; block-size:24px; border:0; border-radius:2px; background:transparent; padding:0 6px; font-size:11.5px; color:var(--text-3); }
@@ -651,6 +653,8 @@ button.google-button:disabled .google-mark { opacity:.5; }
 .board-cal-day[data-today] .board-cal-num { background:var(--accent); color:var(--on-accent,#fff); border-radius:50%; }
 .board-cal-num { justify-self:start; inline-size:20px; block-size:20px; display:grid; place-items:center; font-size:11px; }
 .board-cal-day ul, .board-cal-undated ul, .app-shell .board-calendar ul { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
+/* A day keeps its own width, so a long task name ends in "…" instead of running over the next days. */
+.board-cal-day, .board-cal-day ul { grid-template-columns:minmax(0,1fr); }
 .board-cal-card { all:unset; box-sizing:border-box; display:block; inline-size:100%; padding:2px 5px; border-radius:4px; font-size:11px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   background:color-mix(in srgb,var(--sw,var(--accent)) 22%,transparent); border-inline-start:3px solid var(--sw,var(--accent)); color:var(--text); }
 .board-cal-card[data-priority="urgent"] { border-inline-start-color:#e5484d; }

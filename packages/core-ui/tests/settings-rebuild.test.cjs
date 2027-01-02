@@ -24,7 +24,7 @@ test('Account keeps the old role help and device line; it lists devices and two-
 });
 test('Models and replies keeps primary selection in one place and separates local providers',()=>{
  const {html}=page('owner','replies',{onOpenChat(){}});
- assert.match(html,/Primary reply engine/);assert.match(html,/Cloud coding apps/);assert.match(html,/Local models/);assert.match(html,/aria-label="Refresh reply engines"/);assert.match(html,/aria-label="Local model provider"/);assert.match(html,/Ollama/);assert.match(html,/LM Studio/);assert.match(html,/Google Gemini/);assert.doesNotMatch(html,/Use as primary|Per-agent overrides|>Open Chat</);assert.doesNotMatch(html,/setup-terminal/);
+ assert.match(html,/Primary reply engine/);assert.match(html,/Cloud coding apps/);assert.match(html,/Local models/);assert.match(html,/aria-label="Refresh reply engines"/);assert.match(html,/aria-label="Local model provider"/);assert.match(html,/Ollama/);assert.match(html,/LM Studio/);assert.match(html,/Antigravity/);assert.doesNotMatch(html,/Use as primary|Per-agent overrides|>Open Chat</);assert.doesNotMatch(html,/setup-terminal/);
 });
 test('Permissions shows the grid of all agents and one agent\'s tools and memory',()=>{
  const {html}=page('owner','permissions');assert.match(html,/aria-label="What agents may do"/);assert.match(html,/One agent's tools and memory|One agent&#x27;s tools and memory/);assert.match(html,/aria-label="Permission views"/);assert.doesNotMatch(html,/>Actions</);

@@ -158,6 +158,7 @@ const shapes = {
   'face-curious': <><circle cx="12" cy="12" r="9"/><path d="M10 15h4M9 9.5h.01M15 9.5h.01M15 6l2-2"/></>,
   mix: <path d="M4 7h4l8 10h4M4 17h4l2-2.5M14 9.5L16 7h4"/>,
   send: <path d="M4 12l16-8-6 16-3-7z"/>,
+  swap: <><path d="M4 8h15M15 4l4 4-4 4"/><path d="M20 16H5M9 12l-4 4 4 4"/></>,
   unlink: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7"/><path d="M4 4l16 16"/></>,
   box: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></>,
   dice: <><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01"/></>,

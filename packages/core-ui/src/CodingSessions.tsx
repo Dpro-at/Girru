@@ -1,5 +1,7 @@
-import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {LocalImportController} from './local-import';
+import {useState,useSyncExternalStore} from 'react';
+import {useNewestScroll} from './newest-scroll';
+import type {LocalImportController} from './local-import';
+import {useSessionReader} from './use-session-reader';
 import type {LocalSession} from './local-import-contract.js';
 import type {SessionClient} from './session';
 import type {ConversationsController} from './conversations';
@@ -14,22 +16,14 @@ export function codingSessionMatches(sessions:readonly LocalSession[],folder:str
 
 const appName=(source:string)=>source==='codex'?'Codex':source==='antigravity'?'Antigravity':tr('code.claudeCode');
 type Props={client:SessionClient;controller:ConversationsController;folder:string};
-/** The reader is made and closed by one effect, so React's dev double-mount (StrictMode) never leaves a closed one on screen. */
 export function CodingSessions(props:Props){
- const [reader,setReader]=useState<LocalImportController>(),{client}=props;
- useEffect(()=>{const c=new LocalImportController(client);setReader(c);return()=>c.dispose();},[client]);
+ const reader=useSessionReader(props.client);
  return reader?<SessionList {...props} reader={reader}/>:null;
 }
 function SessionList({controller,folder,reader:c}:Props&{reader:LocalImportController}){
  const s=useSyncExternalStore(c.subscribe,c.getSnapshot,c.getSnapshot);
  const [query,setQuery]=useState(''),[source,setSource]=useState(''),[page,setPage]=useState(0);
- const box=useRef<HTMLElement>(null),shown=useRef<{id?:string;height:number}>({height:0});
- // A conversation opens at its newest message; older ones added above leave the reader where they were.
- useLayoutEffect(()=>{
-  const el=box.current;if(!el)return;
-  if(s.preview){if(s.preview.id!==shown.current.id)el.scrollTop=el.scrollHeight;else el.scrollTop+=el.scrollHeight-shown.current.height;}
-  shown.current={id:s.preview?.id,height:el.scrollHeight};
- },[s.preview]);
+ const box=useNewestScroll<HTMLElement>(s.preview);
  const all=codingSessionMatches(s.sessions,folder),rows=codingSessionMatches(s.sessions,folder,query,source);
  const current=Math.min(page,Math.max(0,Math.ceil(rows.length/20)-1)),start=current*20;
  const resetPreview=()=>{setPage(0);c.closePreview();};
@@ -56,7 +50,7 @@ function SessionList({controller,folder,reader:c}:Props&{reader:LocalImportContr
    {s.preview.older!==null&&<button type="button" className="link-button" disabled={s.olderLoading} onClick={()=>void c.olderMessages()}>{s.olderLoading?tr('code.readingConversation'):tr('code.showOlderMessages')}</button>}
    {s.preview.messages.map((m,i)=><div key={i}><strong>{m.role==='user'?tr('code.you'):tr('code.assistant')}</strong><p dir="auto">{m.text}</p></div>)}
    {s.preview.messages.some(m=>m.cut)&&<p>{tr('code.previewShortenedNativeContinuationRetains')}</p>}
-   {s.preview.source==='antigravity'?<p>{tr('code.antigravityTextOnly')}</p>:<button type="button" onClick={()=>{const row=rows.find(r=>r.id===s.preview?.id);if(row&&(row.source==='codex'||row.source==='claude-code')){controller.resumeCodingSession(row.id,row.source);c.closePreview();}}}>{tr('code.continueThisCodingSession')}</button>}<button type="button" onClick={()=>c.closePreview()}>{tr('code.closePreview')}</button>
+   {s.preview.source==='antigravity'?<p>{tr('code.antigravityTextOnly')}</p>:<><p>{tr('runs.outsideCopyNote')}</p><button type="button" onClick={()=>{const row=rows.find(r=>r.id===s.preview?.id);if(row&&(row.source==='codex'||row.source==='claude-code')){controller.resumeCodingSession(row.id,row.source);c.closePreview();}}}>{tr('code.continueThisCodingSession')}</button></>}<button type="button" onClick={()=>c.closePreview()}>{tr('code.closePreview')}</button>
   </div>}
  </section>;
 }

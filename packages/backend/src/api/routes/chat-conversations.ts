@@ -1,4 +1,5 @@
 import { onlyMineSql, schedulesRunHere } from '../../services/online/schedules.js';
+import { USAGE_DAYS, usageSummary } from '../../services/usage-summary.js';
 import { codingAppOf, providerOfModel } from '../../llm/provider-registry.js';
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
 import fs from 'node:fs';
@@ -968,6 +969,12 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
     const rows = await q.all<{ model: string; tokens_in: number | null; tokens_out: number | null; tokens_cached: number | null; exact: number | null; replies: number }>(
       "SELECT model, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, SUM(tokens_cached) AS tokens_cached, SUM(tokens_exact) AS exact, COUNT(*) AS replies FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND model IS NOT NULL GROUP BY model ORDER BY model", c.id);
     return { usage: rows.map((r) => ({ model: r.model, tokensIn: Number(r.tokens_in ?? 0), tokensOut: Number(r.tokens_out ?? 0), tokensCached: r.tokens_cached === null ? null : Number(r.tokens_cached), exactReplies: Number(r.exact ?? 0), replies: Number(r.replies) })) };
+  });
+  // All chats of this person, for Settings > Models and replies > Usage.
+  fastify.get('/api/chat/usage/:days', async (request, reply) => {
+    const given = (request.params as { days: string }).days, days = Number(given);
+    if (!(USAGE_DAYS as readonly number[]).includes(days) || String(days) !== given) return bad(reply, 'days must be 1, 7, 30 or 90');
+    return usageSummary(caller(request), days);
   });
   // The agents this chat handed parts of the work to (newest first).
   fastify.get('/api/chat/conversations/:id/team', async (request: Req, reply) => {

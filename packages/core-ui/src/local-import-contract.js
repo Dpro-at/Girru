@@ -8,6 +8,8 @@ const str = (x, max) => (typeof x === 'string' ? x.slice(0, max) : null);
 const n = x => (Number.isSafeInteger(x) && x >= 0 ? x : 0);
 export const LOCAL_IMPORT_PATH = '/api/memory/import/local';
 export const MAX_IMPORT_SESSIONS = 400;
+/** The longest text about a session that can be suggested to shared memory. */
+export const SUGGESTION_CHARS = 2000;
 /** Every conversation on the computer is listed (MEM-IMPORT-03); this bounds the list. */
 export const MAX_LISTED_SESSIONS = 5000;
 export const LOCAL_SOURCES = ['claude-code', 'codex', 'antigravity', 'gemini-cli'];
@@ -23,6 +25,8 @@ export function localImportPath(path) {
   if (document) return { kind: 'document', id: document[1] };
   const preview = /^\/api\/memory\/import\/local\/sessions\/([^/?#]+)$/.exec(path);
   if (preview) return ID.test(preview[1]) ? { kind: 'preview', id: preview[1] } : null;
+  const suggest = /^\/api\/memory\/import\/local\/sessions\/([^/?#]+)\/suggest$/.exec(path);
+  if (suggest) return ID.test(suggest[1]) ? { kind: 'suggest', id: suggest[1] } : null;
   // SESSION-READ-01: the newest messages of a saved conversation, then older pages.
   const page = /^\/api\/memory\/import\/local\/sessions\/([^/?#]+)\/(?:latest|before\/[1-9]\d{0,8}-[0-9a-f]{16})$/.exec(path);
   if (page) return ID.test(page[1]) ? { kind: 'page', id: page[1] } : null;
@@ -37,6 +41,7 @@ export function allowedLocalImport(method, path, body) {
   if (p.kind === 'health') return method === 'GET' && body === undefined;
   if (p.kind === 'reread') return method === 'POST' && record(body) && Object.keys(body).length === 1 && body.confirm === true;
   if(p.kind==='automatic')return (method==='GET'&&body===undefined)||(method==='PUT'&&record(body)&&Object.keys(body).length===2&&typeof body.enabled==='boolean'&&[15,30,60].includes(body.intervalMinutes));
+  if (p.kind === 'suggest') return method === 'POST' && record(body) && Object.keys(body).length === 2 && typeof body.text === 'string' && body.text.trim().length > 0 && body.text.length <= SUGGESTION_CHARS && typeof body.projectId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(body.projectId);
   if (p.kind === 'documents' && method === 'POST' && record(body) && Object.keys(body).every(k=>k==='auto'||k==='cursor') && body.auto === true && (body.cursor===undefined||(typeof body.cursor==='string'&&ID.test(body.cursor)))) return true;
   if (p.kind === 'documents') return method === 'POST' && record(body) && Object.keys(body).length === 1 && Array.isArray(body.roots) && body.roots.length > 0 && body.roots.length <= 8 && body.roots.every(r => typeof r === 'string' && r.startsWith('/') && r.length <= 2048 && !r.includes('\0'));
   if (method === 'GET') return !['resume', 'pause'].includes(p.kind) && body === undefined;
@@ -49,7 +54,7 @@ function job(x) {
   if (!record(x) || typeof x.id !== 'string' || !UUID.test(x.id)) return null;
   return { id: x.id, total: n(x.total), done: n(x.done), proposed: n(x.proposed), errors: n(x.errors), status: ['running', 'done', 'error', 'paused'].includes(x.status) ? x.status : 'error', notice: str(x.notice, 300), ...(x.automatic === true ? { automatic: true } : {}) };
 }
-const CODES = { 400: ['invalid_input'], 403: ['not_loopback', 'forbidden'], 404: ['not_found'], 409: ['import_running', 'document_changed', 'conversation_changed'] };
+const CODES = { 400: ['invalid_input'], 403: ['not_loopback', 'forbidden'], 404: ['not_found'], 409: ['import_running', 'document_changed', 'conversation_changed', 'no_project'], 422: ['has_secret'] };
 const HEALTH_WORDS = 400;
 function chatHealth(h) {
   if (!record(h) || h.id !== 'coding_chats' || !['ok', 'needs_you'].includes(h.state) || typeof h.word !== 'string' || typeof h.note !== 'string' || !record(h.detail)) throw Error('protocol');
@@ -81,6 +86,7 @@ export function localImportResponse(path, status, body) {
     if(status!==200||body.id!==p.id||typeof body.name!=='string'||body.name.length>2048||typeof body.text!=='string'||body.text.length>20000)throw Error('protocol');
     return {id:p.id,name:body.name,text:body.text,truncated:body.truncated===true};
   }
+  if (p.kind === 'suggest') { if (!['proposed', 'already_known', 'not_proposed'].includes(body.result)) throw Error('protocol'); return { result: body.result, projectId: str(body.projectId, 128) ?? '' }; }
   if (p.kind === 'preview' || p.kind === 'page') {
     if (status !== 200 || body.id !== p.id || !LOCAL_SOURCES.includes(body.source) || !Array.isArray(body.messages) || body.messages.length > 20) throw Error('protocol');
     const messages = body.messages.map(m => { if (!record(m) || !['user', 'assistant'].includes(m.role) || typeof m.text !== 'string' || m.text.length > 2000) throw Error('protocol'); return { role: m.role, text: m.text, ...(p.kind === 'page' ? { cut: m.cut === true } : {}) }; });

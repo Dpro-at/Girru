@@ -378,6 +378,24 @@ test('stage 4: a chat on a schedule sends its message at the time, once; the lis
   db.prepare("UPDATE chat_messages SET tokens_cached = 90, tokens_exact = 1 WHERE run_id = ? AND role = 'assistant'").run(runId);
   const counted = (await call('b-owner', 'GET', `/api/chat/conversations/${c.id}/usage`)).json().usage[0];
   assert.deepEqual([counted.tokensCached, counted.exactReplies], [90, 1]);
+  // The same replies in Settings > Models and replies > Usage: this person's chats only, inside the period.
+  const all = (await call('b-owner', 'GET', '/api/chat/usage/7')).json();
+  assert.equal(all.days, 7); assert.ok(all.models.some((m) => m.model === counted.model && m.exactReplies >= 1 && m.tokensCached === 90));
+  const sum = (rows) => rows.reduce((n, r) => n + r.tokensIn + r.tokensOut, 0);
+  assert.equal(sum(all.models), sum(all.projects), 'both lists add up to the same total');
+  assert.ok(!JSON.stringify((await call('b-other', 'GET', '/api/chat/usage/7')).json()).includes('"tokensCached":90'), 'never the usage of someone else');
+  // A chat that points at someone else's project never shows that project's name.
+  const before = db.prepare('SELECT project_id FROM chat_sessions WHERE id = ?').get(c.id).project_id;
+  db.prepare("INSERT INTO chat_projects (id, user_id, name, slug) VALUES ('p-foreign', 'b-other', 'Foreign secret name', 'foreign')").run();
+  db.prepare("UPDATE chat_sessions SET project_id = 'p-foreign' WHERE id = ?").run(c.id);
+  const foreign = (await call('b-owner', 'GET', '/api/chat/usage/7')).json();
+  assert.ok(foreign.projects.some((p) => p.id === 'p-foreign' && p.name === null)); assert.ok(!JSON.stringify(foreign).includes('Foreign secret'));
+  db.prepare('UPDATE chat_sessions SET project_id = ? WHERE id = ?').run(before, c.id); db.prepare("DELETE FROM chat_projects WHERE id = 'p-foreign'").run();
+  db.prepare("UPDATE chat_messages SET created_at = datetime('now', '-8 days') WHERE run_id = ?").run(runId);
+  assert.ok(!(await call('b-owner', 'GET', '/api/chat/usage/7')).json().models.some((m) => m.tokensCached === 90), 'an older reply is outside the period');
+  assert.ok((await call('b-owner', 'GET', '/api/chat/usage/30')).json().models.some((m) => m.tokensCached === 90));
+  for (const bad of ['0', '8', '07', 'x']) assert.equal((await call('b-owner', 'GET', `/api/chat/usage/${bad}`)).statusCode, 400, bad);
+  assert.equal((await app.inject({ url: '/api/chat/usage/7' })).statusCode, 401);
   assert.equal((await call('b-owner', 'DELETE', `/api/chat/conversations/${c.id}/schedule`)).statusCode, 200);
 });
 

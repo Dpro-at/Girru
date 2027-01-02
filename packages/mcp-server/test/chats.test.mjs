@@ -93,3 +93,13 @@ test('CH12: replyApp names the app for each model id the way the side panel does
  assert.equal(replyApp('claude-opus-5-5'),'Claude');
  assert.equal(replyApp('qwen3:8b'),'On this computer');
 });
+
+test('chats: usage reads the tokens of all chats for one of four periods and marks estimates',async()=>{
+ const calls=[],backend={async request(method,path){calls.push(method+' '+path);return {days:7,models:[{model:'subscription:codex',tokensIn:10,tokensOut:2,tokensCached:90,replies:2,exactReplies:2},{model:'qwen3:8b',tokensIn:5,tokensOut:1,tokensCached:null,replies:1,exactReplies:0}],projects:[{id:null,name:null,tokensIn:15,tokensOut:3,tokensCached:90,replies:3,exactReplies:2,folder:'/private'}]};}};
+ const r=(await callTool('chats',{operation:'usage',days:7},{backend})).structuredContent;
+ assert.deepEqual(calls,['GET /api/chat/usage/7']);
+ assert.deepEqual(r.byModel.map(m=>[m.model,m.estimated]),[['subscription:codex',false],['qwen3:8b',true]]);
+ assert.equal(r.byProject[0].estimated,true);assert.ok(!JSON.stringify(r).includes('/private'));
+ for(const input of [{operation:'usage'},{operation:'usage',days:2},{operation:'usage',days:7,id:CID}])assert.equal((await callTool('chats',input,{backend})).isError,true);
+ assert.equal(calls.length,1);
+});
