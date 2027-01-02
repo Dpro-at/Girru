@@ -76,7 +76,7 @@ export function OutsideInspector({ id, ...rest }: { reader: LocalImportControlle
 function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: ContinueCopy }) {
   const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview), [refused, setRefused] = useState(false), [suggesting, setSuggesting] = useState(false);
   useEffect(() => { void reader.preview(x.id); return () => reader.closePreview(); }, [reader, x.id]);
-  const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, project = projects.find(p => p.folder && p.folder === x.cwd);
+  const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, here = projects.filter(p => p.folder && p.folder === x.cwd), project = here[0], memoryOf = here.length === 1 ? here[0] : undefined;
   return <div className="runs-insp">
     <p className="runs-insp-kind">{tr('runs.outsideSession')} · {tr('runs.outsideUnknown')}</p>
     <h3 dir="auto">{x.title || tr('code.untitledSession')}</h3>
@@ -99,7 +99,7 @@ function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: 
       {refused && <p role="alert" className="fine-print">{tr('runs.outsideCopyRefused')}</p>}
       <p className="fine-print">{project ? tr('runs.outsideCopyNote') : tr('runs.outsideNeedsProject')}</p></>
       : <p className="fine-print">{tr('code.antigravityTextOnly')}</p>}
-    {project && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} project={project} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
+    {memoryOf && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} project={memoryOf} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
       : <div className="runs-actions"><button type="button" onClick={() => setSuggesting(true)}><UiIcon name="brain" size={14}/>{tr('runs.suggestOpen')}</button></div>)}
   </div>;
 }

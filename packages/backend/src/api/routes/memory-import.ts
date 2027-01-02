@@ -250,8 +250,9 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
     if (redactImportText(text).text !== text) return reply.code(422).send({ code: 'has_secret' });
     if (!(await findSession(request.params.id))) return reply.code(404).send({ code: 'not_found' });
     // Exactly the project the owner saw, and only while its folder is the session's: never one that merely looks alike.
-    const session = (await listLocalSessions()).find((s) => s.id === request.params.id), project = (await listProjects(owner.userId!)).find((p) => p.id === b.projectId);
-    if (!session?.cwd || !project?.folder || realish(project.folder) !== realish(session.cwd)) return reply.code(409).send({ code: 'no_project' });
+    const session = (await listLocalSessions()).find((s) => s.id === request.params.id), mine = (await listProjects(owner.userId!)).filter((p) => p.folder && session?.cwd && realish(p.folder) === realish(session.cwd)), project = mine.find((p) => p.id === b.projectId);
+    // Two projects on one folder: which memory is meant cannot be told from the session, so neither is taken.
+    if (!project || mine.length !== 1) return reply.code(409).send({ code: 'no_project' });
     const { learn } = await import('../../memory/learning.js');
     const out = await learn({ userId: owner.userId!, actor: `owner:${owner.userId}`, review: true, candidates: [{ content: text, type: 'fact', importance: 5, drawer: { kind: 'project', key: projectKeyOf(project) }, origin: 'agent' }] });
     const result = out.proposed.length ? 'proposed' : out.classified.some((c) => c.kind === 'duplicate') ? 'already_known' : 'not_proposed';

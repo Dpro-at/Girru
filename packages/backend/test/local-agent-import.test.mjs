@@ -277,6 +277,14 @@ test('a text about a session is only suggested: owner only, for the linked proje
 const files = await loadFile(join(backendDir, 'src/memory/memory-files.ts'));
   await files.approveProposal('li-owner', p.id, 'li-owner', (await files.getProposal('li-owner', p.id)).reviewHash);
   assert.equal((await send(mine.id, 'The menu icons use a line weight of 1.75.')).json().result, 'already_known');
+  // A text that contradicts it waits for the owner too; the approved one stays as it is until then.
+  const known = () => db.prepare("SELECT id, content, status FROM memories WHERE content LIKE '%line weight%'").all(), held = known(); assert.equal(held.length, 1);
+  assert.equal((await send(mine.id, 'The menu icons no longer use a line weight of 1.75, they use 2.')).json().result, 'proposed');
+  assert.deepEqual(known(), held);
+  // Two projects on one folder: neither memory is guessed.
+  const twin = (await createProject('li-owner', { name: 'App twin', folder: app })).id;
+  for (const to of [project, twin]) assert.equal((await send(mine.id, 'Another fact about the icons.', to)).json().code, 'no_project');
+  db.prepare('DELETE FROM chat_projects WHERE id = ?').run(twin);
 });
 
 test('model disconnection retains the unfinished cursor for explicit resume', async () => {
