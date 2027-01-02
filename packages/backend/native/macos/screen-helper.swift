@@ -741,6 +741,12 @@ func sameKeyboardPlace(_ msg: [String: Any], _ app: NSRunningApplication) -> Boo
   reply(["ok": false, "error": "Something else has the keyboard now", "code": "changed"]); return false
 }
 
+struct FieldText: Equatable { let length: Int; let text: String? }
+/// What a field holds now, to see whether typing arrived. Length is -1 when the app does not tell it.
+func textLength(_ e: AXUIElement) -> FieldText {
+  FieldText(length: (attr(e, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue ?? -1, text: attr(e, kAXValueAttribute) as? String)
+}
+
 /// Puts the keyboard in a text field and nothing else: no press, no click in its text.
 func focusField(_ e: Entry) -> Bool {
   guard AXUIElementSetAttributeValue(e.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { return false }
@@ -839,12 +845,13 @@ func guardedCommand(_ msg: [String: Any]) {
     let text = msg["text"] as? String ?? ""
     guard !text.isEmpty else { return fail("There is no text") }
     guard !text.unicodeScalars.contains(where: isKeyScalar) else { return fail("This text holds keys, not only words") }
-    let field = focusedElement().flatMap { textRoles.contains(str($0, kAXRoleAttribute) ?? "") ? $0 : nil }, before = field.flatMap { str($0, kAXValueAttribute) }
+    let field = focusedElement().flatMap { textRoles.contains(str($0, kAXRoleAttribute) ?? "") ? $0 : nil }, before = field.map(textLength)
     typeText(text)
     // An app can have a field that takes no text (an empty place, a locked note): say so instead of "typed".
     if guardState.mayType(), let field = field, let before = before {
+      guard before.length >= 0 || before.text != nil else { return reply(["ok": true, "did": "typed \(text.count) characters, but this app does not say whether they arrived; read the screen again"]) }
       var arrived = false
-      for _ in 0..<20 { if (str(field, kAXValueAttribute) ?? before) != before { arrived = true; break }; usleep(50_000) }
+      for _ in 0..<20 { if textLength(field) != before { arrived = true; break }; usleep(50_000) }
       if !arrived { return reply(["ok": false, "error": "The text did not arrive in the field", "code": "not_typed"]) }
     }
     guardState.mayType() ? reply(["ok": true, "did": "typed \(text.count) characters"]) : reply(["ok": false, "error": "It stopped while typing", "code": guardState.info.stopped ? "stopped" : "paused", "paused": guardState.info.paused ?? ""])
