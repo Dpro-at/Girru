@@ -188,6 +188,7 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: ['POST'], exact: '/api/agents/:id/sub-agent-work/:runId/stop', access: 'owner' }, // stop a quick helper run (AGENTS-ORG-01)
   { methods: '*', prefix: '/api/meetings', access: 'owner' },
   { methods: '*', prefix: '/api/boards', access: 'owner' },        // company task board (BOARD-01)
+  { methods: '*', prefix: '/api/session-links', access: 'owner' }, // outside coding conversations linked to tasks (SESSION-TASK-LINK-01)
   { methods: '*', prefix: '/api/chat/projects', access: 'owner' }, // chat projects name host folders the agent may read (CHAT-PRO-02 A)
   { methods: '*', prefix: '/api/chat/transcribe', access: 'owner' }, // microphone: runs local speech-to-text programs (CHAT-PRO-02 C)
   { methods: '*', pattern: /^\/api\/agents\/:id\/personality\/(current|versions|lock|unlock|rollback)$/, access: 'owner' }, // versioned personality (CORE-01)

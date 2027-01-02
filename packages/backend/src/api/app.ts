@@ -93,6 +93,7 @@ import { genvrRoutes } from './routes/genvr.js';
 import { connectionsRoutes } from './routes/connections.js';
 import { agentConnectRoutes } from './routes/agent-connect.js';
 import { memoryImportRoutes } from './routes/memory-import.js';
+import { sessionLinkRoutes } from './routes/session-links.js'; // SESSION-TASK-LINK-01
 import { discoveryRoutes } from './routes/discovery.js';
 import { credentialsRoutes } from './routes/credentials.js';
 // import { onboardingRoutes } from './routes/onboarding.js'; // S0-Q.14: disabled, see below
@@ -485,6 +486,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(connectionsRoutes);
   await fastify.register(workspaceAppsRoutes);
   await fastify.register(memoryImportRoutes); // CLI-02: owner-only safe import (preview -> quarantine proposals)
+  await fastify.register(sessionLinkRoutes); // owner-only links between outside coding conversations and tasks
   await fastify.register(discoveryRoutes); // DISCOVER-01: what coding agents left on this computer (owner, this computer only)
   await fastify.register(credentialsRoutes); // 🔐 Credentials System
   // SECURITY (S0-Q.14): the /api/onboarding/* routes started the interactive

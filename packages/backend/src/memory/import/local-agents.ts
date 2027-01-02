@@ -807,6 +807,18 @@ export async function findSession(id: string, home?: string): Promise<SessionRef
   if (!hit) return null;
   return { source: hit.source, file: hit.file, ...(hit.key ? { key: hit.key } : {}), legacyId: legacySessionId(hit.source, hit.file, hit.key), aliases: sessionAliases(hit.source, hit.file, hit.key) };
 }
+/**
+ * Which of these conversations still have their history here (id -> last change), without reading any text, and the
+ * apps that have at least one conversation here. An app with none may be unreadable or gone: nothing can be said of its conversations.
+ */
+export async function sessionPresence(ids: readonly string[], home?: string): Promise<{ found: Map<string, string>; sources: Set<LocalSource> }> {
+  const wanted = new Set(ids), found = new Map<string, string>(), sources = new Set<LocalSource>();
+  for (const [, f] of await everySession(home)) {
+    sources.add(f.source);
+    for (const id of sessionAliases(f.source, f.file, f.key)) if (wanted.has(id)) found.set(id, new Date(f.mtime).toISOString());
+  }
+  return { found, sources };
+}
 /** The home folder as ~ (in archives, logs and messages a person may read or share). */
 export const tildePath = (p: string, home = os.homedir()) => (home && (p === home || p.startsWith(home + path.sep)) ? `~${p.slice(home.length)}` : p);
 

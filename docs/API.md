@@ -359,6 +359,25 @@ The messages before the cursor, in the same form. `409 conversation_changed` whe
 ### POST /api/memory/import/local/sessions/:id/suggest
 Owner only, on this computer. `{ text, projectId }`: a text (at most 2000 characters) about a saved conversation goes to the review of that project's shared memory. Answers `{ result, projectId }` with `proposed`, `already_known` or `not_proposed`. Only this text is used, and nothing is stored before the owner approves it. `409 no_project` when the project's folder is not exactly the conversation's; `422 has_secret` when the text holds something like a key.
 
+## Links between outside sessions and tasks
+
+Owner only, on this computer. A conversation of a coding app outside Girru can be linked to one task of the Board. Only the link and the conversation's name (secrets removed) are saved. Linking starts nothing and changes nothing on the task. Agents have no tool for it.
+
+### GET /api/session-links/tasks
+The open tasks that can be chosen: `{ tasks: [{ boardId, cardId, no, title, state, projectId, projectName, closed }] }`.
+
+### GET /api/session-links/sessions/:id
+`{ rev, task }`; `task` is `null` without a link. A linked task that was finished or archived later stays, with `closed: true`.
+
+### PUT /api/session-links/sessions/:id
+`{ task: { boardId, cardId } | null, rev }` links, moves or unlinks. `rev` is the value last read (`null` when there was none). `409 link_changed` when the link changed meanwhile, `409 task_closed` for a finished task, `404 not_found`; nothing is changed then.
+
+### GET /api/session-links/cards/:boardId/:cardId
+The conversations linked to a task: `{ sessions: [{ id, source, title, state, updatedAt, rev }] }`. `state` is `found`, `missing` (its history file is gone), `elsewhere` (linked on another computer) or `unknown` (the app's history could not be read).
+
+### POST /api/session-links/cards/:boardId/:cardId/unlink
+`{ sessionId, rev }` → `{ rev }`.
+
 ## Runs
 
 Everything that runs (chat replies, agent tasks, small helpers, coding apps, system jobs, chats waiting for an OK) in one read model. The owner sees every run; anyone else sees only their own, never system jobs or agent check-ins. Texts are secret-redacted.

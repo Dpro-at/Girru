@@ -38,7 +38,8 @@ export function Who({ h }: { h: TaskHandoff }) {
 // Side: "Linked to T-n"
 // ---------------------------------------------------------------------------
 
-export function LinkedGroup({ links, mark, title, onOpenMemory, onOpenChat, onShowFile, onShowHandoff }: {
+export function LinkedGroup({ links, mark, title, sessions, onOpenMemory, onOpenChat, onShowFile, onShowHandoff }: {
+  /** The linked conversations of coding apps outside Girru. */ sessions?: ReactNode;
   links: TaskLinks; mark: TaskMark | null | undefined; title: string;
   onOpenMemory?: (to: MemoryTarget) => void; onOpenChat?: (id: string) => void; onShowFile?: () => void; onShowHandoff: () => void;
 }) {
@@ -58,6 +59,7 @@ export function LinkedGroup({ links, mark, title, onOpenMemory, onOpenChat, onSh
     <span className="tp-link"><UiIcon name="message" size={13}/>{tr('board-task-links.chats')}<span className="tp-link-end">{links.chats.length ? tr('board-task-links.newest', { length: String(links.chats.length), value: String(agoWords(links.chats[0].at) || 'today') }) : tr('board-task-links.noneYet')}</span></span>
     {chats.map(c => <button key={c.id} type="button" className="tp-chat tp-linked-chat" disabled={!onOpenChat} onClick={() => onOpenChat?.(c.id)}><UiIcon name="message" size={12}/><span>{c.title || tr('board-task-links.untitledChat')}</span>{c.at && <small>{agoWords(c.at)}</small>}</button>)}
     {links.chats.length > 3 && <button type="button" className="link-button tp-linked-more" onClick={() => setAll(!all)}>{all ? tr('board-task-links.showFewer') : tr('board-task-links.showMore', { value: String(links.chats.length - 3) })}</button>}
+    {sessions}
     {(links.taskFile || mark) && <button type="button" className="tp-link tp-link-button" disabled={!onShowFile} onClick={onShowFile} title={onShowFile ? tr('board-task-links.showItInTheTask') : undefined}>
       <UiIcon name={mark?.problem ? 'alert' : 'file'} size={13}/>{tr('board-task-links.taskFile')}<span className="tp-link-end">{(links.taskFile?.path ?? '.girru/tasks.md').replace('.girru/', '')}{links.taskFile?.line ? `:${links.taskFile.line}` : ''} · {mark?.problem ? tr('board-task-links.aLineToFix') : tr('board-task-links.upToDate')}</span></button>}
   </section>;

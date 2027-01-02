@@ -97,6 +97,7 @@ const { allowedMemoryRecall, memoryRecallRoute, memoryRecallResponse } = require
 const { allowedMemoryBridge, memoryBridgeRoute, memoryBridgeResponse } = require('../src/memory-bridge-contract.js');
 const { allowedProjectFiles, projectFilesRoute, projectFilesResponse } = require('../src/project-files-contract.js');
 const { allowedTaskLinks, taskLinksPathResponse, taskLinksRoute } = require('../src/task-links-contract.js');
+const { allowedSessionLinks, sessionLinksResponse, sessionLinksRoute } = require('../src/session-links-contract.js');
 const { allowedPerson, personPathResponse, personRoute } = require('../src/memory-people-contract.js');
 const { allowedTrust, trustPathResponse, trustRoute } = require('../src/memory-trust-contract.js');
 const { allowedCodeOpen, codeOpenResponse, codeOpenRoute } = require('../src/code-open-contract.js');
@@ -226,6 +227,7 @@ function allowed(method, target, body) {
   if (memoryBridgeRoute(target)) return allowedMemoryBridge(method, target, body);
   if (projectFilesRoute(target)) return allowedProjectFiles(method, target, body);
   if (taskLinksRoute(target)) return allowedTaskLinks(method, target, body);
+  if (sessionLinksRoute(target)) return allowedSessionLinks(method, target, body);
   if (personRoute(target)) return allowedPerson(method, target, body);
   if (trustRoute(target)) return allowedTrust(method, target, body);
   if (codeOpenRoute(target)) return allowedCodeOpen(method, target, body);
@@ -364,6 +366,7 @@ function project(target, status, body) {
   if (memoryBridgeRoute(target)) return memoryBridgeResponse(target, status, body);
   if (projectFilesRoute(target)) return projectFilesResponse(target, status, body);
   if (taskLinksRoute(target)) return taskLinksPathResponse(target, status, body);
+  if (sessionLinksRoute(target)) return sessionLinksResponse(target, status, body);
   if (personRoute(target)) return personPathResponse(target, status, body);
   if (trustRoute(target)) return trustPathResponse(target, status, body);
   if (codeOpenRoute(target)) return codeOpenResponse(status, body);

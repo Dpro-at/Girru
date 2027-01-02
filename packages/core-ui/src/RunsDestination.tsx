@@ -56,13 +56,13 @@ const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCo
 function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??tr('runs.agent')} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
-export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers,onContinueOutside}:{onOpenComputers?:()=>void;/** A copy of an outside conversation as a new chat of this project. */onContinueOutside?:ContinueCopy;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
+export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers,onContinueOutside,onOpenBoard}:{/** The Board, to add a first task. */onOpenBoard?:()=>void;onOpenComputers?:()=>void;/** A copy of an outside conversation as a new chat of this project. */onContinueOutside?:ContinueCopy;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};/** An outside conversation to show. */outside?:string;n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
  const session=useSyncExternalStore(client.subscribe,client.getSnapshot,client.getSnapshot);
  const owner=session.phase==='authenticated'&&session.user?.role==='owner';
  const p8=useStoreP8(client);
  const [place,setPlace]=useState<RunsPlace>('running');
  // CHAT-BG-01: "N finished · M failed" in a chat's Tasks tab opens its runs here, filtered to that chat.
- useEffect(()=>{if(request){setPlace(request.place);setFilter(request.chat?{chat:request.chat.id,chatTitle:request.chat.title}:{});}},[request]);
+ useEffect(()=>{if(request){setPlace(request.place);setFilter(request.chat?{chat:request.chat.id,chatTitle:request.chat.title}:{});setWanted(request.outside??null);}},[request]);
  const [filter,setFilter]=useState<{agent?:string;project?:string;chat?:string;chatTitle?:string}>({});
  const [query,setQuery]=useState(''),[debounced,setDebounced]=useState('');
  useEffect(()=>{const t=setTimeout(()=>setDebounced(query.trim()),250);return()=>clearTimeout(t);},[query]);
@@ -80,6 +80,10 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const watches=active&&owner&&place==='running'&&!filter.agent&&!filter.project&&!filter.chat,outside=useSessionReader(client,watches),[picked,setOut]=useState<{reader:LocalImportController;id:string}|null>(null);
  // The picked row belongs to the reader it came from: another sign-in, connection or list never shows it again.
  const out=outside&&picked?.reader===outside?picked.id:null;
+ // Opened from its task: looks for the conversation (that click asked for it) and shows it, also when it is older than the list.
+ const [wanted,setWanted]=useState<string|null>(null),[asked,setAsked]=useState('');
+ useEffect(()=>{if(!wanted||!outside)return;const found=()=>{const s=outside.getSnapshot();if(s.phase==='idle'||s.phase==='loading')return;setWanted(null);if(s.phase==='error')return;if(!s.sessions.some(x=>x.id===wanted)){say(tr('runs.linkWhyGone'));return;}setAsked(wanted);setOut({reader:outside,id:wanted});setInspector(true);};
+  const off=outside.subscribe(found),s=outside.getSnapshot();if(s.phase==='ready'&&s.sessions.some(x=>x.id===wanted))found();else if(s.phase!=='loading')void outside.load();return off;},[wanted,outside]);
  const chooseOut=(id:string)=>{if(!outside)return;setOut({reader:outside,id});setMenu(null);if(isNarrowWindow())setInspector(true);};
  const choose=(id:string)=>{setOut(null);setSelected(id);if(isNarrowWindow())setInspector(true);};
  const scheduled=place==='scheduled';
@@ -126,7 +130,8 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  // Keyboard (board RN4c): ⌘F search, ↑↓ move, ↩ open, ⌘R retry, ⌘. stop, ⌘⇧C copy, ⌘N new schedule, ⌥⌘I details, Esc closes the menu.
  const rows:Array<{id:string}>=scheduled?shownSchedules:ordered.map(o=>o.r);
  useEffect(()=>{if(!active)return;const onKey=(e:KeyboardEvent)=>{const mod=e.metaKey||e.ctrlKey,k=e.key.toLowerCase(),typing=e.target instanceof HTMLElement&&(e.target.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName));
-  if(document.querySelector('dialog[open]'))return;
+  if(document.querySelector('dialog[open],.dk-sheet-scrim'))return;
+  if(mod&&!e.shiftKey&&k==='z'&&!typing&&notice?.undo){e.preventDefault();notice.undo();setNotice(null);return;}
   if(e.key==='Escape'&&menu){setMenu(null);return;}
   if(mod&&!e.shiftKey&&k==='f'){e.preventDefault();search.current?.focus();return;}
   if(mod&&e.altKey&&k==='i'){e.preventDefault();setInspector(v=>!v);return;}
@@ -180,7 +185,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
       <State state={r.state}/>
       <span className="runs-when" title={full(r.startedAt)}>{r.state==='working'?since(r.startedAt):at(r.endedAt??r.startedAt)}</span>
      </button>)}{next!==null&&<button type="button" className="runs-more" onClick={()=>void more()}>{tr('runs.showOlderRuns')}</button>}</>}
-    {outside&&<OutsideList reader={outside} query={debounced} selected={out??''} onSelect={chooseOut}/>}
+    {outside&&<OutsideList reader={outside} query={debounced} selected={out??''} onSelect={chooseOut} asked={asked}/>}
    </div>
   </div>
   {inspector&&<aside className="runs-inspector" aria-label={scheduled?tr('runs.selectedSchedule'):tr('runs.runDetails')}>
@@ -188,7 +193,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
    {scheduled?(!sched?<p className="fine-print">{tr('runs.chooseAScheduleToSee')}</p>:
      sched.kind==='job'&&sched.link.jobId?<ScheduledJobInspector client={client} jobId={sched.link.jobId} active={active} onChanged={refresh} onOpenConnections={onOpenConnections} lastRuns={<LastRuns client={client} id={sched.id} tick={tick} onOpen={openRun}/>}/>:
      <OtherSchedule client={client} s={sched} tick={tick} onChanged={refresh} say={say} onOpenRun={openRun} onEditChat={id=>setChatSheet(id)} onOpenChat={onOpenChat} onOpenCard={onOpenCard} onOpenAgent={onOpenAgent}/>):
-    out&&outside?<OutsideInspector key={out} reader={outside} id={out} projects={projects} onContinue={onContinueOutside}/>:
+    out&&outside?<OutsideInspector key={out} reader={outside} id={out} asked={asked} projects={projects} onContinue={onContinueOutside} links={{client,onOpenCard,onOpenBoard,say}}/>:
     !run?<p className="fine-print">{runs?.length?tr('runs.chooseARunToSee'):tr('runs.detailsOfARunShow')}</p>:
     <RunInspector notes={p8&&owner&&runNotesRef(run)?<RunWorkingNotes key={run.id} client={client} at={runNotesRef(run)!} live={run.state==='working'} onCopy={t=>void copy(t)}/>:null} run={run} detail={detail?.run.id===run.id?detail:null} failed={detailError} onOpenRun={id=>{const r=runs?.find(x=>x.id===id);if(r)setSelected(id);else openRunAny(id);}} onStop={()=>setStopping(run)} onRetry={()=>void retry(run)} onOpen={()=>open(run)} onApprovals={onOpenApprovals} onAgent={onOpenAgent} onCopy={t=>void copy(t)} canStop={canStop(run)} canRetry={canRetry(run)}/>}
   </aside>}
