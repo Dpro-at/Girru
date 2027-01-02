@@ -69,3 +69,14 @@ test('the title of a plan step is cut after the scan, not before', () => {
   const [step] = liveWork([{ kind: 'tools', calls: [{ name: 'plan_steps', input }] }]).plan;
   assert.ok(!step.title.includes('loose') && step.title.endsWith('then go') && step.title.length <= 120, step.title);
 });
+
+test('a quoted secret with another kind of quote inside is hidden whole, while it is written and after', () => {
+  for (const [open, inner] of [['"', "owner's loose words"], ["'", 'the "loose" words'], ['`', `owner's "loose" words`]]) {
+    const text = `{"password": ${open}${inner}${open}, "note": "keep this"} `, hidden = (shown) => assert.ok(!/owner|loose|words|the /.test(shown), shown);
+    for (let end = 1; end <= text.length; end++) hidden(previewText(text.slice(0, end)));
+    const [step] = liveWork([{ kind: 'tools', calls: [{ name: 'run', input: text }] }]).steps;
+    for (const shown of [previewText(text), step.input, redactImportText(text).text]) { hidden(shown); assert.ok(shown.includes('"note": "keep this"'), shown); }
+    assert.equal(redactImportText(text).total, 1);
+  }
+  const many = `token:"x secret:'y `.repeat(10_000), start = performance.now(); redactImportText(many); assert.ok(performance.now() - start < 1500);
+});

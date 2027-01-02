@@ -75,12 +75,13 @@ function isPlaceholder(value: string, smallNumbersOk = false): boolean {
 
 function assignment(type: RedactionType, key: RegExp): Rule {
   // The whole value, however long: a part left behind would still be a part of the secret.
+  // In quotes it runs to the same kind of quote, so an apostrophe inside is a part of it.
   // key = value, key: value, "key": "value", KEY="value with spaces"
   return {
     type,
     re: /\b[A-Za-z0-9_.-]+/g,
     has: key,
-    tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])([^"'\x60\n]+)\2|([^\s"'\x60,;)}\]]{3,}))/y,
+    tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+)\2|([^\s"'\x60,;)}\]]{3,}))/y,
     replace: (m, name, between, quote, quoted, bare) => {
       const prefix = name + between;
       const value = quoted ?? bare ?? '';
