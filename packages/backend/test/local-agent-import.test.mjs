@@ -258,17 +258,25 @@ test('a text about a session is only suggested: owner only, for the linked proje
   const rows = await listLocalSessions(dir), mine = rows.find((s) => s.source === 'claude-code'), other = rows.find((s) => s.source === 'codex');
   const path = (id) => `/api/memory/import/local/sessions/${id}/suggest`, pending = () => db.prepare("SELECT * FROM memory_file_proposals WHERE user_id = 'li-owner' AND status = 'pending'").all();
   const before = pending().length, stored = db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, source = readFileSync(join(claudeDir, 's1.jsonl'), 'utf8');
-  assert.equal((await call('POST', path(mine.id), { text: 'x' }, 'li-user')).statusCode, 403);
-  for (const body of [{}, { text: '  ' }, { text: 'x'.repeat(2001) }, { text: 'x', drawer: 'owner' }]) assert.equal((await call('POST', path(mine.id), body)).statusCode, 400);
-  assert.equal((await call('POST', path('f'.repeat(32)), { text: 'x' })).statusCode, 404);
-  assert.deepEqual([(await call('POST', path(other.id), { text: 'x' })).statusCode, (await call('POST', path(other.id), { text: 'x' })).json().code], [409, 'no_project']);
+  const project = db.prepare("SELECT id FROM chat_projects WHERE user_id = 'li-owner' AND name = 'App'").get().id, send = (id, text, projectId = project) => call('POST', path(id), { text, projectId });
+  // Same name, another folder: the kind of project a guess by name would take.
+  const alike = (await createProject('li-owner', { name: 'App copy', folder: join(dir, 'work') })).id;
+  assert.equal((await call('POST', path(mine.id), { text: 'x', projectId: project }, 'li-user')).statusCode, 403);
+  for (const body of [{}, { text: 'x' }, { text: '  ', projectId: project }, { text: 'x'.repeat(2001), projectId: project }, { text: 'x', projectId: project, drawer: 'owner' }]) assert.equal((await call('POST', path(mine.id), body)).statusCode, 400);
+  assert.equal((await send('f'.repeat(32), 'x')).statusCode, 404);
+  for (const [id, to] of [[other.id, project], [mine.id, alike], [mine.id, 'gone']]) { const r = await send(id, 'x', to); assert.deepEqual([r.statusCode, r.json().code], [409, 'no_project']); }
+  const secret = await send(mine.id, `The key is ${SECRET}`); assert.deepEqual([secret.statusCode, secret.json()], [422, { code: 'has_secret' }]);
   assert.equal(pending().length, before, 'nothing was suggested by a refused call');
-  const ok = await call('POST', path(mine.id), { text: `The menu icons use a line weight of 1.75. ${SECRET}` });
-  assert.equal(ok.statusCode, 200, ok.body); assert.deepEqual(ok.json(), { proposed: true, project: 'App' });
+  const ok = await send(mine.id, 'The menu icons use a line weight of 1.75.');
+  assert.equal(ok.statusCode, 200, ok.body); assert.deepEqual(ok.json(), { result: 'proposed', projectId: project });
   const added = pending(); assert.equal(added.length, before + 1);
   const p = added.find((x) => x.changes.includes('line weight')); assert.equal(p.drawer_kind, 'project'); assert.ok(!p.changes.includes(SECRET)); assert.ok(!p.changes.includes('Understood, Arabic'), 'never the conversation');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, stored, 'nothing is shared memory before the owner approves');
   assert.equal(readFileSync(join(claudeDir, 's1.jsonl'), 'utf8'), source);
+  // Once it is shared memory, the same text is called known; nothing else is.
+const files = await loadFile(join(backendDir, 'src/memory/memory-files.ts'));
+  await files.approveProposal('li-owner', p.id, 'li-owner', (await files.getProposal('li-owner', p.id)).reviewHash);
+  assert.equal((await send(mine.id, 'The menu icons use a line weight of 1.75.')).json().result, 'already_known');
 });
 
 test('model disconnection retains the unfinished cursor for explicit resume', async () => {

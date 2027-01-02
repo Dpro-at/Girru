@@ -51,17 +51,19 @@ test('a file time in the future is called unclear, not "seen now"', () => {
 test('a suggestion is one short text of the owner; the contract takes nothing else', async () => {
   const { allowedLocalImport, localImportResponse } = require('../src/local-import-contract.js'), { LocalImportController } = require('../src/local-import.ts'), { SuggestToMemory } = require('../src/OutsideSessions.tsx');
   const s = row('a', 'codex', 1), path = `/api/memory/import/local/sessions/${s.id}/suggest`;
-  assert.equal(allowedLocalImport('POST', path, { text: 'Done: 12 icons.' }), true);
-  for (const body of [undefined, {}, { text: ' ' }, { text: 'x'.repeat(2001) }, { text: 'x', drawer: 'owner' }]) assert.equal(allowedLocalImport('POST', path, body), false);
+  const good = { text: 'Done: 12 icons.', projectId: 'p-1' };
+  assert.equal(allowedLocalImport('POST', path, good), true);
+  for (const body of [undefined, {}, { text: 'x' }, { ...good, text: ' ' }, { ...good, text: 'x'.repeat(2001) }, { ...good, projectId: '../x' }, { ...good, drawer: 'owner' }]) assert.equal(allowedLocalImport('POST', path, body), false);
   assert.equal(allowedLocalImport('GET', path), false);
-  assert.deepEqual(localImportResponse(path, 200, { proposed: true, project: 'App', text: 'private' }), { proposed: true, project: 'App' });
-  assert.deepEqual(localImportResponse(path, 409, { code: 'no_project' }), { code: 'no_project' });
-  const sent = []; let reply = { status: 200, body: { proposed: true } };
+  assert.deepEqual(localImportResponse(path, 200, { result: 'proposed', projectId: 'p-1', text: 'private' }), { result: 'proposed', projectId: 'p-1' });
+  assert.throws(() => localImportResponse(path, 200, { proposed: false }));
+  assert.deepEqual([localImportResponse(path, 409, { code: 'no_project' }), localImportResponse(path, 422, { code: 'has_secret' })], [{ code: 'no_project' }, { code: 'has_secret' }]);
+  const sent = []; let reply;
   const c = new LocalImportController({ request: async r => { if (r.method === 'POST') { sent.push(r.body); if (reply instanceof Error) throw reply; return reply; } return { status: 200, body: { sessions: [s] } }; } });
   await c.load();
-  assert.equal(await c.suggest(s.id, 'a'), 'proposed'); reply = { status: 200, body: { proposed: false } }; assert.equal(await c.suggest(s.id, 'a'), 'known');
-  reply = { status: 409, body: { code: 'no_project' } }; assert.equal(await c.suggest(s.id, 'a'), 'no_project'); reply = Error('offline'); assert.equal(await c.suggest(s.id, 'a'), 'failed');
-  assert.equal(sent.length, 4, 'an unclear answer is never sent again by itself'); assert.equal(await c.suggest('b'.repeat(32), 'a'), 'failed'); assert.equal(sent.length, 4); c.dispose();
-  const html = renderToStaticMarkup(React.createElement(SuggestToMemory, { reader: reader({}), id: s.id, last: 'The newest answer', onClose() {} }));
-  assert.match(html, /The newest answer/); assert.match(html, /never the whole conversation/);
+  for (const [answer, want] of [[{ status: 200, body: { result: 'proposed', projectId: 'p-1' } }, 'proposed'], [{ status: 200, body: { result: 'already_known', projectId: 'p-1' } }, 'already_known'], [{ status: 200, body: { result: 'not_proposed', projectId: 'p-1' } }, 'not_proposed'],
+    [{ status: 200, body: { result: 'proposed', projectId: 'p-2' } }, 'unknown'], [{ status: 409, body: { code: 'no_project' } }, 'no_project'], [{ status: 422, body: { code: 'has_secret' } }, 'has_secret'], [{ status: 500, body: {} }, 'unknown'], [Error('lost'), 'unknown']]) { reply = answer; assert.equal(await c.suggest(s.id, 'p-1', 'a'), want); }
+  assert.equal(sent.length, 8, 'an unclear answer is never sent again by itself'); assert.equal(await c.suggest('b'.repeat(32), 'p-1', 'a'), 'unknown'); assert.equal(sent.length, 8); c.dispose();
+  const html = renderToStaticMarkup(React.createElement(SuggestToMemory, { reader: reader({}), id: s.id, project: { id: 'p-1', name: 'Demo shop' }, last: 'The newest answer', onClose() {} }));
+  assert.match(html, /The newest answer/); assert.match(html, /never the whole conversation/); assert.match(html, /For the project .*Demo shop/);
 });

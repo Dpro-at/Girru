@@ -182,8 +182,11 @@
   "suggest": "Suggest",
   "suggestSent": "Suggested. It waits for your OK in Memory.",
   "suggestKnown": "Shared memory already knows this. Nothing was added.",
-  "suggestNoProject": "This conversation has no project in Girru, so there is no shared memory for it.",
+  "suggestNoProject": "The project or its folder changed, so nothing was suggested. Look for sessions again.",
   "suggestFailed": "It may not have been suggested. Look in Memory before you try again.",
   "suggestClose": "Close",
-  "suggestOpen": "Suggest to memory…"
+  "suggestOpen": "Suggest to memory…",
+  "suggestWhere": "For the project {project}",
+  "suggestNotAdded": "Nothing was suggested. Girru did not take this text.",
+  "suggestSecret": "Not sent: it holds something that looks like a key or password. Take it out first."
 }

@@ -182,8 +182,11 @@
   "suggest": "Vorschlagen",
   "suggestSent": "Vorgeschlagen. Er wartet im Gedächtnis auf Ihre Zustimmung.",
   "suggestKnown": "Das gemeinsame Gedächtnis kennt das schon. Nichts wurde hinzugefügt.",
-  "suggestNoProject": "Diese Unterhaltung hat in Girru kein Projekt, daher gibt es kein gemeinsames Gedächtnis dafür.",
+  "suggestNoProject": "Das Projekt oder sein Ordner hat sich geändert, daher wurde nichts vorgeschlagen. Suchen Sie erneut nach Sitzungen.",
   "suggestFailed": "Der Vorschlag ist möglicherweise nicht angekommen. Sehen Sie im Gedächtnis nach, bevor Sie es erneut versuchen.",
   "suggestClose": "Schließen",
-  "suggestOpen": "Für das Gedächtnis vorschlagen…"
+  "suggestOpen": "Für das Gedächtnis vorschlagen…",
+  "suggestWhere": "Für das Projekt {project}",
+  "suggestNotAdded": "Nichts wurde vorgeschlagen. Girru hat diesen Text nicht angenommen.",
+  "suggestSecret": "Nicht gesendet: Der Text enthält etwas, das wie ein Schlüssel oder Passwort aussieht. Entfernen Sie es zuerst."
 }

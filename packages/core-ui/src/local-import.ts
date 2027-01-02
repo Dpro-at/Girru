@@ -11,6 +11,8 @@ export type LocalImportState = Readonly<{
 }>;
 const record = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 /** UI follows durable server jobs; leaving this page never cancels an import. */
+/** `unknown`: no clear answer, so it may have arrived. */
+export type SuggestResult = 'proposed' | 'already_known' | 'not_proposed' | 'no_project' | 'has_secret' | 'unknown';
 export class LocalImportController {
   #state: LocalImportState = Object.freeze({ phase: 'idle', sessions: [], selected: [], archive: '' });
   #listeners = new Set<() => void>(); #timer: ReturnType<typeof setTimeout> | undefined; #disposed = false;
@@ -92,12 +94,13 @@ export class LocalImportController {
     } catch { if (ticket === this.#previewTicket) this.publish({ olderLoading: false, previewError: tr('local-import-text.previewFailed') }); }
   }
   /** One text of the owner about a session, for the review of its project's shared memory. Sent once; never repeated by itself. */
-  async suggest(id: string, text: string): Promise<'proposed' | 'known' | 'no_project' | 'failed'> {
-    if (this.#disposed || !this.#state.sessions.some(s => s.id === id)) return 'failed';
+  async suggest(id: string, projectId: string, text: string): Promise<SuggestResult> {
+    if (this.#disposed || !this.#state.sessions.some(s => s.id === id)) return 'unknown';
     try {
-      const r = await this.client.request({ method: 'POST', path: `${LOCAL_IMPORT_PATH}/sessions/${id}/suggest`, body: { text } } as never), b = record(r.body) ? r.body : {};
-      return r.status === 200 ? (b.proposed === true ? 'proposed' : 'known') : b.code === 'no_project' ? 'no_project' : 'failed';
-    } catch { return 'failed'; }
+      const r = await this.client.request({ method: 'POST', path: `${LOCAL_IMPORT_PATH}/sessions/${id}/suggest`, body: { text, projectId } } as never), b = record(r.body) ? r.body : {};
+      if (r.status === 200 && b.projectId === projectId && (b.result === 'proposed' || b.result === 'already_known' || b.result === 'not_proposed')) return b.result;
+      return b.code === 'no_project' || b.code === 'has_secret' ? b.code : 'unknown';
+    } catch { return 'unknown'; }
   }
   closePreview() { this.#previewTicket++; this.publish({ preview: undefined, previewLoading: undefined, previewError: undefined, olderLoading: false }); }
   private poll(id: string) {

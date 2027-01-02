@@ -4,7 +4,7 @@
  * neither that the app still works nor that it is done. Nothing is looked for until the owner asks.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { LocalImportController } from './local-import';
+import type { LocalImportController, SuggestResult } from './local-import';
 import type { LocalSession } from './local-import-contract';
 import { SUGGESTION_CHARS } from './local-import-contract.js';
 import type { Project } from './conversations';
@@ -12,7 +12,7 @@ import { codingApps } from './provider-list.js';
 import { ProviderMark } from './providers';
 import { useNewestScroll } from './newest-scroll';
 import { UiIcon } from './ui-icons';
-import { tr, dateLocale } from './i18n';
+import { tr, trn, dateLocale } from './i18n';
 
 /** Opens the copy in a new chat of the named project; false when that project or its folder is not there any more. */
 export type ContinueCopy = (target: { projectId: string; folder: string }, id: string, source: 'claude-code' | 'codex') => boolean;
@@ -51,15 +51,17 @@ export function OutsideList({ reader, query, selected, onSelect }: { reader: Loc
 }
 
 /** SESSION-MEMORY-01 (board 07): a short text, started from the last answer and changed by the owner, for the project's shared memory. */
-export function SuggestToMemory({ reader, id, last, onClose }: { reader: LocalImportController; id: string; last: string; onClose: () => void }) {
-  const [text, setText] = useState(last.slice(0, 1000)), [state, setState] = useState<'edit' | 'sending' | 'proposed' | 'known' | 'no_project' | 'failed'>('edit');
-  const done = state === 'proposed' || state === 'known';
+const SUGGESTED: Record<SuggestResult, string> = { proposed: 'runs.suggestSent', already_known: 'runs.suggestKnown', not_proposed: 'runs.suggestNotAdded', no_project: 'runs.suggestNoProject', has_secret: 'runs.suggestSecret', unknown: 'runs.suggestFailed' };
+export function SuggestToMemory({ reader, id, project, last, onClose }: { reader: LocalImportController; id: string; project: { id: string; name: string }; last: string; onClose: () => void }) {
+  const [text, setText] = useState(last.slice(0, 1000)), [sending, setSending] = useState(false), [result, setResult] = useState<SuggestResult | null>(null);
+  const done = result === 'proposed' || result === 'already_known';
   return <section className="runs-sect runs-suggest" aria-label={tr('runs.suggestTitle')}>
     <h4><UiIcon name="brain" size={14}/>{tr('runs.suggestTitle')}</h4>
-    {!done && <><label><small>{tr('runs.suggestSummary')}</small><textarea rows={5} dir="auto" maxLength={SUGGESTION_CHARS} value={text} disabled={state === 'sending'} onChange={e => setText(e.target.value)}/></label>
+    {!done && <><p className="runs-suggest-where"><UiIcon name="folder" size={13}/><span>{trn('runs.suggestWhere', { project: <bdi><strong>{project.name}</strong></bdi> })}</span></p>
+      <label><small>{tr('runs.suggestSummary')}</small><textarea rows={5} dir="auto" maxLength={SUGGESTION_CHARS} value={text} disabled={sending} onChange={e => { setText(e.target.value); setResult(null); }}/></label>
       <p className="fine-print">{tr('runs.suggestOnlyThis')}</p></>}
-    {state !== 'edit' && state !== 'sending' && <p role={done ? 'status' : 'alert'} className="fine-print">{tr(state === 'proposed' ? 'runs.suggestSent' : state === 'known' ? 'runs.suggestKnown' : state === 'no_project' ? 'runs.suggestNoProject' : 'runs.suggestFailed')}</p>}
-    <div className="runs-actions">{!done && <button type="button" className="primary" disabled={!text.trim() || state === 'sending'} onClick={() => { setState('sending'); void reader.suggest(id, text.trim()).then(setState); }}><UiIcon name="send" size={14}/>{tr('runs.suggest')}</button>}
+    {result && <p role={done ? 'status' : 'alert'} className="fine-print">{tr(SUGGESTED[result])}</p>}
+    <div className="runs-actions">{!done && <button type="button" className="primary" disabled={!text.trim() || sending} onClick={() => { setSending(true); setResult(null); void reader.suggest(id, project.id, text.trim()).then(r => { setResult(r); setSending(false); }); }}><UiIcon name="send" size={14}/>{tr('runs.suggest')}</button>}
       <button type="button" onClick={onClose}>{done ? tr('runs.suggestClose') : tr('runs.cancel')}</button></div>
   </section>;
 }
@@ -97,7 +99,7 @@ function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: 
       {refused && <p role="alert" className="fine-print">{tr('runs.outsideCopyRefused')}</p>}
       <p className="fine-print">{project ? tr('runs.outsideCopyNote') : tr('runs.outsideNeedsProject')}</p></>
       : <p className="fine-print">{tr('code.antigravityTextOnly')}</p>}
-    {x.project?.linked && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
+    {project && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} project={project} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
       : <div className="runs-actions"><button type="button" onClick={() => setSuggesting(true)}><UiIcon name="brain" size={14}/>{tr('runs.suggestOpen')}</button></div>)}
   </div>;
 }
