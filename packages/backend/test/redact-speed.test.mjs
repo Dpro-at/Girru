@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { redactImportText } from '../src/memory/import/redact.ts';
-import { liveWork } from '../src/services/chat-runs.ts';
+import { PREVIEW_CHARS, liveWork, previewText } from '../src/services/chat-runs.ts';
 import { redactSecrets } from '../src/services/secret-redact.ts';
 
 const long = (part, size = 200_000) => part.repeat(Math.ceil(size / part.length));
@@ -46,4 +46,10 @@ test('the short input of a running step is cut after the scan, not before', () =
     const start = performance.now(); for (let n = 0; n < 50; n++) show(); assert.ok(performance.now() - start < 500, 'scanned once');
     call.input = 'changed'; assert.equal(show(), 'changed');
   }
+});
+
+test('the live preview of a long reply shows no end of a secret whose start lies before the part shown', () => {
+  const shown = previewText(`Intro password: "${'loose words '.repeat(3000)}" and ${'more text '.repeat(200)}`);
+  assert.ok(!shown.includes('loose') && shown.includes('more text') && shown.length <= PREVIEW_CHARS);
+  const text = 'plain words here '.repeat(30_000), start = performance.now(); assert.equal(previewText(text).length, PREVIEW_CHARS); assert.ok(performance.now() - start < 500);
 });

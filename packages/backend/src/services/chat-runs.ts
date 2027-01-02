@@ -33,13 +33,14 @@ export const PREVIEW_MS = 250;
 export const PREVIEW_CHARS = 16_000;
 /**
  * The live preview of text written so far: secrets redacted, and the last
- * unfinished word held back so a half-written key never shows. Never stored;
+ * unfinished word held back so a half-written key never shows. Scanned whole:
+ * a value whose name was cut off is not recognised. Never stored;
  * the checked events replace it when the reply ends.
  */
 export function previewText(text: string): string {
   const cut = text.search(/\S+$/);
   const stable = cut < 0 ? text : text.slice(0, cut);
-  return redactImportText(stable.slice(-PREVIEW_CHARS)).text;
+  return redactImportText(stable).text.slice(-PREVIEW_CHARS);
 }
 
 /** CHAT-LIVE-01: steps one live preview lists (the newest ones). */
