@@ -54,7 +54,6 @@ async function openCodex(model: string, cwd: string, bin: string, signal: AbortS
   };
 }
 
-/** Antigravity reports tokens per result, but what they cover in a longer conversation is not proven: nothing is claimed. */
 async function openGemini(model: string, bin: string, signal: AbortSignal, thinking: unknown): Promise<OpenReply> {
   const config = await geminiReplyConfig();
   try {
@@ -68,7 +67,7 @@ async function openGemini(model: string, bin: string, signal: AbortSignal, think
     let sent = '';
     return {
       end: async () => { try { await link!.end(); } finally { await config.cleanup(); } },
-      async step(prompt) { const text = newPart(sent, checked(prompt)); sent = prompt; return link!.within(SUBSCRIPTION_TIMEOUT_MS, () => session.turn(text)); },
+      async step(prompt, usage) { const text = newPart(sent, checked(prompt)); sent = prompt; return link!.within(SUBSCRIPTION_TIMEOUT_MS, () => session.turn(text, usage)); },
     };
   } catch (error) { await config.cleanup(); throw error; }
 }

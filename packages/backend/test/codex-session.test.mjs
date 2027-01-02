@@ -120,7 +120,7 @@ if(m.method==='turn/start'){const id='u'+(++n);say({id:m.id,result:{turn:{id}}})
   };
   writeFileSync(join(home, '.local', 'bin', 'agy'), `#!${process.execPath}
 const fs=require('fs');fs.appendFileSync(${JSON.stringify(log)},'x\\n');let n=0;const say=r=>process.stdout.write(JSON.stringify(r)+'\\n');say({event:'init',init:{permission_mode:'request-review'}});
-require('readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);say({event:'result',result:{conversation_id:'c',status:'SUCCESS',response:(++n)+':'+m.message.content.split('\\n').pop()}});});`, { mode: 0o700 });
+require('readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);say({event:'result',result:{conversation_id:'c',status:'SUCCESS',num_turns:n+1,response:(++n)+':'+m.message.content.split('\\n').pop()}});});`, { mode: 0o700 });
   const steps = 'const r=await open();out=r&&[await r.step("a"),await r.step("ab"),await r.step("abc")];await r?.end()';
   const failing = 'const r=await open();try{await r.step("a");out="no error"}catch(e){out=[e.message]}try{await r.step("ab");out.push("went on")}catch(e){out.push("stopped")}await r.end()';
   const [good, off, unsafe] = [await run('good', steps), await run('good', steps, '0'), await run('unsafe', steps)];
@@ -163,14 +163,24 @@ test('a count that comes after its turn is not added to the next one; an endless
 });
 
 test('Antigravity: several turns in one conversation, one result each; anything unclear ends it', async () => {
-  const open = () => { const sent = []; const s = new GeminiSession({ write: (l) => sent.push(JSON.parse(l)) }); return { s, sent, say: (r) => s.feed(`${JSON.stringify(r)}\n`), result: (response, more = {}) => s.feed(`${JSON.stringify({ event: 'result', result: { conversation_id: 'c', status: 'SUCCESS', response, ...more } })}\n`) }; };
+  const open = () => { const sent = []; let n = 0; const s = new GeminiSession({ write: (l) => sent.push(JSON.parse(l)) }); return { s, sent, say: (r) => s.feed(`${JSON.stringify(r)}\n`), result: (response, more = {}) => s.feed(`${JSON.stringify({ event: 'result', result: { conversation_id: 'c', status: 'SUCCESS', response, num_turns: ++n, ...more } })}\n`) }; };
   const init = { event: 'init', init: { permission_mode: 'request-review' } };
   const a = open(); let r = a.s.turn('one'); a.say(init); a.say({ event: 'step_update', step_update: { step_type: 'text' } }); a.result('1'); assert.equal(await r, '1');
   r = a.s.turn('two'); a.result('2'); assert.equal(await r, '2'); assert.ok(a.sent[1].message.content.endsWith('two')); assert.equal(a.sent.length, 2);
   a.result('nobody asked'); await assert.rejects(a.s.turn('three'));
   for (const bad of [(x) => x.say({ event: 'init', init: { permission_mode: 'always-proceed' } }), (x) => x.result('no init'), (x) => { x.say(init); x.say({ event: 'step_update', step_update: { step_type: 'tool' } }); },
-    (x) => { x.say(init); x.result('cut', { finished_reason: 'print_timeout' }); }, (x) => { x.say(init); x.result('', {}); }, (x) => { x.say(init); x.result('x', { status: 'ERROR' }); }, (x) => x.s.feed('words\n'), (x) => { x.say(init); x.result('x', { conversation_id: '' }); }]) {
+    (x) => { x.say(init); x.result('cut', { finished_reason: 'print_timeout' }); }, (x) => { x.say(init); x.result('', {}); }, (x) => { x.say(init); x.result('x', { status: 'ERROR' }); }, (x) => x.s.feed('words\n'), (x) => { x.say(init); x.result('x', { conversation_id: '' }); }, (x) => { x.say(init); x.result('x', { num_turns: undefined }); }, (x) => { x.say(init); x.result('x', { num_turns: 2 }); }]) {
     const x = open(), reply = x.s.turn('one'); bad(x); await assert.rejects(reply, /cli_failed/); await assert.rejects(x.s.turn('again')); assert.equal(x.sent.length, 1);
   }
   const other = open(); r = other.s.turn('one'); other.say(init); other.result('1'); await r; r = other.s.turn('two'); other.result('2', { conversation_id: 'another' }); await assert.rejects(r);
+  // The first answer told again while the second step waits (even with the same words) never counts as the second one.
+  const late = open(); r = late.s.turn('one'); late.say(init); late.result('{"type":"tool"}'); await r; r = late.s.turn('two'); late.result('{"type":"tool"}', { num_turns: 1 }); await assert.rejects(r, /cli_failed/);
+});
+
+test('Antigravity: its running totals become the count of each turn', async () => {
+  const s = new GeminiSession({ write() {} }), used = []; let n = 0;
+  const go = async (usage) => { const r = s.turn('x', (u) => used.push(u)); if (!n) s.feed(`${JSON.stringify({ event: 'init', init: { permission_mode: 'request-review' } })}\n`); s.feed(`${JSON.stringify({ event: 'result', result: { conversation_id: 'c', status: 'SUCCESS', response: 'a', num_turns: ++n, usage } })}\n`); await r; };
+  await go({ input_tokens: 17393, output_tokens: 75, thinking_tokens: 73, cache_read_tokens: 0 }); await go({ input_tokens: 19833, output_tokens: 117, thinking_tokens: 111, cache_read_tokens: 15154 });
+  await go({ input_tokens: 1, output_tokens: 1, cache_read_tokens: 0 }); await go(undefined);
+  assert.deepEqual(used, [{ tokensIn: 17393, tokensCached: 0, tokensOut: 75 }, { tokensIn: 2440, tokensCached: 15154, tokensOut: 42 }]);
 });

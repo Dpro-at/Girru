@@ -16,6 +16,8 @@ test('no count is invented when the app did not report one', () => {
     assert.equal(subscriptionUsage('claude', out), null, out);
   assert.equal(subscriptionUsage('codex', lines({ type: 'turn.failed' })), null);
   assert.equal(subscriptionUsage('gemini', lines({ event: 'result', result: { status: 'SUCCESS' }, usage: { input_tokens: 1, output_tokens: 1 } })), null);
+  const agy = { event: 'result', result: { status: 'SUCCESS', usage: { input_tokens: 2440, output_tokens: 42, thinking_tokens: 38, cache_read_tokens: 15154, total_tokens: 2482 } } };
+  assert.deepEqual(subscriptionUsage('gemini', lines(agy)), { tokensIn: 2440, tokensCached: 15154, tokensOut: 42 }); assert.equal(subscriptionUsage('gemini', lines(agy, agy)), null);
 });
 test('a report with a missing or impossible cached part is not taken as exact', () => {
   const codex = (usage) => subscriptionUsage('codex', lines({ type: 'turn.completed', usage }));

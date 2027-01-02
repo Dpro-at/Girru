@@ -9,14 +9,20 @@ export interface SubscriptionUsage { tokensIn: number; tokensCached: number; tok
 
 const count = (value: unknown): number | null => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1e12 ? value as number : null;
 
+/** Antigravity's count in a result: cached input stands beside input_tokens, and output_tokens holds the thinking too. */
+export function geminiUsage(usage: any): SubscriptionUsage | null {
+  const tokensIn = count(usage?.input_tokens), tokensCached = count(usage?.cache_read_tokens), tokensOut = count(usage?.output_tokens);
+  return tokensIn === null || tokensCached === null || tokensOut === null ? null : { tokensIn, tokensCached, tokensOut };
+}
+
 /** The tokens the app itself counted, or null when it did not say (never a guess). */
 export function subscriptionUsage(kind: CodingAppKind, stdout: string): SubscriptionUsage | null {
-  if (kind === 'gemini') return null; // Antigravity's print output is not known to carry counts.
   const rows: any[] = [];
   for (const line of stdout.split('\n')) {
     if (!line.trim()) continue;
     try { rows.push(JSON.parse(line)); } catch { /* a cut or foreign line says nothing */ }
   }
+  if (kind === 'gemini') { const results = rows.filter((r) => r?.event === 'result'); return results.length === 1 ? geminiUsage(results[0].result?.usage) : null; }
   // One call ends once: with two final reports it is not clear which one counts.
   const ends = rows.filter((r) => r?.type === (kind === 'claude' ? 'result' : 'turn.completed'));
   const usage = ends.length === 1 ? ends[0].usage : undefined;
