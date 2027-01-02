@@ -111,3 +111,14 @@ test('where a quote could close a value or open the next one, the rest of the li
     const start = performance.now(); redactImportText(text); assert.ok(performance.now() - start < 1000, `${text.slice(0, 16)} ${performance.now() - start}`);
   }
 });
+
+test('a quote opened inside a value that is left as it is, and closed after it, hides its whole secret', () => {
+  for (const key of ['token', 'password']) for (const [o, i] of ['"\'', '"`', '\'"', '`"']) {
+    const kept = [], text = `${key}: ${o}<a> ${key}=${i}loo${o}se words${i}>${o} end`;
+    const shown = redactImportText(text, { onSecret: (_t, value) => { kept.push(value); return 'KEPT'; } }).text;
+    assert.ok(!/loo|se words/.test(shown) && shown.endsWith(' end'), shown); assert.deepEqual(kept, [`loo${o}se words`]);
+  }
+  for (const part of [`token: "<a> token='lo`, `token="<a token='<b token=\`<c `, `token: "<a> x='" `, `a='`, 'a = ']) {
+    const text = part.repeat(Math.ceil(200_000 / part.length)), start = performance.now(); redactImportText(text); assert.ok(performance.now() - start < 1000, `${part} ${performance.now() - start}`);
+  }
+});

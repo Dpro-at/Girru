@@ -18,6 +18,9 @@ export interface MatchRule {
   inner?: number;
 }
 
+/** A `name = "` whose quote is still open at the end. Each place reads only to the next quote of its own kind. */
+const OPENED = /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]+["'`]?\s*(?::=|=>|[:=])\s*(["'`])(?:(?!\1)[^\n])*$/;
+
 /** Calls `found(match, captures)` for every match of a rule, left to right, and puts its answer in the place. */
 export function replaceMatches(rule: MatchRule, text: string, found: (m: string, groups: string[]) => string): string {
   if (!rule.tail) {
@@ -36,6 +39,13 @@ export function replaceMatches(rule: MatchRule, text: string, found: (m: string,
     if (!rest) continue;
     const whole = run[0] + rest[0], value = rule.inner ? rest[rule.inner] : undefined;
     let answer = found(whole, [run[0], ...rest.slice(1)]);
+    if (answer === whole && value && OPENED.test(value)) {
+      // Something inside opens its own quote and does not close it there, so it may reach past this closing quote.
+      const from = run.index + whole.lastIndexOf(value);
+      out += text.slice(done, from);
+      done = re.lastIndex = from;
+      continue;
+    }
     if (answer === whole && value) { const at = whole.lastIndexOf(value); answer = whole.slice(0, at) + replaceMatches(rule, value, found) + whole.slice(at + value.length); }
     out += text.slice(done, run.index) + answer;
     done = re.lastIndex = tail.lastIndex;
