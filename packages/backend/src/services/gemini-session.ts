@@ -39,7 +39,7 @@ export class GeminiSession {
   }
 
   #take(row: any): void {
-    if (row.event === 'init') { if (row.init?.permission_mode !== 'request-review') this.fail(Error('cli_failed')); else this.#ready = true; return; }
+    if (row.event === 'init') { if (this.#ready || row.init?.permission_mode !== 'request-review') this.fail(Error('cli_failed')); else this.#ready = true; return; }
     if (row.event === 'step_update') { if (row.step_update?.step_type === 'tool') this.fail(Error('cli_failed')); return; }
     if (row.event !== 'result') return;
     const r = row.result, turn = this.#turn, id = r?.conversation_id;
@@ -50,7 +50,7 @@ export class GeminiSession {
     const now = geminiUsage(r.usage), was = this.#totals;
     if (now && now.tokensIn >= was.tokensIn && now.tokensCached >= was.tokensCached && now.tokensOut >= was.tokensOut) {
       this.#totals = now;
-      if (now.tokensIn > was.tokensIn || now.tokensOut > was.tokensOut) turn.usage?.({ tokensIn: now.tokensIn - was.tokensIn, tokensCached: now.tokensCached - was.tokensCached, tokensOut: now.tokensOut - was.tokensOut });
+      if (now.tokensIn > was.tokensIn || now.tokensCached > was.tokensCached || now.tokensOut > was.tokensOut) turn.usage?.({ tokensIn: now.tokensIn - was.tokensIn, tokensCached: now.tokensCached - was.tokensCached, tokensOut: now.tokensOut - was.tokensOut });
     }
     this.#turn = null; turn.ok(r.response.trim());
   }

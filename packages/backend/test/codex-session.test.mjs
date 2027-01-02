@@ -168,7 +168,7 @@ test('Antigravity: several turns in one conversation, one result each; anything 
   const a = open(); let r = a.s.turn('one'); a.say(init); a.say({ event: 'step_update', step_update: { step_type: 'text' } }); a.result('1'); assert.equal(await r, '1');
   r = a.s.turn('two'); a.result('2'); assert.equal(await r, '2'); assert.ok(a.sent[1].message.content.endsWith('two')); assert.equal(a.sent.length, 2);
   a.result('nobody asked'); await assert.rejects(a.s.turn('three'));
-  for (const bad of [(x) => x.say({ event: 'init', init: { permission_mode: 'always-proceed' } }), (x) => x.result('no init'), (x) => { x.say(init); x.say({ event: 'step_update', step_update: { step_type: 'tool' } }); },
+  for (const bad of [(x) => x.say({ event: 'init', init: { permission_mode: 'always-proceed' } }), (x) => x.result('no init'), (x) => { x.say(init); x.say(init); }, (x) => { x.say(init); x.say({ event: 'step_update', step_update: { step_type: 'tool' } }); },
     (x) => { x.say(init); x.result('cut', { finished_reason: 'print_timeout' }); }, (x) => { x.say(init); x.result('', {}); }, (x) => { x.say(init); x.result('x', { status: 'ERROR' }); }, (x) => x.s.feed('words\n'), (x) => { x.say(init); x.result('x', { conversation_id: '' }); }, (x) => { x.say(init); x.result('x', { num_turns: undefined }); }, (x) => { x.say(init); x.result('x', { num_turns: 2 }); }]) {
     const x = open(), reply = x.s.turn('one'); bad(x); await assert.rejects(reply, /cli_failed/); await assert.rejects(x.s.turn('again')); assert.equal(x.sent.length, 1);
   }
@@ -182,5 +182,6 @@ test('Antigravity: its running totals become the count of each turn', async () =
   const go = async (usage) => { const r = s.turn('x', (u) => used.push(u)); if (!n) s.feed(`${JSON.stringify({ event: 'init', init: { permission_mode: 'request-review' } })}\n`); s.feed(`${JSON.stringify({ event: 'result', result: { conversation_id: 'c', status: 'SUCCESS', response: 'a', num_turns: ++n, usage } })}\n`); await r; };
   await go({ input_tokens: 17393, output_tokens: 75, thinking_tokens: 73, cache_read_tokens: 0 }); await go({ input_tokens: 19833, output_tokens: 117, thinking_tokens: 111, cache_read_tokens: 15154 });
   await go({ input_tokens: 1, output_tokens: 1, cache_read_tokens: 0 }); await go(undefined);
-  assert.deepEqual(used, [{ tokensIn: 17393, tokensCached: 0, tokensOut: 75 }, { tokensIn: 2440, tokensCached: 15154, tokensOut: 42 }]);
+  await go({ input_tokens: 19833, output_tokens: 117, cache_read_tokens: 15200 }); await go({ input_tokens: 20000, output_tokens: 120, cache_read_tokens: 15300 });
+  assert.deepEqual(used, [{ tokensIn: 17393, tokensCached: 0, tokensOut: 75 }, { tokensIn: 2440, tokensCached: 15154, tokensOut: 42 }, { tokensIn: 0, tokensCached: 46, tokensOut: 0 }, { tokensIn: 167, tokensCached: 100, tokensOut: 3 }]);
 });
