@@ -457,10 +457,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
           reply:async prompt=>{await beforeAdmittedModel();counted.started();keepUsage();
             const usage=(u:SubscriptionUsage)=>{counted.add(u);keepUsage();};
-            if(session===undefined){
-              session=ownEdits||!openReplyOn(subscriptionSource)?null:await openReply(subscriptionSource!,input.fileReadRoot!,abort.signal,{images:seen,thinking:currentChatRun()?.thinking});
-              if(session)await beforeAdmittedModel(); // opening took a while: still allowed to send?
-            }
+            if(session===undefined)session=ownEdits||!openReplyOn(subscriptionSource)?null:await openReply(subscriptionSource!,input.fileReadRoot!,abort.signal,{images:seen,thinking:currentChatRun()?.thinking,admit:beforeAdmittedModel});
             if(session)return session.step(prompt,usage);
             return runSubscription(subscriptionSource!,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null,usage});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},

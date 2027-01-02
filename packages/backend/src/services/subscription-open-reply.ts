@@ -20,13 +20,16 @@ export function openReplyOn(model: string | undefined): boolean {
 const checked = (prompt: string) => { if (typeof prompt !== 'string' || Buffer.byteLength(prompt, 'utf8') > PROMPT_MAX) throw Error('cli_input_invalid'); return prompt; };
 function appEnv(bin: string) { const env = minimalChildEnv({ NO_COLOR: '1', TERM: 'dumb' }); env.PATH = [path.dirname(bin), env.PATH].filter(Boolean).join(path.delimiter); return env; }
 
-/** Opens the app, or null when this way is not available or not proven safe. Nothing was sent to a model then. */
-export async function openReply(model: string, folder: string, signal: AbortSignal, options: { images?: readonly string[]; thinking?: unknown } = {}): Promise<OpenReply | null> {
+/** Opens the app, or null when this way is not available or not proven safe. Nothing was sent to a model then.
+ * `admit` is asked again after the attempt, whatever came of it: opening takes a while, and the permission may be gone. */
+export async function openReply(model: string, folder: string, signal: AbortSignal, options: { images?: readonly string[]; thinking?: unknown; admit?: () => Promise<unknown> } = {}): Promise<OpenReply | null> {
   if (!openReplyOn(model)) return null;
   const app = appOf(model)!, cwd = await subscriptionFolder(folder), bin = await subscriptionBinary(app);
   if (!bin) throw Error('cli_missing');
   if (signal.aborted) throw Error('cancelled');
-  return app === 'codex' ? openCodex(model, cwd, bin, signal, options) : openGemini(model, bin, signal, options.thinking);
+  const open = app === 'codex' ? await openCodex(model, cwd, bin, signal, options) : await openGemini(model, bin, signal, options.thinking);
+  try { await options.admit?.(); } catch (error) { await open?.end(); throw error; }
+  return open;
 }
 
 async function openCodex(model: string, cwd: string, bin: string, signal: AbortSignal, options: { images?: readonly string[]; thinking?: unknown }): Promise<OpenReply | null> {

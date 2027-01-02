@@ -114,7 +114,7 @@ if(m.method==='mcpServerStatus/list')say({id:m.id,result:{data:[],nextCursor:nul
 if(m.method==='turn/start'){const id='u'+(++n);say({id:m.id,result:{turn:{id}}});if(mode==='dies')process.exit(7);if(mode==='hangs')return;say({method:'item/completed',params:{threadId:'t',turnId:id,item:{type:'agentMessage',text:n+':'+m.params.input[0].text}}});say({method:'turn/completed',params:{threadId:'t',turn:{id,status:'completed'}}});}});`, { mode: 0o700 });
   const run = async (mode, code, flag = '1', app = 'codex') => {
     writeFileSync(join(root, 'mode'), mode); rmSync(log, { force: true });
-    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `const {openReply}=await import(${JSON.stringify(new URL('../src/services/subscription-open-reply.ts', import.meta.url).href)});const {stopSubscriptionProcesses}=await import(${JSON.stringify(new URL('../src/services/subscription-chat.ts', import.meta.url).href)});const c=new AbortController();const open=()=>openReply('subscription:${app}',${JSON.stringify(work)},c.signal);let out;${code};await stopSubscriptionProcesses();console.log('OUT'+JSON.stringify(out));`],
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `const {openReply}=await import(${JSON.stringify(new URL('../src/services/subscription-open-reply.ts', import.meta.url).href)});const {stopSubscriptionProcesses}=await import(${JSON.stringify(new URL('../src/services/subscription-chat.ts', import.meta.url).href)});const c=new AbortController();const open=(more)=>openReply('subscription:${app}',${JSON.stringify(work)},c.signal,more);let out;${code};await stopSubscriptionProcesses();console.log('OUT'+JSON.stringify(out));`],
       { env: { PATH: process.env.PATH, HOME: home, DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_CODEX_SESSION: flag, GIRRU_GEMINI_SESSION: flag, AGENT_PLAYER_DATA_DIR: join(root, '.data'), DATABASE_PATH: join(root, '.data', 'x.db') }, timeout: 40000 });
     return { out: JSON.parse(stdout.split('OUT')[1]), starts: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').length : 0 };
   };
@@ -128,6 +128,9 @@ require('readline').createInterface({input:process.stdin}).on('line',l=>{const m
   assert.deepEqual(await run('dies', failing), { out: ['cli_exit_7', 'stopped'], starts: 1 });
   assert.deepEqual(await run('good', steps, '1', 'gemini'), { out: ['1:a', '2:b', '3:c'], starts: 1 }); assert.deepEqual(await run('good', steps, '0', 'gemini'), { out: null, starts: 0 });
   assert.deepEqual(await run('good', "const p=open();setTimeout(()=>c.abort(),0);try{await p;out='opened'}catch(e){out=e.message}"), { out: 'cancelled', starts: 0 });
+  const gone = "try{await open({admit:async()=>{throw Error('no longer allowed')}});out='went on'}catch(e){out=e.message}";
+  const [afterOpen, afterRefusal] = [await run('good', gone), await run('unsafe', gone)];
+  for (const r of [afterOpen, afterRefusal]) assert.deepEqual(r, { out: 'no longer allowed', starts: 1 });
   assert.deepEqual(await run('hangs', `setTimeout(()=>c.abort(),600);${failing}`), { out: ['cancelled', 'stopped'], starts: 1 });
 });
 
