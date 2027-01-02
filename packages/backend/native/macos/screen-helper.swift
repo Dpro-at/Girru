@@ -237,7 +237,11 @@ let keyCodes: [String: CGKeyCode] = [
   "0": 29, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25, "k_space": 49,
 ]
 
-func sendKeys(_ combo: String) -> Bool {
+/// Nil when the keys went out and nothing stays held. Else why not; `uncertain` means they may have arrived, so never send them again by yourself.
+struct KeyProblem { let text: String; var uncertain = false }
+let heldText = "Command, Option, Control or Shift is held down", uncertainText = "macOS still says a key is held, so it is not sure what arrived. Look at the screen before you go on"
+
+func sendKeys(_ combo: String) -> KeyProblem? {
   var flags: CGEventFlags = []
   var key: CGKeyCode?
   for part in combo.lowercased().split(separator: "+").map({ $0.trimmingCharacters(in: .whitespaces) }) {
@@ -249,42 +253,49 @@ func sendKeys(_ combo: String) -> Bool {
     default: key = keyCodes[part]
     }
   }
-  guard let code = key else { return false }
+  guard let code = key else { return KeyProblem(text: "Unknown key \(combo)") }
+  // What the person holds is theirs: nothing is sent into it and nothing of it is released.
+  guard heldModifiers().isEmpty else { return KeyProblem(text: heldText) }
   let src = girruEventSource()
-  let down = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true)
-  let up = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false)
-  down?.flags = flags; up?.flags = flags
-  down?.post(tap: .cghidEventTap); usleep(15_000); up?.post(tap: .cghidEventTap)
-  letGo(flags)
-  return true
+  let releases = modifierKeys.filter { flags.contains($0.0) }.map { (flag, key) -> CGEvent? in
+    let e = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: false); e?.type = .flagsChanged; return e
+  }
+  guard let down = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true), let up = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false),
+        !releases.contains(where: { $0 == nil }) else { return KeyProblem(text: "macOS did not let Girru press a key") }
+  down.flags = flags; up.flags = flags
+  down.post(tap: .cghidEventTap); usleep(15_000); up.post(tap: .cghidEventTap)
+  // A key sent with Command leaves macOS believing Command is still held, for our next letters and for the person's own
+  // keys and clicks. So each one we used is released, whatever happened meanwhile, and we wait until macOS says so.
+  for e in releases { e?.flags = heldModifiers().subtracting(flags); e?.post(tap: .cghidEventTap) }
+  for _ in 0..<30 where !heldModifiers().isDisjoint(with: flags) { usleep(10_000) }
+  return heldModifiers().isDisjoint(with: flags) ? nil : KeyProblem(text: uncertainText, uncertain: true)
 }
 
 let modifierKeys: [(CGEventFlags, CGKeyCode)] = [(.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59)]
-/// A key sent with Command leaves macOS believing Command is still held, for our next letters and for the person's own
-/// keys and clicks. So each one we used is released, and we wait until macOS says so.
-func letGo(_ used: CGEventFlags) {
-  for (flag, code) in modifierKeys where used.contains(flag) {
-    let e = CGEvent(keyboardEventSource: girruEventSource(), virtualKey: code, keyDown: false)
-    e?.type = .flagsChanged; e?.flags = []; e?.post(tap: .cghidEventTap)
-  }
-  for _ in 0..<20 where !used.isEmpty && !heldModifiers().isDisjoint(with: used) { usleep(10_000) }
+/// Held for the keyboard or for this login; either one would change what a key does.
+func heldModifiers() -> CGEventFlags {
+  CGEventSource.flagsState(.hidSystemState).union(CGEventSource.flagsState(.combinedSessionState)).intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
 }
-func heldModifiers() -> CGEventFlags { CGEventSource.flagsState(.hidSystemState).intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl]) }
 
-func typeText(_ text: String) {
-  let src = girruEventSource()
-  for chunk in text.map({ String($0) }) {
-    if guarded && !guardState.mayType() { return }
+/// Letter by letter, only while the same place has the keyboard and nobody holds a key. Nil when every letter went out.
+func typeText(_ text: String) -> KeyProblem? {
+  let src = girruEventSource(), place = focusedElement()
+  for (n, chunk) in text.map({ String($0) }).enumerated() {
+    let begun = n > 0
+    if guarded && !guardState.mayType() { return KeyProblem(text: "It stopped while typing", uncertain: begun) }
+    guard heldModifiers().isEmpty else { return KeyProblem(text: heldText + (begun ? "; only a part was typed" : ""), uncertain: begun) }
+    if n % 12 == 0, begun, let place = place, !(focusedElement().map { CFEqual($0, place) } ?? false) { return KeyProblem(text: "Something else has the keyboard now; only a part was typed", uncertain: true) }
     let units = Array(chunk.utf16)
-    let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true)
-    let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false)
-    down?.flags = []; up?.flags = []   // never a shortcut
-    down?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-    up?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-    down?.post(tap: .cghidEventTap); up?.post(tap: .cghidEventTap)
+    guard let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true), let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) else { return KeyProblem(text: "macOS did not let Girru type", uncertain: begun) }
+    down.flags = []; up.flags = []   // never a shortcut
+    down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+    up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+    down.post(tap: .cghidEventTap); up.post(tap: .cghidEventTap)
     usleep(4_000)
   }
+  return nil
 }
+func replyProblem(_ p: KeyProblem) { reply(["ok": false, "error": p.text, "code": p.uncertain ? "uncertain" : "failed"]) }
 
 func setText(id: Int, text: String, submit: Bool, dry: Bool) {
   guard let e = table[id] else { return fail("There is no #\(id) in the last list; ask for the list again") }
@@ -298,11 +309,10 @@ func setText(id: Int, text: String, submit: Bool, dry: Bool) {
       || (str(e.el, kAXValueAttribute) ?? "") != text {
     if actions(e.el).contains(kAXPressAction) { AXUIElementPerformAction(e.el, kAXPressAction as CFString) } else { clickCenter(e.rect) }
     usleep(80_000)
-    _ = sendKeys("cmd+a")
-    typeText(text)
+    if let p = sendKeys("cmd+a") ?? typeText(text) { return replyProblem(p) }
     how = "typing"
   }
-  if submit { usleep(60_000); _ = sendKeys("return") }
+  if submit { usleep(60_000); if let p = sendKeys("return") { return replyProblem(p) } }
   reply(["ok": true, "did": what, "how": how])
 }
 
@@ -752,8 +762,14 @@ func keyboardPlace(_ app: NSRunningApplication) -> [String: String] {
 }
 
 /// Keys and text go only where the caller last saw the keyboard; checked here, right before the first key.
+/// The element itself is compared too: two fields can have the same name.
+var seenPlace: AXUIElement?
 func sameKeyboardPlace(_ msg: [String: Any], _ app: NSRunningApplication) -> Bool {
-  if let seen = msg["expect"] as? [String: String], seen == keyboardPlace(app) { return true }
+  if let seen = msg["expect"] as? [String: String], seen == keyboardPlace(app) {
+    let now = focusedElement()
+    if now == nil && seenPlace == nil { return true }
+    if let now = now, let before = seenPlace, CFEqual(now, before) { return true }
+  }
   reply(["ok": false, "error": "Something else has the keyboard now", "code": "changed"]); return false
 }
 
@@ -828,6 +844,7 @@ func guardedCommand(_ msg: [String: Any]) {
     reply(["ok": true, "text": String((str(e.el, kAXValueAttribute) ?? e.label).prefix(20_000))])
   case "focus":
     guard let app = readyToAct(id) else { return }
+    seenPlace = focusedElement()
     reply((keyboardPlace(app) as [String: Any]).merging(["ok": true]) { a, _ in a })
   case "press":
     guard let app = readyToAct(id), let e = guardedEntry(msg, app) else { return }
@@ -855,15 +872,16 @@ func guardedCommand(_ msg: [String: Any]) {
     let k = (msg["keys"] as? String ?? "").lowercased().replacingOccurrences(of: " ", with: "")
     guard plainKeys.contains(k) || insideCombos.contains(k) else { return fail("This key is not allowed here") }
     guard let app = readyToAct(id), sameKeyboardPlace(msg, app) else { return }
-    sendKeys(k) ? reply(["ok": true, "did": "pressed \(k)"]) : fail("Unknown key")
+    if let p = sendKeys(k) { return replyProblem(p) }
+    reply(["ok": true, "did": "pressed \(k)"])
   case "type":
     guard let app = readyToAct(id), sameKeyboardPlace(msg, app) else { return }
     let text = msg["text"] as? String ?? ""
     guard !text.isEmpty else { return fail("There is no text") }
     guard !text.unicodeScalars.contains(where: isKeyScalar) else { return fail("This text holds keys, not only words") }
-    guard heldModifiers().isDisjoint(with: [.maskCommand, .maskAlternate, .maskControl]) else { return fail("Command, Option or Control is held down, so letters would be shortcuts") }
     let field = focusedElement().flatMap { textRoles.contains(str($0, kAXRoleAttribute) ?? "") ? $0 : nil }, before = field.map(textLength)
-    typeText(text)
+    let problem = typeText(text)
+    if guardState.mayType(), let p = problem { return replyProblem(p) }
     // An app can have a field that takes no text (an empty place, a locked note): say so instead of "typed".
     if guardState.mayType(), let field = field, let before = before {
       guard before.length >= 0 || before.text != nil else { return reply(["ok": true, "did": "typed \(text.count) characters, but this app does not say whether they arrived; read the screen again"]) }
@@ -962,12 +980,14 @@ while let line = readLine(strippingNewline: true) {
   case "key":
     let k = (msg["keys"] as? String) ?? ""
     if dry { reply(["ok": true, "dry_run": true, "would": "key \(k)"]) }
-    else { sendKeys(k) ? reply(["ok": true, "did": "key \(k)"]) : fail("Unknown key \(k)") }
+    else if let p = sendKeys(k) { replyProblem(p) }
+    else { reply(["ok": true, "did": "key \(k)"]) }
   case "type":
     let t = (msg["text"] as? String) ?? ""
     if let f = focusedElement(), isSecure(f) { fail("A password field has the keyboard; Girru never types into it") }
     else if dry { reply(["ok": true, "dry_run": true, "would": "type \(t.count) characters"]) }
-    else { typeText(t); reply(["ok": true, "did": "typed \(t.count) characters"]) }
+    else if let p = typeText(t) { replyProblem(p) }
+    else { reply(["ok": true, "did": "typed \(t.count) characters"]) }
   case "scroll": scroll((msg["amount"] as? Int) ?? -5, dry: dry)
   default: fail("Unknown command \(cmd)")
   }
