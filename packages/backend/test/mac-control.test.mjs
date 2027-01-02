@@ -121,6 +121,11 @@ test('one approved task: free steps run, risky ones ask again, the owner’s Sto
   // Paused, then Continue: the same step goes on once.
   say({ type: { once: true, answer: { ok: false, code: 'paused', paused: 'person' }, events: [[60, { event: 'resumed' }]] } });
   assert.match(said(await run('mac_apps', { action: 'type', app: 'Notes', text: 'hello' })), /Done/);
+  // Interrupted after letters went out: never sent again, and the agent is told to look first.
+  writeFileSync(LOG, ''); say({ type: { once: true, answer: { ok: false, code: 'uncertain', error: 'Only a part was typed' }, events: [[60, { event: 'paused', why: 'person' }], [90, { event: 'resumed' }]] } });
+  const half = await run('mac_apps', { action: 'type', app: 'Notes', text: 'hello' });
+  assert.equal(half.error, 'uncertain'); assert.match(said(half), /Do not send the same keys or text again/); assert.ok(!/Nothing was done/.test(said(half)));
+  await new Promise((go) => setTimeout(go, 200)); assert.equal(sent().filter((c) => c.cmd === 'type').length, 1);
   say({ press: { once: true, answer: { ok: false, code: 'stopped' }, events: [] } });
   assert.equal((await run('mac_apps', { action: 'press', app: 'Notes', id: 1 })).error, 'stopped');
   clear(); assert.match(said(await run('mac_apps', { action: 'press', app: 'Notes', id: 1 })), /No approved task/); assert.ok(!sent().some((c) => c.cmd === 'press'));

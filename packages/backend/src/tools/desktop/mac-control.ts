@@ -192,6 +192,7 @@ async function step(t: Task, cmd: Answer): Promise<Answer> {
 function failed(r: Answer): ToolResult {
   if (r.code === 'stopped' || r.code === 'no_task') { task = null; return text('The owner stopped this, or the task ended. Do not go on and do not start again by yourself; say in one sentence what is done and what is not.', 'stopped'); }
   if (r.code === 'paused') return text(`Paused: ${PAUSES[r.paused] ?? 'the owner is using the Mac'}. Nothing was done. Tell the owner they can press Continue in the bar, and wait for their answer.`, 'paused');
+  if (r.code === 'uncertain') return text(`Not finished, and a part may already be there: ${String(r.error ?? 'it was interrupted')}. Do not send the same keys or text again. Read the app again first, then do only what is missing.`, 'uncertain');
   return text(`Not done: ${String(r.error ?? 'unknown problem')}.`, String(r.code ?? 'failed'));
 }
 

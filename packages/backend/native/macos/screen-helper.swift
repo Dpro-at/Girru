@@ -284,7 +284,10 @@ func typeText(_ text: String) -> KeyProblem? {
     let begun = n > 0
     if guarded && !guardState.mayType() { return KeyProblem(text: "It stopped while typing", uncertain: begun) }
     guard heldModifiers().isEmpty else { return KeyProblem(text: heldText + (begun ? "; only a part was typed" : ""), uncertain: begun) }
-    if n % 12 == 0, begun, let place = place, !(focusedElement().map { CFEqual($0, place) } ?? false) { return KeyProblem(text: "Something else has the keyboard now; only a part was typed", uncertain: true) }
+    // Before every letter: still the same place, and no password field (an app can move the keyboard by itself).
+    let now = focusedElement(), same = place.map { p in now.map { CFEqual($0, p) } ?? false } ?? (now == nil)
+    if !same { return KeyProblem(text: "Something else has the keyboard now" + (begun ? "; only a part was typed" : ""), uncertain: begun) }
+    if guarded && (IsSecureEventInputEnabled() || now.map(isSecure) ?? false) { return KeyProblem(text: "A password field has the keyboard now", uncertain: begun) }
     let units = Array(chunk.utf16)
     guard let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true), let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) else { return KeyProblem(text: "macOS did not let Girru type", uncertain: begun) }
     down.flags = []; up.flags = []   // never a shortcut
@@ -453,7 +456,7 @@ func quietSeconds() -> Double {
 final class GuardState {
   private let lock = NSLock()
   private var active = false, stopped = false, pausedFor: String?
-  private var asking = false, agent = "", began = Date(), graceUntil = Date(), handAway = Date()
+  private var asking = false, agent = "", began = Date(), graceUntil = Date()
   private var apps: [String: String] = [:]   // bundle id -> signature requirement
   private var target = "", moved: CGFloat = 0, lastPoint: CGPoint?
   static let longest: TimeInterval = 30 * 60
@@ -467,7 +470,7 @@ final class GuardState {
   func end() { locked { active = false; pausedFor = nil; apps = [:]; target = "" } }
   func stop() -> Bool { locked { let was = active; active = false; stopped = true; pausedFor = nil; apps = [:]; return was } }
   func pause(_ why: String) -> Bool { locked { guard active, pausedFor == nil else { return false }; pausedFor = why; return true } }
-  func resume() { locked { pausedFor = nil; asking = false; moved = 0; lastPoint = nil; graceUntil = Date().addingTimeInterval(0.8); handAway = Date().addingTimeInterval(2.5) } }
+  func resume() { locked { pausedFor = nil; asking = false; moved = 0; lastPoint = nil; graceUntil = Date().addingTimeInterval(2.5) } }
   func ask(_ on: Bool) { locked { asking = on } }
   func setTarget(_ id: String) { locked { target = id } }
   var info: (active: Bool, stopped: Bool, paused: String?, asking: Bool, agent: String, target: String) { locked { (active, stopped, pausedFor, asking, agent, target) } }
@@ -478,10 +481,11 @@ final class GuardState {
   /// A person's own mouse or key. True when it should pause the work.
   func personActed(mouseTo p: CGPoint?) -> Bool {
     locked {
-      guard active, pausedFor == nil, !asking, Date() > graceUntil else { lastPoint = p; return false }
+      guard active, pausedFor == nil, !asking else { lastPoint = p; return false }
+      // A click, a drag, a scroll or a key always pauses at once.
       guard let p = p else { return true }
-      // Right after Continue the hand still leaves the button: moving alone does not pause yet, a click or a key does.
-      guard Date() > handAway else { lastPoint = p; return false }
+      // Right after the start or Continue the hand still leaves the button: moving alone does not pause yet.
+      guard Date() > graceUntil else { lastPoint = p; return false }
       if let last = lastPoint { moved += abs(p.x - last.x) + abs(p.y - last.y) }
       lastPoint = p
       return moved > 14
@@ -677,7 +681,7 @@ func startInputTap() -> Bool {
     let p = event.location
     let flipped = NSPoint(x: p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - p.y)
     if bar.screenFrame.insetBy(dx: -6, dy: -6).contains(flipped) { return Unmanaged.passUnretained(event) }
-    if guardState.personActed(mouseTo: type == .mouseMoved || type == .leftMouseDragged ? p : nil) { pauseWork("person") }
+    if guardState.personActed(mouseTo: type == .mouseMoved ? p : nil) { pauseWork("person") }
     return Unmanaged.passUnretained(event)
   }, userInfo: nil) else { return false }
   inputTap = tap
@@ -816,7 +820,7 @@ func guardedCommand(_ msg: [String: Any]) {
     var tap = false
     DispatchQueue.main.sync { tap = startInputTap() }
     guard tap else { return reply(["ok": false, "error": "Girru cannot see when a person wants to stop", "code": "blind"]) }
-    guardState.begin(agent: clip(msg["agent"] as? String ?? "An agent", 40), apps: apps); table = [:]
+    guardState.begin(agent: clip(msg["agent"] as? String ?? "An agent", 40), apps: apps); table = [:]; seenPlace = nil
     DispatchQueue.main.sync { bar.words = msg["words"] as? [String: String] ?? [:]; bar.step = ""; bar.show(.working) }
     reply(["ok": true])
   case "step": let s = clip(msg["text"] as? String ?? "", 60); onMain { bar.step = s; if guardState.mayType() { bar.show(.working) } }; reply(["ok": true])
@@ -891,8 +895,17 @@ func guardedCommand(_ msg: [String: Any]) {
     guard !text.isEmpty else { return fail("There is no text") }
     guard !text.unicodeScalars.contains(where: isKeyScalar) else { return fail("This text holds keys, not only words") }
     let field = focusedElement().flatMap { textRoles.contains(str($0, kAXRoleAttribute) ?? "") ? $0 : nil }, before = field.map(textLength)
-    let problem = typeText(text)
-    if guardState.mayType(), let p = problem { return replyProblem(p) }
+    /// Once a letter has gone out the answer is never "paused": that one is sent again after Continue, and the text would stand there twice.
+    func tookOver(_ sent: String?) {
+      let info = guardState.info
+      if info.stopped || !info.active { return reply(["ok": false, "error": "The owner stopped it", "code": "stopped"]) }
+      if let sent = sent { return reply(["ok": false, "error": sent, "code": "uncertain"]) }
+      reply(["ok": false, "error": "Paused", "code": "paused", "paused": info.paused ?? "person"])
+    }
+    if let p = typeText(text) {
+      if guardState.mayType() { return replyProblem(p) }
+      return tookOver(p.uncertain ? "Only a part was typed before the owner took over" : nil)
+    }
     // An app can have a field that takes no text (an empty place, a locked note): say so instead of "typed".
     if guardState.mayType(), let field = field, let before = before {
       guard before.length >= 0 || before.text != nil else { return reply(["ok": true, "did": "typed \(text.count) characters, but this app does not say whether they arrived; read the screen again"]) }
@@ -900,7 +913,7 @@ func guardedCommand(_ msg: [String: Any]) {
       for _ in 0..<20 { if textLength(field) != before { arrived = true; break }; usleep(50_000) }
       if !arrived { return reply(["ok": false, "error": "The text did not arrive in the field", "code": "not_typed"]) }
     }
-    guardState.mayType() ? reply(["ok": true, "did": "typed \(text.count) characters"]) : reply(["ok": false, "error": "It stopped while typing", "code": guardState.info.stopped ? "stopped" : "paused", "paused": guardState.info.paused ?? ""])
+    guardState.mayType() ? reply(["ok": true, "did": "typed \(text.count) characters"]) : tookOver("All letters were sent, then the owner took over")
   case "scroll":
     guard readyToAct(id) != nil else { return }
     scroll(Swift.max(-50, Swift.min(50, msg["amount"] as? Int ?? -5)), dry: false)
