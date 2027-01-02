@@ -85,7 +85,7 @@ test('a quoted secret with another kind of quote inside is hidden whole, while i
 
 test('a secret inside a quoted value that is left as it is, is still found', () => {
   for (const text of [`password: "[REDACTED:openai_key] password='loose words'" end`, `token: "<a> token='loose words'>" end`, `password: "sk-ant-${'a'.repeat(30)} passwort=loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
-  for (const text of [`token: "<a> token='<b> token=\`loose words\`>'>" end`, `token: "<a> token=' b>" secret: "it's loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
+  for (const text of [`token: "<a> token=" secret: "real loose words" end`, `password: '<a> password=' password: 'loose words' end`, `token="a token=" secret='it"s loose words' end`, `token: "<a> token='<b> token=\`loose words\`>'>" end`, `token: "<a> token=' b>" secret: "it's loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
   for (const text of ['password: "[REDACTED:password]" and more', 'token=[REDACTED:secret_assignment]']) assert.equal(redactImportText(text).text, text);
 });
 
@@ -101,7 +101,11 @@ test('where a quote could close a value or open the next one, the rest of the li
     `token="a token=" secret='it"s loose words' end`, `password="a password=" password='it"s loose words' end`, `token="a token=" secret=\`it"s loose words\` end`]) {
     const shown = redactImportText(`before ${text}\nnext line`).text; assert.ok(!shown.includes('loose') && shown.startsWith('before ') && shown.endsWith('\nnext line'), shown);
   }
-  assert.ok(redactImportText('{"token_url": "https://a.example/?token="}\n{"note": "kept"}').text.endsWith('\n{"note": "kept"}'));
+  // The quote clearly closes here: what follows on the line stays.
+  for (const rest of [', "note": "kept"}', '}', '; next()', ' + key', '+key', ' end', '   ']) { const shown = redactImportText(`{"token_url": "https://a.example/?token="${rest}`).text; assert.ok(shown.endsWith(rest) && !shown.includes('a.example'), shown); }
+  const kept = [], onSecret = (type, value) => { kept.push(value); return 'KEPT'; };
+  const two = redactImportText(`token: "a token="loose words" x=1\ntoken: "ordinary one"`, { onSecret }); assert.ok(!two.text.includes('loose')); assert.equal(two.total, 2); assert.deepEqual(kept, ['ordinary one']);
+  kept.length = 0; redactImportText('token: "abc token="   \n', { onSecret }); assert.deepEqual(kept, ['abc token=']);
   const clear = '{"token": "abcdef", "note": "the token is set", "x": "y"}'; assert.equal(redactImportText(clear).text, '{"token": "[REDACTED:secret_assignment]", "note": "the token is set", "x": "y"}');
   for (const text of ['token="'.repeat(30_000), `token="${'token='.repeat(30_000)}`, `token="${'token= '.repeat(30_000)}" x`, `token="a token=${' '.repeat(100_000)}`, `${'token="<a>" '.repeat(20_000)}`]) {
     const start = performance.now(); redactImportText(text); assert.ok(performance.now() - start < 1000, `${text.slice(0, 16)} ${performance.now() - start}`);
