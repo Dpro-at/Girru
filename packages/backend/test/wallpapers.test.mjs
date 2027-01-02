@@ -12,6 +12,7 @@ const dir = mkdtempSync(join(tmpdir(), 'ap-wallpapers-'));
 mkdirSync(join(dir, '.data'), { recursive: true });
 process.chdir(dir);
 process.env.HOME = dir;
+process.env.GIRRU_STORE_REPO = 'off'; // no network
 process.env.GIRRU_LIVE_WALLPAPERS = 'on'; // the tests also run on Windows and Linux
 process.env.GIRRU_WALLPAPER_PICTURES = 'on';
 process.env.DPRO_CHAT_WORKSPACES = join(dir, 'chats');
@@ -44,9 +45,9 @@ const { dataPath } = await import(join(backendDir, 'src/config/data-root.ts'));
 const add = (id, value) => { mkdirSync(join(dataPath('wallpapers'), id), { recursive: true }); writeFileSync(join(dataPath('wallpapers'), id, 'wallpaper.json'), typeof value === 'string' ? value : JSON.stringify(value)); };
 
 test('a preview: shown at first with nothing running, off closes everything and clears the desktop, and only a Mac has it', async () => {
-  assert.deepEqual((await call('GET', 'wp-owner')).json(), { wallpapers: [], worlds: [], state: { available: true, enabled: true, on: null, settings: {} } });
+  assert.deepEqual((await call('GET', 'wp-owner')).json(), { wallpapers: [], worlds: [], ready: [], state: { available: true, enabled: true, on: null, settings: {} } });
   assert.equal((await call('PUT', 'wp-owner', { enabled: false })).statusCode, 200);
-  const off = { wallpapers: [], worlds: [], state: { available: true, enabled: false, on: null, settings: {} } };
+  const off = { wallpapers: [], worlds: [], ready: [], state: { available: true, enabled: false, on: null, settings: {} } };
   assert.deepEqual((await call('GET', 'wp-owner')).json(), off);
   for (const body of [{ on: 'a-room' }, { id: 'a-room', settings: { cat: false } }, { resume: true }]) { const r = await call('PUT', 'wp-owner', body); assert.equal(r.statusCode, 409); assert.equal(r.json().code, 'preview_off'); }
   for (const [method, url, payload] of [['POST', '/api/wallpapers/worlds', { title: 'X', style: 'voxel', room: 6 }], ['PUT', `/api/wallpapers/worlds/${'0'.repeat(8)}-0000-0000-0000-${'0'.repeat(12)}`, { use: true }], ['PUT', '/api/wallpapers/worlds/x/step', { step: 'plan' }]])
@@ -81,7 +82,7 @@ test('a preview: shown at first with nothing running, off closes everything and 
 test('wallpapers: the owner sees the good ones, runs one and changes its settings', async () => {
   assert.equal((await call('GET')).statusCode, 401);
   assert.equal((await call('GET', 'wp-user')).statusCode, 403);
-  assert.deepEqual((await call('GET', 'wp-owner')).json(), { wallpapers: [], worlds: [], state: { available: true, enabled: true, on: null, settings: {} } });
+  assert.deepEqual((await call('GET', 'wp-owner')).json(), { wallpapers: [], worlds: [], ready: [], state: { available: true, enabled: true, on: null, settings: {} } });
   add('a-room', { format: 1, id: 'a-room', name: 'A room', by: 'Someone', settings: ['cat', 'weather', 'other'], features: [
     { id: 'rain', group: 'window', name: 'Rain', text: 'It rains.', shot: 'shots/rain.jpg', alt: 'Rain', setting: 'weather', extra: 1 }, { id: 'sleep', group: 'pet', name: 'Cat sleeps', shot: 'shots/sleep.webp', setting: 'papers' },
     { id: 'rain', group: 'pet', name: 'Twice', shot: 'shots/a.jpg' }, { id: 'out', group: 'pet', name: 'Out', shot: '../secret.jpg' }, { id: 'bad', group: 'other', name: 'Bad', shot: 'shots/a.jpg' }] });

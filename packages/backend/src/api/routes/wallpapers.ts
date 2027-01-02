@@ -12,32 +12,18 @@ import { actorOf } from '../../auth/auth-gate.js';
 import { dataPath } from '../../config/data-root.js';
 import { actorOrReply, requireAccount } from '../../repositories/scope.js';
 import { getPref, setPref } from '../../repositories/user-prefs.js';
+import { downloadCentre } from '../../services/downloads/index.js';
+import { downloadedRoom, downloadedRooms, readyPicture, readyWallpapers, wallpaperDownload } from '../../services/ready-wallpapers.js';
+import { WALLPAPER_ID, record, wallpaperFeatures, wallpaperGroups, wallpaperName, type Feature, type Rec } from '../../services/wallpaper-manifest.js';
 import { markWallpapers, wallpapersHere } from '../../services/wallpaper-switch.js';
 import { WorldWallpaperError, createWallpaperWorld, isWallpaperStep, makeWallpaperOf, publishWorldToDesktop, setWallpaperStep, wallpaperWorlds, worldView } from '../../services/wallpaper-worlds.js';
 
-const FEATURE_GROUPS = ['person', 'pet', 'agents', 'window', 'room'], MAX_FEATURES = 40;
-const GROUPS = ['weather', 'cat', 'agents', 'papers', 'feel', 'me', 'view', 'depth'];
 /** The cities of the page's list (a test keeps both lists the same). */
 export const WALLPAPER_CITY_NAMES = ['Amman', 'Amsterdam', 'Athens', 'Baghdad', 'Bangkok', 'Barcelona', 'Basra', 'Beirut', 'Berlin', 'Brussels', 'Budapest', 'Cairo', 'Casablanca', 'Chicago', 'Copenhagen', 'Damascus', 'Delhi', 'Dubai', 'Dublin', 'Erbil', 'Frankfurt', 'Graz', 'Hamburg', 'Istanbul', 'Johannesburg', 'Lisbon', 'London', 'Los Angeles', 'Madrid', 'Mexico City', 'Milan', 'Mosul', 'Munich', 'New York', 'Oslo', 'Paris', 'Prague', 'Riyadh', 'Rome', 'Salzburg', 'São Paulo', 'Seoul', 'Singapore', 'Stockholm', 'Sydney', 'Tokyo', 'Toronto', 'Vienna', 'Warsaw', 'Zurich'];
 const VALUES: Record<string, readonly unknown[]> = { real: [true, false], cat: [true, false], agents: [true, false], papers: [true, false], city: [null, ...WALLPAPER_CITY_NAMES], /* built = the light and weather the world was built with; only for worlds from GenVR */ time: ['day', 'sunset', 'night', 'built'], weather: ['clear', 'rain', 'snow'], feel: ['calm', 'normal', 'lively'], me: [true, false], view: ['still', 'turns', 'follows'], /* both only show while the picture stands still */ depth: ['off', 'pointer'], frame: [true, false] };
-const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
-type Rec = Record<string, unknown>;
+const ID = WALLPAPER_ID, name = wallpaperName;
 interface State { /** A preview: shown until the owner switches it off. Nothing runs before a wallpaper is chosen. */ enabled: boolean; /** GenVR was just added for a new wallpaper: Girru opens New live wallpaper after its restart. */ resume?: boolean; on: string | null; settings: Record<string, Rec> }
-const record = (x: unknown): x is Rec => typeof x === 'object' && x !== null && !Array.isArray(x);
-const name = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 80 && !/[\u0000-\u001f\u007f]/.test(v);
 const settingsOk = (x: unknown): x is Rec => record(x) && Object.keys(x).length > 0 && Object.entries(x).every(([k, v]) => Object.hasOwn(VALUES, k) && VALUES[k].includes(v));
-
-interface Feature { id: string; group: string; name: string; text: string; shot: string; alt: string; setting?: string }
-/** What a wallpaper can do, in the order of the page; a feature without its own picture is left out. */
-function features(x: unknown, settings: string[]): Feature[] {
-  const out: Feature[] = [];
-  for (const f of Array.isArray(x) ? x.slice(0, MAX_FEATURES) : []) {
-    if (!record(f) || typeof f.id !== 'string' || !ID.test(f.id) || out.some(o => o.id === f.id) || !FEATURE_GROUPS.includes(f.group as string) || !name(f.name) || typeof f.shot !== 'string' || !/^shots\/[a-z0-9-]{1,64}\.(?:jpg|png|webp)$/.test(f.shot)) continue;
-    const line = (v: unknown) => typeof v === 'string' && v.length <= 200 && !/[\u0000-\u001f\u007f]/.test(v) ? v : '';
-    out.push({ id: f.id, group: f.group as string, name: f.name, text: line(f.text), shot: f.shot, alt: line(f.alt), ...(settings.includes(f.setting as string) ? { setting: f.setting as string } : {}) });
-  }
-  return out.sort((a, b) => FEATURE_GROUPS.indexOf(a.group) - FEATURE_GROUPS.indexOf(b.group));
-}
 
 /** The text of a small file, its size checked on the same open file; null when it is too big. */
 async function small(file: string): Promise<string | null> {
@@ -45,21 +31,31 @@ async function small(file: string): Promise<string | null> {
   try { return (await open.stat()).size > 64 * 1024 ? null : await open.readFile('utf8'); } finally { await open.close(); }
 }
 
-/** The wallpapers in the data folder; a folder without a good wallpaper.json is left out. */
+interface Installed { id: string; name: string; by: string; settings: string[]; features: Feature[]; /** Made in GenVR. */ world?: true; /** Changes with every new copy, so a running one loads again. */ version?: string; /** Came from the Store. */ store?: true; cover: boolean }
+async function installed(folder: string, id: string, store: boolean): Promise<Installed | null> {
+  try {
+    const text = await small(path.join(folder, 'wallpaper.json')); if (text === null) return null;
+    const w = JSON.parse(text) as unknown;
+    // A room from the Store is always a painted one: it never opens as a world of this Girru.
+    if (!record(w) || w.format !== 1 || w.id !== id || !name(w.name) || (store && w.world === true)) return null;
+    const settings = wallpaperGroups(w.settings);
+    return { id, name: w.name, by: name(w.by) ? w.by : '', settings, features: wallpaperFeatures(w.features, settings), ...(w.world === true ? { world: true as const, version: typeof w.version === 'string' && /^[a-z0-9]{1,16}$/.test(w.version) ? w.version : '0' } : {}), ...(store ? { store: true as const } : {}), cover: await fs.stat(path.join(folder, 'cover.jpg')).then(s => s.isFile(), () => false) };
+  } catch { return null; /* not a wallpaper */ }
+}
+/** The wallpapers in the data folder and the downloaded ones; a folder without a good wallpaper.json is left out. An own one comes before a downloaded one with its id. */
 export async function installedWallpapers(root = dataPath('wallpapers')) {
-  const found: { id: string; name: string; by: string; settings: string[]; features: Feature[]; /** Made in GenVR. */ world?: true; /** Changes with every new copy, so a running one loads again. */ version?: string; cover: boolean }[] = [];
-  const folders = await fs.readdir(root, { withFileTypes: true }).catch(() => []);
-  for (const f of folders.filter(f => f.isDirectory() && ID.test(f.name)).slice(0, 200)) {
-    try {
-      const file = path.join(root, f.name, 'wallpaper.json');
-      const text = await small(file); if (text === null) continue;
-      const w = JSON.parse(text) as unknown;
-      if (!record(w) || w.format !== 1 || w.id !== f.name || !name(w.name)) continue;
-      const settings = GROUPS.filter(g => Array.isArray(w.settings) && w.settings.includes(g));
-      found.push({ id: f.name, name: w.name, by: name(w.by) ? w.by : '', settings, features: features(w.features, settings), ...(w.world === true ? { world: true as const, version: typeof w.version === 'string' && /^[a-z0-9]{1,16}$/.test(w.version) ? w.version : '0' } : {}), cover: await fs.stat(path.join(root, f.name, 'cover.jpg')).then(s => s.isFile(), () => false) });
-    } catch { /* not a wallpaper */ }
-  }
+  const folders = (await fs.readdir(root, { withFileTypes: true }).catch(() => [])).filter(f => f.isDirectory() && ID.test(f.name)).slice(0, 200).map(f => f.name);
+  const rooms = (await downloadedRooms()).filter(id => !folders.includes(id)).slice(0, 200);
+  const found = (await Promise.all([...folders.map(id => installed(path.join(root, id), id, false)), ...rooms.map(id => installed(downloadedRoom(id), id, true))])).filter(w => w !== null);
   return found.sort((a, b) => a.name.localeCompare(b.name));
+}
+/** The rooms of the Store with their state on this computer, for the page and the tools. */
+async function readyList() {
+  const { wallpapers, known } = await readyWallpapers(), centre = downloadCentre(), rows = wallpapers.length ? await centre.list() : [];
+  return { known, offered: wallpapers.map(w => w.id), ready: wallpapers.flatMap(w => {
+    const row = rows.find(r => r.id === wallpaperDownload(w.id)); if (!row) return [];
+    return [{ id: w.id, name: w.name, by: w.by, settings: w.settings, size: w.file.size, state: row.state, received: row.received ?? 0, reason: row.reason ?? '', cover: w.pictures['cover.jpg']!.sha256, features: w.features.map(f => ({ ...f, picture: w.pictures[f.shot]!.sha256 })) }];
+  }) };
 }
 
 function saved(x: unknown): State {
@@ -90,16 +86,22 @@ export async function wallpapersRoutes(fastify: FastifyInstance) {
   };
   const answer = async (user: string, state: State) => {
     await markWallpapers(wallpapersHere() && state.enabled === true);
-    if (!wallpapersHere()) return { wallpapers: [], worlds: [], state: { available: false, enabled: false, on: null, settings: {} } };
-    if (!state.enabled) return { wallpapers: [], worlds: [], state: { available: true, enabled: false, on: null, settings: {} } };
-    const [installed, worlds] = await Promise.all([installedWallpapers(), wallpaperWorlds(user)]);
+    const { ready, offered, known } = await readyList();
+    if (!wallpapersHere()) return { wallpapers: [], worlds: [], ready, state: { available: false, enabled: false, on: null, settings: {} } };
+    if (!state.enabled) return { wallpapers: [], worlds: [], ready, state: { available: true, enabled: false, on: null, settings: {} } };
+    const [all, worlds] = await Promise.all([installedWallpapers(), wallpaperWorlds(user)]);
     // A GenVR one shows only to the owner who made it, with the name the work has now.
-    const wallpapers = installed.flatMap(w => { const mine = w.world ? worlds.find(p => p.id === w.id) : null; return w.world && !mine ? [] : [mine ? { ...w, name: mine.title.trim().slice(0, 80) || w.name } : w]; });
-    return { wallpapers, worlds, state: { available: true, ...state, on: wallpapers.some(w => w.id === state.on) ? state.on : null } };
+    const wallpapers = all.map(w => w.store && known && !offered.includes(w.id) ? { ...w, takenBack: true } : w).flatMap(w => { const mine = w.world ? worlds.find(p => p.id === w.id) : null; return w.world && !mine ? [] : [mine ? { ...w, name: mine.title.trim().slice(0, 80) || w.name } : w]; });
+    return { wallpapers, worlds, ready, state: { available: true, ...state, on: wallpapers.some(w => w.id === state.on) ? state.on : null } };
   };
   fastify.get('/api/wallpapers', async (request, reply) => {
     const id = owner(request, reply); if (!id) return reply;
     return answer(id, saved(await getPref(id, 'wallpapers')));
+  });
+  // Pictures of the rooms in the Store, by checksum: nothing of a request becomes an address or a path.
+  fastify.get<{ Params: { sha: string } }>('/api/wallpapers/pictures/:sha', async (request, reply) => {
+    if (!owner(request, reply)) return reply;
+    return (await readyPicture(request.params.sha)) ?? reply.code(404).send({ code: 'not_found' });
   });
   fastify.put<{ Body: unknown }>('/api/wallpapers', async (request, reply) => {
     const user = owner(request, reply); if (!user) return reply;

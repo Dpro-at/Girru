@@ -118,3 +118,9 @@ test('a painted room runs in a closed box: no app origin, only its own folder, o
  for(const p of ['player.js','girru-room.js','moves/one.png','weather?city=Vienna']){const r=await ask(inside+p,null_);assert.equal(r.code,200,p);assert.equal(r.h['access-control-allow-origin'],'null');}
  for(const [p,h] of [[inside+'player.js',{origin:'https://example.com'}],[inside+'index.html',null_],['/live-wallpapers/a-room/~k2/player.js',null_],['/live-wallpapers/a-room/moves/one.png',null_],['/live-wallpapers/a-room/index.html',{'sec-fetch-site':'cross-site'}],['/live-wallpapers/a-room/player.js',{}]])assert.ok([403,404].includes((await ask(p,h)).code),p);
 });
+test('a room from the Store runs from Downloads, never as a world, and an own one comes first',()=>{
+ const dir=room(),files=path.join(dir,'downloads/wallpaper-far-room/files');fs.mkdirSync(files,{recursive:true});for(const f of ['player.js','world.json'])fs.writeFileSync(path.join(files,f),'far');
+ assert.equal(wallpaperAsset(dir,'far-room',['player.js'])?.file,path.join(files,'player.js'));assert.equal(wallpaperAsset(dir,'far-room',['world.json']),null);
+ const own=path.join(dir,'wallpapers/far-room');fs.mkdirSync(own);fs.writeFileSync(path.join(own,'player.js'),'own');assert.equal(wallpaperAsset(dir,'far-room',['player.js']).file,path.join(own,'player.js'));
+ fs.rmSync(dir,{recursive:true});
+});

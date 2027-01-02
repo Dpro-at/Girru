@@ -8,6 +8,7 @@ import { avatarSetDownloads } from './avatar-set-downloads.js';
 import { installRuntime, runtimeInstallable, runtimeInstallStatus } from '../../memory/runtime-install.js';
 import { createDownloadCentre, type DownloadCentre, type DownloadHandler } from './download-centre.js';
 import { SHIPPED_DOWNLOADS } from './download-list.js';
+import { wallpaperDownloads } from '../ready-wallpapers.js';
 import { voiceElsewhere } from './voice-elsewhere.js';
 
 let centre: DownloadCentre | null = null;
@@ -41,7 +42,8 @@ export const memoryHelper: DownloadHandler = {
 export function downloadCentre(): DownloadCentre {
   if (!centre) {
     const list = [...SHIPPED_DOWNLOADS], handlers: Record<string, DownloadHandler> = { 'memory-helper': memoryHelper };
-    centre = createDownloadCentre({ folder: dataPath('downloads'), list, handlers, elsewhere: voiceElsewhere(), refresh: avatarSetDownloads(list, handlers) });
+    const sets = avatarSetDownloads(list, handlers), rooms = wallpaperDownloads(list);
+    centre = createDownloadCentre({ folder: dataPath('downloads'), list, handlers, elsewhere: voiceElsewhere(), refresh: async () => { await Promise.all([sets(), rooms().catch(() => undefined)]); } });
   }
   return centre;
 }

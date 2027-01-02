@@ -47,7 +47,10 @@ function wallpaperAsset(dataDir, id, parts) {
   const type = TYPES[path.extname(parts.at(-1) ?? '')];
   if (!dataDir || !wallpaperId(id) || !type || parts.length > 3 || !parts.every(p => PART.test(p))) return null;
   try {
-    const base = path.join(fs.realpathSync(dataDir), 'wallpapers', id), file = path.join(base, ...parts);
+    // An own one first, then one from the Store (Downloads keeps it). A room from the Store is never a world: that page would be ours.
+    const root = fs.realpathSync(dataDir), own = path.join(root, 'wallpapers', id), store = !fs.existsSync(own);
+    if (store && parts.join() === 'world.json') return null;
+    const file = path.join(store ? path.join(root, 'downloads', `wallpaper-${id}`, 'files') : own, ...parts);
     if (fs.realpathSync(file) !== file) return null;
     const stat = fs.statSync(file);
     return stat.isFile() && stat.size <= (parts.join() === 'world.json' ? MAX_WORLD : MAX) ? { type, size: stat.size, file } : null;

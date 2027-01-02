@@ -514,8 +514,9 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
         platform, arch, cpu: cpus()[0]?.model.trim().slice(0, 100) ?? '', ram: totalmem(),
         free: Number.isSafeInteger(free) && free >= 0 ? free : null,
       };
-      const items = rows.map((row, i) => {
-        const source = list[i];
+      const items = rows.map(row => {
+        const source = find(row.id); // the list may have changed since
+
         const needsSpace = !row.managed && ['available', 'failed', 'paused'].includes(row.state);
         return { ...row, platforms: source.platforms, needed: needsSpace ? spaceNeeded(source, row.received ?? 0) : null };
       });
