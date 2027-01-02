@@ -578,7 +578,8 @@ func workScreen() -> NSScreen? {
   let screens = NSScreen.screens, mouse = NSEvent.mouseLocation, byMouse = screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
   guard screens.count > 1, let top = screens.first?.frame.height, let app = NSRunningApplication.runningApplications(withBundleIdentifier: guardState.info.target).first,
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
-        let window = list.first(where: { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }),
+        let window = list.first(where: { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0
+          && (($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) }.map { $0.width >= 50 && $0.height >= 50 } ?? false) }), // front to back: the first is the window in use
         let bounds = window[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: bounds) else { return byMouse }
   let box = CGRect(x: b.minX, y: top - b.maxY, width: b.width, height: b.height)
   func shared(_ s: NSScreen) -> CGFloat { let i = s.frame.intersection(box); return i.isNull ? 0 : i.width * i.height }

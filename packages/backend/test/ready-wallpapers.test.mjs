@@ -94,6 +94,21 @@ test('a download only starts or goes on while the Store offers the room at that 
   publish([]); await refused(); files = {}; await refused(); assert.equal((await centre.list())[0].state, 'added'); assert.equal(addresses.length, before + 2);
   await centre.forget({ id: 'wallpaper-night-room' });
 });
+test('clicks and the page read the list one after the other, and the newest answer stays', async () => {
+  publish([room]); const older = { ...files }; publish([]); const newer = { ...files }; let now = older, running = 0, most = 0, lists = 0;
+  const slow = { keys, fetch: async url => {
+    const name = String(url).split('/main/')[1], from = now; if (name === 'wallpapers.json') { lists++; most = Math.max(most, ++running); }
+    await new Promise(r => setTimeout(r, from === older ? 60 : 5)); if (name === 'wallpapers.json') running--;
+    return Object.hasOwn(from, name) ? new Response(from[name]) : new Response('', { status: 404 });
+  } };
+  S.setReadyWallpapersForTests(slow); const before = addresses.length, add = () => centre.add({ id: 'wallpaper-night-room' }).then(() => 'started', e => e.code);
+  const page = S.readyWallpapers(); await new Promise(r => setTimeout(r, 20)); now = newer; // taken back while the page still reads
+  assert.deepEqual(await Promise.all([add(), add()]), ['not-ready', 'not-ready']); await page;
+  assert.equal(most, 1); assert.equal(lists, 2, 'both clicks share the read that began after them'); assert.equal(addresses.length, before);
+  assert.deepEqual((await S.readyWallpapers()).wallpapers, []);
+  S.setReadyWallpapersForTests({ keys, fetch: async () => { throw new Error('offline'); } }); assert.deepEqual(await S.readyWallpapers(), { wallpapers: [], known: true }, 'after a restart the newest list counts');
+  S.setReadyWallpapersForTests(slow); most = lists = 0; assert.deepEqual(await Promise.all([add(), add()]), ['not-ready', 'not-ready']); assert.deepEqual([most, lists], [1, 1]);
+});
 test('a file larger than allowed stops while it arrives', async () => {
   let sent = 0; S.setReadyWallpapersForTests({ keys, fetch: async () => new Response(new ReadableStream({ pull(c) { sent++; c.enqueue(new Uint8Array(1 << 20)); } })) });
   assert.deepEqual((await S.readyWallpapers()).wallpapers, []); assert.ok(sent < 20);

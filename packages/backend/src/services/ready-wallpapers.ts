@@ -47,11 +47,11 @@ export function parseWallpaperList(text: string): { wallpapers: ReadyWallpaper[]
 
 interface List { wallpapers: ReadyWallpaper[]; /** A signed list was seen, now or before: only then can a room count as taken back. */ known: boolean; /** Read from the Store just now, not the kept one. */ fresh?: boolean }
 interface Kept { fetchedAt: string; listText: string; sigText: string; state: StoreSignatureState }
-let memory: List | null = null, nextTry = 0, reading: Promise<List> | null = null, keys: readonly TrustedKey[] = STORE_INDEX_KEYS;
+let memory: List | null = null, nextTry = 0, reading: Promise<List> | null = null, turn: Promise<unknown> = Promise.resolve(), waiting: Promise<List> | null = null, keys: readonly TrustedKey[] = STORE_INDEX_KEYS;
 let get: typeof fetch = (...a) => fetch(...a);
 const pictures = new Map<string, Buffer>();
 /** Tests only: other pinned keys and a stand-in for the Store. Forgets what was read. */
-export function setReadyWallpapersForTests(o: { keys?: readonly TrustedKey[]; fetch?: typeof fetch } = {}): void { keys = o.keys ?? STORE_INDEX_KEYS; get = o.fetch ?? ((...a) => fetch(...a)); memory = null; nextTry = 0; reading = null; pictures.clear(); }
+export function setReadyWallpapersForTests(o: { keys?: readonly TrustedKey[]; fetch?: typeof fetch } = {}): void { keys = o.keys ?? STORE_INDEX_KEYS; get = o.fetch ?? ((...a) => fetch(...a)); memory = null; nextTry = 0; reading = null; waiting = null; turn = Promise.resolve(); pictures.clear(); }
 
 async function download(name: string, max: number): Promise<Buffer | null> {
   const res = await get(`${storeBase()}/${name}`, { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { 'User-Agent': 'Girru' } });
@@ -88,9 +88,16 @@ async function read(): Promise<List> {
     return old;
   }
 }
+/** One read at a time, its saving included, so an older answer never lands on a newer one. The read begins after this call; clicks that wait for the same turn share it. */
+function readInTurn(): Promise<List> {
+  if (waiting) return waiting;
+  const mine = turn.then(() => { waiting = null; return read(); }).then(r => (memory = r));
+  waiting = mine; turn = mine.catch(() => undefined);
+  return mine;
+}
 /** The checked list. The page never waits long: what is known answers, a newer list is there for the next question. */
 export async function readyWallpapers(waitMs = 1500): Promise<List> {
-  if (!memory || Date.now() >= nextTry) reading ??= read().then(r => (memory = r)).catch(() => memory ?? { wallpapers: [], known: false }).finally(() => { reading = null; });
+  if (!memory || Date.now() >= nextTry) reading ??= readInTurn().catch(() => memory ?? { wallpapers: [], known: false }).finally(() => { reading = null; });
   if (memory) return memory;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<List>(done => { timer = setTimeout(() => done({ wallpapers: [], known: false }), waitMs); });
@@ -98,11 +105,7 @@ export async function readyWallpapers(waitMs = 1500): Promise<List> {
 }
 
 /** The list as the Store has it this moment. A download only starts or goes on with this one, so a room that was taken back is never fetched again. */
-async function freshWallpapers(): Promise<List> {
-  await reading; // an answer that was already under way may be older than the click
-  reading = read().then(r => (memory = r)).finally(() => { reading = null; });
-  return reading;
-}
+const freshWallpapers = readInTurn;
 
 /** A picture of a listed room by its checksum: the cover or what it can do. Kept in memory only. */
 export async function readyPicture(sha: string): Promise<{ type: string; data: string } | null> {
