@@ -3,14 +3,13 @@
  * or steered. All Girru has is the app's own history file, so the state is always "Unknown": the time of a file proves
  * neither that the app still works nor that it is done. Nothing is looked for until the owner asks.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { LocalImportController } from './local-import';
+import { useEffect, useSyncExternalStore } from 'react';
+import type { LocalImportController } from './local-import';
 import type { LocalSession } from './local-import-contract';
 import type { Project } from './conversations';
 import { codingApps } from './provider-list.js';
 import { ProviderMark } from './providers';
 import { useNewestScroll } from './newest-scroll';
-import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
 import { tr, dateLocale } from './i18n';
 
@@ -23,38 +22,39 @@ export function outsideSessions(sessions: readonly LocalSession[], query = '', n
   return sessions.filter(s => APP[s.source] && now - Date.parse(s.updatedAt) < DAY && (!words || `${s.title} ${APP[s.source].name} ${s.project?.name ?? s.rootName ?? ''}`.toLowerCase().includes(words)))
     .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
+/** A file time in the future (a wrong clock) says nothing about when it was used; small differences are normal. */
+export const aheadOfClock = (iso: string, now = Date.now()) => Date.parse(iso) - now > 2 * 60_000;
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
 const day = (iso: string) => new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
-const quiet = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000)); return m < 60 ? tr('runs.outsideQuietMinutes', { count: m }) : tr('runs.outsideQuietHours', { count: Math.round(m / 60) }); };
+const quiet = (iso: string) => { if (aheadOfClock(iso)) return tr('runs.outsideClockAhead'); const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000)); return m < 60 ? tr('runs.outsideQuietMinutes', { count: m }) : tr('runs.outsideQuietHours', { count: Math.round(m / 60) }); };
 const Unknown = () => <span className="st-state runs-state" data-state="unknown"><i aria-hidden="true"/>{tr('runs.outsideUnknown')}</span>;
 
-/** Made and closed by one effect, so React's dev double-mount never leaves a closed reader on screen. */
-export function useOutsideSessions(client: SessionClient, on: boolean): LocalImportController | null {
-  const [reader, setReader] = useState<LocalImportController | null>(null);
-  useEffect(() => { if (!on) return; const c = new LocalImportController(client); setReader(c); return () => { c.dispose(); setReader(null); }; }, [client, on]);
-  return reader;
-}
-
-export function OutsideList({ reader, query, selected, onSelect }: { reader: LocalImportController; query: string; selected: string; onSelect: (s: LocalSession) => void }) {
+export function OutsideList({ reader, query, selected, onSelect }: { reader: LocalImportController; query: string; selected: string; onSelect: (id: string) => void }) {
   const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), rows = outsideSessions(s.sessions, query);
   return <div className="runs-outside" role="group" aria-label={tr('runs.outsideGirru')}>
     <p className="runs-outside-head"><strong>{tr('runs.outsideGirru')}</strong><small>{tr('runs.outsideOnlyWatched')}</small>
       <button type="button" disabled={s.phase === 'loading'} onClick={() => void reader.load()}><UiIcon name={s.phase === 'ready' ? 'refresh' : 'search'} size={13}/>{s.phase === 'loading' ? tr('runs.outsideLooking') : s.phase === 'ready' ? tr('runs.outsideLookAgain') : tr('runs.outsideLook')}</button></p>
     {s.phase === 'error' && <p role="alert" className="fine-print">{s.notice}</p>}
     {s.phase === 'ready' && !rows.length && <p className="fine-print" role="status">{tr('runs.outsideNone')}</p>}
-    {rows.slice(0, MAX_SHOWN).map(x => <button key={x.id} type="button" role="option" aria-selected={selected === x.id} aria-current={selected === x.id ? 'true' : undefined} className="runs-row" onClick={() => onSelect(x)}>
+    {rows.slice(0, MAX_SHOWN).map(x => <button key={x.id} type="button" role="option" aria-selected={selected === x.id} aria-current={selected === x.id ? 'true' : undefined} className="runs-row" onClick={() => onSelect(x.id)}>
       <span className="runs-kind" title={APP[x.source].name}><ProviderMark id={APP[x.source].id} size={15}/></span>
       <span className="runs-name"><span dir="auto">{x.title || tr('code.untitledSession')}</span></span>
       <span className="runs-who"><small>{x.project?.name ?? x.rootName}</small></span>
       <Unknown/>
-      <span className="runs-when" title={day(x.updatedAt)}>{tr('runs.outsideSeen', { time: clock(x.updatedAt) })}</span>
+      <span className="runs-when" title={day(x.updatedAt)}>{aheadOfClock(x.updatedAt) ? tr('runs.outsideTimeUnclear') : tr('runs.outsideSeen', { time: clock(x.updatedAt) })}</span>
     </button>)}
     {rows.length > MAX_SHOWN && <p className="fine-print">{tr('runs.outsideNewest', { n: String(MAX_SHOWN), all: String(rows.length) })}</p>}
   </div>;
 }
 
+/** The picked conversation, only while the list on screen still has it. */
+export function OutsideInspector({ id, ...rest }: { reader: LocalImportController; id: string; projects: readonly Project[]; onContinue?: (projectId: string, id: string, source: 'claude-code' | 'codex') => void }) {
+  const s = useSyncExternalStore(rest.reader.subscribe, rest.reader.getSnapshot, rest.reader.getSnapshot), session = outsideSessions(s.sessions).find(x => x.id === id);
+  return session ? <OutsideDetails {...rest} session={session}/> : <p className="fine-print">{tr('runs.chooseARunToSee')}</p>;
+}
+
 /** The newest messages of the picked conversation, and a copy of it in a new chat. */
-export function OutsideInspector({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: (projectId: string, id: string, source: 'claude-code' | 'codex') => void }) {
+function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: (projectId: string, id: string, source: 'claude-code' | 'codex') => void }) {
   const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview);
   useEffect(() => { void reader.preview(x.id); return () => reader.closePreview(); }, [reader, x.id]);
   const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, project = projects.find(p => p.folder && p.folder === x.cwd);
@@ -64,7 +64,7 @@ export function OutsideInspector({ reader, session: x, projects, onContinue }: {
     <dl className="runs-facts">
       <dt>{tr('runs.app')}</dt><dd><ProviderMark id={app.id} size={15}/>{app.name}</dd>
       {(x.project?.name ?? x.rootName) && <><dt>{tr('runs.project')}</dt><dd>{x.project?.name ?? x.rootName}</dd></>}
-      <dt>{tr('runs.outsideLastSeen')}</dt><dd>{tr('runs.outsideFromHistory', { time: day(x.updatedAt) })}</dd>
+      <dt>{tr('runs.outsideLastSeen')}</dt><dd>{aheadOfClock(x.updatedAt) ? tr('runs.outsideTimeUnclear') : tr('runs.outsideFromHistory', { time: day(x.updatedAt) })}</dd>
     </dl>
     <div className="runs-outside-why"><UiIcon name="info" size={15}/><div><strong>{tr('runs.outsideCannotTell')}</strong><p>{quiet(x.updatedAt)}</p></div></div>
     <section className="runs-sect"><h4>{tr('runs.outsideLatest')}</h4>

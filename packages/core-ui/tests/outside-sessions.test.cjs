@@ -2,7 +2,7 @@
 require('./load.cjs');
 const { test } = require('node:test'), assert = require('node:assert/strict');
 const React = require('../node_modules/react'), { renderToStaticMarkup } = require('../node_modules/react-dom/server');
-const { outsideSessions, OutsideList, OutsideInspector } = require('../src/OutsideSessions.tsx');
+const { aheadOfClock, outsideSessions, OutsideList, OutsideInspector } = require('../src/OutsideSessions.tsx');
 const now = Date.parse('2027-01-02T12:00:00Z'), ago = h => new Date(now - h * 3_600_000).toISOString();
 const row = (id, source, h, more = {}) => ({ id: id.repeat(32), source, title: 'Session ' + id, cwd: '/demo', rootName: 'demo', project: null, updatedAt: ago(h), turns: null, ...more });
 const reader = state => ({ subscribe: () => () => {}, getSnapshot: () => ({ phase: 'ready', sessions: [], selected: [], archive: '', ...state }), load() {}, preview() {}, closePreview() {}, olderMessages() {} });
@@ -19,7 +19,7 @@ test('an outside session is never shown as working or done, and nothing offers t
   assert.match(renderToStaticMarkup(React.createElement(OutsideList, { reader: reader({ phase: 'idle' }), query: '', selected: '', onSelect() {} })), /Look for sessions/);
 });
 test('a copy needs a project with the same folder; Antigravity can only be read', () => {
-  const view = (s, projects) => renderToStaticMarkup(React.createElement(OutsideInspector, { reader: reader({ preview: { id: s.id, source: s.source, messages: [{ role: 'user', text: 'newest', cut: false }], older: '3-' + 'a'.repeat(16) } }), session: s, projects, onContinue() {} }));
+  const view = (given, projects, s = { ...given, updatedAt: new Date(Date.now() - 3_600_000).toISOString() }) => renderToStaticMarkup(React.createElement(OutsideInspector, { reader: reader({ sessions: [s], preview: { id: s.id, source: s.source, messages: [{ role: 'user', text: 'newest', cut: false }], older: '3-' + 'a'.repeat(16) } }), id: s.id, projects, onContinue() {} }));
   const button = /<button type="button" class="primary"([^>]*)>.*?Continue as a copy/;
   const ok = view(row('a', 'codex', 1), [{ id: 'p', name: 'Demo', folder: '/demo' }]);
   assert.doesNotMatch(button.exec(ok)[1], /disabled/); assert.match(ok, /newest/); assert.match(ok, /Show older messages/); assert.match(ok, /same project files/); assert.match(ok, /does not mean it is done/);
@@ -27,4 +27,24 @@ test('a copy needs a project with the same folder; Antigravity can only be read'
   assert.match(button.exec(none)[1], /disabled/); assert.match(none, /add its folder as a project/);
   const agy = view(row('a', 'antigravity', 1), [{ id: 'p', name: 'Demo', folder: '/demo' }]);
   assert.doesNotMatch(agy, /Continue as a copy/); assert.match(agy, /saves only the text/);
+});
+test('a reader of another sign-in or connection is never drawn, and its late answers are dropped', async () => {
+  const { scopedReader } = require('../src/use-session-reader.ts'), { LocalImportController } = require('../src/local-import.ts');
+  const a = {}, b = {}, made = { client: a, epoch: 1, reader: 'reader' };
+  assert.deepEqual([scopedReader(made, a, 1), scopedReader(made, a, 2), scopedReader(made, b, 1), scopedReader(made, a, 1, false), scopedReader(null, a, 1)], ['reader', null, null, null, null]);
+  let answer; const s = row('a', 'codex', 1), calls = [];
+  const c = new LocalImportController({ request: r => { calls.push(r.path); return r.path.endsWith('/latest') ? new Promise(done => { answer = done; }) : Promise.resolve({ status: 200, body: { sessions: [s] } }); } });
+  await c.load(); const pending = c.preview(s.id); c.dispose();
+  answer({ status: 200, body: { id: s.id, source: 'codex', messages: [{ role: 'user', text: 'private', cut: false }], older: null } }); await pending;
+  assert.equal(calls.length, 2); assert.deepEqual([c.getSnapshot().sessions, c.getSnapshot().preview], [[], undefined]);
+});
+test('a picked conversation that left the list shows nothing of it', () => {
+  const html = renderToStaticMarkup(React.createElement(OutsideInspector, { reader: reader({ sessions: [] }), id: 'a'.repeat(32), projects: [{ id: 'p', name: 'Demo', folder: '/demo' }], onContinue() {} }));
+  assert.doesNotMatch(html, /Session|Continue as a copy/);
+});
+test('a file time in the future is called unclear, not "seen now"', () => {
+  const s = row('a', 'codex', 0, { updatedAt: new Date(Date.now() + 3_600_000).toISOString() });
+  const html = renderToStaticMarkup(React.createElement(OutsideList, { reader: reader({ sessions: [s] }), query: '', selected: '', onSelect() {} }));
+  assert.match(html, /time unclear/); assert.doesNotMatch(html, />seen /);
+  assert.deepEqual([aheadOfClock(new Date(now + 60_000).toISOString(), now), aheadOfClock(new Date(now + 180_000).toISOString(), now)], [false, true]);
 });

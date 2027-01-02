@@ -129,7 +129,7 @@
   "retryAction": "إعادة المحاولة",
   "stopEllipsis": "إيقاف…",
   "undoAction": "تراجع",
-  "emptyRunning": "لا شيء يعمل الآن. عندما يعمل وكيل، يظهر عمله هنا.",
+  "emptyRunning": "لا شيء يعمل في Girru الآن. عندما يعمل وكيل، يظهر هنا.",
   "emptyWaiting": "لا شيء في انتظارك.",
   "emptyScheduled": "لا توجد جداول بعد. الجدول يشغّل لك مهمة في وقت محدد.",
   "emptyFinished": "تظهر التشغيلات المنتهية هنا.",
@@ -180,5 +180,7 @@
   "outsideQuietMinutes_many": "لم يتغير سجلّها منذ {count} دقيقة. هذا لا يعني أنها انتهت.",
   "outsideQuietHours_many": "لم يتغير سجلّها منذ {count} ساعة. هذا لا يعني أنها انتهت.",
   "outsideQuietMinutes_other": "لم يتغير سجلّها منذ {count} دقيقة. هذا لا يعني أنها انتهت.",
-  "outsideQuietHours_other": "لم يتغير سجلّها منذ {count} ساعة. هذا لا يعني أنها انتهت."
+  "outsideQuietHours_other": "لم يتغير سجلّها منذ {count} ساعة. هذا لا يعني أنها انتهت.",
+  "outsideTimeUnclear": "الوقت غير واضح",
+  "outsideClockAhead": "ملفها يحمل وقتًا في المستقبل، لذلك لا يستطيع Girru معرفة آخر استخدام لها."
 }

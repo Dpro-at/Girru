@@ -129,7 +129,7 @@
   "retryAction": "Erneut versuchen",
   "stopEllipsis": "Stoppen…",
   "undoAction": "Rückgängig",
-  "emptyRunning": "Derzeit läuft nichts. Sobald ein Agent arbeitet, erscheint er hier.",
+  "emptyRunning": "In Girru läuft gerade nichts. Wenn ein Agent arbeitet, erscheint es hier.",
   "emptyWaiting": "Nichts wartet auf Sie.",
   "emptyScheduled": "Noch keine Zeitpläne. Ein Zeitplan führt eine Aufgabe zu einer bestimmten Zeit für Sie aus.",
   "emptyFinished": "Hier erscheinen abgeschlossene Durchläufe.",
@@ -172,5 +172,7 @@
   "outsideLatest": "Neueste Nachrichten",
   "outsideContinue": "Als Kopie fortsetzen",
   "outsideCopyNote": "Die ursprüngliche Unterhaltung bleibt, wie sie ist. Beide können dieselben Projektdateien ändern.",
-  "outsideNeedsProject": "Um sie hier fortzusetzen, fügen Sie zuerst ihren Ordner im Chat als Projekt hinzu."
+  "outsideNeedsProject": "Um sie hier fortzusetzen, fügen Sie zuerst ihren Ordner im Chat als Projekt hinzu.",
+  "outsideTimeUnclear": "Zeit unklar",
+  "outsideClockAhead": "Ihre Datei hat eine Zeit in der Zukunft. Girru kann daher nicht sagen, wann sie zuletzt benutzt wurde."
 }

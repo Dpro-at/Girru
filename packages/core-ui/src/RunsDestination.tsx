@@ -15,8 +15,9 @@ import {ScheduleSheet} from './ScheduleSheet';
 import {useStoreP8} from './store-switches';
 import {runNotesRef} from './task-links';
 import {RunWorkingNotes} from './RunNotes';
-import {OutsideInspector,OutsideList,useOutsideSessions} from './OutsideSessions';
-import type {LocalSession} from './local-import-contract';
+import {OutsideInspector,OutsideList} from './OutsideSessions';
+import {useSessionReader} from './use-session-reader';
+import type {LocalImportController} from './local-import';
 import { tr, trn, dateLocale } from './i18n';
 
 /**
@@ -76,9 +77,10 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  // In a narrow window the details are a layer: closed at the start and when the window shrinks, opened by choosing a row.
  useOnNarrowWindow(useCallback(()=>setInspector(false),[]));
  // Conversations of the coding apps outside Girru: this computer's owner only, in Running now, not while the list is filtered.
- const watches=active&&owner&&place==='running'&&!filter.agent&&!filter.project&&!filter.chat,outside=useOutsideSessions(client,watches),[out,setOut]=useState<LocalSession|null>(null);
- useEffect(()=>{if(!watches)setOut(null);},[watches]);
- const chooseOut=(x:LocalSession)=>{setOut(x);setMenu(null);if(isNarrowWindow())setInspector(true);};
+ const watches=active&&owner&&place==='running'&&!filter.agent&&!filter.project&&!filter.chat,outside=useSessionReader(client,watches),[picked,setOut]=useState<{reader:LocalImportController;id:string}|null>(null);
+ // The picked row belongs to the reader it came from: another sign-in, connection or list never shows it again.
+ const out=outside&&picked?.reader===outside?picked.id:null;
+ const chooseOut=(id:string)=>{if(!outside)return;setOut({reader:outside,id});setMenu(null);if(isNarrowWindow())setInspector(true);};
  const choose=(id:string)=>{setOut(null);setSelected(id);if(isNarrowWindow())setInspector(true);};
  const scheduled=place==='scheduled';
 
@@ -178,7 +180,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
       <State state={r.state}/>
       <span className="runs-when" title={full(r.startedAt)}>{r.state==='working'?since(r.startedAt):at(r.endedAt??r.startedAt)}</span>
      </button>)}{next!==null&&<button type="button" className="runs-more" onClick={()=>void more()}>{tr('runs.showOlderRuns')}</button>}</>}
-    {outside&&<OutsideList reader={outside} query={debounced} selected={out?.id??''} onSelect={chooseOut}/>}
+    {outside&&<OutsideList reader={outside} query={debounced} selected={out??''} onSelect={chooseOut}/>}
    </div>
   </div>
   {inspector&&<aside className="runs-inspector" aria-label={scheduled?tr('runs.selectedSchedule'):tr('runs.runDetails')}>
@@ -186,7 +188,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
    {scheduled?(!sched?<p className="fine-print">{tr('runs.chooseAScheduleToSee')}</p>:
      sched.kind==='job'&&sched.link.jobId?<ScheduledJobInspector client={client} jobId={sched.link.jobId} active={active} onChanged={refresh} onOpenConnections={onOpenConnections} lastRuns={<LastRuns client={client} id={sched.id} tick={tick} onOpen={openRun}/>}/>:
      <OtherSchedule client={client} s={sched} tick={tick} onChanged={refresh} say={say} onOpenRun={openRun} onEditChat={id=>setChatSheet(id)} onOpenChat={onOpenChat} onOpenCard={onOpenCard} onOpenAgent={onOpenAgent}/>):
-    out&&outside?<OutsideInspector key={out.id} reader={outside} session={out} projects={projects} onContinue={onContinueOutside}/>:
+    out&&outside?<OutsideInspector key={out} reader={outside} id={out} projects={projects} onContinue={onContinueOutside}/>:
     !run?<p className="fine-print">{runs?.length?tr('runs.chooseARunToSee'):tr('runs.detailsOfARunShow')}</p>:
     <RunInspector notes={p8&&owner&&runNotesRef(run)?<RunWorkingNotes key={run.id} client={client} at={runNotesRef(run)!} live={run.state==='working'} onCopy={t=>void copy(t)}/>:null} run={run} detail={detail?.run.id===run.id?detail:null} failed={detailError} onOpenRun={id=>{const r=runs?.find(x=>x.id===id);if(r)setSelected(id);else openRunAny(id);}} onStop={()=>setStopping(run)} onRetry={()=>void retry(run)} onOpen={()=>open(run)} onApprovals={onOpenApprovals} onAgent={onOpenAgent} onCopy={t=>void copy(t)} canStop={canStop(run)} canRetry={canRetry(run)}/>}
   </aside>}

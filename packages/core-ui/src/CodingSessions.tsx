@@ -1,6 +1,7 @@
-import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useState,useSyncExternalStore} from 'react';
 import {useNewestScroll} from './newest-scroll';
-import {LocalImportController} from './local-import';
+import type {LocalImportController} from './local-import';
+import {useSessionReader} from './use-session-reader';
 import type {LocalSession} from './local-import-contract.js';
 import type {SessionClient} from './session';
 import type {ConversationsController} from './conversations';
@@ -15,10 +16,8 @@ export function codingSessionMatches(sessions:readonly LocalSession[],folder:str
 
 const appName=(source:string)=>source==='codex'?'Codex':source==='antigravity'?'Antigravity':tr('code.claudeCode');
 type Props={client:SessionClient;controller:ConversationsController;folder:string};
-/** The reader is made and closed by one effect, so React's dev double-mount (StrictMode) never leaves a closed one on screen. */
 export function CodingSessions(props:Props){
- const [reader,setReader]=useState<LocalImportController>(),{client}=props;
- useEffect(()=>{const c=new LocalImportController(client);setReader(c);return()=>c.dispose();},[client]);
+ const reader=useSessionReader(props.client);
  return reader?<SessionList {...props} reader={reader}/>:null;
 }
 function SessionList({controller,folder,reader:c}:Props&{reader:LocalImportController}){

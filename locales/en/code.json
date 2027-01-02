@@ -30,7 +30,7 @@
   "you": "You",
   "assistant": "Assistant",
   "previewShortenedNativeContinuationRetains": "Some long messages are shortened here. Continuing keeps the whole conversation.",
-  "continueThisCodingSession": "Continue this coding session",
+  "continueThisCodingSession": "Continue as a copy",
   "closePreview": "Close preview",
   "pathCopied": "Path copied.",
   "thePathCouldNotBeCopied": "The path could not be copied.",
