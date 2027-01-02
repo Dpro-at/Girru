@@ -476,7 +476,7 @@ const TITLE_READ = 4096;
 const TITLE_ROOM = 600; // a quoted secret is at most 500 characters
 const shownTitle = (text: string, max: number): string => {
   let head = text.replace(/\s+/g, ' ').trim(); const long = head.length > TITLE_READ;
-  if (long) { head = head.slice(0, TITLE_READ + 1); head = head.slice(0, head.lastIndexOf(' ') + 1); }
+  if (long) { head = head.slice(0, TITLE_READ + 1); head = head.slice(0, head.lastIndexOf(' ') + 1).replace(/"private_key"\s*:\s*"[^"]*$/, ''); } // the one rule without a length limit: its closing quote was cut off
   const clean = redactImportText(head).text;
   return long && clean.length < max + TITLE_ROOM ? '' : clean.slice(0, max).trim();
 };
