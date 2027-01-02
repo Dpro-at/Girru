@@ -171,6 +171,8 @@ export function subscriptionAnswer(kind:SubscriptionKind,stdout:string,streamed=
 }
 /** One coding-app call: 4 minutes for a reply; AUTO-STEPS-01: 15 minutes when it edits files (a big translation or a long change). */
 export const SUBSCRIPTION_TIMEOUT_MS=240000,SUBSCRIPTION_EDIT_TIMEOUT_MS=900000;
+/** A refusal the app itself named (plan limit, organisation), whatever its exit code. */
+const namedRefusal=(error:unknown):error is Error=>error instanceof Error&&(error.message==='subscription_org_blocked'||error.message==='cli_usage_limit');
 export async function runSubscription(model:string,folder:string,prompt:string,signal:AbortSignal,options:{appToolsOnly?:boolean;readOnly?:boolean;editsOnly?:boolean;addDirs?:readonly string[];images?:readonly string[];thinking?:unknown;agentId?:string|null;/** Codex names its run; its pictures lie in a folder of this name. */thread?:(id:string)=>void;/** The tokens the app counted for this call; not called when it did not say. */usage?:(u:SubscriptionUsage)=>void}={}):Promise<string>{
  if(!subscriptionEnabled()||!subscriptionModel(model))throw Error('cli_disabled');
  const cwd=await fs.realpath(safeChildCwd(folder));if(!(await fs.stat(cwd)).isDirectory()||cwd===os.homedir()||cwd===await fs.realpath(os.homedir()).catch(()=>os.homedir())||cwd===path.parse(cwd).root)throw Error('project_required');
@@ -204,8 +206,8 @@ export async function runSubscription(model:string,folder:string,prompt:string,s
   void launched.completion.then(code=>{
    cleanup();const used=options.usage?subscriptionUsage(kind,output):null;if(used)options.usage!(used);
    if(failed){reject(signal.aborted?Error('cancelled'):timedOut?Error('cli_timeout'):subscriptionError('cli_failed',tooLarge?'output_too_large':undefined));return;}
-   if(code!==0){try{subscriptionAnswer(kind,output,streamed);}catch(error){if(error instanceof Error&&(error.message==='subscription_org_blocked'||error.message==='cli_usage_limit')){reject(error);return;}}reject(subscriptionError(Number.isInteger(code)?`cli_exit_${code}`:'cli_failed',failureHint(errors)));return;}
-   try{const answer=subscriptionAnswer(kind,output,streamed).trim();if(!answer)throw Error('empty_answer');if(options.thread&&kind==='codex'){const id=/"thread_id":"([a-f0-9-]{36})"/.exec(output)?.[1];if(id)options.thread(id);}resolve(answer);}catch(error){reject(subscriptionError('cli_failed',error instanceof Error&&error.message==='empty_answer'?'empty_answer':'unreadable_answer'));}
+   if(code!==0){try{subscriptionAnswer(kind,output,streamed);}catch(error){if(namedRefusal(error)){reject(error);return;}}reject(subscriptionError(Number.isInteger(code)?`cli_exit_${code}`:'cli_failed',failureHint(errors)));return;}
+   try{const answer=subscriptionAnswer(kind,output,streamed).trim();if(!answer)throw Error('empty_answer');if(options.thread&&kind==='codex'){const id=/"thread_id":"([a-f0-9-]{36})"/.exec(output)?.[1];if(id)options.thread(id);}resolve(answer);}catch(error){reject(namedRefusal(error)?error:subscriptionError('cli_failed',error instanceof Error&&error.message==='empty_answer'?'empty_answer':'unreadable_answer'));}
   });
   if(signal.aborted||processesStopping){stop();return;}
   try{launched.start(kind==='gemini'?JSON.stringify({event:'user',message:{content:'Use no native tools, MCP, files, browser, shell, agents or schedules. Return only the requested text/JSON. Girru executes its own tools separately.\n'+prompt}})+'\n':input??prompt);}catch{stop();cleanup();reject(Error('cli_unavailable'));}

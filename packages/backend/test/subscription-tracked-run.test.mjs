@@ -19,3 +19,10 @@ test('the runner passes on the reported tokens, and a failed run keeps its exit 
  const bad=await fixture("process.stdin.resume();process.stdin.on('end',()=>{process.stderr.write('x'.repeat(200000)+'\\nerror: unknown option --private-words');process.exitCode=3;});",`try{await api.runSubscription('subscription:claude',${JSON.stringify(workspace)},'x',new AbortController().signal);console.log('unexpected');}catch(e){await api.stopSubscriptionProcesses();console.log(JSON.stringify([e.message,api.subscriptionFailureFields('subscription:claude',e,false)]));}`);
  assert.deepEqual(JSON.parse(bad),['cli_exit_3',{provider:'subscription:claude',reason:'cli_exit',exit:3,hint:'bad_option'}]);
 });
+
+test('a refusal the app names keeps its reason, whatever the exit code',async()=>{
+ const refuse=(row,code)=>fixture(`process.stdin.resume();process.stdin.on('end',()=>{process.stdout.write(${JSON.stringify(JSON.stringify(row))});process.exitCode=${code};});`,`try{await api.runSubscription('subscription:claude',${JSON.stringify(workspace)},'x',new AbortController().signal);console.log('unexpected');}catch(e){await api.stopSubscriptionProcesses();console.log(e.message);}`);
+ const limit={type:'result',is_error:true,result:'usage limit reached'},org={type:'result',is_error:true,api_error_code:'oauth_not_allowed_for_organization',result:'x'};
+ for(const code of [0,1]){assert.equal(await refuse(limit,code),'cli_usage_limit');assert.equal(await refuse(org,code),'subscription_org_blocked');}
+ assert.equal(await refuse({type:'result',is_error:true,result:'other'},0),'cli_failed');
+});

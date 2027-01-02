@@ -7,7 +7,7 @@ import type { CodingAppKind } from '../llm/provider-registry.js';
 /** tokensIn: new input (cache writes included). tokensCached: input read from the provider's cache, kept apart. */
 export interface SubscriptionUsage { tokensIn: number; tokensCached: number; tokensOut: number }
 
-const count = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1e12 ? Math.round(value) : null;
+const count = (value: unknown): number | null => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 1e12 ? value as number : null;
 
 /** The tokens the app itself counted, or null when it did not say (never a guess). */
 export function subscriptionUsage(kind: CodingAppKind, stdout: string): SubscriptionUsage | null {
@@ -17,7 +17,9 @@ export function subscriptionUsage(kind: CodingAppKind, stdout: string): Subscrip
     if (!line.trim()) continue;
     try { rows.push(JSON.parse(line)); } catch { /* a cut or foreign line says nothing */ }
   }
-  const usage = rows.filter((r) => r?.type === (kind === 'claude' ? 'result' : 'turn.completed')).at(-1)?.usage;
+  // One call ends once: with two final reports it is not clear which one counts.
+  const ends = rows.filter((r) => r?.type === (kind === 'claude' ? 'result' : 'turn.completed'));
+  const usage = ends.length === 1 ? ends[0].usage : undefined;
   const input = count(usage?.input_tokens), out = count(usage?.output_tokens);
   const cached = count(kind === 'claude' ? usage?.cache_read_input_tokens : usage?.cached_input_tokens);
   const written = kind === 'claude' ? count(usage?.cache_creation_input_tokens) : 0;

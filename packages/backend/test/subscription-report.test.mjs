@@ -19,7 +19,10 @@ test('no count is invented when the app did not report one', () => {
 });
 test('a report with a missing or impossible cached part is not taken as exact', () => {
   const codex = (usage) => subscriptionUsage('codex', lines({ type: 'turn.completed', usage }));
-  for (const cached of [1001, -1, '900', null, undefined]) assert.equal(codex({ input_tokens: 1000, cached_input_tokens: cached, output_tokens: 40 }), null, String(cached));
+  for (const cached of [1001, -1, 0.5, '900', null, undefined]) assert.equal(codex({ input_tokens: 1000, cached_input_tokens: cached, output_tokens: 40 }), null, String(cached));
+  assert.equal(codex({ input_tokens: 10.5, cached_input_tokens: 1, output_tokens: 1 }), null);
+  const end = (n) => ({ type: 'turn.completed', usage: { input_tokens: n, cached_input_tokens: 0, output_tokens: 1 } });
+  assert.equal(subscriptionUsage('codex', lines(end(10), end(20))), null, 'two final reports are unclear');
   assert.deepEqual(codex({ input_tokens: 1000, cached_input_tokens: 1000, output_tokens: 40 }), { tokensIn: 0, tokensCached: 1000, tokensOut: 40 });
   const claude = (extra) => subscriptionUsage('claude', JSON.stringify({ type: 'result', usage: { input_tokens: 5, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...extra } }));
   assert.deepEqual(claude({}), { tokensIn: 5, tokensCached: 0, tokensOut: 1 });
