@@ -159,7 +159,7 @@ func frontWindow(_ app: AXUIElement) -> AXUIElement? {
 
 // MARK: - Element table (kept between commands so "press 7" means the 7 from the last list)
 
-struct Entry { let el: AXUIElement; let role: String; let label: String; let rect: CGRect }
+struct Entry { let el: AXUIElement; let role: String; let label: String; let rect: CGRect; var full = "" }
 var table: [Int: Entry] = [:]
 var tableApp: String = ""
 
@@ -335,7 +335,7 @@ let neverPrefixes = [
   "com.jetbrains.", "com.google.android.studio", "com.apple.dt.", "dev.zed.", "com.sublimetext.", "com.sublimehq.", "com.panic.Nova", "com.barebones.", "org.vim.", "org.gnu.Emacs",
   "com.apple.ScriptEditor", "com.apple.Automator", "com.apple.shortcuts", "com.raycast.", "com.runningwithcrayons.", "com.hegenberg.", "org.keyboardmaestro", "com.stairways.", "org.hammerspoon",
   // the system itself
-  "com.apple.finder", "com.apple.MobileSMS", "com.apple.systempreferences", "com.apple.SystemSettings", "com.apple.SecurityAgent", "com.apple.coreservices.",
+  "com.apple.finder", "com.apple.MobileSMS", "com.apple.mail", "com.microsoft.Outlook", "com.readdle.", "com.superhuman.", "ch.protonmail.", "org.mozilla.thunderbird", "com.mimestream.", "com.freron.", "it.bloop.airmail", "com.apple.systempreferences", "com.apple.SystemSettings", "com.apple.SecurityAgent", "com.apple.coreservices.",
   "com.apple.installer", "com.apple.keychainaccess", "com.apple.Passwords", "com.apple.DiskUtility", "com.apple.ActivityMonitor", "com.apple.Console",
   "com.apple.DirectoryUtility", "com.apple.MigrateAssistant", "com.apple.bootcampassistant", "com.apple.appkit.xpc.", "com.apple.Spotlight", "com.apple.dock",
   "com.apple.controlcenter", "com.apple.notificationcenterui", "com.apple.loginwindow", "com.apple.ScreenSharing", "com.apple.AppStore", "com.apple.wallet", "com.apple.Passbook",
@@ -417,7 +417,7 @@ func iconPNG(_ image: NSImage) -> String? {
 
 func screenLocked() -> Bool {
   guard let s = CGSessionCopyCurrentDictionary() as? [String: Any] else { return true }
-  return (s["CGSSessionScreenIsLocked"] as? Bool ?? false) || !(s[kCGSessionOnConsoleKey as String] as? Bool ?? false)
+  return CGDisplayIsAsleep(CGMainDisplayID()) != 0 || (s["CGSSessionScreenIsLocked"] as? Bool ?? false) || !(s[kCGSessionOnConsoleKey as String] as? Bool ?? false)
 }
 
 /// Seconds since a person last touched the mouse or keyboard.
@@ -437,6 +437,7 @@ final class GuardState {
   func locked<T>(_ work: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return work() }
 
   func begin(agent: String, apps: [String: String]) {
+    onMain { lastEsc = .distantPast }
     locked { self.agent = agent; self.apps = apps; active = true; stopped = false; pausedFor = nil; asking = false; target = ""; began = Date(); graceUntil = Date().addingTimeInterval(1.5); moved = 0; lastPoint = nil }
   }
   func end() { locked { active = false; pausedFor = nil; apps = [:]; target = "" } }
@@ -661,7 +662,9 @@ func allowedApp(_ id: String) -> NSRunningApplication? {
   if guardState.tooLong { stopWork("time"); no("The task took too long", "stopped"); return nil }
   if let why = info.paused { reply(["ok": false, "error": "Paused", "code": "paused", "paused": why]); return nil }
   guard !neverUse(id), let req = guardState.requirement(id) else { no("This app is not part of the allowed task", "not_allowed"); return nil }
-  guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first, !app.isTerminated else { no("The app is not open", "not_open"); return nil }
+  let open = NSRunningApplication.runningApplications(withBundleIdentifier: id).filter { !$0.isTerminated }
+  guard let app = open.first else { no("The app is not open", "not_open"); return nil }
+  guard open.count == 1 else { no("The app is open more than once", "not_allowed"); return nil }
   guard running(app, meets: req) else { stopWork("changed"); no("The app is not the one the owner chose", "stopped"); return nil }
   return app
 }
@@ -690,10 +693,10 @@ func guardedEntry(_ msg: [String: Any], _ app: NSRunningApplication) -> Entry? {
   guard let e = table[id] else { fail("There is no #\(id) in the last list; ask for the list again"); return nil }
   guard owner(e.el) == app.processIdentifier else { fail("#\(id) does not belong to this app"); return nil }
   let role = str(e.el, kAXRoleAttribute) ?? ""
-  guard role == e.role, clip(label(e.el, role: role), 90) == e.label, (msg["label"] as? String ?? "") == e.label, let now = frame(e.el), now.width > 1 else {
+  guard role == e.role, label(e.el, role: role) == e.full, (msg["label"] as? String ?? "") == e.label, let now = frame(e.el), now.width > 1 else {
     reply(["ok": false, "error": "#\(id) changed since the last list; ask for the list again", "code": "changed"]); return nil
   }
-  return Entry(el: e.el, role: e.role, label: e.label, rect: now)
+  return Entry(el: e.el, role: e.role, label: e.label, rect: now, full: e.full)
 }
 
 /// A click at a point only when the chosen app really is what lies there.
@@ -721,6 +724,29 @@ func isKeyScalar(_ s: Unicode.Scalar) -> Bool {
 /// Keys that stay inside an app. Nothing that leaves it, reads the clipboard, quits or opens a file window.
 let plainKeys: Set<String> = ["return", "enter", "tab", "space", "delete", "backspace", "escape", "esc", "left", "right", "down", "up", "pageup", "pagedown", "home", "end"]
 let insideCombos: Set<String> = ["cmd+a", "cmd+b", "cmd+i", "cmd+u", "cmd+f", "cmd+z", "cmd+shift+z", "cmd+s", "cmd+n", "shift+tab", "cmd+left", "cmd+right", "cmd+up", "cmd+down", "shift+left", "shift+right", "shift+up", "shift+down", "alt+left", "alt+right"]
+
+/// What has the keyboard in this app, and the button Return would press.
+func keyboardPlace(_ app: NSRunningApplication) -> [String: String] {
+  var out: [String: String] = [:]
+  if let f = focusedElement(), owner(f) == app.processIdentifier { let role = str(f, kAXRoleAttribute) ?? ""; out["role"] = role.replacingOccurrences(of: "AX", with: ""); out["label"] = clip(label(f, role: role), 90) }
+  if let w = frontWindow(AXUIElementCreateApplication(app.processIdentifier)), let d = attr(w, kAXDefaultButtonAttribute), CFGetTypeID(d) == AXUIElementGetTypeID() {
+    out["defaultButton"] = clip(label(d as! AXUIElement, role: "AXButton"), 90)
+  }
+  return out
+}
+
+/// Keys and text go only where the caller last saw the keyboard; checked here, right before the first key.
+func sameKeyboardPlace(_ msg: [String: Any], _ app: NSRunningApplication) -> Bool {
+  if let seen = msg["expect"] as? [String: String], seen == keyboardPlace(app) { return true }
+  reply(["ok": false, "error": "Something else has the keyboard now", "code": "changed"]); return false
+}
+
+/// Puts the keyboard in a text field and nothing else: no press, no click in its text.
+func focusField(_ e: Entry) -> Bool {
+  guard AXUIElementSetAttributeValue(e.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success else { return false }
+  for _ in 0..<10 { if let f = focusedElement(), CFEqual(f, e.el) { return !isSecure(f) }; usleep(30_000) }
+  return false
+}
 
 func guardedCommand(_ msg: [String: Any]) {
   let cmd = msg["cmd"] as? String ?? "", id = msg["app"] as? String ?? ""
@@ -766,7 +792,8 @@ func guardedCommand(_ msg: [String: Any]) {
     }
     guard let app = allowedApp(id) else { return }
     guardState.setTarget(id); bringForward(app)
-    for _ in 0..<40 where NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier { usleep(75_000) }
+    for _ in 0..<40 where guardState.mayType() && NSWorkspace.shared.frontmostApplication?.processIdentifier != app.processIdentifier { usleep(75_000) }
+    guard allowedApp(id) != nil else { return }
     guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else { return fail("The app did not come to the front") }
     onMain { if guardState.mayType() { bar.show(.working) } }
     reply(["ok": true, "did": "opened \(app.localizedName ?? id)"])
@@ -779,19 +806,15 @@ func guardedCommand(_ msg: [String: Any]) {
     reply(["ok": true, "text": String((str(e.el, kAXValueAttribute) ?? e.label).prefix(20_000))])
   case "focus":
     guard let app = readyToAct(id) else { return }
-    var out: [String: Any] = ["ok": true]
-    if let f = focusedElement(), owner(f) == app.processIdentifier { let role = str(f, kAXRoleAttribute) ?? ""; out["role"] = role.replacingOccurrences(of: "AX", with: ""); out["label"] = clip(label(f, role: role), 90) }
-    if let w = frontWindow(AXUIElementCreateApplication(app.processIdentifier)), let d = attr(w, kAXDefaultButtonAttribute), CFGetTypeID(d) == AXUIElementGetTypeID() {
-      out["defaultButton"] = clip(label(d as! AXUIElement, role: "AXButton"), 90)
-    }
-    reply(out)
+    reply((keyboardPlace(app) as [String: Any]).merging(["ok": true]) { a, _ in a })
   case "press":
     guard let app = readyToAct(id), let e = guardedEntry(msg, app) else { return }
     onMain { bar.ring(e.rect) }; usleep(350_000); onMain { bar.ring(nil) }
     guard let still = readyToAct(id), still.processIdentifier == app.processIdentifier, let e = guardedEntry(msg, app) else { return }
     // A text field gets the keyboard; nothing in its text (a link, a tick box) is clicked.
-    if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(str(e.el, kAXRoleAttribute) ?? ""),
-       AXUIElementSetAttributeValue(e.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success { return reply(["ok": true, "did": "put the keyboard in the text field"]) }
+    if textRoles.contains(e.role) {
+      return !isSecure(e.el) && focusField(e) ? reply(["ok": true, "did": "put the keyboard in the text field"]) : reply(["ok": false, "error": "The field did not take the keyboard", "code": "no_field"])
+    }
     if actions(e.el).contains(kAXPressAction), AXUIElementPerformAction(e.el, kAXPressAction as CFString) == .success { return reply(["ok": true, "did": "pressed \"\(e.label)\""]) }
     clickInside(e, app) ? reply(["ok": true, "did": "clicked \"\(e.label)\""]) : fail("Another window covers it")
   case "set_text":
@@ -799,7 +822,8 @@ func guardedCommand(_ msg: [String: Any]) {
     guard !isSecure(e.el) else { pauseWork("password"); return reply(["ok": false, "error": "Paused", "code": "paused", "paused": "password"]) }
     guard textRoles.contains(e.role) else { return fail("#\(msg["id"] as? Int ?? -1) is not a field") }
     onMain { bar.ring(e.rect) }; usleep(350_000); onMain { bar.ring(nil) }
-    guard readyToAct(id) != nil else { return }
+    guard let still = readyToAct(id), still.processIdentifier == app.processIdentifier, let e = guardedEntry(msg, app) else { return }
+    guard !isSecure(e.el), textRoles.contains(e.role) else { return fail("That is not a text field any more") }
     AXUIElementSetAttributeValue(e.el, kAXFocusedAttribute as CFString, kCFBooleanTrue)
     let text = msg["text"] as? String ?? ""
     AXUIElementSetAttributeValue(e.el, kAXValueAttribute as CFString, text as CFString)
@@ -808,13 +832,21 @@ func guardedCommand(_ msg: [String: Any]) {
   case "key":
     let k = (msg["keys"] as? String ?? "").lowercased().replacingOccurrences(of: " ", with: "")
     guard plainKeys.contains(k) || insideCombos.contains(k) else { return fail("This key is not allowed here") }
-    guard readyToAct(id) != nil else { return }
+    guard let app = readyToAct(id), sameKeyboardPlace(msg, app) else { return }
     sendKeys(k) ? reply(["ok": true, "did": "pressed \(k)"]) : fail("Unknown key")
   case "type":
-    guard readyToAct(id) != nil else { return }
+    guard let app = readyToAct(id), sameKeyboardPlace(msg, app) else { return }
     let text = msg["text"] as? String ?? ""
+    guard !text.isEmpty else { return fail("There is no text") }
     guard !text.unicodeScalars.contains(where: isKeyScalar) else { return fail("This text holds keys, not only words") }
+    let field = focusedElement().flatMap { textRoles.contains(str($0, kAXRoleAttribute) ?? "") ? $0 : nil }, before = field.flatMap { str($0, kAXValueAttribute) }
     typeText(text)
+    // An app can have a field that takes no text (an empty place, a locked note): say so instead of "typed".
+    if guardState.mayType(), let field = field, let before = before {
+      var arrived = false
+      for _ in 0..<20 { if (str(field, kAXValueAttribute) ?? before) != before { arrived = true; break }; usleep(50_000) }
+      if !arrived { return reply(["ok": false, "error": "The text did not arrive in the field", "code": "not_typed"]) }
+    }
     guardState.mayType() ? reply(["ok": true, "did": "typed \(text.count) characters"]) : reply(["ok": false, "error": "It stopped while typing", "code": guardState.info.stopped ? "stopped" : "paused", "paused": guardState.info.paused ?? ""])
   case "scroll":
     guard readyToAct(id) != nil else { return }
@@ -839,10 +871,10 @@ func guardedList(_ running: NSRunningApplication, max: Int, query: String?) {
     let rect = frame(el) ?? .zero, onScreen = rect.width > 1 && rect.height > 1 && rect.intersects(winRect)
     let canAct = actionableRoles.contains(role) || actions(el).contains(kAXPressAction), isText = role == "AXStaticText"
     if (canAct || isText) && onScreen && role != "AXWindow" {
-      let name = clip(label(el, role: role), 90)
+      let full = label(el, role: role), name = clip(full, 90)
       if q == nil || name.lowercased().contains(q!) || role.lowercased().contains(q!), !(isText && name.isEmpty) {
         let id = out.count + 1
-        table[id] = Entry(el: el, role: role, label: name, rect: rect)
+        table[id] = Entry(el: el, role: role, label: name, rect: rect, full: full)
         var row: [String: Any] = ["id": id, "role": role.replacingOccurrences(of: "AX", with: ""), "label": name, "acts": canAct]
         if textRoles.contains(role), let v = str(el, kAXValueAttribute) { row["value"] = clip(v, 300) }
         out.append(row)

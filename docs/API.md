@@ -96,7 +96,7 @@ Agents cannot write their own notes; only the owner saves them.
 |---|---|
 | `GET /api/me/mind-reach` | any signed-in person: `{ level, levels, canChange, projects, mac }` (project names and `mac` for the owner only); `level` is `projects`, `read` or `change`; `mac` is `given`, `missing`, `not-mac` or `not-needed` |
 | `GET /api/me/screen-control` | owner only: `{ support, on, ends, apps, access }`, the switch "Agents can use apps on this Mac". `support` is `ok`, `platform` (not a Mac), `helper` or `isolated`; `apps` are `{ id, name, icon }`; `access` is the macOS Accessibility permission, `null` while off |
-| `GET /api/me/screen-control/apps` | owner only: the installed apps that can be chosen. Girru, Finder, Messages, terminals, code editors, System Settings, password apps, browsers and similar apps are never in it |
+| `GET /api/me/screen-control/apps` | owner only: the installed apps that can be chosen. Girru, Finder, Messages, mail apps, terminals, code editors, System Settings, password apps, browsers and similar apps are never in it |
 | `PUT /api/me/screen-control` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ on, ends, apps }` with app ids; `ends` is `close`, `hour` or `manual`. Turning it off or removing an app ends the running task. Kept in the audit log |
 | `POST /api/me/screen-control/access` | owner only, from the app: opens the macOS permission page; only a person can turn the permission on |
 | `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). Without a stored level the default is `change`; a stored level stays until the owner changes it |

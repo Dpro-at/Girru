@@ -113,9 +113,9 @@ export function stopMacControl(): void { const c = child; if (c) { c.kill(); los
 
 // ─── The one approved task ───────────────────────────────────────────────────
 
-interface Task { id: string; sessionId: string; agentId: string; userId: string; apps: MacApp[]; steps: number; bar: Record<string, string>; list: Map<number, { role: string; label: string }>; listApp: string; asking: boolean; last: number; timer: NodeJS.Timeout }
+interface Task { id: string; sessionId: string; agentId: string; userId: string; apps: MacApp[]; steps: number; bar: Record<string, string>; list: Map<number, { role: string; label: string }>; listApp: string; asking: boolean; /** The open question was refused or ran out; the bar no longer waits for it. */ answered: boolean; last: number; timer: NodeJS.Timeout }
 let task: Task | null = null;
-const IDLE = 3 * 60_000;
+const IDLE = 3 * 60_000, WATCH_MS = 1500;
 
 async function endTask(how: 'stop' | 'finish', text = ''): Promise<void> {
   const t = task; task = null;
@@ -148,15 +148,15 @@ const words = (value: string): string => value.normalize('NFKC').toLocaleLowerCa
  * so the owner's own list of apps and the Stop bar stay the real limits.
  */
 const RISKY = new RegExp('(?<!\\p{L})(?:ال|وال|بال)?(?:' + [
-  'delet', 'remov', 'eras', 'trash', 'discard', 'empty', 'clear', 'reset', 'replace', 'overwrite', 'don.?t save', 'revert', 'send', 'repl(y|ies)', 'forward', 'post', 'publish', 'share', 'invite', 'submit', 'upload', 'call', 'pay', 'buy', 'order', 'purchase', 'subscribe', 'checkout', 'check out', 'donate', 'transfer', 'withdraw', 'book', 'confirm', 'accept', 'agree', 'allow', 'authori[sz]e', 'sign', 'install', 'quit', 'log ?out', 'unlock', 'permission',
-  'lösch', 'entfern', 'verwerf', 'leeren', 'zurücksetz', 'ersetz', 'nicht sichern', 'nicht speichern', 'send', 'antwort', 'weiterleit', 'veröffentlich', 'teilen', 'einlad', 'absend', 'hochlad', 'anruf', 'bezahl', 'zahl', 'kauf', 'bestell', 'abonn', 'überweis', 'buch', 'bestätig', 'akzeptier', 'zustimm', 'erlaub', 'unterschr', 'installier', 'beend', 'abmeld',
-  'حذف', 'احذف', 'مسح', 'امسح', 'ازال', 'إزال', 'تجاهل', 'إرسال', 'ارسال', 'أرسل', 'ارسل', 'رد', 'نشر', 'انشر', 'مشارك', 'شارك', 'دعو', 'اتصال', 'دفع', 'ادفع', 'شراء', 'اشتر', 'طلب', 'تحويل', 'تأكيد', 'تاكيد', 'موافق', 'قبول', 'سماح', 'توقيع', 'تثبيت',
+  'delet', 'remov', 'eras', 'trash', 'discard', 'empty', 'clear', 'reset', 'replace', 'overwrite', 'don.?t save', 'revert', 'send', 'repl(y|ies)', 'forward', 'post', 'publish', 'share', 'invite', 'submit', 'upload', 'export', 'print', 'attach', 'open (in|with)', 'call', 'pay', 'buy', 'order', 'purchase', 'subscribe', 'checkout', 'check out', 'donate', 'transfer', 'withdraw', 'book', 'confirm', 'accept', 'agree', 'allow', 'authori[sz]e', 'sign', 'install', 'quit', 'log ?out', 'unlock', 'permission',
+  'lösch', 'entfern', 'verwerf', 'leeren', 'zurücksetz', 'ersetz', 'nicht sichern', 'nicht speichern', 'send', 'antwort', 'weiterleit', 'veröffentlich', 'teilen', 'einlad', 'absend', 'hochlad', 'exportier', 'druck', 'anhäng', 'öffnen (in|mit)', 'anruf', 'bezahl', 'zahl', 'kauf', 'bestell', 'abonn', 'überweis', 'buch', 'bestätig', 'akzeptier', 'zustimm', 'erlaub', 'unterschr', 'installier', 'beend', 'abmeld',
+  'حذف', 'احذف', 'مسح', 'امسح', 'ازال', 'إزال', 'تجاهل', 'إرسال', 'ارسال', 'أرسل', 'ارسل', 'رد', 'نشر', 'انشر', 'مشارك', 'شارك', 'دعو', 'تصدير', 'طباع', 'إرفاق', 'ارفاق', 'فتح (في|باستخدام|بواسطة)', 'اتصال', 'دفع', 'ادفع', 'شراء', 'اشتر', 'طلب', 'تحويل', 'تأكيد', 'تاكيد', 'موافق', 'قبول', 'سماح', 'توقيع', 'تثبيت',
   'supprim', 'effac', 'envoy', 'répond', 'publier', 'partag', 'pay', 'achet', 'command', 'confirm', 'accept', 'elimin', 'borr', 'envi', 'respond', 'public', 'compart', 'pagar', 'compr', 'pedir', 'acept', 'cancell', 'invi', 'rispond', 'condivid', 'paga', 'acquist', 'ordin', 'conferm', 'exclu', 'apag', 'sil', 'gönder', 'yanıtla', 'paylaş', 'öde', 'satın', 'onayla', 'verwijder', 'verzend', 'stuur', 'betaal', 'koop', 'bestel', 'bevestig',
 ].join('|') + ')', 'iu');
 /** True when the owner is asked again before this is pressed. */
 const TEXT_ROLES = new Set(['TextField', 'TextArea', 'SearchField', 'ComboBox']);
 /** A press on a text field only puts the keyboard there, so it is never asked about. */
-export const asksOwner = (role: string, label: string): boolean => !TEXT_ROLES.has(role) && (!label.trim() || role === 'Link' || RISKY.test(words(label)));
+export const asksOwner = (role: string, label: string): boolean => !TEXT_ROLES.has(role) && (!label.trim() || role === 'Link' || label.endsWith('…') || RISKY.test(words(label)));
 
 /** Apps for writing, notes and tables: Return starts a new line or the next cell there. Anywhere else it may send. */
 const WRITING = /^(com\.apple\.(notes|textedit|iwork\.|reminders|ical|freeform|stickies)|com\.microsoft\.(word|excel|powerpoint|onenote)|org\.libreoffice\.|md\.obsidian|net\.shinyfrog\.bear)/i;
@@ -209,7 +209,8 @@ async function afterQuestion(t: Task, app: string): Promise<Answer | null> {
 
 /** Characters an app reads as a key instead of as text. */
 const KEY_CHARS = /[\p{Cc}\u2028\u2029\uE000-\uF8FF]/u;
-/** Where typing goes into a document or a cell although it is no text field. */
+/** Where typing goes into a document or a cell although it is no text field. Only in table and layout apps: in Notes or Reminders a table is the list of items, not the text. */
+const CELLS = /^(com\.apple\.iwork\.|com\.microsoft\.(word|excel|powerpoint)|org\.libreoffice\.)/i;
 const DOCUMENT_ROLES = new Set(['', 'Table', 'Cell', 'LayoutArea', 'LayoutItem', 'WebArea']);
 
 const ACTIONS = ['status', 'open', 'elements', 'read', 'press', 'set_text', 'key', 'type', 'scroll', 'finish'] as const;
@@ -262,12 +263,13 @@ A button that deletes, sends, pays or has no name needs mac_press_owner. Passwor
     }
     if (action === 'type' || action === 'key') {
       const focus = await step(t, { cmd: 'focus', app: app.id }); if (!focus.ok) return failed(focus);
-      if (action === 'type' && !TEXT_ROLES.has(focus.role) && !(WRITING.test(app.id) && DOCUMENT_ROLES.has(focus.role ?? ''))) return text(focus.role === 'Sheet' || focus.role === 'Dialog' ? 'A dialog of the app is in front. Look at elements; when it needs a choice, leave it to the owner.' : 'No text field has the keyboard, so typing could press shortcuts. Press a field first.', 'no_field');
+      if (action === 'type' && !TEXT_ROLES.has(focus.role) && !(CELLS.test(app.id) && DOCUMENT_ROLES.has(focus.role ?? ''))) return text(focus.role === 'Sheet' || focus.role === 'Dialog' ? 'A dialog of the app is in front. Look at elements; when it needs a choice, leave it to the owner.' : 'No text field has the keyboard, so typing could press shortcuts. Press a field first.', 'no_field');
       if (action === 'key') {
         if (!str(params.keys, 40)) return text('Send keys.', 'invalid');
         if (keyAsks(app.id, params.keys, focus)) return text(`${params.keys} may send, delete or confirm something here. Ask with mac_press_owner {task: "${t.id}", app, keys, on: ${JSON.stringify(focusWords(focus))}}.`, 'needs_owner');
         cmd.keys = params.keys;
       }
+      cmd.expect = place(focus);
     }
     if (action === 'scroll') cmd.amount = Number.isInteger(params.amount) ? params.amount : -5;
     if (action === 'elements' && str(params.query, 100)) cmd.query = params.query;
@@ -318,8 +320,8 @@ export const macTaskStartTool: Tool = {
     const bar = await barWords(c.userId!);
     const r = await askHelper({ cmd: 'begin', agent: agent?.name ?? 'An agent', apps: apps.map((a) => ({ id: a.id, requirement: a.requirement })), words: bar });
     if (!r.ok) return failed(r);
-    const t: Task = { id: randomUUID().slice(0, 8), sessionId: c.sessionId!, agentId: c.agentId!, userId: c.userId!, apps, steps: 0, bar, list: new Map(), listApp: '', asking: false, last: Date.now(),
-      timer: setInterval(() => { void watch(t); }, 5000) };
+    const t: Task = { id: randomUUID().slice(0, 8), sessionId: c.sessionId!, agentId: c.agentId!, userId: c.userId!, apps, steps: 0, bar, list: new Map(), listApp: '', asking: false, answered: false, last: Date.now(),
+      timer: setInterval(() => { void watch(t); }, WATCH_MS) };
     t.timer.unref(); task = t;
     // The owner just answered in Girru; the first app comes to the front.
     const open = await step(t, { cmd: 'open', app: apps[0].id });
@@ -327,11 +329,18 @@ export const macTaskStartTool: Tool = {
   },
 };
 
+/** No question is open any more: the owner said no, or it ran out. (A yes clears `asking` itself when the press runs.) */
+const noQuestion = async (t: Task): Promise<boolean> => Date.now() - t.last > 3000
+  && !(await sql().read(all<{ id: string }>("SELECT id FROM tool_approvals WHERE tool_name = 'mac_press_owner' AND status = 'pending' AND session_id = ? LIMIT 1", t.sessionId)).catch(() => [{ id: '' }])).length;
+
 /** Nothing stays open by itself: a forgotten task, a switch whose time is over. */
 async function watch(t: Task): Promise<void> {
   if (task !== t) { clearInterval(t.timer); return; }
+  // After “Don’t press” the person's own mouse and keys count again at once.
+  if (t.asking && !t.answered && await noQuestion(t)) { t.answered = true; t.last = Date.now(); await askHelper({ cmd: 'asked' }); }
+  if (task !== t) return;
   if (!(await screenControl(t.userId).catch(() => null))?.on) await endTask('stop');
-  else if (Date.now() - t.last > (t.asking ? 15 * 60_000 : IDLE)) await endTask('finish', await barSteps(t.userId, t.steps));
+  else if (Date.now() - t.last > (t.asking && !t.answered ? 15 * 60_000 : IDLE)) await endTask('finish', await barSteps(t.userId, t.steps));
 }
 
 async function press(params: Record<string, unknown>, context: ToolExecutionContext): Promise<{ t: Task; cmd: Answer } | ToolResult> {
@@ -348,9 +357,13 @@ async function press(params: Record<string, unknown>, context: ToolExecutionCont
   return { t, cmd: { cmd: 'press', app: app.id, id: params.id, label: row.label } };
 }
 
+/** What the helper compares again right before the first key. */
+const place = (f: Answer): Record<string, string> => Object.fromEntries(['role', 'label', 'defaultButton'].filter((k) => typeof f[k] === 'string').map((k) => [k, f[k]]));
+
 /** The key goes to what the card named, or nowhere. */
-async function sameFocus(t: Task, app: string, on: unknown): Promise<ToolResult | null> {
+async function sameFocus(t: Task, app: string, on: unknown, cmd?: Answer): Promise<ToolResult | null> {
   const f = await step(t, { cmd: 'focus', app }); if (!f.ok) return failed(f);
+  if (cmd) cmd.expect = place(f);
   return focusWords(f) === on ? null : text(`Something else has the keyboard now: ${focusWords(f)}. Look again with elements.`, 'changed');
 }
 
@@ -364,14 +377,14 @@ export const macPressOwnerTool: Tool = {
     const p = await press(params, context); if (!('cmd' in p)) return p;
     if (await waitingPress(context)) return text('The owner has not answered your last question yet.', 'waiting');
     if (p.cmd.cmd === 'key') { const no = await sameFocus(p.t, p.cmd.app, params.on); if (no) return no; }
-    p.t.asking = true; p.t.last = Date.now();
+    p.t.asking = true; p.t.answered = false; p.t.last = Date.now();
     await askHelper({ cmd: 'asking', app: p.cmd.app, ...(p.cmd.id === undefined ? {} : { id: p.cmd.id, label: p.cmd.label }) });
     return null;
   },
   async execute(params, context): Promise<ToolResult> {
     const p = await press(params, context!); if (!('cmd' in p)) return p;
     const back = await afterQuestion(p.t, p.cmd.app); if (back) return failed(back);
-    if (p.cmd.cmd === 'key') { const no = await sameFocus(p.t, p.cmd.app, params!.on); if (no) return no; }
+    if (p.cmd.cmd === 'key') { const no = await sameFocus(p.t, p.cmd.app, params!.on, p.cmd); if (no) return no; }
     p.t.steps++;
     const r = await step(p.t, p.cmd);
     return r.ok ? text(`Done once: ${r.did}. Ask for elements again.`) : failed(r);

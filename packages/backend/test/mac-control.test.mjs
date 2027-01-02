@@ -97,8 +97,13 @@ test('one approved task: free steps run, risky ones ask again, the owner’s Sto
   assert.equal((await run('mac_apps', { action: 'key', app: 'Notes', keys: 'return' })).error, 'needs_owner');
   assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'a\nb' })).error, 'invalid');
   for (const hidden of ['\u007f', '\u0003', '\uf728', '\u2028']) assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: `a${hidden}` })).error, 'invalid');
+  // The helper compares this again right before the first key, and its refusals come through as they are.
+  await run('mac_apps', { action: 'type', app: 'Notes', text: 'ok' }); assert.deepEqual(sent().filter((c) => c.cmd === 'type').at(-1).expect, { role: 'TextArea', label: 'Body' });
+  for (const code of ['changed', 'not_typed']) { say({ type: { answer: { ok: false, error: 'x', code } } }); assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'ok' })).error, code); }
   say({ focus: { answer: { ok: true, role: 'Button', label: 'Send' } } });
   assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'a b' })).error, 'no_field');
+  say({ focus: { answer: { ok: true, role: 'Table' } } }); writeFileSync(LOG, '');
+  assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'a' })).error, 'no_field', 'the list of notes is not the note'); assert.ok(!sent().some((c) => c.cmd === 'type'));
   say({ focus: { answer: { ok: true, role: 'Sheet', label: 'x' } } });
   assert.match(said(await run('mac_apps', { action: 'type', app: 'Notes', text: 'a' })), /dialog of the app is in front/);
   say({ focus: { answer: { ok: true, role: 'Button', label: 'Send' } } });
@@ -106,6 +111,12 @@ test('one approved task: free steps run, risky ones ask again, the owner’s Sto
   const key = await run('mac_apps', { action: 'key', app: 'Notes', keys: 'return' }); assert.match(said(key), /Button “Send”/);
   const asked = await run('mac_press_owner', { task, app: 'Notes', keys: 'return', on: 'Button “Send”' }); clear();
   say({ focus: { answer: { ok: true, role: 'Button', label: 'Delete all' } } }); assert.equal((await allow(asked)).error, 'changed'); assert.ok(!sent().some((c) => c.cmd === 'key'));
+  clear();
+  // “Don't press”: the question ends by itself, so the person's own mouse and keys pause the work again.
+  const refused = await run('mac_press_owner', { task, app: 'Notes', id: 2, label: 'Delete' }); await new Promise((go) => setTimeout(go, 4000)); assert.ok(!sent().some((c) => c.cmd === 'asked'), 'an open question stays open');
+  await denyApproval(refused.details.approvalId, 'own');
+  for (let i = 0; i < 40 && !sent().some((c) => c.cmd === 'asked'); i++) await new Promise((go) => setTimeout(go, 100));
+  assert.deepEqual(sent().filter((c) => ['asked', 'press'].includes(c.cmd)).map((c) => c.cmd), ['asked']);
   clear();
   // Paused, then Continue: the same step goes on once.
   say({ type: { once: true, answer: { ok: false, code: 'paused', paused: 'person' }, events: [[60, { event: 'resumed' }]] } });
@@ -129,6 +140,7 @@ test('turning it off or taking the app away ends the running task; an old yes do
 test('what asks the owner again', () => {
   for (const label of ['', ' ', 'Delete', 'Move to Trash', 'Send', 'Pay now', 'Löschen', 'Nachricht senden', 'حذف', 'إرسال', 'الحذف', 'Envoyer', 'Don’t Save', 'Place order']) assert.equal(mac.asksOwner('Button', label), true, label);
   for (const label of ['New note', 'Bold', 'Next', 'Neue Notiz', 'ملاحظة جديدة', 'Save', 'Search']) assert.equal(mac.asksOwner('Button', label), false, label);
+  for (const label of ['Open in Browser', 'Export as PDF…', 'Print', 'Attach file', `${'a'.repeat(90)}…`]) assert.equal(mac.asksOwner('Button', label), true, label);
   assert.equal(mac.asksOwner('Link', 'Read more'), true);
   for (const label of ['', 'Send to']) assert.equal(mac.asksOwner('TextArea', label), false, 'a text field only gets the keyboard');
   const text = { role: 'TextArea' };

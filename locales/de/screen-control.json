@@ -25,7 +25,7 @@
   "appsNotRead": "Die Apps konnten nicht gelesen werden. Schließe dieses Fenster und versuche es erneut.",
   "search": "Apps suchen",
   "nothingFound": "Keine App mit diesem Namen kann benutzt werden.",
-  "neverOffered": "Nie angeboten: Girru selbst, Finder, Nachrichten, Terminal, Code-Editoren, Systemeinstellungen, Passwort-Apps und Webbrowser. Für Websites benutzen Agenten den Browser in Girru.",
+  "neverOffered": "Nie angeboten: Girru selbst, Finder, Nachrichten, Mail-Apps, Terminal, Code-Editoren, Systemeinstellungen, Passwort-Apps und Webbrowser. Für Websites benutzen Agenten den Browser in Girru.",
   "cancel": "Abbrechen",
   "save": "Speichern",
   "turnOn": "Einschalten",

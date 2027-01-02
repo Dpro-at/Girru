@@ -284,7 +284,8 @@ export const MAC_TOOLS: readonly string[] = ['mac_apps', 'mac_task_start', 'mac_
 function* startingTools(agentId: string): Step<readonly string[]> {
   if (NO_MCP_AGENTS.has(agentId)) return DEFAULT_AGENT_TOOLS;
   const on = yield* one("SELECT p.user_id FROM user_prefs p JOIN users u ON u.id = p.user_id WHERE u.role = 'owner' AND p.key = 'agent-commands' AND p.value = 'true' LIMIT 1");
-  const apps = yield* one("SELECT p.user_id FROM user_prefs p JOIN users u ON u.id = p.user_id WHERE u.role = 'owner' AND p.key = 'screen-control' AND p.value LIKE '{\"on\":true%' LIMIT 1");
+  const apps = (yield* all<{ value: string }>("SELECT p.value FROM user_prefs p JOIN users u ON u.id = p.user_id WHERE u.role = 'owner' AND p.key = 'screen-control'"))
+    .some((r) => { try { return JSON.parse(r.value)?.on === true; } catch { return false; } });
   return on || apps ? [...DEFAULT_AGENT_TOOLS, ...(on ? COMMAND_TOOLS : []), ...(apps ? MAC_TOOLS : [])] : DEFAULT_AGENT_TOOLS;
 }
 
