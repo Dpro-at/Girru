@@ -188,5 +188,6 @@
   "suggestOpen": "Für das Gedächtnis vorschlagen…",
   "suggestWhere": "Für das Projekt {project}",
   "suggestNotAdded": "Nichts wurde vorgeschlagen. Girru hat diesen Text nicht angenommen.",
-  "suggestSecret": "Nicht vorgeschlagen: Der Text enthält etwas, das wie ein Schlüssel oder Passwort aussieht. Entfernen Sie es zuerst."
+  "suggestSecret": "Nicht vorgeschlagen: Der Text enthält etwas, das wie ein Schlüssel oder Passwort aussieht. Entfernen Sie es zuerst.",
+  "outsideTwoProjects": "Mehrere Projekte verwenden diesen Ordner. Girru weiß daher nicht, welches gemeint ist."
 }

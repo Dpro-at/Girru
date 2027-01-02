@@ -25,6 +25,8 @@ test('a copy needs a project with the same folder; Antigravity can only be read'
   assert.doesNotMatch(button.exec(ok)[1], /disabled/); assert.match(ok, /newest/); assert.match(ok, /Show older messages/); assert.match(ok, /same project files/); assert.match(ok, /does not mean it is done/);
   const none = view(row('a', 'codex', 1), [{ id: 'p', name: 'Demo', folder: '/demo/sub' }]);
   assert.match(button.exec(none)[1], /disabled/); assert.match(none, /add its folder as a project/);
+  const two = view(row('a', 'codex', 1), [{ id: 'p', name: 'Demo', folder: '/demo' }, { id: 'q', name: 'Twin', folder: '/demo' }]);
+  assert.match(button.exec(two)[1], /disabled/); assert.match(two, /More than one project/); assert.doesNotMatch(two, /Suggest to memory/);
   const agy = view(row('a', 'antigravity', 1), [{ id: 'p', name: 'Demo', folder: '/demo' }]);
   assert.doesNotMatch(agy, /Continue as a copy/); assert.match(agy, /saves only the text/);
 });

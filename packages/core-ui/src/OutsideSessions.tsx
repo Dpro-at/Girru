@@ -76,7 +76,7 @@ export function OutsideInspector({ id, ...rest }: { reader: LocalImportControlle
 function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: ContinueCopy }) {
   const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview), [refused, setRefused] = useState(false), [suggesting, setSuggesting] = useState(false);
   useEffect(() => { void reader.preview(x.id); return () => reader.closePreview(); }, [reader, x.id]);
-  const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, here = projects.filter(p => p.folder && p.folder === x.cwd), project = here[0], memoryOf = here.length === 1 ? here[0] : undefined;
+  const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, here = projects.filter(p => p.folder && p.folder === x.cwd), project = here.length === 1 ? here[0] : undefined;
   return <div className="runs-insp">
     <p className="runs-insp-kind">{tr('runs.outsideSession')} · {tr('runs.outsideUnknown')}</p>
     <h3 dir="auto">{x.title || tr('code.untitledSession')}</h3>
@@ -97,9 +97,9 @@ function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: 
     {source ? <>
       <div className="runs-actions"><button type="button" className="primary" disabled={!project || !onContinue} onClick={() => { if (project?.folder) setRefused(!onContinue?.({ projectId: project.id, folder: project.folder }, x.id, source)); }}><UiIcon name="copy" size={14}/>{tr('runs.outsideContinue')}</button></div>
       {refused && <p role="alert" className="fine-print">{tr('runs.outsideCopyRefused')}</p>}
-      <p className="fine-print">{project ? tr('runs.outsideCopyNote') : tr('runs.outsideNeedsProject')}</p></>
+      <p className="fine-print">{project ? tr('runs.outsideCopyNote') : here.length > 1 ? tr('runs.outsideTwoProjects') : tr('runs.outsideNeedsProject')}</p></>
       : <p className="fine-print">{tr('code.antigravityTextOnly')}</p>}
-    {memoryOf && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} project={memoryOf} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
+    {project && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} project={project} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
       : <div className="runs-actions"><button type="button" onClick={() => setSuggesting(true)}><UiIcon name="brain" size={14}/>{tr('runs.suggestOpen')}</button></div>)}
   </div>;
 }

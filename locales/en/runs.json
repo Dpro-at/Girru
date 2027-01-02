@@ -188,5 +188,6 @@
   "suggestOpen": "Suggest to memory…",
   "suggestWhere": "For the project {project}",
   "suggestNotAdded": "Nothing was suggested. Girru did not take this text.",
-  "suggestSecret": "Not suggested: it holds something that looks like a key or password. Take it out first."
+  "suggestSecret": "Not suggested: it holds something that looks like a key or password. Take it out first.",
+  "outsideTwoProjects": "More than one project uses this folder, so Girru cannot tell which one is meant."
 }
