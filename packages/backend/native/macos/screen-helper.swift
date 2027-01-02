@@ -255,8 +255,21 @@ func sendKeys(_ combo: String) -> Bool {
   let up = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false)
   down?.flags = flags; up?.flags = flags
   down?.post(tap: .cghidEventTap); usleep(15_000); up?.post(tap: .cghidEventTap)
+  letGo(flags)
   return true
 }
+
+let modifierKeys: [(CGEventFlags, CGKeyCode)] = [(.maskCommand, 55), (.maskShift, 56), (.maskAlternate, 58), (.maskControl, 59)]
+/// A key sent with Command leaves macOS believing Command is still held, for our next letters and for the person's own
+/// keys and clicks. So each one we used is released, and we wait until macOS says so.
+func letGo(_ used: CGEventFlags) {
+  for (flag, code) in modifierKeys where used.contains(flag) {
+    let e = CGEvent(keyboardEventSource: girruEventSource(), virtualKey: code, keyDown: false)
+    e?.type = .flagsChanged; e?.flags = []; e?.post(tap: .cghidEventTap)
+  }
+  for _ in 0..<20 where !used.isEmpty && !heldModifiers().isDisjoint(with: used) { usleep(10_000) }
+}
+func heldModifiers() -> CGEventFlags { CGEventSource.flagsState(.hidSystemState).intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl]) }
 
 func typeText(_ text: String) {
   let src = girruEventSource()
@@ -265,6 +278,7 @@ func typeText(_ text: String) {
     let units = Array(chunk.utf16)
     let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true)
     let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false)
+    down?.flags = []; up?.flags = []   // never a shortcut
     down?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
     up?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
     down?.post(tap: .cghidEventTap); up?.post(tap: .cghidEventTap)
@@ -845,6 +859,7 @@ func guardedCommand(_ msg: [String: Any]) {
     let text = msg["text"] as? String ?? ""
     guard !text.isEmpty else { return fail("There is no text") }
     guard !text.unicodeScalars.contains(where: isKeyScalar) else { return fail("This text holds keys, not only words") }
+    guard heldModifiers().isDisjoint(with: [.maskCommand, .maskAlternate, .maskControl]) else { return fail("Command, Option or Control is held down, so letters would be shortcuts") }
     let field = focusedElement().flatMap { textRoles.contains(str($0, kAXRoleAttribute) ?? "") ? $0 : nil }, before = field.map(textLength)
     typeText(text)
     // An app can have a field that takes no text (an empty place, a locked note): say so instead of "typed".
