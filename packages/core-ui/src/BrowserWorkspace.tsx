@@ -11,6 +11,7 @@ import {BrowserCaptureMenu,CaptureNotice,type CaptureDone,type CaptureKind} from
 import type {BrowserViewport,DevicePreset} from './browser-devices';
 import {UiIcon} from './ui-icons';
 import { initial } from './memory-desktop';
+import { isRtl } from './direction';
 import { tr, trn, dateLocale } from './i18n';
 type Tab={id:string;agentId:string;title:string;url:string;viewport:{width:number;height:number;mobile:boolean}|null;driver:string|null;paused:boolean;devtools?:{side:'right'|'bottom';size:number}|null};
 type Agent={id:string;name:string;department:string};
@@ -51,7 +52,7 @@ export function BrowserWorkspace({client,active,onSettings,ownerName,chatOpen=fa
  const dock=tab&&tab.agentId==='owner'&&tab.url&&tab.devtools?tab.devtools:null;
  const [dockSize,setDockSize]=useState<number|null>(null);
  useEffect(()=>{setDockSize(null);},[dock?.side,dock?.size]);
- const dragDock=(e:React.PointerEvent<HTMLDivElement>)=>{const box=surface.current?.getBoundingClientRect();if(!box||!dock)return;const el=e.currentTarget;el.setPointerCapture(e.pointerId);let last=dock.size;const move=(ev:PointerEvent)=>{const f=dock.side==='bottom'?(box.bottom-ev.clientY)/box.height:(box.right-ev.clientX)/box.width;last=Math.min(0.85,Math.max(0.15,f));setDockSize(last);};const up=()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);void run({action:'devtools-dock',size:Math.round(last*100)/100}).then(()=>refresh());};el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);};
+ const dragDock=(e:React.PointerEvent<HTMLDivElement>)=>{const box=surface.current?.getBoundingClientRect();if(!box||!dock)return;const el=e.currentTarget,rtl=isRtl(el);el.setPointerCapture(e.pointerId);let last=dock.size;const move=(ev:PointerEvent)=>{const f=dock.side==='bottom'?(box.bottom-ev.clientY)/box.height:(rtl?ev.clientX-box.left:box.right-ev.clientX)/box.width;last=Math.min(0.85,Math.max(0.15,f));setDockSize(last);};const up=()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',up);void run({action:'devtools-dock',size:Math.round(last*100)/100}).then(()=>refresh());};el.addEventListener('pointermove',move);el.addEventListener('pointerup',up);};
  // BR2: the agent tab's History (what each agent did here, newest first).
  const [history,setHistory]=useState<HistoryLine[]|null>(null);
  const showHistory=async()=>{if(history){setHistory(null);return;}if(!tab)return;try{const v=await call({action:'history',id:tab.id});setHistory((v.history as HistoryLine[])||[]);}catch{setHistory([]);}};

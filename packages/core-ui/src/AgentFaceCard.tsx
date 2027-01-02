@@ -20,6 +20,7 @@ import type { MenuItem } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import { GenVRAvatar } from './GenVRAvatar';
 import { initial } from './memory-desktop';
+import { isRtl } from './direction';
 import { tr } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
@@ -114,9 +115,9 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
   const drag = (e: React.PointerEvent<HTMLSpanElement>) => {
     e.preventDefault(); e.stopPropagation();
     const el = e.currentTarget; const box = el.parentElement?.getBoundingClientRect(); if (!box) return;
-    const from = { x: e.clientX, y: e.clientY, w: box.width }; let last = from.w;
+    const from = { x: e.clientX, y: e.clientY, w: box.width }, out = isRtl(el) ? -1 : 1; let last = from.w;
     el.setPointerCapture?.(e.pointerId);
-    const move = (m: PointerEvent) => { last = avatarSize(from.w + Math.max(m.clientX - from.x, m.clientY - from.y)) ?? from.w; setSizeState(last); };
+    const move = (m: PointerEvent) => { last = avatarSize(from.w + Math.max((m.clientX - from.x) * out, m.clientY - from.y)) ?? from.w; setSizeState(last); };
     const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); setSize(last); };
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   };
@@ -174,7 +175,7 @@ export function AgentFaceCard({ client, controller, onAvatarSettings }: { client
             <span className="panel-avatar-resize" role="slider" tabIndex={0} aria-label={tr('agent.avatarSize')} title={tr('agent.avatarSizeHint')}
               aria-valuemin={AVATAR_MIN} aria-valuemax={AVATAR_MAX} aria-valuenow={size ?? Math.round(width)}
               onPointerDown={drag} onClick={e => e.stopPropagation()} onDoubleClick={e => { e.stopPropagation(); setSize(null); }}
-              onKeyDown={e => { const by = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 16 : e.key === 'ArrowDown' || e.key === 'ArrowLeft' ? -16 : 0; if (by) { e.preventDefault(); e.stopPropagation(); setSize((size ?? width) + by); } }}/>
+              onKeyDown={e => { const rtl = isRtl(e.currentTarget), by = e.key === 'ArrowUp' || e.key === (rtl ? 'ArrowLeft' : 'ArrowRight') ? 16 : e.key === 'ArrowDown' || e.key === (rtl ? 'ArrowRight' : 'ArrowLeft') ? -16 : 0; if (by) { e.preventDefault(); e.stopPropagation(); setSize((size ?? width) + by); } }}/>
           </div>
           <span className="panel-avatar-name"><b dir="auto">{agent.name}</b><small>{state}</small></span>
         </div>}
