@@ -647,7 +647,7 @@ func startInputTap() -> Bool {
     if event.getIntegerValueField(.eventSourceUserData) == girruEventMark { return Unmanaged.passUnretained(event) }
     if type == .keyDown {
       if event.getIntegerValueField(.keyboardEventKeycode) == 53 {
-        if Date().timeIntervalSince(lastEsc) < 0.7 { stopWork("esc"); return Unmanaged.passUnretained(event) }
+        if Date().timeIntervalSince(lastEsc) < 1.2 { stopWork("esc"); return Unmanaged.passUnretained(event) }
         lastEsc = Date()
       }
       if guardState.personActed(mouseTo: nil) { pauseWork("person") }
