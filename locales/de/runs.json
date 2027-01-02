@@ -188,5 +188,5 @@
   "suggestOpen": "Für das Gedächtnis vorschlagen…",
   "suggestWhere": "Für das Projekt {project}",
   "suggestNotAdded": "Nichts wurde vorgeschlagen. Girru hat diesen Text nicht angenommen.",
-  "suggestSecret": "Nicht gesendet: Der Text enthält etwas, das wie ein Schlüssel oder Passwort aussieht. Entfernen Sie es zuerst."
+  "suggestSecret": "Nicht vorgeschlagen: Der Text enthält etwas, das wie ein Schlüssel oder Passwort aussieht. Entfernen Sie es zuerst."
 }
