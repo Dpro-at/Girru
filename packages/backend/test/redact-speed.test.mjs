@@ -82,3 +82,15 @@ test('a quoted secret with another kind of quote inside is hidden whole, while i
   }
   const many = `token:"x secret:'y `.repeat(10_000), start = performance.now(); redactImportText(many); assert.ok(performance.now() - start < 1500);
 });
+
+test('a secret inside a quoted value that is left as it is, is still found', () => {
+  for (const text of [`password: "[REDACTED:openai_key] password='loose words'" end`, `token: "<a> token='loose words'>" end`, `password: "sk-ant-${'a'.repeat(30)} passwort=loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
+  for (const text of ['password: "[REDACTED:password]" and more', 'token=[REDACTED:secret_assignment]']) assert.equal(redactImportText(text).text, text);
+});
+
+test('the live preview stays quick on a long text, with or without spaces', () => {
+  for (const text of ['a-'.repeat(100_000) + ' ', 'a-'.repeat(100_000), 'const token = getToken(config.apiKey);\n'.repeat(5000), `token:"[REDACTED token:'[REDACTED token:\`[REDACTED `.repeat(5000), 'token=[REDACTED'.repeat(10_000) + ' ']) {
+    const start = performance.now(); previewText(text); assert.ok(performance.now() - start < 500, `${text.slice(0, 20)} ${performance.now() - start}`);
+  }
+  assert.equal(previewText('one two'), 'one '); assert.equal(previewText('one two\n'), 'one two\n'); assert.equal(previewText('word'), '');
+});

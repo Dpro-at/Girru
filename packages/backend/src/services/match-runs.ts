@@ -11,6 +11,11 @@ export interface MatchRule {
    */
   tail?: RegExp;
   has?: RegExp;
+  /**
+   * The capture of `tail` that can itself hold further matches (a value in quotes). When it is there and `found` leaves
+   * the match as it was, the search goes on inside the value instead of after it.
+   */
+  inner?: number;
 }
 
 /** Calls `found(match, captures)` for every match of a rule, left to right, and puts its answer in the place. */
@@ -29,7 +34,9 @@ export function replaceMatches(rule: MatchRule, text: string, found: (m: string,
     tail.lastIndex = re.lastIndex;
     const rest = tail.exec(text);
     if (!rest) continue;
-    out += text.slice(done, run.index) + found(run[0] + rest[0], [run[0], ...rest.slice(1)]);
+    const whole = run[0] + rest[0], answer = found(whole, [run[0], ...rest.slice(1)]);
+    if (answer === whole && rule.inner && rest[rule.inner] !== undefined) continue;
+    out += text.slice(done, run.index) + answer;
     done = re.lastIndex = tail.lastIndex;
   }
   return done ? out + text.slice(done) : text;

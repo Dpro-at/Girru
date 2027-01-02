@@ -81,6 +81,7 @@ function assignment(type: RedactionType, key: RegExp): Rule {
     type,
     re: /\b[A-Za-z0-9_.-]+/g,
     has: key,
+    inner: 3,
     tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+)\2|([^\s"'\x60,;)}\]]{3,}))/y,
     replace: (m, name, between, quote, quoted, bare) => {
       const prefix = name + between;
