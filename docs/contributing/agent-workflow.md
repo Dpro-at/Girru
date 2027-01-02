@@ -18,6 +18,18 @@ For cross-repository work, document compatibility and the release/consumption or
 
 Use English for public project files. Keep secrets, machine-specific paths, internal planning and private signatures out of published material. Documentation examples must not bypass approvals or imply that a skill grants tools.
 
+## Thank contributors after merging
+
+Thank the contributor by name and mention what their work makes possible. If they have identified themselves as a company representative, check the related Store and community threads first. Invite the company once, after the merge. Respect a previous reply or decline. Keep any pending catalogue signature or release clear.
+
+Adapt this example to the contribution.
+
+> Thank you, @username, for [specific contribution and benefit]. We’ve merged your change into [branch]. [Mention any remaining release or signing step.]
+>
+> Would [company] like to join [Girru’s partners](https://girru.dev/partnership/)? You can email us from that page with the name, link and short description you authorize us to publish. If you’d like us to display your logo, please include the artwork and permission to use it.
+>
+> We’d also be happy to help you add a Girru setup guide to your site. Both invitations are optional.
+
 ## Handoff
 
 Record what changed, checks performed, documentation impact, unresolved issues and the next action. Use the project's private handoff when available; do not require a public contributor to possess private files. Follow local authorisation rules for installations, servers, commits and publication.

@@ -62,6 +62,12 @@ Never edit `index.json` by hand. Use English in public item files, include no se
 
 Girru reads the Store catalogue without requiring a new core release for every listing. Actual installation and use still depend on a compatible host, the item's package or runtime, and the owner's choices. See the [Store integration guide](docs/contributing/store-apps.md).
 
+## Company partnerships
+
+After your contribution merges, your company can ask to join [Girru’s partners](https://girru.dev/partnership/). See [how to introduce your company](COMMUNITY.md#company-partnerships) for a short example. We also welcome ideas for deeper integrations.
+
+Partnership is optional. It does not affect review, acceptance or Store ranking. You’re welcome to publish a Girru setup guide on your site, and we can help check the steps. No return link is required.
+
 ## Set up Girru core development
 
 ### Requirements

@@ -36,6 +36,18 @@ Rules for a row: only items already merged in Girru Store; one row per item, in 
 
 We review and merge pull requests every Saturday.
 
+## Company partnerships
+
+If you represent a company, you can also request a profile on the [Girru Partners page](https://girru.dev/partnership/). A community listing credits a contribution. It does not enroll your company as a partner or authorize use of your logo.
+
+After your contribution merges, ask someone authorized to represent your company to use the email link on the Partners page. Keep private contact details out of public threads. Include the merged pull request, the name and website you want displayed, and a one-sentence description. For example:
+
+> We’re Example Studio. We make 3D props for virtual worlds. Our contribution is [link to the merged pull request]. You may display our company name and the description above on the Girru Partners page and link to https://example.com/.
+
+If you’d like us to show a logo, include a link to the approved artwork and explicit permission to display it on that page. Tell us about any brand guidelines or referral arrangement. We review each request separately. Use the same email link to request a change or removal.
+
+If you’d like to add Girru to your integrations page, we’re happy to help with setup instructions. This is optional.
+
 ## From the Girru team
 
 ### Apps (7)
