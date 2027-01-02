@@ -17,6 +17,7 @@ import { WorkspaceTypeStep, type WorkspaceType } from './WorkspaceTypeStep';
 import { useAppTheme } from './app-navigation';
 import { PhoneSetupStep } from './PhonePairing';
 import { SetupHelperPill, ollamaRow, useMemoryHelper } from './MemoryHelper';
+import { isRtl } from './direction';
 import { useI18n } from './i18n';
 
 /** FIRSTRUN-01 (boards FR2–FR3): the steps after the owner account, in the one setup window. */
@@ -118,13 +119,14 @@ export function useSetupTerminal(client: SessionClient) {
   };
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
-    const grip = e.currentTarget; grip.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => resize(window.innerWidth - ev.clientX, false);
-    const up = (ev: PointerEvent) => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); resize(window.innerWidth - ev.clientX); };
+    const grip = e.currentTarget, rtl = isRtl(grip); grip.setPointerCapture(e.pointerId);
+    const widthAt = (ev: PointerEvent) => rtl ? ev.clientX : window.innerWidth - ev.clientX;
+    const move = (ev: PointerEvent) => resize(widthAt(ev), false);
+    const up = (ev: PointerEvent) => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); resize(widthAt(ev)); };
     grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
   };
   const gripKey = (e: ReactKeyboardEvent) => {
-    const step = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0;
+    const step = (e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0) * (isRtl(e.currentTarget) ? -1 : 1);
     if (step) { e.preventDefault(); resize(width + step); }
     else if (e.key === 'Home') { e.preventDefault(); resize(SETUP_TERM_DEFAULT); }
   };

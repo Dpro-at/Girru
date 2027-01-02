@@ -11,6 +11,7 @@ import type { MicController } from './mic';
 import type { ConversationsController } from './conversations';
 import { UiIcon } from './ui-icons';
 import { waveBars } from './wav-join.js';
+import { isRtl } from './direction';
 import { tr } from './i18n';
 import { isPhoneShell } from './phone-terminal-keys';
 
@@ -267,7 +268,7 @@ export function VoiceBubble({ id, seconds, from, text, children }: { id: string;
   const played = total ? Math.min(1, at / total) : 0;
   const seek = (e: React.MouseEvent<HTMLSpanElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    const f = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+    const x = (e.clientX - box.left) / box.width, f = Math.max(0, Math.min(1, isRtl(e.currentTarget) ? 1 - x : x));
     void load().then(a => { if (!a) return; a.currentTime = f * (Number.isFinite(a.duration) ? a.duration : seconds); if (a.paused) void play(); });
   };
   const nextSpeed = () => { const s = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; setSpeed(s); if (audio.current) audio.current.playbackRate = s; };

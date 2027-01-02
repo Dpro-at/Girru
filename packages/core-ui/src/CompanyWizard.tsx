@@ -13,6 +13,7 @@ import type { CompanyController, CompanyKind, Share } from './company';
 import type { WorkspaceType } from './WorkspaceTypeStep';
 import { movePeople, rolesSummary } from './team-split';
 import type { TeamRole } from './team-split';
+import { isRtl } from './direction';
 import { tr, trn } from './i18n';
 
 /** Ready-made company sizes, in agents (D2; any other number up to the catalogue's maximum is typed in). */
@@ -221,11 +222,11 @@ export function TeamPicture({ shares, busy = false, onOpen, onMove }: { shares: 
   };
   const move = (i: number) => (e: PointerEv<HTMLSpanElement>) => {
     const d = drag.current, width = box.current?.clientWidth ?? 0; if (!d || !width || !onMove) return;
-    const people = Math.round((e.clientX - d.x) * total / width); if (people === d.last) return;
+    const people = Math.round((e.clientX - d.x) * (isRtl(e.currentTarget) ? -1 : 1) * total / width); if (people === d.last) return;
     d.last = people; onMove(shares[i], shares[i + 1], movePeople(d.left, d.right, people));
   };
   const key = (i: number) => (e: KeyEv<HTMLSpanElement>) => {
-    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!step || busy || !onMove) return;
+    const step = (e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0) * (isRtl(e.currentTarget) ? -1 : 1); if (!step || busy || !onMove) return;
     e.preventDefault(); onMove(shares[i], shares[i + 1], movePeople(shares[i].count, shares[i + 1].count, step));
   };
   return <div ref={box} className={`ag-team-picture${shares.length > 6 ? ' ag-team-grid' : ''}`} aria-label={tr('company-wizard.agentsOverDepartments', { total: String(total), length: String(shares.length) })}>{shares.map((x, i) => { const tone = departmentTone(x.departmentLabel);
