@@ -7,7 +7,7 @@
   "previousCodingSessions": "Previous coding sessions",
   "lookingForCodingSessions": "Looking for coding sessions…",
   "browseClaudeCodeCodexSessions": "Browse previous coding sessions",
-  "previousLocalSessionsInThis": "Previous local sessions in this folder. Continue opens a separate branch; the original stays unchanged. Preview does not import memories. Up to 400 recent sessions are scanned.",
+  "previousLocalSessionsInThis": "Previous local sessions in this folder. Continue opens a separate branch; the original stays unchanged, but both can change the same project files. Preview does not import memories. Up to 400 recent sessions are scanned.",
   "search": "Search",
   "searchCodingSessions": "Search coding sessions",
   "conversationTitle": "Conversation title",

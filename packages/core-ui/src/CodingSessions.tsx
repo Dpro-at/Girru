@@ -1,4 +1,4 @@
-import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {LocalImportController} from './local-import';
 import type {LocalSession} from './local-import-contract.js';
 import type {SessionClient} from './session';
@@ -13,15 +13,27 @@ export function codingSessionMatches(sessions:readonly LocalSession[],folder:str
 }
 
 const appName=(source:string)=>source==='codex'?'Codex':source==='antigravity'?'Antigravity':tr('code.claudeCode');
-export function CodingSessions({client,controller,folder}:{client:SessionClient;controller:ConversationsController;folder:string}){
- const [c]=useState(()=>new LocalImportController(client));
+type Props={client:SessionClient;controller:ConversationsController;folder:string};
+/** The reader is made and closed by one effect, so React's dev double-mount (StrictMode) never leaves a closed one on screen. */
+export function CodingSessions(props:Props){
+ const [reader,setReader]=useState<LocalImportController>(),{client}=props;
+ useEffect(()=>{const c=new LocalImportController(client);setReader(c);return()=>c.dispose();},[client]);
+ return reader?<SessionList {...props} reader={reader}/>:null;
+}
+function SessionList({controller,folder,reader:c}:Props&{reader:LocalImportController}){
  const s=useSyncExternalStore(c.subscribe,c.getSnapshot,c.getSnapshot);
  const [query,setQuery]=useState(''),[source,setSource]=useState(''),[page,setPage]=useState(0);
- useEffect(()=>()=>c.dispose(),[c]);
+ const box=useRef<HTMLElement>(null),shown=useRef<{id?:string;height:number}>({height:0});
+ // A conversation opens at its newest message; older ones added above leave the reader where they were.
+ useLayoutEffect(()=>{
+  const el=box.current;if(!el)return;
+  if(s.preview){if(s.preview.id!==shown.current.id)el.scrollTop=el.scrollHeight;else el.scrollTop+=el.scrollHeight-shown.current.height;}
+  shown.current={id:s.preview?.id,height:el.scrollHeight};
+ },[s.preview]);
  const all=codingSessionMatches(s.sessions,folder),rows=codingSessionMatches(s.sessions,folder,query,source);
  const current=Math.min(page,Math.max(0,Math.ceil(rows.length/20)-1)),start=current*20;
  const resetPreview=()=>{setPage(0);c.closePreview();};
- return <section className="coding-sessions" aria-label={tr('code.previousCodingSessions')}>
+ return <section ref={box} className="coding-sessions" aria-label={tr('code.previousCodingSessions')}>
   <button type="button" className="link-button" disabled={s.phase==='loading'} onClick={()=>{c.closePreview();void c.load();}}>{s.phase==='loading'?tr('code.lookingForCodingSessions'):tr('code.browseClaudeCodeCodexSessions')}</button>
   {s.phase==='ready'&&<>
    <p className="fine-print">{tr('code.previousLocalSessionsInThis')}</p>
@@ -40,7 +52,7 @@ export function CodingSessions({client,controller,folder}:{client:SessionClient;
   </>}
   {s.phase==='error'&&<p role="alert">{tr('code.codingSessionsCouldNotBe')}</p>}
   {s.previewLoading&&<p role="status">{tr('code.readingConversation')}</p>}{s.previewError&&<p role="alert">{s.previewError}</p>}
-  {s.preview&&<div className="coding-session-preview"><h4>{tr('code.previousConversation')}</h4>
+  {s.preview&&<div className="coding-session-preview" style={{overflowAnchor:'none'}}><h4>{tr('code.previousConversation')}</h4>
    {s.preview.older!==null&&<button type="button" className="link-button" disabled={s.olderLoading} onClick={()=>void c.olderMessages()}>{s.olderLoading?tr('code.readingConversation'):tr('code.showOlderMessages')}</button>}
    {s.preview.messages.map((m,i)=><div key={i}><strong>{m.role==='user'?tr('code.you'):tr('code.assistant')}</strong><p dir="auto">{m.text}</p></div>)}
    {s.preview.messages.some(m=>m.cut)&&<p>{tr('code.previewShortenedNativeContinuationRetains')}</p>}

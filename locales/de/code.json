@@ -7,7 +7,7 @@
   "previousCodingSessions": "Frühere Programmiersitzungen",
   "lookingForCodingSessions": "Programmiersitzungen werden gesucht…",
   "browseClaudeCodeCodexSessions": "Frühere Programmiersitzungen durchsuchen",
-  "previousLocalSessionsInThis": "Frühere lokale Sitzungen in diesem Ordner. „Fortsetzen“ öffnet eine separate Abzweigung. Das Original bleibt unverändert. Die Vorschau importiert keine Erinnerungen. Bis zu 400 aktuelle Sitzungen werden durchsucht.",
+  "previousLocalSessionsInThis": "Frühere lokale Sitzungen in diesem Ordner. „Fortsetzen“ öffnet eine separate Abzweigung. Das Original bleibt unverändert, aber beide können dieselben Projektdateien ändern. Die Vorschau importiert keine Erinnerungen. Bis zu 400 aktuelle Sitzungen werden durchsucht.",
   "search": "Suche",
   "searchCodingSessions": "Programmiersitzungen suchen",
   "conversationTitle": "Unterhaltungstitel",

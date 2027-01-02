@@ -340,7 +340,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
     <div className="details-status" role="status">
       <button type="button" className="details-context" aria-expanded={byModel} title={tr('chat-details.tokensByModel')} onClick={() => setByModel(v => !v)}>
         <span className="details-context-line">{tr('chat-details.context')}<b>{ctx === null ? '—' : `${ctx}%`}</b></span>
-        {tokens > 0 && <small>{trn('chat-details.tokensByModel2', { kTokens: kTokens(tokens) })}</small>}
+        {tokens > 0 && <small>{trn('chat-details.tokensByModel2', { kTokens: (live.usage.every(counted) ? '' : '~') + kTokens(tokens) })}</small>}
         <meter min={0} max={100} value={ctx ?? 0} aria-label={tr('chat-details.howFullThisChatIs')}/></button>
       <span className="details-divider" aria-hidden="true"/>
       <span className="details-who">{working.length ? <><Faces names={working}/>{tr('chat-details.workingCount', { count: working.length })}</> : waits ? <span className="details-waits">{tr('chat-details.waitForYouCount', { count: waits })}</span> : <>{tr('chat-details.ready')}</>}</span>
