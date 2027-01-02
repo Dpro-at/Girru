@@ -44,9 +44,9 @@ const liveText = (text: string): string => redactImportText(hideOpenSecret(text)
  * the checked events replace it when the reply ends.
  */
 export function previewText(text: string): string {
-  const cut = text.search(/\S+$/);
-  const stable = cut < 0 ? text : text.slice(0, cut);
-  return liveText(stable).slice(-PREVIEW_CHARS);
+  let cut = text.length;
+  while (cut > 0 && !/\s/.test(text[cut - 1])) cut--; // from the end: a search from the start gets slow on a long text without spaces
+  return liveText(text.slice(0, cut)).slice(-PREVIEW_CHARS);
 }
 
 /** CHAT-LIVE-01: steps one live preview lists (the newest ones). */
@@ -77,13 +77,16 @@ export function liveWork(parts: readonly TurnPart[]): { steps?: LiveStep[]; plan
   const steps = calls.filter((c) => !LIVE_HIDDEN.has(c.name)).slice(-PREVIEW_STEPS).map((c) => ({
     name: c.name.slice(0, 64), input: shownInput(c), done: c.output !== undefined, failed: c.isError === true, ...(Number.isFinite(c.ms) ? { ms: c.ms } : {}),
   }));
-  let plan: LivePlanStep[] | undefined;
+  let plan: LivePlanStep[] | undefined, newest: unknown[] = [];
   for (const c of calls) {
     if (c.name !== PLAN_TOOL || c.isError) continue;
     let raw: unknown; try { raw = JSON.parse(String(c.input ?? '')); } catch { continue; }
     const list = (raw as { steps?: unknown })?.steps;
     if (!Array.isArray(list) || !list.length) continue;
-    plan = list.slice(0, 20).filter((x) => x && typeof x === 'object' && typeof (x as { title?: unknown }).title === 'string').map((x: any) => ({
+    newest = list;
+  }
+  if (newest.length) {
+    plan = newest.slice(0, 20).filter((x) => x && typeof x === 'object' && typeof (x as { title?: unknown }).title === 'string').map((x: any) => ({
       title: liveText(String(x.title).replace(/\s+/g, ' ').trim()).slice(0, 120),
       status: ['pending', 'active', 'done', 'skipped'].includes(x.status) ? x.status : 'pending',
       ...(Number.isInteger(x.parent) && x.parent > 0 ? { parent: x.parent } : {}),
@@ -277,10 +280,11 @@ export class ChatRun {
     this.previewTimer = setTimeout(() => {
       this.previewTimer = undefined;
       if (this.published || this.status !== 'running') return;
-      this.lastPreview = this.clock(); this.waitUntil = undefined;
+      this.waitUntil = undefined;
       const last = this.parts.at(-1);
       const tool = [...this.parts].reverse().find((p): p is Extract<TurnPart, { kind: 'tools' }> => p.kind === 'tools');
       this.latestPreview = { type: 'preview', content: last?.kind === 'text' ? previewText(last.text) : '', ...(tool && last?.kind === 'tools' ? { tool: tool.calls.at(-1)?.name ?? '' } : {}), ...liveWork(this.parts) };
+      this.lastPreview = this.clock(); // after the scan, so a slow one is not followed by the next at once
       this.emitter.emit('preview', this.latestPreview);
     }, wait);
     this.previewTimer.unref?.();
