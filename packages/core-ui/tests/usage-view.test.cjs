@@ -28,3 +28,18 @@ test('Connected only after a real answer; a saved sign-in alone is "Signed in"',
   const html = renderToStaticMarkup(React.createElement(CodingAppDetails, { id: 'subscription:codex', name: 'Codex', tool: { id: 'codex', ...on }, usedBy: ['Layla'], more: [], onTest() {}, onClose() {} }));
   assert.match(html, /Layla/); assert.match(html, /does not tell Girru its limits/); assert.doesNotMatch(html, /\d+%/);
 });
+test('the smallest models together stay one row of their own, never mixed into an app', () => {
+  const apps = usageByApp([row('subscription:codex', 500, 1, 1), { ...row('', 90, 3, 2), others: 3 }]);
+  assert.deepEqual(apps.map(a => [a.id, a.others]), [['subscription:codex', undefined], ['', 3]]);
+  const out = conversationResponse('/api/chat/usage/7', 200, { days: 7, models: [{ ...row('', 9, 3, 3), others: 3 }], projects: [] }); assert.equal(out.models[0].others, 3);
+});
+test('an answer for another client or period is never drawn', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/UsageView.tsx'), 'utf8');
+  assert.match(src, /read\?\.client === client && read\.days === days/);
+});
+test('the details say what a test proved and that permissions are a general rule; another sign-in starts anew', () => {
+  const html = renderToStaticMarkup(React.createElement(CodingAppDetails, { id: 'subscription:codex', name: 'Codex', tool: { id: 'codex', installed: true, signedIn: true }, health: { state: 'ok', at: Date.now() }, usedBy: [], more: [], onTest() {}, onClose() {} }));
+  assert.match(html, /default model answered a test at/); assert.match(html, /Other models and limits were not tested/); assert.match(html, /general rule/);
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/ReplySettingsPage.tsx'), 'utf8');
+  assert.match(src, /<ReplySettings key=\{`\$\{clients\.get\(client\)\}:\$\{epoch\}`\}/); assert.match(src, /mine===round\.current/);
+});

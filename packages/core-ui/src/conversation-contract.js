@@ -426,7 +426,7 @@ export function conversationResponse(path, status, body) {
   }
   if (p.kind === 'chat-editor-directory') { if (!folderOk(body.folder) || !/^(?:\/|[A-Za-z]:[\/\\]|\\\\)/.test(body.folder)) throw Error('protocol'); return { folder: body.folder }; }
   if (p.kind === 'usage-all') {
-    const row = u => ({ tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, tokensCached: num(u.tokensCached) ?? null, exactReplies: num(u.exactReplies) ?? 0, replies: num(u.replies) ?? 0 });
+    const row = u => ({ tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, tokensCached: num(u.tokensCached) ?? null, exactReplies: num(u.exactReplies) ?? 0, replies: num(u.replies) ?? 0, ...(num(u.others) ? { others: num(u.others) } : {}) });
     const list = x => (Array.isArray(x) ? x : []).slice(0, 200).filter(record);
     return { days: num(body.days) ?? 0, models: list(body.models).map(u => ({ model: str(u.model, 120), ...row(u) })), projects: list(body.projects).map(u => ({ id: typeof u.id === 'string' ? u.id.slice(0, 120) : null, name: typeof u.name === 'string' ? u.name.slice(0, 200) : null, ...row(u) })) };
   }

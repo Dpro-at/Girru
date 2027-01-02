@@ -43,5 +43,19 @@
   "permissionsMore": "الأذونات…",
   "closeDetails": "إغلاق التفاصيل",
   "moreActions": "المزيد",
-  "modelUnknown": "النموذج غير معروف"
+  "modelUnknown": "النموذج غير معروف",
+  "otherModels_zero": "نماذج أخرى أصغر: {count}",
+  "otherModels_one": "نماذج أخرى أصغر: {count}",
+  "otherModels_two": "نماذج أخرى أصغر: {count}",
+  "otherModels_few": "نماذج أخرى أصغر: {count}",
+  "otherModels_many": "نماذج أخرى أصغر: {count}",
+  "otherModels_other": "نماذج أخرى أصغر: {count}",
+  "otherProjects_zero": "مشاريع أخرى أصغر: {count}",
+  "otherProjects_one": "مشاريع أخرى أصغر: {count}",
+  "otherProjects_two": "مشاريع أخرى أصغر: {count}",
+  "otherProjects_few": "مشاريع أخرى أصغر: {count}",
+  "otherProjects_many": "مشاريع أخرى أصغر: {count}",
+  "otherProjects_other": "مشاريع أخرى أصغر: {count}",
+  "lastTestPassed": "أجاب نموذجه الافتراضي عن اختبار في {time}. لم تُختبر النماذج الأخرى ولا الحدود.",
+  "generalRule": "هذه قاعدة Girru العامة. يحتاج الوكيل أيضًا إلى إذنه الخاص، ويؤثر وضع المحادثة."
 }

@@ -34,7 +34,8 @@
 .app-shell .settings-workspace .reply-view-bar .dk-segmented button{min-height:26px;padding:0 12px;border:0;background:transparent;box-shadow:none;color:var(--text-2);font-weight:500}
 .app-shell .settings-workspace .reply-view-bar .dk-segmented button[aria-checked=true]{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--border),0 1px 2px #0002}
 .reply-columns{display:flex;align-items:flex-start;gap:20px}.reply-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:22px}
-.reply-engine[data-selected]{background:var(--row-hover)}
+.reply-main .reply-engine[data-selected],.reply-main .reply-engine:has(>.reply-engine-copy>.reply-engine-name):hover{background:var(--row-hover)}.reply-engine:has(>.reply-engine-copy>.reply-engine-name){cursor:pointer}
+.app-shell .settings-workspace .reply-details .reply-details-proof{margin-top:10px}
 .app-shell .settings-workspace .reply-engine-copy>.reply-engine-name{display:block;padding:0;min-height:0;border:0;background:none;box-shadow:none;font-size:12px;font-weight:550;color:var(--text);text-align:start;cursor:pointer}
 .reply-limit{font-size:11px;color:var(--muted)}
 .app-shell .settings-workspace .reply-details{flex:0 0 280px;min-width:0;position:sticky;top:0;font-size:12px;border:1px solid var(--border);border-radius:10px;padding:16px;background:var(--surface)}

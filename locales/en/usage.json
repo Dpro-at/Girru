@@ -43,5 +43,11 @@
   "permissionsMore": "Permissions…",
   "closeDetails": "Close details",
   "moreActions": "More",
-  "modelUnknown": "Model unknown"
+  "modelUnknown": "Model unknown",
+  "otherModels_one": "{count} smaller model",
+  "otherModels_other": "{count} smaller models",
+  "otherProjects_one": "{count} smaller project",
+  "otherProjects_other": "{count} smaller projects",
+  "lastTestPassed": "Its default model answered a test at {time}. Other models and limits were not tested.",
+  "generalRule": "Girru’s general rule. An agent also needs its own permission, and the mode of the chat counts."
 }

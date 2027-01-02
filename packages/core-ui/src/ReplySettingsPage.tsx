@@ -5,7 +5,7 @@ import {useCompaniesChanged} from './companies';
 import type {ModelOption} from './conversations';
 import {CODING_APPS,ProviderMark} from './providers';
 import {isLocalProvider,modelProvider,modelProviders} from './provider-list.js';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {PluginsSheet,pluginsLine,useCodingAppPlugins} from './AppsAddons';
 import type {CodingApp} from './AppsAddons';
 import type {AiTool} from './FirstRunSetup';
@@ -15,7 +15,7 @@ import {primaryReplyModels,savePrimaryReply,type PrimaryAgent,type ReplyModel} f
 import type {SessionClient} from './session';
 import { tr } from './i18n';
 import {UsageView,USAGE_DAYS} from './UsageView';
-import {appState,CodingAppDetails,type HealthState} from './CodingAppDetails';
+import {appState,CodingAppDetails,type AppHealth,type HealthState} from './CodingAppDetails';
 import {codingAppOf} from './provider-list.js';
 
 const APPS=CODING_APPS.map(({id,tool,Icon,words})=>({id,tool,name:words.settingsName,get description(){return words.description;},plugins:words.plugins,Icon}));
@@ -23,9 +23,17 @@ const APPS=CODING_APPS.map(({id,tool,Icon,words})=>({id,tool,name:words.settings
 const companyLabel=(id:string,models:ReplyModel[])=>{const c=companyModel(id,models as ModelOption[]);return c?`${c.name} · ${c.label}`:null;};
 const PERIOD={1:'usage.day1',7:'usage.days7',30:'usage.days30',90:'usage.days90'} as const;
 type LocalProviderId='ollama'|'lmstudio';
-/** Settings-only reply engine page. First-run keeps its own shorter onboarding flow. */
-export function ReplySettingsPage({client,onOpenStore,onOpenTerminal,onPermissions}:{client:SessionClient;onOpenStore?:(app:CodingApp)=>void;onOpenTerminal?:()=>void;onPermissions?:()=>void}){
- const [view,setView]=useState<'connections'|'usage'>('connections'),[days,setDays]=useState<(typeof USAGE_DAYS)[number]>(7),[picked,setPicked]=useState<string|null>(null),[health,setHealth]=useState<Record<string,HealthState>>({}),[team,setTeam]=useState<PrimaryAgent[]>([]);
+type Props={client:SessionClient;onOpenStore?:(app:CodingApp)=>void;onOpenTerminal?:()=>void;onPermissions?:()=>void};
+const clients=new WeakMap<object,number>();let clientCount=0;
+/** Settings-only reply engine page. First-run keeps its own shorter onboarding flow.
+ * Another sign-in or connection starts the page anew, so no name, state or test result of the earlier one stays. */
+export function ReplySettingsPage(props:Props){
+ const {client}=props,epoch=useSyncExternalStore(client.subscribe,()=>client.getSnapshot().epoch,()=>client.getSnapshot().epoch);
+ if(!clients.has(client))clients.set(client,++clientCount);
+ return <ReplySettings key={`${clients.get(client)}:${epoch}`} {...props}/>;
+}
+function ReplySettings({client,onOpenStore,onOpenTerminal,onPermissions}:Props){
+ const [view,setView]=useState<'connections'|'usage'>('connections'),[days,setDays]=useState<(typeof USAGE_DAYS)[number]>(7),[picked,setPicked]=useState<string|null>(null),[health,setHealth]=useState<Record<string,AppHealth>>({}),round=useRef(0),[team,setTeam]=useState<PrimaryAgent[]>([]);
  const [agent,setAgent]=useState<PrimaryAgent|null>(null),[models,setModels]=useState<ReplyModel[]>([]),[tools,setTools]=useState<AiTool[]|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[toolBusy,setToolBusy]=useState(false),[notice,setNotice]=useState(''),[refresh,setRefresh]=useState(0),[sheet,setSheet]=useState<CodingApp|null>(null),[localProvider,setLocalProvider]=useState<LocalProviderId>('ollama'),plugins=useCodingAppPlugins(client);
  useCompaniesChanged(()=>setRefresh(n=>n+1));
  useEffect(()=>{let stopped=false;setNotice('');void Promise.all([
@@ -38,10 +46,13 @@ export function ReplySettingsPage({client,onOpenStore,onOpenTerminal,onPermissio
  const stateFor=(id:string)=>{const tool=tools?.find(t=>'subscription:'+t.id===id);return {tool,ready:!!tool?.signedIn,installed:!!tool?.installed};};
  const localName=modelProvider(localProvider)!.name;
  const readyApps=APPS.filter(a=>stateFor(a.id).ready),missingApps=APPS.filter(a=>!stateFor(a.id).ready);
- const changeTool=async(action:'install'|'uninstall')=>{const verb=action==='install'?tr('reply.installGoogleGeminiConfirm'):tr('reply.removeGoogleGeminiConfirm');if(!window.confirm(verb))return;setToolBusy(true);setNotice('');try{const r=await client.request({method:action==='install'?'POST':'DELETE',path:'/api/first-run/tools/gemini',body:{confirm:true}} as never);if(r.status!==200)throw Error();setNotice(action==='install'?tr('reply.googleGeminiInstalledSignIn'):tr('reply.googleGeminiRemoved'));setRefresh(n=>n+1);}catch{setNotice(action==='install'?tr('reply.googleGeminiCouldNotBe'):tr('reply.googleGeminiCouldNotBe2'));}finally{setToolBusy(false);}};
- // A real one-word question (AI-HEALTH-01); its answer wins over the saved sign-in until the page is read again.
- const test=(id:string)=>{const tool=id.split(':')[1];setHealth(h=>({...h,[id]:'testing'}));void client.request({method:'POST',path:'/api/first-run/tools/check',body:{id:tool}} as never).then(r=>{const st=(r.body as {state?:HealthState}|null)?.state;setHealth(h=>({...h,[id]:r.status===200&&st?st:'no_answer'}));}).catch(()=>setHealth(h=>({...h,[id]:'no_answer'})));};
- const state=(id:string)=>{const s=appState(stateFor(id).tool,health[id]);return <span className="st-state" data-state={s.tone}><i aria-hidden="true"/>{s.word}</span>;};
+ const changeTool=async(action:'install'|'uninstall')=>{const verb=action==='install'?tr('reply.installGoogleGeminiConfirm'):tr('reply.removeGoogleGeminiConfirm');if(!window.confirm(verb))return;setToolBusy(true);setNotice('');try{const r=await client.request({method:action==='install'?'POST':'DELETE',path:'/api/first-run/tools/gemini',body:{confirm:true}} as never);if(r.status!==200)throw Error();setNotice(action==='install'?tr('reply.googleGeminiInstalledSignIn'):tr('reply.googleGeminiRemoved'));reread();}catch{setNotice(action==='install'?tr('reply.googleGeminiCouldNotBe'):tr('reply.googleGeminiCouldNotBe2'));}finally{setToolBusy(false);}};
+ // A real one-word question (AI-HEALTH-01); its answer wins over the saved sign-in until the page is read again; a late answer of an earlier reading is dropped.
+ const test=(id:string)=>{const tool=id.split(':')[1],mine=round.current,put=(state:HealthState)=>{if(mine===round.current)setHealth(h=>({...h,[id]:{state,at:Date.now()}}));};put('testing');void client.request({method:'POST',path:'/api/first-run/tools/check',body:{id:tool}} as never).then(r=>{const st=(r.body as {state?:HealthState}|null)?.state;put(r.status===200&&st?st:'no_answer');}).catch(()=>put('no_answer'));};
+ const reread=()=>{round.current++;setHealth({});setRefresh(n=>n+1);};
+ // The whole row opens the details, except its own buttons.
+ const pick=(id:string)=>(e:{target:EventTarget})=>{if(!(e.target as HTMLElement).closest('button'))setPicked(p=>p===id?null:id);};
+ const state=(id:string)=>{const s=appState(stateFor(id).tool,health[id]?.state);return <span className="st-state" data-state={s.tone}><i aria-hidden="true"/>{s.word}</span>;};
  const openLocalProvider=()=>{const bridge=window.dproApp?.openLocalModelProvider;if(bridge)void bridge(localProvider);else onOpenTerminal?.();};
  const shown=APPS.find(a=>a.id===picked);
  return <div className="reply-settings-page" data-details={view==='connections'&&shown?true:undefined}>
@@ -54,9 +65,9 @@ export function ReplySettingsPage({client,onOpenStore,onOpenTerminal,onPermissio
    {notice&&<p className="reply-notice" role="status">{notice}</p>}
   </section>
 
-  <section className="reply-section" aria-label={tr('reply.cloudCodingApps')}><div className="reply-section-head"><div><h3>{tr('reply.cloudCodingApps')}</h3><p>{tr('reply.useAnExistingAccountChoose')}</p></div><button className="tool" type="button" aria-label={tr('reply.refreshReplyEngines')} title={tr('reply.refresh')} onClick={()=>{setHealth({});setRefresh(n=>n+1);}}><UiIcon name="refresh" size={14}/></button></div>
-   <div className="reply-engine-list">{readyApps.map(({id,name,description,plugins:app,Icon})=>{const line=app&&plugins?pluginsLine(plugins,app):'',s=stateFor(id);return <div className="reply-engine" key={id} data-selected={picked===id||undefined}><span className="reply-engine-icon"><Icon size={20}/></span><div className="reply-engine-copy"><button type="button" className="reply-engine-name" aria-pressed={picked===id} title={tr('usage.details')} onClick={()=>setPicked(p=>p===id?null:id)}>{name}</button><small>{description}{line&&app&&<> · <button className="link-button" type="button" onClick={()=>onOpenStore?onOpenStore(app):setSheet(app)}>{line}</button></>}</small></div><small className="reply-limit">{tr('usage.limitsNotReported')}</small>{state(id)}</div>;})}
-   {missingApps.map(({id,name,description,Icon})=>{const s=stateFor(id),gemini=id==='subscription:gemini';return <div className="reply-engine" key={id} data-selected={picked===id||undefined}><span className="reply-engine-icon"><Icon size={20}/></span><div className="reply-engine-copy"><button type="button" className="reply-engine-name" aria-pressed={picked===id} title={tr('usage.details')} onClick={()=>setPicked(p=>p===id?null:id)}>{name}</button><small>{s.installed?tr('reply.installedSignInToFinish'):description}</small></div>{state(id)}<button type="button" disabled={toolBusy} onClick={gemini&&!s.installed?()=>void changeTool('install'):onOpenTerminal}><UiIcon name={gemini&&!s.installed?'download':'terminal'} size={13}/>{gemini&&!s.installed?tr('reply.install'):s.installed?tr('reply.signIn'):tr('reply.openTerminal')}</button></div>;})}</div>
+  <section className="reply-section" aria-label={tr('reply.cloudCodingApps')}><div className="reply-section-head"><div><h3>{tr('reply.cloudCodingApps')}</h3><p>{tr('reply.useAnExistingAccountChoose')}</p></div><button className="tool" type="button" aria-label={tr('reply.refreshReplyEngines')} title={tr('reply.refresh')} onClick={reread}><UiIcon name="refresh" size={14}/></button></div>
+   <div className="reply-engine-list">{readyApps.map(({id,name,description,plugins:app,Icon})=>{const line=app&&plugins?pluginsLine(plugins,app):'',s=stateFor(id);return <div className="reply-engine" key={id} data-selected={picked===id||undefined} onClick={pick(id)}><span className="reply-engine-icon"><Icon size={20}/></span><div className="reply-engine-copy"><button type="button" className="reply-engine-name" aria-pressed={picked===id} title={tr('usage.details')} onClick={()=>setPicked(p=>p===id?null:id)}>{name}</button><small>{description}{line&&app&&<> · <button className="link-button" type="button" onClick={()=>onOpenStore?onOpenStore(app):setSheet(app)}>{line}</button></>}</small></div><small className="reply-limit">{tr('usage.limitsNotReported')}</small>{state(id)}</div>;})}
+   {missingApps.map(({id,name,description,Icon})=>{const s=stateFor(id),gemini=id==='subscription:gemini';return <div className="reply-engine" key={id} data-selected={picked===id||undefined} onClick={pick(id)}><span className="reply-engine-icon"><Icon size={20}/></span><div className="reply-engine-copy"><button type="button" className="reply-engine-name" aria-pressed={picked===id} title={tr('usage.details')} onClick={()=>setPicked(p=>p===id?null:id)}>{name}</button><small>{s.installed?tr('reply.installedSignInToFinish'):description}</small></div>{state(id)}<button type="button" disabled={toolBusy} onClick={gemini&&!s.installed?()=>void changeTool('install'):onOpenTerminal}><UiIcon name={gemini&&!s.installed?'download':'terminal'} size={13}/>{gemini&&!s.installed?tr('reply.install'):s.installed?tr('reply.signIn'):tr('reply.openTerminal')}</button></div>;})}</div>
   </section>
 
   <ModelProvidersSection client={client}/>

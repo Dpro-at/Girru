@@ -33,7 +33,7 @@ export async function checkAiTool(id: AiToolId, deps: Deps = {}): Promise<AiHeal
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), deps.timeoutMs ?? HEALTH_TIMEOUT_MS);
   try {
     const answer = await run(`subscription:${id}`, folder, HEALTH_PROMPT, abort.signal, { readOnly: true });
-    return done(/\byes\b/i.test(answer) ? 'ok' : 'no_answer');
+    return done(/^\W*yes\W*$/i.test(answer) ? 'ok' : 'no_answer');
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     if (message === 'subscription_org_blocked') return done('plan_blocked');

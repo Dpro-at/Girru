@@ -43,5 +43,11 @@
   "permissionsMore": "Berechtigungen…",
   "closeDetails": "Details schließen",
   "moreActions": "Mehr",
-  "modelUnknown": "Modell unbekannt"
+  "modelUnknown": "Modell unbekannt",
+  "otherModels_one": "{count} kleineres Modell",
+  "otherModels_other": "{count} kleinere Modelle",
+  "otherProjects_one": "{count} kleineres Projekt",
+  "otherProjects_other": "{count} kleinere Projekte",
+  "lastTestPassed": "Das Standardmodell hat um {time} auf einen Test geantwortet. Andere Modelle und Limits wurden nicht getestet.",
+  "generalRule": "Die allgemeine Regel von Girru. Ein Agent braucht zusätzlich seine eigene Berechtigung, und der Modus des Chats zählt."
 }

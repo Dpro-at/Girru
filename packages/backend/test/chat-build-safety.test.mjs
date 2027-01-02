@@ -384,6 +384,13 @@ test('stage 4: a chat on a schedule sends its message at the time, once; the lis
   const sum = (rows) => rows.reduce((n, r) => n + r.tokensIn + r.tokensOut, 0);
   assert.equal(sum(all.models), sum(all.projects), 'both lists add up to the same total');
   assert.ok(!JSON.stringify((await call('b-other', 'GET', '/api/chat/usage/7')).json()).includes('"tokensCached":90'), 'never the usage of someone else');
+  // A chat that points at someone else's project never shows that project's name.
+  const before = db.prepare('SELECT project_id FROM chat_sessions WHERE id = ?').get(c.id).project_id;
+  db.prepare("INSERT INTO chat_projects (id, user_id, name, slug) VALUES ('p-foreign', 'b-other', 'Foreign secret name', 'foreign')").run();
+  db.prepare("UPDATE chat_sessions SET project_id = 'p-foreign' WHERE id = ?").run(c.id);
+  const foreign = (await call('b-owner', 'GET', '/api/chat/usage/7')).json();
+  assert.ok(foreign.projects.some((p) => p.id === 'p-foreign' && p.name === null)); assert.ok(!JSON.stringify(foreign).includes('Foreign secret'));
+  db.prepare('UPDATE chat_sessions SET project_id = ? WHERE id = ?').run(before, c.id); db.prepare("DELETE FROM chat_projects WHERE id = 'p-foreign'").run();
   db.prepare("UPDATE chat_messages SET created_at = datetime('now', '-8 days') WHERE run_id = ?").run(runId);
   assert.ok(!(await call('b-owner', 'GET', '/api/chat/usage/7')).json().models.some((m) => m.tokensCached === 90), 'an older reply is outside the period');
   assert.ok((await call('b-owner', 'GET', '/api/chat/usage/30')).json().models.some((m) => m.tokensCached === 90));
