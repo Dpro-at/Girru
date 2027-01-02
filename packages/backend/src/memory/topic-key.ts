@@ -15,20 +15,33 @@
 import { normalizeArabicLetters } from './text-normalize.js';
 
 export const MAX_TOPIC_KEY = 80;
-const TOPIC_KEY = /^[\p{L}\p{N}]+(-[\p{L}\p{N}]+)*$/u;
+const TOPIC_KEY = /^[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(-[\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*$/u;
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export class TopicKeyError extends Error {}
+
+function truncateGraphemes(text: string, maxLength: number): string {
+  if (text.length <= maxLength) return text;
+  let end = 0;
+  for (const { segment } of GRAPHEME_SEGMENTER.segment(text)) {
+    if (end + segment.length > maxLength) break;
+    end += segment.length;
+  }
+  return text.slice(0, end);
+}
 
 /** Canonical key for a title or a typed key, or null when it has no letters/digits. */
 export function suggestTopicKey(title: unknown): string | null {
   if (typeof title !== 'string') return null;
-  const key = normalizeArabicLetters(title)
+  const cleaned = normalizeArabicLetters(title)
     .toLowerCase()
-    .normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^\p{L}\p{N}]+/gu, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_TOPIC_KEY)
-    .replace(/-+$/g, '');
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-')
+    .replace(/(^|-)[\p{M}]+/gu, '$1')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  const key = truncateGraphemes(cleaned, MAX_TOPIC_KEY).replace(/-+$/g, '');
   return key && TOPIC_KEY.test(key) ? key : null;
 }
 
