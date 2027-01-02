@@ -7,6 +7,7 @@
  * id where it matters; the routes never pass one from the request body.
  */
 
+import { inheritFriendTask } from '../services/person-task-chat.js';
 import { PROVIDER_CODES } from '../llm/provider-registry.js';
 import { deleteSessionSummaries } from '../memory/context/summaries.js';
 import { deleteSessionTraces } from '../memory/context/trace.js';
@@ -154,6 +155,7 @@ export function* createConversationStep(userId: string, input: NewConversation, 
   const skill = typeof input.skill === 'string' && CHAT_SKILL.test(input.skill) ? input.skill : null;
   yield* run('INSERT INTO chat_sessions (id, user_id, title, model, agent_id, project_id, mode, thinking, parent_id, origin, skill) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     id, userId, input.title?.trim() || null, input.model || 'default', input.agentId || null, input.projectId || null, input.mode ?? null, input.thinking ?? null, input.parentId || null, origin ? JSON.stringify(origin) : null, skill);
+  if (input.parentId) yield* inheritFriendTask(userId, id, input.parentId);
   return id;
 }
 

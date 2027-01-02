@@ -8,9 +8,10 @@
  */
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import type {AccountStore} from './store.js';
+import {confirmedComputers,mainComputer} from './main-computer.js';
 import {exact,opaque,RETENTION,type AccountRow,type DeviceRow} from './contracts.js';
 
-export const PEOPLE_OPERATIONS=['people.me','people.nickname','people.find','people.request','people.requests','people.accept','people.decline','people.list','people.remove'] as const;
+export const PEOPLE_OPERATIONS=['people.me','people.nickname','people.find','people.request','people.requests','people.accept','people.decline','people.list','people.remove','people.main'] as const;
 export type PeopleOperation=typeof PEOPLE_OPERATIONS[number];
 
 const ID_LETTERS='23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -79,12 +80,11 @@ export class People {
     return {code:peopleCode(row.code_seed,window),codeExpiresAt:(window+1)*CODE_WINDOW_MS};
   }
   private computers(accountId:string){
-    const now=this.now();
-    const anchor=anchorDevice(this.store,accountId);
+    const now=this.now(),main=mainComputer(this.store,accountId,now).deviceId;
     /* Only computers their owner confirmed (Google sign-in alone is not enough), and only what delivery needs. */
-    return this.store.all<DeviceRow>("SELECT * FROM devices WHERE account_id=? AND status='approved' ORDER BY registered_at,id LIMIT 64",accountId).filter(d=>d.approved_via!=='google'||d.id===anchor).map(d=>{
+    return confirmedComputers(this.store,accountId).map(d=>{
       const seen=this.presence.get(d.id);
-      return {publicKey:d.public_key,presence:seen&&seen.at+RETENTION.presenceMs>now?'online':'unknown'};
+      return {publicKey:d.public_key,presence:seen&&seen.at+RETENTION.presenceMs>now?'online':'unknown',...(d.id===main?{main:true}:{})};
     });
   }
   private purge(){this.store.run("DELETE FROM people_links WHERE status='pending' AND expires_at<=?",this.now());}
@@ -191,6 +191,11 @@ export class People {
         });
         const blocked=this.store.all<LinkRow>("SELECT * FROM people_links WHERE to_account=? AND status='blocked' ORDER BY created_at DESC LIMIT 100",me).flatMap(r=>{const p=this.profile(r.from_account);return p?[{linkId:r.id,person:this.person(p)}]:[];});
         return {people,blocked};
+      }
+      case 'people.main':{
+        exact(payload,[]);const main=mainComputer(this.store,me,this.now());
+        /* second: what the owner can prove a change with, next to a fresh Google sign-in. */
+        return {...main,computers:confirmedComputers(this.store,me).map(d=>d.id),second:context.account.totp_secret?'code':context.account.vault?'password':null};
       }
       case 'people.remove':{
         exact(payload,['linkId','confirmed']);

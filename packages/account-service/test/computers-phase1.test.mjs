@@ -85,7 +85,7 @@ test('a waiting computer that asks for the short view sees only itself, on every
   const joined=await login(b,'1011',{label:'New Mac'},short),only=v=>{assert.deepEqual(v.devices.map(d=>d.id),[b.view.deviceId]);assert.deepEqual(v.waiting,{claimed:false,authenticator:false});assert.ok(!JSON.stringify(v).includes(a.view.deviceId));};
   only(joined.view);only(request(b,'account.view',{},short));only(request(b,'presence.heartbeat',{connectionId:randomUUID()},short));only(refresh(b,short).view);
   assert.equal(request(b,'account.view').devices.length,2,'installed apps keep the full list');
-  const full=request(a,'account.view',{},short);assert.equal(full.devices.length,2,'an added computer always has the list');assert.equal(full.waiting,undefined);assert.deepEqual([...full.features],['version','standing','waiting']);});
+  const full=request(a,'account.view',{},short);assert.equal(full.devices.length,2,'an added computer always has the list');assert.equal(full.waiting,undefined);assert.deepEqual([...full.features],['version','standing','waiting','main']);});
 
 test('64 computers: no current one is ever dropped, removed ones take no place, the 65th is refused clearly',async()=>{const a=peer();await login(a,'1012');const acc=a.view.id,old=now-60*DAY;
   const add=(n,status)=>store.transaction(()=>{for(let i=0;i<n;i++)store.run('INSERT INTO devices(id,account_id,public_key,label,os_family,app_version,status,device_epoch,registered_at,approved_by,enrollment_hash,enrollment_expires_at,revoked_at) VALUES(?,?,?,?,?,?,?,1,?,NULL,?,0,?)',randomUUID(),acc,randomUUID(),'PC','windows','1',status,old+i,'',status==='revoked'?now:0);});

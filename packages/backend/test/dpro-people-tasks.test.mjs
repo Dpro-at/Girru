@@ -34,7 +34,9 @@ test('Allow starts it in the receiver\'s own chat; nothing goes back until the r
  const sent=await until(async()=>{try{return await mohamed.request('people',{action:'send',linkId:link.linkId,text:'Report the date.'});}catch{return null;}});
  await until(async()=>(await sara.request('people',{action:'tasks'})).tasks.find(t=>t.id===sent.taskId));
  // The fixture has no model: the run ends one way or another and leaves a draft for the receiver to check.
- await sara.request('people',{action:'allow',taskId:sent.taskId,confirmed:true});
+ await assert.rejects(()=>sara.request('people',{action:'allow',taskId:sent.taskId,confirmed:true}),/project_required/,'the receiver picks the project');
+ const {projects}=await sara.request('people',{action:'task-setup'});
+ assert.equal((await sara.request('people',{action:'allow',taskId:sent.taskId,projectId:projects[0].id,confirmed:true})).always,false);
  await until(async()=>(await sara.request('people',{action:'tasks'})).tasks.find(t=>t.id===sent.taskId)?.state==='review',180000);/* No model in the fixture: the run takes 30–60 s to end. */
  assert.equal((await mohamed.request('people',{action:'tasks'})).tasks.find(t=>t.id===sent.taskId).state,'waiting','no answer leaves by itself');
  await assert.rejects(()=>sara.request('people',{action:'send-answer',taskId:sent.taskId,text:'x'}),/input_invalid/);

@@ -1,0 +1,32 @@
+/* Orbit: friends on the left, one chat in the middle. Uses the Computers page's head, rows and sidebar. */
+.orbit-place{align-items:center;min-block-size:42px}
+.orbit-place-text{flex:1;min-inline-size:0;display:flex;flex-direction:column;text-align:start}
+.orbit-place-text small{color:var(--muted);font-size:11.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.orbit-places .dk-badge-pill,.orbit-places .computer-dot{margin-inline-start:auto;flex:none}
+.orbit-chat{display:flex;flex-direction:column;min-inline-size:0;min-block-size:0;block-size:100%}
+.orbit-chat>.computers-head{padding:16px 26px 12px;border-block-end:1px solid var(--border)}
+.orbit-chat>.computers-head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orbit-chat>.computers-head button{display:inline-flex;align-items:center;gap:6px;flex:none}
+.orbit-stream{flex:1;min-block-size:0;overflow:auto;padding:14px 26px;display:flex;flex-direction:column;gap:6px}
+.orbit-stream:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.orbit-item{display:flex;flex-direction:column}
+.app-shell .orbit-private,.app-shell .orbit-day{display:flex;align-items:center;justify-content:center;gap:5px;margin:4px 0 8px;max-inline-size:none;color:var(--muted);font-size:11.5px;text-align:center}
+.orbit-item>.computer-task{inline-size:min(100%,560px);box-sizing:border-box;align-self:center}
+.app-shell .orbit-first{max-inline-size:none;text-align:center;margin-block:auto}
+.orbit-older{align-self:center}
+.orbit-message{position:relative;align-self:flex-start;max-inline-size:min(72%,560px);padding:8px 12px;border-radius:12px;background:var(--subtle);color:var(--text)}
+.orbit-message.is-own{align-self:flex-end;background:color-mix(in srgb,var(--accent) 20%,var(--surface))}
+.app-shell .orbit-message p{margin:0;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.orbit-message small{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-block-start:3px;color:var(--muted);font-size:11px}
+.orbit-message small>span{display:inline-flex;align-items:center;gap:4px}
+.app-shell .orbit-message-more{position:absolute;inset-block-start:4px;inset-inline-end:100%;margin-inline-end:4px;opacity:0}
+.app-shell .orbit-message:not(.is-own)>.orbit-message-more{inset-inline:100% auto;margin-inline:4px 0}
+.orbit-message:hover>.orbit-message-more,.orbit-message-more:focus-visible{opacity:1}
+.orbit-foot{display:flex;flex-direction:column;gap:8px;padding:10px 26px 18px}
+.orbit-compose{display:flex;align-items:flex-end;gap:8px}
+.orbit-compose textarea{flex:1;min-inline-size:0;resize:none;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;line-height:1.4}
+.app-shell .orbit-compose button{inline-size:36px;block-size:36px;min-inline-size:36px;padding:0;border-radius:10px;display:grid;place-items:center;flex:none}
+.orbit-calm{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:10px;background:var(--subtle);color:var(--text);font-size:13px}
+.orbit-calm>span{flex:1 1 220px;min-inline-size:0;line-height:1.45}
+.orbit-calm>svg{flex:none;color:var(--muted)}
+@media (max-width:900px){.orbit-chat>.computers-head,.orbit-stream,.orbit-foot{padding-inline:14px}.orbit-message{max-inline-size:86%}}

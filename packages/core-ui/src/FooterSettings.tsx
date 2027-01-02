@@ -9,7 +9,7 @@ import {useBrowserApp} from './browser-app';
 import type {FooterSection} from './footer-prefs';
 import { tr } from './i18n';
 
-const ownerOnly:ReadonlyArray<FooterSection>=['library','reports','vault','security','marketing','trading','content-planner','browser','computers','terminal','code','skills','personalities','specialties'];
+const ownerOnly:ReadonlyArray<FooterSection>=['library','reports','vault','security','marketing','trading','content-planner','browser','inbox','orbit','computers','terminal','code','skills','personalities','specialties'];
 
 /** SH3b: Settings › General › Footer. Tick to show, drag to reorder; saves at once. */
 export function FooterSettings({client}:{client:SessionClient}){

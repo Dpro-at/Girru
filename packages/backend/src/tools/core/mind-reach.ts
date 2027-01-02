@@ -18,6 +18,7 @@ import { getPref, setPref } from '../../repositories/user-prefs.js';
 import { homeReadRefusal } from '../folder-guard.js';
 import { canonicalPath as realPath } from './file-sandbox.js';
 import type { ToolExecutionContext } from '../types.js';
+import { mayBeFriendTask } from '../../services/person-task-chat.js';
 import { overlapsRunningApp } from '../../config/backend-root.js';
 
 export const MIND_REACH_PREF = 'mind-reach';
@@ -40,11 +41,12 @@ export async function setMindReach(ownerId: string, level: unknown): Promise<Min
   return level;
 }
 
-/** Mind = the primary agent, working in the active owner's own chat turn (not a channel, hand-off, task or sub-agent). */
+/** Mind = the primary agent, working in the active owner's own chat turn (not a channel, hand-off, task, sub-agent or a friend's task). */
 async function mindTurn(context: ToolExecutionContext | undefined): Promise<string | null> {
   if (!context?.userId || !context.agentId || context.toolPolicy || context.delegatedFrom?.length || context.taskId || context.chatPlan !== true) return null;
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', context.userId).catch(() => null);
   if (user?.role !== 'owner' || user.status !== 'active') return null;
+  if (await mayBeFriendTask(context.userId, context.sessionId)) return null;
   const agent = await q.one<{ is_primary: number }>('SELECT is_primary FROM agents_config WHERE id = ?', context.agentId).catch(() => null);
   return agent && Number(agent.is_primary) === 1 ? context.userId : null;
 }

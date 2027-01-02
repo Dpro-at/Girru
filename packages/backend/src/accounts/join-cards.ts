@@ -77,6 +77,24 @@ export async function withdrawOwn(ownerId: string, kinds: OwnPlace[] = ['removed
   for (const kind of kinds) await withdrawNoticeGroup(ownerId, JOIN_SOURCE, ownKey(kind));
 }
 
+/** The main computer was changed on another of the owner's computers: every computer says so once. */
+export async function showMainChanged(ownerId: string, label: string): Promise<PublicNotice> {
+  return createNotice({
+    userId: ownerId, source: JOIN_SOURCE, kind: 'info', priority: 'security', groupKey: 'main-changed',
+    title: `${label.slice(0, 64)} is now your main computer`, body: 'What friends send goes there. Was it not you? Change it in Computers and end sign-ins you do not know.',
+    payload: { open: { place: 'computers' } },
+  }, 'system');
+}
+/** A friend wrote. Never the text: notices are part of the work, friends' messages are not. */
+export const FRIEND_SOURCE = 'system:friends';
+export async function showFriendMessage(ownerId: string, publicId: string, name: string): Promise<PublicNotice> {
+  return createNotice({
+    userId: ownerId, source: FRIEND_SOURCE, kind: 'info', priority: 'normal', groupKey: `message-${publicId}`,
+    title: `${name} sent you a message`, payload: { open: { place: 'orbit', id: publicId } },
+  }, 'system');
+}
+export const withdrawFriendMessage = (ownerId: string, publicId: string) => withdrawNoticeGroup(ownerId, FRIEND_SOURCE, `message-${publicId}`);
+
 export function withdraw(ownerId: string, deviceId: string): Promise<boolean> {
   return withdrawNoticeGroup(ownerId, JOIN_SOURCE, key(deviceId));
 }

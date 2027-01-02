@@ -1,4 +1,4 @@
-export type FooterSectionId = 'chat' | 'agents' | 'library' | 'board' | 'runs' | 'reports' | 'memory' | 'vault' | 'approvals' | 'store' | 'computers' | 'marketing' | 'trading' | 'content-planner' | 'security' | 'genvr' | 'terminal' | 'code' | 'browser' | 'skills' | 'personalities' | 'specialties';
+export type FooterSectionId = 'chat' | 'agents' | 'library' | 'board' | 'runs' | 'reports' | 'memory' | 'vault' | 'approvals' | 'store' | 'inbox' | 'orbit'|'computers' | 'marketing' | 'trading' | 'content-planner' | 'security' | 'genvr' | 'terminal' | 'code' | 'browser' | 'skills' | 'personalities' | 'specialties';
 export type FooterValue = { order: FooterSectionId[]; hidden: FooterSectionId[]; iconsOnly: boolean; approvalsWhenWaiting: boolean; layout: 2 };
 export const MOVED_SECTIONS: readonly FooterSectionId[];
 export const FOOTER_LAYOUT: 2;

@@ -83,7 +83,7 @@ test('linked people never see each other\'s computers: only keys of confirmed on
   const sara1=list.people[0];
   assert.equal(sara1.person.nickname,'sara.dev');
   assert.equal(sara1.computers.length,1,'the pending laptop is not shared');
-  assert.deepEqual(Object.keys(sara1.computers[0]).sort(),['presence','publicKey']);assert.ok(!JSON.stringify(sara1).includes('Computer of'),'no computer names');
+  assert.deepEqual(Object.keys(sara1.computers[0]).sort(),['main','presence','publicKey']);assert.ok(!JSON.stringify(sara1).includes('Computer of'),'no computer names');
   assert.equal(request(sara,'people.list').people[0].person.publicId,mine.publicId);
   assert.equal(request(ali,'people.list').people.length,0);
 });

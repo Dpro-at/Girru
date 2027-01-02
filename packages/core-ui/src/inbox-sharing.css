@@ -1,0 +1,10 @@
+/* Sharing your own agents with one friend: the button above their thread and the sheet it opens. */
+.inbox-share-bar{flex:none;display:flex;justify-content:flex-end;padding:8px 26px 0}
+.inbox-share-bar button{display:inline-flex;align-items:center;gap:6px}
+.inbox-sharing{display:flex;flex-direction:column;gap:12px}
+.app-shell .inbox-sharing p{margin:0}
+.inbox-sharing-facts{display:flex;flex-direction:column;gap:7px;margin:0;padding:0;list-style:none;color:var(--muted);font-size:12.5px}
+.inbox-sharing-facts li{display:flex;align-items:flex-start;gap:8px}
+.inbox-sharing-facts svg{flex:none;margin-block-start:2px}
+.inbox-sharing button[aria-disabled="true"]{opacity:.55;cursor:default}
+@media (max-width:900px){.inbox-share-bar{padding-inline:14px}}

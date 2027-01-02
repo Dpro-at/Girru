@@ -1,0 +1,58 @@
+/* Inbox: every conversation on the left, one thread in the middle. Uses the Orbit chat and the Computers page's head. */
+@import './inbox-sharing.css';
+.shell{--inbox-friend:var(--accent);--inbox-agent:#7038B8;--inbox-device:#0B7062;--inbox-device-agent:#9A4B0C}
+.shell[data-theme="dark"]{--inbox-agent:#D0AAFF;--inbox-device:#70D6C3;--inbox-device-agent:#F4B57C}
+.app-shell .inbox-row{align-items:flex-start;gap:10px;padding-block:8px;text-align:start}
+.inbox-row-text{flex:1;min-inline-size:0;display:flex;flex-direction:column}
+.inbox-row-top{display:flex;align-items:center;gap:6px}
+.inbox-row-top b{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:13px;font-weight:600}
+.inbox-row-top time{flex:none;color:var(--muted);font-size:11px;font-weight:400}
+.inbox-new{flex:none;inline-size:8px;block-size:8px;border-radius:50%;background:var(--accent)}
+.app-shell .inbox-role{color:var(--muted);font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-shell .inbox-role[data-kind="friend"]{color:var(--inbox-friend)}
+.app-shell .inbox-role[data-kind="friend-agent"]{color:var(--inbox-agent)}
+.app-shell .inbox-role[data-kind="device"]{color:var(--inbox-device)}
+.app-shell .inbox-role[data-kind="device-agent"]{color:var(--inbox-device-agent)}
+.app-shell .inbox-preview{color:var(--muted);font-size:12px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-shell .inbox-row[data-unread] .inbox-preview{color:var(--text);font-weight:600}
+/* Faces are drawn in fixed steps, so 34 and 38 both come out as 44: reserve that, or the face and its dot cover the text. */
+.inbox-avatar{position:relative;flex:none;display:grid;place-items:center;min-inline-size:44px;min-block-size:44px;border-radius:10px}
+.inbox-avatar[data-kind="device"],.inbox-avatar[data-kind="system"]{background:var(--subtle);color:var(--muted)}
+.inbox-avatar[data-kind="device"]{color:var(--inbox-device)}
+.app-shell .inbox-avatar[data-kind$="-agent"]>.dk-avatar{border-radius:10px}
+.inbox-avatar>.computer-dot{position:absolute;inset-block-end:-2px;inset-inline-end:-2px;inline-size:10px;block-size:10px;box-shadow:0 0 0 2px var(--surface)}
+.inbox-avatar>.computer-dot.off{background:var(--surface)}
+.inbox-main{display:flex;flex-direction:column;min-inline-size:0;min-block-size:0}
+.inbox-main>.inbox-thread,.inbox-main>.inbox-home{flex:1;block-size:auto;min-block-size:0}
+.inbox-main>.inbox-tasks-place{flex:1;min-block-size:0}
+.inbox-main>.inbox-tasks-place[hidden]{display:none}
+.inbox-ways{display:flex;flex-wrap:wrap;gap:8px}
+/* The name keeps its own direction but sits at the page's start, above the role: a Latin name in Arabic too. */
+.inbox-thread>.computers-head>.computers-title{align-items:flex-start}
+.inbox-thread>.computers-head>.computers-title>*{max-inline-size:100%}
+.inbox-thread .orbit-message[data-state="waiting"]{background:var(--surface);outline:1.5px dashed var(--accent);outline-offset:-1.5px}
+.inbox-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--needs) 35%,var(--border));background:color-mix(in srgb,var(--needs) 9%,var(--surface));color:var(--text)}
+.inbox-note>svg{flex:none;color:var(--needs)}
+.inbox-note>span{flex:1 1 200px;min-inline-size:0;display:flex;flex-direction:column}
+.inbox-note small{color:var(--muted);font-size:12px}
+.app-shell .inbox-target{display:flex;align-items:center;gap:7px;margin:0;max-inline-size:none;color:var(--muted);font-size:12px}
+.inbox-target>svg{flex:none}
+.inbox-target>span{min-inline-size:0;overflow-wrap:anywhere}
+.inbox-target b{color:var(--text)}
+.inbox-compose{display:flex;align-items:flex-end;gap:8px}
+.inbox-compose textarea{flex:1;min-inline-size:0;resize:none;box-sizing:border-box;padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;line-height:1.4}
+.app-shell .inbox-compose button{flex:none;min-block-size:38px;padding-inline:13px;border-radius:8px;white-space:nowrap}
+.inbox-separator{flex:none;align-self:center;inline-size:1px;block-size:26px;background:var(--border)}
+[dir="rtl"] .inbox-compose .primary svg,[dir="rtl"] .inbox-back svg{transform:scaleX(-1)}
+.app-shell .inbox-back{display:none}
+@media (max-width:900px){
+ /* One column for the list and for the open thread; .computers alone is weaker than the 240px desktop rule in computers.css. */
+ .computers.inbox[data-inline-sidebar="true"][data-inspector="closed"]{grid-template-columns:minmax(0,1fr)}
+ .inbox[data-inline-sidebar="true"][data-thread="open"]>.inbox-places{display:none}
+ .app-shell .inbox[data-inline-sidebar="true"] .inbox-back{display:inline-flex}
+}
+@media (max-width:640px){
+ .inbox-compose{flex-wrap:wrap}
+ .inbox-compose textarea{flex:1 1 100%}
+ .inbox-separator{display:none}
+}

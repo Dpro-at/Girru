@@ -81,7 +81,7 @@ import { ChatVoiceError, MAX_VOICE_BYTES, playableChatVoice, readChatVoice, save
 import { ScheduleInputError, deleteSchedule, getSchedule, runDueSchedules, schedulesByChat, setSchedule } from '../../services/chat-schedules.js';
 import { backgroundEnabled } from '../../config/background.js';
 import { ProjectVariableError, deleteProjectVariables, deleteVariable, listVariables, setVariable } from '../../services/project-variables.js';
-import { q } from '../../repositories/sql-steps.js';
+import { q, sql } from '../../repositories/sql-steps.js';
 import { chatProgress, conversationCards, createChatCard, replyPlan } from '../../services/chat-board.js';
 import { BoardError } from '../../services/task-board.js';
 import { addCardChat, cardContinueMessage } from '../../services/task-page.js';
@@ -90,6 +90,7 @@ import { isChatQuiet, isStopMessage, setChatQuiet } from '../../services/chat-qu
 import { chatEnded, reopenChat } from '../../services/ended-chats.js';
 import { releaseFiles } from '../../services/file-reservations.js';
 import { chatWorkEnded } from '../../services/work-end.js';
+import { inheritFriendTask } from '../../services/person-task-chat.js';
 import { noteCardChat, withOrigins } from '../../services/chat-lineage.js';
 import { isNewsRun, newsForModel, postNews } from '../../services/chat-news.js';
 import { notify as notifyOwner } from '../../services/notification-service.js';
@@ -420,6 +421,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   };
   // LIVE-GIRRU-01: beside a Live, the reply knows which one is open and what OBS does right now.
   const liveFacts = await liveNote(userId, c.id);
+  // Asked once more after the last wait: a start taken back while the facts were read must not run.
+  if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
   if (over()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'received_work_ended' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
@@ -522,7 +525,7 @@ export async function cardDoer(cardId: string): Promise<string | undefined> {
  * card), with the chosen agent (put on the card when it is not yet) and app; its first turn starts at once.
  * The Continue button and a card's schedule both start here.
  */
-export async function continueCard(userId: string, role: string, boardId: string, cardId: string, agentIdIn?: string, model?: string, runId?: string, options?: Partial<CardRunOptions> & { onFinished?: (status: string) => Promise<void>; scheduled?: boolean }): Promise<{ code: number; body: Record<string, unknown>; conversationId?: string }> {
+export async function continueCard(userId: string, role: string, boardId: string, cardId: string, agentIdIn?: string, model?: string, runId?: string, options?: Partial<CardRunOptions> & { onFinished?: (status: string) => Promise<void>; scheduled?: boolean; /** The chat that runs this card. */ originId?: string }): Promise<{ code: number; body: Record<string, unknown>; conversationId?: string }> {
   const m = await cardContinueMessage(userId, boardId, cardId);
   if (!m) return { code: 404, body: { code: 'not_found' } };
   // STORE-MAP-01 P7 (SEC2-3): a task from the project's file is planned only until the owner approves the project once.
@@ -535,11 +538,17 @@ export async function continueCard(userId: string, role: string, boardId: string
     await q.run("INSERT INTO board_card_agents (card_id, agent_id, role) VALUES (?, ?, 'does')", cardId, agentId);
     await q.run('UPDATE board_cards SET version = version + 1 WHERE id = ?', cardId);
   }
+  // A friend's task keeps its limits in the card it runs: known before the card's first turn, and after a restart.
+  const keepLimits = (chatId: string) => sql().tx(function* () {
+    yield* inheritFriendTask(userId, chatId, chatId); // through the card: who made it, whoever runs it now
+    if (options?.originId) yield* inheritFriendTask(userId, chatId, options.originId);
+  });
   // RUNS-01 (board RN6): a repeating task may keep one chat for all its runs instead of a new chat each time.
   if (options?.newChat === false && !untrusted) {
     const last = (await q.one<{ conversation_id: string }>('SELECT conversation_id FROM board_card_chats WHERE card_id = ? ORDER BY added_at DESC, conversation_id DESC LIMIT 1', cardId).catch(() => undefined))?.conversation_id;
     const same = last ? await findConversation(userId, last) : null;
     if (same && !same.archived) {
+      await keepLimits(same.id);
       const out = await startTurn({ userId, role, c: same, runId: runId ?? `task-${randomUUID()}`, message: m.message, model: model || undefined, onFinished: options.onFinished });
       return { code: out.code, body: out.body, conversationId: same.id };
     }
@@ -548,6 +557,7 @@ export async function continueCard(userId: string, role: string, boardId: string
   // The card keeps the chat it came from; every Continue is one more of its chats (TASKPAGE-02).
   await q.run('UPDATE board_cards SET conversation_id = ? WHERE id = ? AND conversation_id IS NULL', made.id, cardId);
   await addCardChat(cardId, made.id);
+  await keepLimits(made.id);
   const c = await findConversation(userId, made.id);
   if (!c) return { code: 404, body: { code: 'not_found' } };
   const out = await startTurn({ userId, role, c, runId: runId ?? `task-${randomUUID()}`, message: m.message, model: model || undefined, onFinished: options?.onFinished });
@@ -784,7 +794,7 @@ export async function runCardFromChat(ownerId: string, originId: string, cardId:
   if ([...cardRunOrigin.keys()].filter((chat) => chatRuns.activeFor(chat)).length + pendingCardRuns.size >= CARD_AUTOSTART_MAX) return { ok: false, reason: `at most ${CARD_AUTOSTART_MAX} cards run at once; wait for one to finish` };
   pendingCardRuns.add(cardId);
   try {
-    const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
+    const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId, undefined, undefined, { originId }).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
     if (out.code >= 300 || !('conversationId' in out) || !out.conversationId) return { ok: false, reason: String((out.body as { code?: string })?.code ?? out.code) };
     cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title }); noteCardChat(out.conversationId, originId);
     if (chatEnded(originId)) chatRuns.activeFor(out.conversationId)?.requestStop('the computer task runner');
@@ -816,7 +826,7 @@ export async function startReadyCards(): Promise<number> {
     if (!user || user.status !== 'active' || user.role !== 'owner') continue;
     const origin = await findConversation(r.owner_id, r.origin);
     if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || chatEnded(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
-    const out = await continueCard(r.owner_id, user.role, r.board_id, r.id).catch(() => null);
+    const out = await continueCard(r.owner_id, user.role, r.board_id, r.id, undefined, undefined, undefined, { originId: origin.id }).catch(() => null);
     if (!out || out.code >= 300 || !out.conversationId) continue;
     cardRunOrigin.set(out.conversationId, { origin: origin.id, cardId: r.id, title: r.title }); noteCardChat(out.conversationId, origin.id);
     if (chatEnded(origin.id)) { chatRuns.activeFor(out.conversationId)?.requestStop('the computer task runner'); continue; }

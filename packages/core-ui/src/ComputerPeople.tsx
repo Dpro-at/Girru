@@ -4,18 +4,19 @@ import {call, computerAccountWords} from './ComputerJoin';
 import {QrImage} from './PhonePairing';
 import {Avatar, Sheet} from './desktop-ui';
 import {UiIcon} from './ui-icons';
+import {TaskApproval} from './PersonTaskApproval';
 import { tr, trn } from './i18n';
 
 /**
- * People (CP17): your fixed Girru ID and nickname, adding a person by either one with a code
- * that changes every 90 seconds, their request in Needs you, and People in the sidebar.
- * A person you add only exchanges tasks with you; nothing else is shared.
+ * Friends (CP17, shown in Orbit): your fixed Girru ID and nickname, adding a friend by either one with a code
+ * that changes every 90 seconds, their request, and the tasks you send each other.
+ * A friend only exchanges messages and tasks with you; nothing else is shared.
  */
 export interface Person {publicId: string; nickname: string | null}
 /** Your own: whether this computer may exchange tasks with people, and whether the account has two-step sign-in. */
 export interface Me extends Person {confirmed?: boolean; twoFactor?: boolean}
 /** Only what delivery needs; a person's computers are never shown (names, count or system). */
-export interface PersonComputer {publicKey: string; presence: 'online' | 'unknown'; viaGoogle?: boolean}
+export interface PersonComputer {publicKey: string; presence: 'online' | 'unknown'; viaGoogle?: boolean; /** Their main computer: messages and tasks go there. */ main?: boolean}
 export interface LinkedPerson {linkId: string; person: Person; linkedAt: number; computers: PersonComputer[]}
 export interface PeopleRequest {linkId: string; person: Person; expiresAt: number; code: string; codeExpiresAt: number}
 export interface PersonTask {id: string; direction: 'out' | 'in'; linkId: string; person: {publicId: string; name: string}; text: string; state: 'waiting' | 'running' | 'review' | 'done' | 'declined' | 'failed'; answer: string; sessionId: string | null; createdAt: number}
@@ -25,6 +26,9 @@ const PATH = '/api/computers/account/people';
 export const people = (client: SessionClient, body: Record<string, unknown>) => call(client, PATH, body);
 export const personName = (p: Person) => p.nickname ?? p.publicId;
 export const personOnline = (p: LinkedPerson) => p.computers.some(c => c.presence === 'online' && !c.viaGoogle);
+
+/** A name inside a sentence: a Latin name never turns the Arabic words or marks around it. */
+const named = (name: string) => <bdi>{name}</bdi>;
 
 export function peopleWords(code: string) {
   const words: Record<string, () => string> = {
@@ -39,12 +43,19 @@ export function peopleWords(code: string) {
     account_sign_in_required: () => tr('computer-people.signInFirst'),
     account_people_offline: () => tr('computer-people.noComputerOn'),
     account_people_task_text: () => tr('computer-people.taskLength'),
+    account_friends_text: () => tr('orbit.messageLength'),
+    account_friends_waiting_full: () => tr('orbit.tooManyWaiting'),
+    account_friends_not_main: () => tr('orbit.notMain'),
+    account_friends_key_missing: () => tr('orbit.keyMissing'),
     account_people_task_start: () => tr('computer-people.taskCouldNotStart'),
+    account_people_project_required: () => tr('inbox-tasks.chooseProjectFirst'),
+    account_people_project_missing: () => tr('inbox-tasks.projectMissing'),
+    account_people_link_changed: () => tr('inbox-tasks.linkChanged'),
   };
   return Object.hasOwn(words, code) ? words[code]() : tr('computer-people.thatDidNotWork');
 }
 
-/** Reads your ID, people and requests every few seconds while the Computers page is shown. */
+/** Reads your ID, people and requests every few seconds while Orbit is shown. */
 export function usePeople(client: SessionClient, active: boolean, ready: boolean, accountId?: string) {
   const [state, setState] = useState<PeopleState | null>(null);
   const refresh = useCallback(async () => {
@@ -132,10 +143,10 @@ export function AddPersonSheet({client, outgoing, onClose, onChanged}: {client: 
   return <Sheet title={tr('computer-people.addAPerson')} onClose={onClose} actions={<button type="button" onClick={onClose}>{sentId ? tr('computer-people.done') : tr('computer-people.cancel')}</button>}>
     {!sentId && <span className="people-find"><input autoFocus aria-label={tr('computer-people.nicknameOrId')} placeholder={tr('computer-people.nicknameOrIdGr')} maxLength={40} value={query} onChange={e => { setQuery(e.target.value); setFound(null); }} onKeyDown={e => { if (e.key === 'Enter') void find(); }}/><button type="button" className={found ? undefined : 'primary'} disabled={busy || !query.trim()} onClick={() => void find()}>{tr('computer-people.find')}</button></span>}
     {found && <span className="people-person"><Avatar person name={personName(found.person)} size={28}/><span><b>{personName(found.person)}</b><small>{found.person.publicId}</small></span>
-      {found.linked ? <span className="people-pill">{tr('computer-people.alreadyAdded')}</span> : answered ? null : sentId ? <span className="people-pill warn">{trn('computer-people.waitingFor', { personName: personName(found.person) })}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>{tr('computer-people.add')}</button>}
+      {found.linked ? <span className="people-pill">{tr('computer-people.alreadyAdded')}</span> : answered ? null : sentId ? <span className="people-pill warn">{trn('computer-people.waitingFor', { personName: named(personName(found.person)) })}</span> : <button type="button" className="primary" disabled={busy} onClick={() => void ask()}>{tr('computer-people.add')}</button>}
     </span>}
-    {sent && found && <><div className="people-code" aria-label={tr('computer-people.code')}>{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
-      <p className="fine-print">{trn('computer-people.readThisCodeToCall', { personName: personName(found.person) })}</p></>}
+    {sent && found && <><div className="people-code" dir="ltr" aria-label={tr('computer-people.code')}>{sent.code.slice(0, 4)} {sent.code.slice(4)}</div>
+      <p className="fine-print">{trn('computer-people.readThisCodeToCall', { personName: named(personName(found.person)) })}</p></>}
     {answered && <p role="status" className="fine-print">{tr('computer-people.done2')} {found ? personName(found.person) : tr('computer-people.thePerson')} {tr('computer-people.answeredLookUnderPeople')}</p>}
     {!found && !sentId && <p className="fine-print">{tr('computer-people.typeThePersonSNickname')}</p>}
     {notice && <p role="status" className="fine-print">{notice}</p>}
@@ -152,9 +163,9 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
   return <div className="computer-list" role="list" aria-label={tr('computer-people.peopleWhoWantToWork')}>
     {incoming.map(r => <div key={r.linkId} className="computer-task people-request" role="listitem">
       <Avatar person name={personName(r.person)} size={28}/>
-      <span className="computer-task-text"><b>{trn('computer-people.wantsToWorkWithYou', { personName: personName(r.person) })}</b><small>{trn('computer-people.onlyTasksAreShared', { publicId: r.person.publicId })}</small>
-        <span className="people-code" aria-label={tr('computer-people.code')}>{r.code.slice(0, 4)} {r.code.slice(4)}</span>
-        <small>{trn('computer-people.isItTheSameCode', { personName: personName(r.person) })}</small></span>
+      <span className="computer-task-text"><b>{trn('computer-people.wantsToWorkWithYou', { personName: named(personName(r.person)) })}</b><small>{trn('computer-people.onlyTasksAreShared', { publicId: r.person.publicId })}</small>
+        <span className="people-code" dir="ltr" aria-label={tr('computer-people.code')}>{r.code.slice(0, 4)} {r.code.slice(4)}</span>
+        <small>{trn('computer-people.isItTheSameCode', { personName: named(personName(r.person)) })}</small></span>
       <span className="computer-task-actions">
         <button type="button" className="primary" onClick={() => void act({action: 'accept', linkId: r.linkId, code: r.code, confirmed: true}, tr('computer-people.isAdded', { personName: personName(r.person) }))}>{tr('computer-people.sameCodeAdd')}</button>
         <button type="button" onClick={() => void act({action: 'decline', linkId: r.linkId, block: false}, tr('computer-people.notAdded'))}>{tr('computer-people.notNow')}</button>
@@ -165,27 +176,17 @@ export function PeopleRequests({client, incoming, onChanged}: {client: SessionCl
   </div>;
 }
 
-/** Board D: a person's page: tasks with them, and Remove person in the More menu. Their computers stay private. */
-export function PersonPage({person, tasks, onOpenChat}: {person: LinkedPerson; tasks: PersonTask[]; onOpenChat: (id: string) => void}) {
-  const name = personName(person.person), mine = tasks.filter(t => t.linkId === person.linkId);
-  return <>
-    <section aria-label={tr('computer-people.tasks')}><p className="section-label">{tr('computer-people.tasks')}</p>
-      {mine.length ? <div className="computer-list" role="list">{mine.map(t => <PersonTaskRow key={t.direction + t.id} task={t} name={name} onOpenChat={onOpenChat}/>)}</div> : <p className="fine-print">{trn('computer-people.noTaskYetSendOne', { name: name })}</p>}
-    </section>
-    <p className="fine-print">{trn('computer-people.onlyTasksAreSharedWith', { personName: personName(person.person) })}</p>
-  </>;
-}
-
 const taskWords = (t: PersonTask, name: string) => t.direction === 'out'
   ? {waiting: tr('computer-people.waitsForTheirOk', { name }), running: tr('computer-people.runningOnTheirComputer', { name }), review: tr('computer-people.runningOnTheirComputer', { name }), done: tr('computer-people.taskDone'), declined: tr('computer-people.theySaidNo', { name }), failed: tr('computer-people.didNotFinish')}[t.state]
   : {waiting: tr('computer-people.waitsForYourOk'), running: tr('computer-people.runningHere'), review: tr('computer-people.answerReady'), done: tr('computer-people.doneAnswerSent'), declined: tr('computer-people.youSaidNo'), failed: tr('computer-people.didNotFinishTheyWereTold')}[t.state];
 
-function PersonTaskRow({task, name, onOpenChat}: {task: PersonTask; name: string; onOpenChat: (id: string) => void}) {
+/** One task with a friend, in their chat. */
+export function PersonTaskRow({task, name, onOpenChat}: {task: PersonTask; name: string; onOpenChat?: (id: string) => void}) {
   return <div className="computer-task" role="listitem">
     <UiIcon name={task.state === 'done' ? 'check' : task.direction === 'in' ? 'inbox' : 'send'} size={15}/>
     <span className="computer-task-text"><b>{task.text.split('\n')[0].slice(0, 120)}</b><small>{taskWords(task, name)} · {task.direction === 'out' ? tr('computer-people.sentTo', { name: String(name) }) : tr('computer-people.fromName', { name: String(name) })}</small>
       {task.direction === 'out' && task.answer && <span className="computer-task-answer"><pre dir="auto">{task.answer}</pre></span>}</span>
-    <span className="computer-task-actions">{task.direction === 'in' && task.sessionId && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>{tr('computer-people.openItsChat')}</button>}</span>
+    <span className="computer-task-actions">{task.direction === 'in' && task.sessionId && onOpenChat && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>{tr('computer-people.openItsChat')}</button>}</span>
   </div>;
 }
 
@@ -195,53 +196,54 @@ export function SendToPersonSheet({client, person, onClose, onSent}: {client: Se
   const name = personName(person.person), on = person.computers.some(c => c.presence === 'online' && !c.viaGoogle);
   const send = async () => {
     setBusy(true); setNotice('');
-    try { const r = await people(client, {action: 'send', linkId: person.linkId, text: text.trim()}); onSent(`Sent to ${name}. It waits for their OK.`); onClose(); }
+    try { const r = await people(client, {action: 'send', linkId: person.linkId, text: text.trim()}); onSent(tr('orbit.taskSent', {name})); onClose(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
   return <Sheet title={tr('computer-people.sendATaskTo', { name: String(name) })} onClose={onClose} actions={<><button type="button" onClick={onClose}>{tr('computer-people.cancel')}</button><button type="button" className="primary" disabled={busy || !text.trim() || text.length > 4000} onClick={() => void send()}>{tr('computer-people.send')}</button></>}>
     <label className="phone-field"><span>{tr('computer-people.theTask')}</span><textarea autoFocus rows={6} maxLength={4000} value={text} onChange={e => setText(e.target.value)} placeholder={tr('computer-people.whatShouldTheyDoAnd')} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && text.trim()) void send(); }}/></label>
-    <p className="fine-print">{trn('computer-people.runsOn', { name: name })}{on ? '' : tr('computer-people.notOnRightNow')}{tr('computer-people.itWaitsForTheirOk')}</p>
+    <p className="fine-print">{trn('computer-people.runsOn', { name: named(name) })}{on ? '' : tr('computer-people.notOnRightNow')}{tr('computer-people.itWaitsForTheirOk')}</p>
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </Sheet>;
 }
 
-/** CP17 D: on your own computer, tasks people sent you wait here for Allow. */
-export function IncomingPersonTasks({client, tasks, onChanged, onOpenChat}: {client: SessionClient; tasks: PersonTask[]; onChanged: () => void; onOpenChat: (id: string) => void}) {
-  const [notice, setNotice] = useState(''), [busy, setBusy] = useState('');
+/** CP17 D: on your own computer, tasks people sent you wait here. Allow opens the choice of project and permission; nothing starts before it. */
+export function IncomingPersonTasks({client, tasks, onChanged, onOpenChat}: {client: SessionClient; tasks: PersonTask[]; onChanged: () => void; onOpenChat?: (id: string) => void}) {
+  const [notice, setNotice] = useState(''), [busy, setBusy] = useState(''), [open, setOpen] = useState('');
   const waiting = tasks.filter(t => t.direction === 'in' && t.state === 'waiting'), review = tasks.filter(t => t.direction === 'in' && t.state === 'review');
   if (!waiting.length && !review.length) return notice ? <p role="status" className="fine-print">{notice}</p> : null;
-  const act = async (t: PersonTask, allow: boolean) => {
+  const decline = async (t: PersonTask) => {
     setBusy(t.id);
-    try { const r = await people(client, allow ? {action: 'allow', taskId: t.id, confirmed: true} : {action: 'decline-task', taskId: t.id}); setNotice(allow ? tr('computer-people.startedInANewChat') : tr('computer-people.isToldYouSaidNo', { name: String(t.person.name) })); onChanged(); if (allow && r.sessionId) onOpenChat(r.sessionId); }
+    try { await people(client, {action: 'decline-task', taskId: t.id}); setNotice(tr('computer-people.isToldYouSaidNo', { name: String(t.person.name) })); onChanged(); }
     catch (e) { setNotice(peopleWords((e as Error).message)); } finally { setBusy(''); }
   };
+  const decided = (text: string, sessionId?: string) => { setOpen(''); setNotice(text); onChanged(); if (sessionId) onOpenChat?.(sessionId); };
   return <div className="computer-list" role="list" aria-label={tr('computer-people.tasksFromPeople')}>
     {review.map(t => <AnswerReview key={t.id} client={client} task={t} onChanged={onChanged} onOpenChat={onOpenChat} onNotice={setNotice}/>)}
-    {waiting.map(t => <div key={t.id} className="computer-task people-request" role="listitem">
+    {waiting.map(t => open === t.id ? <div key={t.id} role="listitem"><TaskApproval client={client} task={t} onBack={() => setOpen('')} onDone={decided}/></div> : <div key={t.id} className="computer-task people-request" role="listitem">
       <Avatar person name={t.person.name} size={28}/>
-      <span className="computer-task-text"><b>{t.person.name} asks: {t.text.split('\n')[0].slice(0, 120)}</b>
+      <span className="computer-task-text"><b>{tr('orbit.asks', {name: t.person.name, task: t.text.split('\n')[0].slice(0, 120)})}</b>
         {t.text.length > 120 || t.text.includes('\n') ? <span className="computer-task-answer"><pre dir="auto">{t.text}</pre></span> : null}
         <small>{tr('computer-people.runsHereInANew')}</small></span>
-      <span className="computer-task-actions"><button type="button" className="primary" disabled={busy === t.id} onClick={() => void act(t, true)}>{tr('computer-people.allow')}</button><button type="button" disabled={busy === t.id} onClick={() => void act(t, false)}>{tr('computer-people.decline')}</button></span>
+      <span className="computer-task-actions"><button type="button" className="primary" disabled={busy === t.id} onClick={() => { setNotice(''); setOpen(t.id); }}>{tr('computer-people.allow')}</button><button type="button" disabled={busy === t.id} onClick={() => void decline(t)}>{tr('computer-people.decline')}</button></span>
     </div>)}
     {notice && <p role="status" className="fine-print">{notice}</p>}
   </div>;
 }
 
 /** The answer never leaves by itself: the owner reads the draft, may edit it, then sends it. */
-function AnswerReview({client, task, onChanged, onOpenChat, onNotice}: {client: SessionClient; task: PersonTask; onChanged: () => void; onOpenChat: (id: string) => void; onNotice: (t: string) => void}) {
+function AnswerReview({client, task, onChanged, onOpenChat, onNotice}: {client: SessionClient; task: PersonTask; onChanged: () => void; onOpenChat?: (id: string) => void; onNotice: (t: string) => void}) {
   const [text, setText] = useState(task.answer), [busy, setBusy] = useState(false);
   const act = async (send: boolean) => {
     setBusy(true);
-    try { await people(client, send ? {action: 'send-answer', taskId: task.id, text: text.trim(), confirmed: true} : {action: 'drop-answer', taskId: task.id}); onNotice(send ? `Answer sent to ${task.person.name}.` : `${task.person.name} is told it did not finish.`); onChanged(); }
+    try { await people(client, send ? {action: 'send-answer', taskId: task.id, text: text.trim(), confirmed: true} : {action: 'drop-answer', taskId: task.id}); onNotice(tr(send ? 'orbit.answerSent' : 'orbit.toldNotFinished', {name: task.person.name})); onChanged(); }
     catch (e) { onNotice(peopleWords((e as Error).message)); } finally { setBusy(false); }
   };
   return <div className="computer-task people-request" role="listitem">
     <Avatar person name={task.person.name} size={28}/>
-    <span className="computer-task-text"><b>{trn('computer-people.answerFor', { name: task.person.name, slice: task.text.split('\n')[0].slice(0, 80) })}</b>
+    <span className="computer-task-text"><b>{trn('computer-people.answerFor', { name: named(task.person.name), slice: task.text.split('\n')[0].slice(0, 80) })}</b>
       <textarea aria-label={tr('computer-people.answer')} className="people-answer" rows={5} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder={tr('computer-people.writeWhatTheyShouldGet')}/>
-      <small>{trn('computer-people.onlyThisTextGoesTo', { name: task.person.name })}</small></span>
-    <span className="computer-task-actions"><button type="button" className="primary" disabled={busy || !text.trim()} onClick={() => void act(true)}>{tr('computer-people.sendAnswer')}</button>{task.sessionId && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>{tr('computer-people.openItsChat')}</button>}<button type="button" disabled={busy} onClick={() => void act(false)}>{tr('computer-people.donTSend')}</button></span>
+      <small>{trn('computer-people.onlyThisTextGoesTo', { name: named(task.person.name) })}</small></span>
+    <span className="computer-task-actions"><button type="button" className="primary" disabled={busy || !text.trim()} onClick={() => void act(true)}>{tr('computer-people.sendAnswer')}</button>{task.sessionId && onOpenChat && <button type="button" onClick={() => onOpenChat(task.sessionId!)}>{tr('computer-people.openItsChat')}</button>}<button type="button" disabled={busy} onClick={() => void act(false)}>{tr('computer-people.donTSend')}</button></span>
   </div>;
 }
 

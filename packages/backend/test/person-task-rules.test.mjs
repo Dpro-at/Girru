@@ -1,0 +1,55 @@
+// INBOX-BUILD-01: a friend's task starts only where and how the owner allowed it. Throwaway database, no model, no network.
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {generateKeyPairSync,randomBytes,randomUUID} from 'node:crypto';
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'person-task-rules-'));
+process.env.HOME=dir;process.env.DATABASE_PATH=path.join(dir,'test.db');process.env.AGENT_PLAYER_DATA_DIR=dir;process.env.AGENT_PLAYER_CONFIG_DIR=path.join(dir,'config');process.env.AGENT_PLAYER_DB='sqlite';process.env.AGENT_PLAYER_BACKGROUND='off';
+process.env.JWT_SECRET=randomBytes(64).toString('hex');process.env.ENCRYPTION_KEY=randomBytes(32).toString('hex');console.log=()=>{};console.warn=()=>{};
+const {getDatabase,closeDatabase}=await import('../src/db/database.ts');await getDatabase().initialize();test.after(()=>closeDatabase());
+const {q}=await import('../src/repositories/sql-steps.ts'),chats=await import('../src/repositories/chat-conversations.ts'),{PeopleTasks}=await import('../src/accounts/people-tasks.ts');
+const {deviceIdOf}=await import('../src/phone/protocol/encoding.ts'),{isLocalTable}=await import('../src/services/online/changes.ts');
+const friend=(name)=>{const key=generateKeyPairSync('ec',{namedCurve:'P-256'}).publicKey;return {peer:deviceIdOf(key),link:{linkId:randomUUID(),person:{publicId:'GR-'+name,nickname:name},computers:[{publicKey:key.export({type:'spki',format:'der'}).toString('base64url'),presence:'online'}]}};};
+let count=0;
+async function make(){
+ const owner='owner-'+(++count);await q.run("INSERT INTO users(id,email,username,password_hash,role,status) VALUES(?,?,?,'x','owner','active')",owner,owner+'@example.invalid',owner);
+ const sara=friend('sara'),ben=friend('ben'),state={account:'account-1',links:[sara.link,ben.link],code:202,starts:[],during:null};
+ const guide=await chats.createProject(owner,{name:'Spring Guide'}),other=await chats.createProject(owner,{name:'Poster Series'});
+ const tasks=new PeopleTasks({ownerId:()=>owner,scope:()=>state.account,actor:()=>{throw Error('unused');},control:()=>null,linked:async()=>{await state.during?.();return state.links;},destination:()=>({projectId:other.id,agentId:null}),start:async input=>{state.starts.push(input);return {code:state.code,body:{}};}});
+ const offer=async(from=sara,text='Suggest three titles',taskId=randomUUID())=>{assert.deepEqual(await tasks.receive(from.peer,{operation:'person.task.offer',input:{taskId,text}}),{received:true});await tasks.settled();return taskId;};
+ const one=async id=>(await tasks.list()).find(t=>t.id===id);
+ return {owner,sara,ben,state,guide,other,tasks,offer,one};
+}
+const always=async m=>{const id=await m.offer();assert.equal((await m.tasks.allow(id,m.guide.id,true)).always,true);return id;};
+
+test('Allow once: the owner picks the project, it runs in "Ask me" there, and the next task waits',async()=>{const m=await make(),id=await m.offer();
+ assert.equal((await m.one(id)).state,'waiting');assert.equal(m.state.starts.length,0);
+ await assert.rejects(()=>m.tasks.allow(id),/project_required/);await assert.rejects(()=>m.tasks.allow(id,randomUUID()),/project_missing/);await assert.rejects(()=>m.tasks.allow(id,m.guide.id,'yes'),/input_invalid/);
+ const r=await m.tasks.allow(id,m.guide.id);assert.equal(r.always,false);
+ const c=await chats.findConversation(m.owner,r.sessionId);assert.equal(c.projectId,m.guide.id);assert.equal(c.mode,'ask');assert.equal((await m.one(id)).state,'running');
+ assert.equal((await m.one(await m.offer())).state,'waiting');assert.equal(m.state.starts.length,1);assert.deepEqual((await m.tasks.setup()).rules,[]);});
+test('a project of someone else is not accepted',async()=>{const m=await make(),stranger=await make(),id=await m.offer();await assert.rejects(()=>m.tasks.allow(id,stranger.guide.id),/project_missing/);assert.equal((await m.one(id)).state,'waiting');});
+test('the friend cannot name a project or a path',async()=>{const m=await make();for(const more of [{projectId:m.guide.id},{path:'/tmp'},{always:true}])await assert.rejects(()=>m.tasks.receive(m.sara.peer,{operation:'person.task.offer',input:{taskId:randomUUID(),text:'x',...more}}),/input_invalid/);assert.equal((await m.tasks.list()).length,0);});
+test('pressed twice, it starts once',async()=>{const m=await make(),id=await m.offer(),r=await Promise.allSettled([m.tasks.allow(id,m.guide.id),m.tasks.allow(id,m.guide.id)]);
+ assert.deepEqual(r.map(x=>x.status).sort(),['fulfilled','rejected']);assert.equal(m.state.starts.length,1);assert.equal((await chats.listConversations(m.owner)).length,1);});
+test('Always allow: only this friend, in this project; the same offer again does not start twice; the answer still waits for the owner',async()=>{const m=await make();await always(m);
+ const id=await m.offer(),t=await m.one(id);assert.equal(t.state,'running');assert.equal((await chats.findConversation(m.owner,t.sessionId)).projectId,m.guide.id);assert.equal((await chats.findConversation(m.owner,t.sessionId)).mode,'ask');
+ await m.offer(m.sara,'Suggest three titles',id);assert.equal(m.state.starts.length,2);
+ assert.equal((await m.one(await m.offer(m.ben))).state,'waiting','another friend');
+ await m.state.starts[1].onFinished('complete');assert.equal((await m.one(id)).state,'review','nothing is sent by itself');});
+test('Always allow does not hold in another account, and not for the same friend over a new link',async()=>{const m=await make();await always(m);
+ m.state.account='account-2';assert.equal((await m.one(await m.offer())).state,'waiting');m.state.account='account-1';
+ m.sara.link.linkId=randomUUID();assert.equal((await m.one(await m.offer())).state,'waiting');assert.equal((await m.tasks.setup()).rules[0].state,'friend_gone');});
+test('taken back, the next task waits',async()=>{const m=await make();await always(m);assert.deepEqual(await m.tasks.stopAlways(m.sara.link.linkId),{stopped:true});assert.equal((await m.one(await m.offer())).state,'waiting');assert.deepEqual((await m.tasks.setup()).rules,[]);});
+test('taken back while a task is arriving: it waits',async()=>{const m=await make();await always(m);let n=0;m.state.during=async()=>{if(++n===2)await m.tasks.stopAlways(m.sara.link.linkId);};
+ const id=await m.offer();assert.equal(n,2);assert.equal((await m.one(id)).state,'waiting');assert.equal(m.state.starts.length,1);});
+test('a changed or deleted project waits; only its name may change',async()=>{const m=await make();await always(m);
+ await chats.patchProject(m.owner,m.guide.id,{name:'Summer Guide'});assert.equal((await m.one(await m.offer())).state,'running');
+ const folder=path.join(dir,'work-'+m.owner);fs.mkdirSync(folder);await chats.patchProject(m.owner,m.guide.id,{folder});assert.equal((await m.one(await m.offer())).state,'waiting');assert.equal((await m.tasks.setup()).rules[0].state,'project_changed');
+ await chats.deleteProject(m.owner,m.guide.id);assert.equal((await m.one(await m.offer())).state,'waiting');assert.equal((await m.tasks.setup()).rules[0].project.name,null);assert.equal(m.state.starts.length,2);});
+test('the link is checked again at the start, also for a task allowed by hand',async()=>{const m=await make(),id=await m.offer();m.state.links=[m.ben.link];
+ await assert.rejects(()=>m.tasks.allow(id,m.guide.id,true),/link_changed/);assert.equal((await m.one(id)).state,'waiting');assert.deepEqual((await m.tasks.setup()).rules,[]);});
+test('a start that is refused goes back to waiting, leaves no chat and keeps no rule',async()=>{const m=await make(),id=await m.offer();m.state.code=429;
+ await assert.rejects(()=>m.tasks.allow(id,m.guide.id,true),/task_start/);const t=await m.one(id);assert.equal(t.state,'waiting');assert.equal(t.sessionId,null);assert.equal((await chats.listConversations(m.owner)).length,0);assert.deepEqual((await m.tasks.setup()).rules,[]);
+ m.state.code=202;await m.tasks.allow(id,m.guide.id);assert.equal((await m.one(id)).state,'running');});
+test('a friend cannot fill the computer: after three open tasks the next one waits',async()=>{const m=await make();await always(m);await m.offer();await m.offer();assert.equal((await m.one(await m.offer())).state,'waiting');assert.equal(m.state.starts.length,3);});
+test('the setup lists projects by name only and suggests the one this computer works on',async()=>{const m=await make(),s=await m.tasks.setup();
+ assert.deepEqual(s.projects,[{id:m.other.id,name:'Poster Series'},{id:m.guide.id,name:'Spring Guide'}]);assert.equal(s.suggestedProjectId,m.other.id);});
+test('the permission never leaves this computer with the online work',()=>assert.equal(isLocalTable('person_task_rules'),true));

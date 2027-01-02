@@ -115,3 +115,47 @@ test('after the owner allows it, the write lands in the home file (never a key f
   const bad = await writeTool.execute({ path: join(ssh, 'config'), content: 'Host *' }, ctx());
   assert.ok(bad.error || !/home folder/.test(text(bad)));
 });
+
+test("a friend's task works only in its project: no home folder, no folders the agent keeps", async () => {
+  const { giveAgentPaths, runPaths } = await import(join(backend, 'src/services/agent-paths.ts')), { mindWriteLevel, mindReadRoot, mindWorksAtHome } = await import(join(backend, 'src/tools/core/mind-reach.ts'));
+  await setMindReach('owner', 'change');
+  const { createConversation } = await import(join(backend, 'src/repositories/chat-conversations.ts')), own = (await createConversation('owner', { title: 'x' })).id, friends = (await createConversation('owner', { title: 'y' })).id;
+  db.prepare("INSERT INTO people_tasks(id,user_id,account_id,direction,link_id,person_id,person_name,device_id,text,state,answer,session_id,delivered,created_at,updated_at) VALUES('t','owner','a','in','l','GR-AAAA-BBBB','sara','d','read my notes','running','',?,1,1,1)").run(friends);
+  await giveAgentPaths('owner', [{ agentId: 'coder', path: notes, access: 'edit' }]);
+  const turn = (agentId, sessionId) => ({ userId: 'owner', agentId, sessionId, workspaceDir: app, fileReadRoot: app, chatPlan: true }), file = join(notes, 'plan.md');
+  assert.ok(await mindReadRoot(turn('mind', own), file)); assert.equal(await mindWorksAtHome(turn('mind', own)), true);
+  assert.equal(await mindReadRoot(turn('mind', friends), file), null);
+  assert.equal(await mindWriteLevel(turn('mind', friends), file), null);
+  assert.equal(await mindWorksAtHome(turn('mind', friends)), false);
+  assert.equal((await runPaths(turn('coder', own))).length, 1);
+  assert.equal((await runPaths(turn('coder', friends))).length, 0);
+  await giveAgentPaths('owner', [{ agentId: 'coder', path: notes, access: 'read', sessionId: friends }]);
+  assert.equal((await runPaths(turn('coder', friends))).length, 1, 'what the owner gave for this very work counts');
+  // A chat the friend's task started is the same work; without its history the answer is the closed one.
+  const child = (await createConversation('owner', { title: 'z', agentId: 'mind' })).id, { mainAdminEligible } = await import(join(backend, 'src/tools/tasks/team-admin-authority.ts'));
+  db.prepare('UPDATE chat_sessions SET parent_id=? WHERE id=?').run(friends, child);
+  assert.equal(await mindReadRoot(turn('mind', child), file), null);
+  assert.equal(await mindWorksAtHome(turn('mind', child)), false);
+  assert.equal((await runPaths(turn('coder', child))).filter((x) => !x.sessionId).length, 0);
+  assert.equal(await mainAdminEligible(turn('mind', own)), true);
+  assert.equal(await mainAdminEligible(turn('mind', friends)), false);
+  assert.equal(await mainAdminEligible(turn('mind', child)), false);
+  // The limits stay when a chat above is deleted, also in the middle.
+  const mid = (await createConversation('owner', { title: 'm', agentId: 'mind', parentId: child })).id, low = (await createConversation('owner', { title: 'l', agentId: 'mind', parentId: mid })).id;
+  db.prepare('DELETE FROM chat_sessions WHERE id IN (?,?,?)').run(friends, child, mid);
+  assert.equal(await mindReadRoot(turn('mind', low), file), null);
+  assert.equal(await mainAdminEligible(turn('mind', low)), false);
+  // A card run from such work is marked before its first turn (continueCard with originId).
+  const { inheritFriendTask, mayBeFriendTask } = await import(join(backend, 'src/services/person-task-chat.ts')), { sql } = await import(join(backend, 'src/repositories/sql-steps.ts'));
+  const card = (await createConversation('owner', { title: 'c', agentId: 'mind' })).id, other = (await createConversation('owner', { title: 'o', agentId: 'mind' })).id;
+  await sql().tx(() => inheritFriendTask('owner', card, low)); await sql().tx(() => inheritFriendTask('owner', other, own));
+  assert.equal(await mayBeFriendTask('owner', card), true); assert.equal(await mayBeFriendTask('owner', other), false);
+  // Every start of a card keeps the limits before its first turn, for a new chat and for a kept one.
+  const route = readFileSync(join(backend, 'src/api/routes/chat-conversations.ts'), 'utf8');
+  for (const id of ['same.id', 'made.id']) { const at = route.indexOf(`await keepLimits(${id})`); assert.ok(at > 0 && at < route.indexOf('await startTurn(', at), id); }
+  const plain = (await createConversation('owner', { title: 'p', agentId: 'mind', parentId: own })).id;
+  assert.equal(await mindWorksAtHome(turn('mind', plain)), true, "the owner's own work keeps its reach");
+  db.exec('ALTER TABLE people_tasks RENAME TO people_tasks_away');
+  try { assert.equal(await mindReadRoot(turn('mind', own), file), null); assert.equal((await runPaths(turn('coder', own))).length, 0); assert.equal(await mainAdminEligible(turn('mind', own)), false); }
+  finally { db.exec('ALTER TABLE people_tasks_away RENAME TO people_tasks'); }
+});
