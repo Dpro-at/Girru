@@ -60,15 +60,18 @@ interface Rule extends MatchRule {
   /** Rebuild the match with the secret part replaced; default: whole match. */
   replace?: (m: string, ...groups: string[]) => string;
   optional?: 'emails' | 'phones';
+  /** The match holds more than the secret: it is hidden, but never handed to `onSecret` as the secret's value. */
+  hideOnly?: (groups: string[]) => boolean;
 }
 
 // Words that make the value of `key = value` a secret.
 const PASSWORD_KEY = /password|passwd|passwort|kennwort|pwd|passphrase|passcode/i;
 const SECRET_KEY = /secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credentials?|session[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|webhook[_-]?secret/i;
 
-// A quoted value that itself ends in `password=` or the like: its closing quote may as well open the next value.
-// Which one is not knowable, so everything up to the end of the line then counts as the value.
-const UNCLEAR = String.raw`((?<=(?:${PASSWORD_KEY.source}|${SECRET_KEY.source})[A-Za-z0-9_.-]*["'\x60]?\s*(?::=|=>|[:=])\s*\2)[^\n]*)?`;
+// A quoted value that itself ends in `password=` or the like, with text directly after its closing quote: that quote may
+// as well open the next value. Which one is not knowable, so the rest of the line is hidden too. What follows a value that
+// really ended (a space, a comma, a bracket, a plus in code) leaves no doubt, and the line goes on as usual.
+const UNCLEAR = String.raw`((?<=(?:${PASSWORD_KEY.source}|${SECRET_KEY.source})[A-Za-z0-9_.-]*["'\x60]?\s*(?::=|=>|[:=])\s*\2)[^\s,;)}\]+][^\n]*)?`;
 const ASSIGNED = new RegExp(String.raw`(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+)\2${UNCLEAR}|([^\s"'\x60,;)}\]]{3,}))`, 'iy');
 
 /** Placeholders and references are not secrets. */
@@ -87,11 +90,12 @@ function assignment(type: RedactionType, key: RegExp): Rule {
     re: /\b[A-Za-z0-9_.-]+/g,
     has: key,
     inner: 3,
+    hideOnly: (groups) => !!groups[4],
     tail: ASSIGNED,
     replace: (m, name, between, quote, quoted, unclear, bare) => {
       const prefix = name + between;
       const value = quoted ?? bare ?? '';
-      if (unclear?.trim()) return `${prefix}${quote}${marker(type)}`;
+      if (unclear) return `${prefix}${quote}${marker(type)}`;
       if (!value || isMarker(value) || isMarkerStart(value)) return m;
       if (isPlaceholder(value, type === 'secret_assignment')) return m;
       return quote ? `${prefix}${quote}${marker(type)}${quote}` : `${prefix}${marker(type)}`;
@@ -180,7 +184,7 @@ export function redactImportText(input: string, options: RedactOptions = {}): Re
       if (out === m) return out;
       counts[rule.type] = (counts[rule.type] ?? 0) + 1;
       total++;
-      if (!options.onSecret) return out;
+      if (!options.onSecret || rule.hideOnly?.(groups)) return out;
       // The rule kept everything around the value and put the marker in its place.
       const at = out.indexOf(marker(rule.type));
       const before = out.slice(0, at);
