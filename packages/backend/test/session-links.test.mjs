@@ -141,3 +141,9 @@ test('a secret that crosses the end of the name is taken out before the name is 
     assert.equal((await put(s.id, 'c1', null)).status, 200); assert.ok(!JSON.stringify(row(s.id)).includes(piece));
   }
 });
+
+test('a very long first message does not hold up the list', async () => {
+  log('long', `Long one ${'a-'.repeat(100_000)}`); // unbounded, this takes over a minute
+  const from = performance.now(), s = (await listLocalSessions()).find((x) => x.title.startsWith('Long one'));
+  assert.ok(s); assert.ok(performance.now() - from < 3000);
+});

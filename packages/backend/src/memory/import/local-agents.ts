@@ -458,6 +458,8 @@ const COPY_GAP_MS = 1000;
  *    burst; turns are skipped until the first pause of a second or more between two
  *    lines, or the settings line naming this thread. The parent is remembered.
  */
+/** Secrets go out before the cut: a key cut in half is no longer recognised. The rules get slow on very long runs, so they only see the start, with room for a whole key after the cut. */
+const shownTitle = (text: string, max: number) => redactImportText(text.trim().slice(0, 4096)).text.replace(/\s+/g, ' ').slice(0, max);
 type LogState = { source: 'claude-code' | 'codex'; own: string | null; inCopy: boolean; lastMs?: number; parentId: string | null; title: string | null;
   others: (sid: string) => boolean; seenUser: Set<string>; stats: ReadStats };
 const turnTexts = (c: unknown): string[] => typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((x: any) => x?.type === 'text' && typeof x.text === 'string').map((x: any) => x.text) : [];
@@ -470,7 +472,7 @@ function stateTurns(st: LogState, o: any): { turns: Turn[]; cwd?: string; at?: s
   if (st.source === 'claude-code') {
     noteType('claude-code', o.type, st.stats);
     const cwd = typeof o.cwd === 'string' ? o.cwd : undefined;
-    if (o.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) { st.title = redactImportText(o.customTitle.trim()).text.slice(0, 200); return { turns: [] }; }
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) { st.title = shownTitle(o.customTitle, 200); return { turns: [] }; }
     if (o.type === 'attachment') {
       const a = o.attachment;
       const kind = typeof a?.origin === 'object' ? a?.origin?.kind : a?.origin;
@@ -616,8 +618,7 @@ type Head = { cwd: string | null; startedAt: string | null; title: string; turns
 const heads = new Map<string, { stamp: string; head: Head | null }>();
 const headOfText = (s: SessionText, turns: number | null): Head | null => {
   const first = s.turns.find(t => t.role === 'user');
-  return first ? { cwd: s.cwd, startedAt: s.startedAt, // Secrets go out before the cut: a key cut in half is no longer recognised.
-    title: redactImportText(s.title || first.text).text.replace(/\s+/g, ' ').slice(0, 120), turns, parentId: s.parentId ?? null } : null;
+  return first ? { cwd: s.cwd, startedAt: s.startedAt, title: shownTitle(s.title || first.text, 120), turns, parentId: s.parentId ?? null } : null;
 };
 /** What the list shows of a conversation; small files are read in full, large ones only from the start. Kept until the file changes. */
 async function headOf(f: Found, home?: string): Promise<Head | null> {
