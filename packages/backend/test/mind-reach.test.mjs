@@ -115,3 +115,20 @@ test('after the owner allows it, the write lands in the home file (never a key f
   const bad = await writeTool.execute({ path: join(ssh, 'config'), content: 'Host *' }, ctx());
   assert.ok(bad.error || !/home folder/.test(text(bad)));
 });
+
+test("a friend's task works only in its project: no home folder, no folders the agent keeps", async () => {
+  const { giveAgentPaths, runPaths } = await import(join(backend, 'src/services/agent-paths.ts')), { mindWriteLevel, mindReadRoot, mindWorksAtHome } = await import(join(backend, 'src/tools/core/mind-reach.ts'));
+  await setMindReach('owner', 'change');
+  const { createConversation } = await import(join(backend, 'src/repositories/chat-conversations.ts')), own = (await createConversation('owner', { title: 'x' })).id, friends = (await createConversation('owner', { title: 'y' })).id;
+  db.prepare("INSERT INTO people_tasks(id,user_id,account_id,direction,link_id,person_id,person_name,device_id,text,state,answer,session_id,delivered,created_at,updated_at) VALUES('t','owner','a','in','l','GR-AAAA-BBBB','sara','d','read my notes','running','',?,1,1,1)").run(friends);
+  await giveAgentPaths('owner', [{ agentId: 'coder', path: notes, access: 'edit' }]);
+  const turn = (agentId, sessionId) => ({ userId: 'owner', agentId, sessionId, workspaceDir: app, fileReadRoot: app, chatPlan: true }), file = join(notes, 'plan.md');
+  assert.ok(await mindReadRoot(turn('mind', own), file)); assert.equal(await mindWorksAtHome(turn('mind', own)), true);
+  assert.equal(await mindReadRoot(turn('mind', friends), file), null);
+  assert.equal(await mindWriteLevel(turn('mind', friends), file), null);
+  assert.equal(await mindWorksAtHome(turn('mind', friends)), false);
+  assert.equal((await runPaths(turn('coder', own))).length, 1);
+  assert.equal((await runPaths(turn('coder', friends))).length, 0);
+  await giveAgentPaths('owner', [{ agentId: 'coder', path: notes, access: 'read', sessionId: friends }]);
+  assert.equal((await runPaths(turn('coder', friends))).length, 1, 'what the owner gave for this very work counts');
+});

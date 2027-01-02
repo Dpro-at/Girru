@@ -20,6 +20,7 @@ import { realish } from '../config/data-root.js';
 import type { ToolExecutionContext } from '../tools/types.js';
 import { overlapsRunningApp } from '../config/backend-root.js';
 import { withOrigins } from './chat-lineage.js';
+import { doesFriendTask } from './person-task-chat.js';
 
 export type PathAccess = 'read' | 'edit';
 export interface AgentPath { id: string; agentId: string; path: string; access: PathAccess; sessionId: string | null; cardId: string | null; task: string; givenByAgent: string | null; createdAt: string; expiresAt: string | null }
@@ -114,8 +115,10 @@ export async function runPaths(context: ToolExecutionContext | undefined): Promi
     const who = yield* one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', user);
     if (who?.role !== 'owner' || who.status !== 'active') return [];
     const marks = chats.map(() => '?').join(',');
+    // A friend's task has only what was given for that very work.
+    const always = (yield* doesFriendTask(user, chats)) ? '1 = 0' : '(p.session_id IS NULL AND p.card_id IS NULL)';
     const rows = yield* all<Row>(`SELECT p.* FROM agent_paths p WHERE p.user_id = ? AND p.agent_id = ? AND ${LIVE}
-      AND ((p.session_id IS NULL AND p.card_id IS NULL) OR p.session_id IN (${marks})
+      AND (${always} OR p.session_id IN (${marks})
         OR p.card_id IN (SELECT card_id FROM board_card_chats WHERE conversation_id IN (${marks}) UNION SELECT id FROM board_cards WHERE conversation_id IN (${marks})))`,
       user, agent, new Date().toISOString(), ...chats, ...chats, ...chats);
     return rows.map(view);
