@@ -52,10 +52,13 @@ const START = { apps: ['Notes'], steps: ['Write a note'] };
 
 test('the switch: off as delivered, owner only, only offered apps, signature read from the Mac', mode, async () => {
   assert.equal((await http(null)).statusCode, 401); assert.equal((await http('mem')).statusCode, 403); assert.equal((await http('mem', 'PUT', { on: true, ends: 'close', apps: ['a.notes'] })).statusCode, 403);
+  const marked = (method, payload) => app.inject({ method, url: '/api/me/screen-control', headers: { authorization: `Bearer ${generateToken('own', 1)}`, 'x-girru-memory-reader': 'x' }, ...(payload ? { payload } : {}) });
+  assert.equal((await marked('GET')).statusCode, 200); assert.equal((await marked('PUT', { on: true, ends: 'close', apps: ['a.notes'] })).statusCode, 403, 'a coding app never turns it on');
   const off = (await http('own')).json(); assert.equal(off.on, false); assert.deepEqual(off.apps, []); assert.equal(off.ends, 'close');
   assert.match(said(await run('mac_apps', { action: 'status' })), /not granted|not available|off/i);
   for (const bad of [{ on: true, ends: 'close', apps: [] }, { on: true, ends: 'never', apps: ['a.notes'] }, { on: true, ends: 'close', apps: ['com.apple.Terminal'] }, { on: true, ends: 'close', apps: ['a.notes', 'a.notes'] }, { on: true, ends: 'close', apps: ['a.notes'], requirement: 'x' }]) assert.equal((await http('own', 'PUT', bad)).statusCode, 400);
   const on = await put(true); assert.equal(on.statusCode, 200, on.body); assert.deepEqual(on.json().apps.map((a) => a.name), ['Notes', 'Chat']); assert.ok(!on.body.includes('sig '));
+  await new Promise((r) => setTimeout(r, 50)); assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action = 'screen_control.set'").get().n, 1);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM agent_tool_grants WHERE agent_id = 'nora' AND tool_name LIKE 'mac_%'").get().n, 3);
   assert.match(said(await run('mac_apps', { action: 'status' })), /On\. Apps the owner chose: Notes, Chat/);
 });
@@ -76,7 +79,7 @@ test('only the owner’s own chat, and only in reply to what the owner wrote', m
 });
 
 test('one approved task: free steps run, risky ones ask again, the owner’s Stop ends it', mode, async () => {
-  clear(); assert.match(said(await allow(await run('mac_task_start', START))), /Allowed for this task only: Notes/);
+  clear(); const started = said(await allow(await run('mac_task_start', START))); assert.match(started, /Allowed for this task only: Notes/);
   const begin = sent().find((c) => c.cmd === 'begin'); assert.deepEqual(begin.apps, [{ id: 'a.notes', requirement: 'sig a.notes' }]); assert.equal(begin.agent, 'Nora'); assert.match(begin.words.using, /\{agent\}.*\{app\}/);
   assert.match(said(await run('mac_apps', { action: 'elements', app: 'Chat' })), /only for: Notes/);
   assert.match(said(await run('mac_apps', { action: 'press', app: 'Notes', id: 1 })), /last list/);
@@ -84,13 +87,23 @@ test('one approved task: free steps run, risky ones ask again, the owner’s Sto
   assert.match(said(await run('mac_apps', { action: 'press', app: 'Notes', id: 1 })), /Done/);
   clear(); for (const id of [2, 3]) assert.equal((await run('mac_apps', { action: 'press', app: 'Notes', id })).error, 'needs_owner');
   assert.ok(!sent().some((c) => c.cmd === 'press'));
-  assert.ok(!(await run('mac_press_owner', { app: 'Notes', id: 2, label: 'Save' })).details?.approvalId, 'the card never shows another label');
-  const ask = await run('mac_press_owner', { app: 'Notes', id: 2, label: 'Delete' }); assert.ok(sent().some((c) => c.cmd === 'asking'));
+  const task = /Task (\w{8})/.exec(started)[1];
+  assert.equal((await run('mac_press_owner', { task: 'old00000', app: 'Notes', id: 2, label: 'Delete' })).error, 'other_task');
+  assert.ok(!(await run('mac_press_owner', { task, app: 'Notes', id: 2, label: 'Save' })).details?.approvalId, 'the card never shows another label');
+  const ask = await run('mac_press_owner', { task, app: 'Notes', id: 2, label: 'Delete' }); assert.ok(sent().some((c) => c.cmd === 'asking'));
   assert.equal((await run('mac_apps', { action: 'press', app: 'Notes', id: 1 })).error, 'waiting');
   assert.match(said(await allow(ask)), /Done once/);
   assert.deepEqual(sent().filter((c) => ['asking', 'asked', 'open', 'press'].includes(c.cmd)).map((c) => c.cmd), ['asking', 'asked', 'open', 'press']);
   assert.equal((await run('mac_apps', { action: 'key', app: 'Notes', keys: 'return' })).error, 'needs_owner');
   assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'a\nb' })).error, 'invalid');
+  for (const hidden of ['\u007f', '\u0003', '\uf728', '\u2028']) assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: `a${hidden}` })).error, 'invalid');
+  say({ focus: { answer: { ok: true, role: 'Button', label: 'Send' } } });
+  assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'a b' })).error, 'no_field');
+  // A key is asked about together with what has the keyboard, and goes only there.
+  const key = await run('mac_apps', { action: 'key', app: 'Notes', keys: 'return' }); assert.match(said(key), /Button “Send”/);
+  const asked = await run('mac_press_owner', { task, app: 'Notes', keys: 'return', on: 'Button “Send”' }); clear();
+  say({ focus: { answer: { ok: true, role: 'Button', label: 'Delete all' } } }); assert.equal((await allow(asked)).error, 'changed'); assert.ok(!sent().some((c) => c.cmd === 'key'));
+  clear();
   // Paused, then Continue: the same step goes on once.
   say({ type: { once: true, answer: { ok: false, code: 'paused', paused: 'person' }, events: [[60, { event: 'resumed' }]] } });
   assert.match(said(await run('mac_apps', { action: 'type', app: 'Notes', text: 'hello' })), /Done/);

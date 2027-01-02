@@ -154,6 +154,11 @@ export const TOOL_DEFINITIONS = [
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['read']}},required:['operation'],additionalProperties:false},
   },
   {
+    name:'screen_control',title:'Agents can use apps on this Mac',
+    description:'Owner-session only. Read only: is the owner\u2019s switch Settings \u203a Permissions \u203a Agents can use apps on this Mac on, which apps the owner chose, when it turns off by itself (close, hour, manual), whether macOS allows it, and support (ok, platform = not a Mac, helper or isolated = not in this Girru). Only the owner changes it, in the app; a coding app cannot, and it cannot use the apps through this tool.',
+    inputSchema:{type:'object',properties:{operation:{type:'string',enum:['read']}},required:['operation'],additionalProperties:false},
+  },
+  {
     name:'account_settings',title:'Account security and updates',
     description:'Owner-session only. Read: two_step (is two-step sign-in on, how many recovery codes are left), devices (every device signed in to this account, newest first, with an id), updates (version, branch and how many updates wait, from what was last downloaded; reading never goes online). Write only on the owner\u2019s explicit instruction: sign_out_device (id from devices; that device must sign in again, agents keep working) and check_updates (looks online once with git fetch; at most every 30 seconds). Installing an update stays the `agent-player update --stop` command the owner runs in a terminal. Turning two-step sign-in on or off and making new recovery codes need the owner\u2019s password and authenticator code, so the owner does them in Settings › Account; never ask for them.',
     inputSchema:{type:'object',properties:{operation:{type:'string',enum:['two_step','devices','sign_out_device','updates','check_updates']},id:{type:'string',maxLength:24}},required:['operation'],additionalProperties:false},
@@ -444,6 +449,7 @@ export async function callTool(name: string, rawArgs: unknown, deps: HandlerDeps
       case 'memory_helper': return await memoryHelperTool(args,deps);
       case 'run_command': return await runCommandTool(args,deps);
       case 'mind_reach': return await mindReachTool(args,deps);
+      case 'screen_control': return await screenControlTool(args,deps);
       case 'account_settings': return await accountSettingsTool(args,deps);
       case 'workspace_backups': return await workspaceBackupsTool(args,deps);
       case 'workspace_vault': return await workspaceVaultTool(args,deps);
@@ -1515,6 +1521,13 @@ async function boundedChatTool(args:Record<string,unknown>,backend:BackendClient
 }
 
 /** R40: What Mind can reach (owner choice; the backend enforces the owner gate and audits the change). */
+async function screenControlTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
+ if(args.operation!=='read')throw new InputError('operation must be read; only the owner changes this, in Settings \u203a Permissions');
+ only(args,['operation']);
+ const s=await backend.request('GET','/api/me/screen-control') as Record<string,unknown>;
+ // No pictures: names are enough here.
+ return ok('Agents can use apps on this Mac: the owner\u2019s switch.',{...s,apps:Array.isArray(s.apps)?s.apps.map((a:Record<string,unknown>)=>({id:a.id,name:a.name})):[]});
+}
 async function mindReachTool(args:Record<string,unknown>,{backend}:HandlerDeps):Promise<ToolCallResult>{
  // Read only (Mohamed, 2026-12-17): a coding app never changes what Mind can reach; the owner does that in the app.
  if(args.operation!=='read')throw new InputError('operation must be read; only the owner changes what Mind can reach, in Settings \u203a Permissions');

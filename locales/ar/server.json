@@ -6,5 +6,13 @@
   "notFound": "لم يتم العثور على المورد",
   "conflict": "تعارض في المورد",
   "rateLimit": "طلبات كثيرة جدًا",
-  "internal": "خطأ داخلي في الخادم"
+  "internal": "خطأ داخلي في الخادم",
+  "screenAppsNotRead": "تعذّرت قراءة التطبيقات على هذا الماك",
+  "screenSettingsNotOpened": "تعذّر فتح إعدادات النظام",
+  "screenSendFields": "أرسل on وends وapps",
+  "screenMacOnly": "يعمل هذا على الماك فقط حاليًا",
+  "screenChooseApp": "اختر تطبيقًا واحدًا على الأقل",
+  "screenAppNotOffered": "لا يمكن للوكلاء استخدام هذا التطبيق",
+  "screenSameName": "اثنان من هذه التطبيقات لهما الاسم نفسه",
+  "screenChangeInApp": "المالك يغيّر هذا داخل Girru"
 }

@@ -249,5 +249,15 @@
   "endsWithThisWork": "Es endet mit dieser Arbeit.",
   "dontAllow": "Nicht erlauben",
   "giveFolderOutside_one": "{count} Agenten einen Ordner außerhalb des Projekts geben?",
-  "giveFolderOutside_other": "{count} Agenten einen Ordner außerhalb des Projekts geben?"
+  "giveFolderOutside_other": "{count} Agenten einen Ordner außerhalb des Projekts geben?",
+  "wantsToUseApps": "{who} möchte {apps} benutzen und kann sehen, was in diesen Apps offen ist.",
+  "onlyForThisTask": "Endet mit dieser Aufgabe. Löschen, Senden und Bezahlen wird erneut gefragt.",
+  "allowTheseApps": "Für diese Aufgabe erlauben?",
+  "allowForThisTask": "Für diese Aufgabe erlauben",
+  "pressNamedIn": "{who} möchte „{label}“ in {app} drücken.",
+  "pressUnnamedIn": "{who} möchte eine Taste ohne Namen in {app} drücken. Sieh dir zuerst den Rahmen in der App an.",
+  "pressKeyIn": "{who} möchte die Taste {key} in {app} drücken, auf: {on}. Das kann etwas senden, löschen oder bestätigen.",
+  "pressItOnceQuestion": "Einmal drücken?",
+  "pressItOnce": "Einmal drücken",
+  "dontPress": "Nicht drücken"
 }

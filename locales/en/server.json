@@ -6,5 +6,13 @@
   "notFound": "Resource not found",
   "conflict": "Resource conflict",
   "rateLimit": "Too many requests",
-  "internal": "Internal server error"
+  "internal": "Internal server error",
+  "screenAppsNotRead": "The apps on this Mac could not be read",
+  "screenSettingsNotOpened": "System Settings could not be opened",
+  "screenSendFields": "Send on, ends and apps",
+  "screenMacOnly": "This works on a Mac only for now",
+  "screenChooseApp": "Choose at least one app",
+  "screenAppNotOffered": "That app cannot be used by agents",
+  "screenSameName": "Two of these apps have the same name",
+  "screenChangeInApp": "The owner changes this in Girru"
 }

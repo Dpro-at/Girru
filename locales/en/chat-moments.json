@@ -249,5 +249,15 @@
   "endsWithThisWork": "It ends with this work.",
   "dontAllow": "Don’t allow",
   "giveFolderOutside_one": "Give {count} agent a folder outside the project?",
-  "giveFolderOutside_other": "Give {count} agents a folder outside the project?"
+  "giveFolderOutside_other": "Give {count} agents a folder outside the project?",
+  "wantsToUseApps": "{who} wants to use {apps}. It can see what is open in these apps.",
+  "onlyForThisTask": "Ends with this task. Deleting, sending and paying are asked again.",
+  "allowTheseApps": "Allow it for this task?",
+  "allowForThisTask": "Allow for this task",
+  "pressNamedIn": "{who} wants to press “{label}” in {app}.",
+  "pressUnnamedIn": "{who} wants to press a button without a name in {app}. Look at the frame in the app first.",
+  "pressKeyIn": "{who} wants to press the {key} key in {app}, on: {on}. It may send, delete or confirm something.",
+  "pressItOnceQuestion": "Press it once?",
+  "pressItOnce": "Press it once",
+  "dontPress": "Don’t press"
 }

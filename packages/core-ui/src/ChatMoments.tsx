@@ -304,7 +304,8 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   // TEAM-FILES-01: folders for other agents, one row per agent, and when they end.
   const grants = call.name === 'team_folders' && changes.length > 0;
   const upgrade = !!folderAsk?.write && !!projectFolders?.some(f => f.path === folderAsk.path && !f.write);
-  const ask = folderAsk ? folderWords(who_, folderAsk, upgrade) : grants ? folderGrantWords(who_, changes, detail?.params) : calmAsk({ who: who_, what: changes.length ? changesWords(changes) : said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
+  const mac = detail && !(detail.maskedFields ?? []).length ? macAskWords(who_, call.name, detail.params) : null;
+  const ask = mac ? mac : folderAsk ? folderWords(who_, folderAsk, upgrade) : grants ? folderGrantWords(who_, changes, detail?.params) : calmAsk({ who: who_, what: changes.length ? changesWords(changes) : said, command, place, hint: command !== null ? commandHint(command) : '', file: fileReview?.path ?? null, hand });
   const changeAccess = async (access: 'read' | 'write') => {
     if (!detail || state !== 'review') return;
     setState('busy');
@@ -325,6 +326,7 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   // CH16: a file change shows its first changed lines always; the whole change is under Show, and Open in Changes.
   const changed = fileReview ? fileReview.rows.filter(r => r.kind !== 'context') : [];
   const always = command !== null ? <pre className="tool-cmd" dir="ltr"><code>{shortCmd ? command : `${lines.slice(0, 3).join('\n').slice(0, 240)}…`}</code></pre>
+    : mac ? null
     : fileReview ? <div className="approval-file-first"><pre className="tool-cmd" dir="ltr"><code>{changed.slice(0, 6).map(r => `${r.kind === 'del' ? '-' : '+'} ${r.text}`).join('\n')}</code></pre>
       <span className="moment-hint">{changed.length > 6 ? tr('chat-moments.more', { value: String(changed.length - 6), value2: tr('chat-moments.lineNoun', { count: changed.length - 6 }) }) : ''}{onOpenProposed && <button type="button" className="link-button" onClick={() => onOpenProposed(fileReview)}>{tr('chat-moments.openInChanges')}</button>}</span></div> : changes.length ? <ChangeList changes={changes} short/> : undefined;
   if (command !== null && !shortCmd) ask.recap += ` The command is longer: ${lines.length} line${lines.length === 1 ? '' : 's'}; open it before you run it.`;
@@ -342,7 +344,7 @@ export function ApprovalCard({ call, who: writer, what, onTask, session }: { cal
   const index = dock ? dock.ids.indexOf(id) : -1;
   const box = <ApprovalBox recap={ask.recap} question={folderLink ? <>{ask.question} {folderLink}</> : ask.question} main={ask.main} other={ask.other} busy={state === 'busy'} ready={canAnswer}
     onMain={main} onAlways={detail?.canAlways ? mainAlways : undefined} onOther={() => void deny()} onLater={dock ? () => setLater(true) : undefined}
-    show={ask.show} always={always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">{tr('chat-moments.addedToThisChatS')}</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
+    show={ask.show} always={mac?.steps ? <ol className="approval-steps">{mac.steps.map((s, i) => <li key={i} dir="auto">{s}</li>)}</ol> : always} details={folderAsk ? <><code className="approval-exact" dir="ltr">{folderAsk.path}</code><span className="approval-folder-note">{tr('chat-moments.addedToThisChatS')}</span></> : details || changeTask ? <>{details}{changeTask}</> : undefined} count={dock && dock.ids.length > 1 && index >= 0 ? { at: index + 1, of: dock.ids.length, step: dock.step } : undefined}
     notice={notice} code={codeInBox} onMenu={menuItems.length ? e => more.at(e, menuItems) : undefined}/>;
   const shown = !dock?.el ? 'inline' : !later && index === dock.index ? 'dock' : 'none';
   // CHAT-TIDY-01 D2: the ask shown now sits inside the waiting step when the running task has one.
@@ -378,6 +380,16 @@ export function folderGrantWords(who: string, changes: readonly ApprovalChange[]
   return { recap: `${tr('chat-moments.wantsToGiveFolders', { who })} ${typeof task === 'string' && task.trim() ? tr('chat-moments.endsWithTheTask', { task: task.trim().slice(0, 120) }) : tr('chat-moments.endsWithThisWork')}`, question: tr('chat-moments.giveFolderOutside', { count }), main: tr('chat-moments.allow'), other: tr('chat-moments.dontAllow'), show: tr('chat-moments.showDetails') };
 }
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).at(-1) ?? p;
+/** SCREEN-SWITCH-01: one task in chosen apps, or one press that is always asked. Only the stored request is shown; the server checked its names. */
+export function macAskWords(who: string, tool: string, params: unknown): { recap: string; question: string; main: string; other: string; show: string; steps?: string[] } | null {
+  const p = (params && typeof params === 'object' ? params : {}) as Record<string, unknown>, show = tr('chat-moments.showDetails');
+  const texts = (v: unknown): v is string[] => Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'string');
+  if (tool === 'mac_task_start' && texts(p.apps) && texts(p.steps))
+    return { recap: `${tr('chat-moments.wantsToUseApps', { who, apps: new Intl.ListFormat(typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en').format(p.apps) })} ${tr('chat-moments.onlyForThisTask')}`, question: tr('chat-moments.allowTheseApps'), main: tr('chat-moments.allowForThisTask'), other: tr('chat-moments.dontAllow'), show, steps: p.steps };
+  if (tool !== 'mac_press_owner' || typeof p.app !== 'string') return null;
+  const recap = typeof p.keys === 'string' ? tr('chat-moments.pressKeyIn', { who, key: p.keys, app: p.app, on: String(p.on ?? '') }) : typeof p.label === 'string' && p.label.trim() ? tr('chat-moments.pressNamedIn', { who, label: p.label, app: p.app }) : tr('chat-moments.pressUnnamedIn', { who, app: p.app });
+  return { recap, question: tr('chat-moments.pressItOnceQuestion'), main: tr('chat-moments.pressItOnce'), other: tr('chat-moments.dontPress'), show };
+}
 /** CHAT-FOLDER-ASK-01: the folder, access and reason of a chat_add_folder request, or null. */
 export function folderOfAsk(p: unknown): { path: string; write: boolean; reason: string } | null {
   const v = p as { path?: unknown; access?: unknown; reason?: unknown } | null;

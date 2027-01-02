@@ -1,3 +1,4 @@
+import {ScreenControlSwitch} from './ScreenControlSwitch';
 import {MindReachSettings} from './MindReachSettings';
 import {ComputerSettings,ComputerAccountPart} from './ComputerSettings';
 import { AvatarPage } from './AvatarSettings';
@@ -147,6 +148,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
       {active_==='permissions'&&owner&&<>
         <MindReachSettings client={client!}/>
         <AgentCommandsSwitch client={client!}/>
+        <ScreenControlSwitch client={client!}/>
         <AgentPermissionsGrid client={client!} active={active} onAgent={id=>setPermAgent(id)}/>
         <h3 className="settings-sub-title">{tr('app.oneAgentSToolsAnd')}</h3>
         <PermissionsSettings client={client!} parts={['tools','memory']} agentId={permAgent} onApprovals={onApprovals??(()=>{})} onAccount={()=>setTab('account')} onAgent={onAgent}/>

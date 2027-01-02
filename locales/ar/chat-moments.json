@@ -273,5 +273,15 @@
   "endsWithThisWork": "ينتهي مع هذا العمل.",
   "dontAllow": "عدم السماح",
   "giveFolderOutside_one": "منح {count} وكيل مجلدًا خارج المشروع؟",
-  "giveFolderOutside_other": "منح {count} وكيل مجلدًا خارج المشروع؟"
+  "giveFolderOutside_other": "منح {count} وكيل مجلدًا خارج المشروع؟",
+  "wantsToUseApps": "{who} يريد استخدام {apps}. يمكنه رؤية ما هو مفتوح في هذه التطبيقات.",
+  "onlyForThisTask": "ينتهي مع هذه المهمة. الحذف والإرسال والدفع يُسأل عنها من جديد.",
+  "allowTheseApps": "هل تسمح به لهذه المهمة؟",
+  "allowForThisTask": "السماح لهذه المهمة",
+  "pressNamedIn": "{who} يريد الضغط على “{label}” في {app}.",
+  "pressUnnamedIn": "{who} يريد الضغط على زر بلا اسم في {app}. انظر أولًا إلى الإطار داخل التطبيق.",
+  "pressKeyIn": "{who} يريد الضغط على مفتاح {key} في {app}، على: {on}. قد يرسل شيئًا أو يحذفه أو يؤكده.",
+  "pressItOnceQuestion": "هل يُضغط مرة واحدة؟",
+  "pressItOnce": "اضغطه مرة واحدة",
+  "dontPress": "لا تضغط"
 }

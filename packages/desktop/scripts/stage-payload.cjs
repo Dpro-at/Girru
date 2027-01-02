@@ -105,6 +105,8 @@ function stage(options) {
   fs.copyFileSync(fs.realpathSync(options.node), path.join(out, 'node', nodeName));
   fs.chmodSync(path.join(out, 'node', nodeName), 0o755);
 
+  // SCREEN-SWITCH-01: the Mac screen helper is built from its source here and signed with the app.
+  if (process.platform === 'darwin') stageScreenHelper(backend, path.join(out, 'backend'));
   for (const part of BACKEND_PARTS) copy(path.join(backend, part), path.join(out, 'backend', part), noSecrets);
   compileBackend(path.join(backend, 'src'), path.join(out, 'backend', 'src'), ts, compiler);
   stageLocales(path.join(packages, '..', 'locales'), path.join(out, 'locales'));
@@ -157,4 +159,12 @@ if (require.main === module) {
   }
 }
 
-module.exports = { stage, stageLocales, parseArgs, BACKEND_PARTS, refuseDevAccounts, missingPackages, stageUiBridge };
+/** Builds native/macos/screen-helper.swift for this Mac's processor into the payload, where the backend looks for it. */
+function stageScreenHelper(backend, out, run = require('node:child_process').execFileSync) {
+  const target = path.join(out, 'native', 'bin', 'girru-screen-helper');
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  run('swiftc', ['-O', '-swift-version', '5', '-target', `${process.arch === 'arm64' ? 'arm64' : 'x86_64'}-apple-macos12.0`, path.join(backend, 'native', 'macos', 'screen-helper.swift'), '-o', target], { stdio: 'inherit' });
+  fs.chmodSync(target, 0o755);
+  return target;
+}
+module.exports = { stageScreenHelper, stage, stageLocales, parseArgs, BACKEND_PARTS, refuseDevAccounts, missingPackages, stageUiBridge };

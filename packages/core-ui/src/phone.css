@@ -103,3 +103,28 @@
 .phone-empty { display:flex; flex-direction:column; align-items:center; gap:8px; padding:48px 16px; text-align:center; }
 .phone-empty p { margin:0; color:var(--text-2); }
 @media (max-width:960px) { .phone-settings { flex-direction:column; } .phone-main { padding-inline-end:0; } .phone-inspector { inline-size:auto; border-inline-start:0; border-block-start:1px solid var(--border); } }
+
+/* SCREEN-SWITCH-01: agents can use apps on this Mac. */
+.screen-control { margin-block-start:8px; }
+.screen-control .phone-row button { display:inline-flex; align-items:center; gap:6px; }
+.screen-row-icon { display:inline-flex; color:var(--text-2); }
+.screen-control small[data-warn] { color:var(--warning,#b45309); }
+.screen-control-apps { padding:0 12px 8px 40px; }
+[dir="rtl"] .screen-control-apps { padding:0 40px 8px 12px; }
+.screen-app { display:flex; align-items:center; gap:10px; min-block-size:36px; border-block-end:1px solid var(--border); font-size:13px; }
+.screen-app:last-child { border-block-end:0; }
+.screen-app > span { flex:1; min-inline-size:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.screen-app button { display:inline-flex; align-items:center; gap:6px; }
+.screen-app .screen-app-icon,.screen-pick .screen-app-icon { flex:none; display:inline-flex; justify-content:center; inline-size:22px; }
+.screen-sheet { inline-size:min(460px,calc(100vw - 40px)); }
+.screen-sheet h3 { margin:0 0 6px; }
+.screen-sheet p { margin:0 0 10px; font-size:13px; }
+.screen-find { display:flex; align-items:center; gap:8px; margin-block-end:8px; }
+.screen-pick { max-block-size:min(300px,40vh); overflow:auto; margin-block-end:10px; }
+.screen-pick label { display:flex; align-items:center; gap:10px; padding:6px 4px; font-size:13px; cursor:pointer; }
+.verification-sheet .screen-pick input { inline-size:auto; margin:0; }
+.screen-never { display:flex; gap:8px; color:var(--text-2); }
+.screen-never svg { flex:none; margin-block-start:2px; }
+.screen-sheet-end { display:flex; justify-content:flex-end; gap:8px; }
+.screen-sheet-end button { display:inline-flex; align-items:center; gap:6px; }
+.approval-steps { margin:6px 0 0; padding-inline-start:20px; }

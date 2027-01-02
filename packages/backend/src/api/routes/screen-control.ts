@@ -14,6 +14,8 @@ export async function screenControlRoutes(fastify: FastifyInstance) {
   const ownerOnly = (request: any, reply: any) => {
     const actor = actorOrReply(reply, actorOf(request), requireAccount); if (!actor) return null;
     if (!actor.userId || actor.role !== 'owner') { reply.code(403).send({ error: 'Only the owner can change this', code: 'forbidden' }); return null; }
+    // Coding apps (the MCP server marks its calls) only read this; the owner changes it in the app.
+    if (request.method !== 'GET' && request.headers['x-girru-memory-reader'] !== undefined) { reply.code(403).send({ error: 'The owner changes this in Girru', code: 'forbidden' }); return null; }
     return actor.userId;
   };
   const state = async (userId: string) => {
@@ -41,13 +43,17 @@ export async function screenControlRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: 'Send on, ends and apps', code: 'invalid' });
     const ids = b.apps as string[];
     if (b.on && macControlSupport() !== 'ok') return reply.code(409).send({ error: 'This works on a Mac only for now', code: 'unavailable' });
-    if (b.on && !ids.length) return reply.code(400).send({ error: 'Choose at least one app', code: 'no_apps' });
+    const before = await screenControl(user);
+    if (b.on && !ids.length && !before.on) return reply.code(400).send({ error: 'Choose at least one app', code: 'no_apps' });
     // Known apps keep the signature they were chosen with; a new one is read from the Mac, never from the request.
-    const have = (await screenControl(user)).apps, fresh = ids.some((id) => !have.some((a) => a.id === id)) ? await installed() ?? [] : [];
+    const have = before.apps, fresh = ids.some((id) => !have.some((a) => a.id === id)) ? await installed() ?? [] : [];
     const apps = ids.map((id) => have.find((a) => a.id === id) ?? fresh.find((a) => a.id === id));
     if (apps.some((a) => !a)) return reply.code(400).send({ error: 'That app cannot be used by agents', code: 'not_offered' });
     if (new Set(apps.map((a) => a!.name)).size !== apps.length) return reply.code(400).send({ error: 'Two of these apps have the same name', code: 'same_name' });
     await saveScreenControl(user, { on: b.on, ends: b.ends as Ends, apps: apps as MacApp[], lang: pickServerLanguage(request.headers['accept-language']) });
+    // A security choice: kept in the audit log (who, from, to; app ids only).
+    const { repositories } = await import('../../repositories/index.js'); const { requestMeta } = await import('../../repositories/audit.js');
+    void repositories.audit.record(actorOf(request)!, { event_type: 'data.update', event_category: 'data_modification', severity: 'warning', resource_type: 'screen_control', resource_id: user, action: 'screen_control.set', success: true, metadata: { from: { on: before.on, ends: before.ends, apps: before.apps.map((a) => a.id) }, to: { on: b.on, ends: b.ends, apps: ids } } }, requestMeta(request));
     if (b.on) for (const tool of MAC_TOOLS) await q.run('INSERT INTO agent_tool_grants (agent_id, tool_name, scopes, granted_by) SELECT a.id, ?, NULL, ? FROM agents_config a WHERE NOT EXISTS (SELECT 1 FROM agent_tool_grants g WHERE g.agent_id = a.id AND g.tool_name = ?)', tool, user, tool);
     return state(user);
   });

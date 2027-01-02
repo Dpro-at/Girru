@@ -697,11 +697,25 @@ func guardedEntry(_ msg: [String: Any], _ app: NSRunningApplication) -> Entry? {
 }
 
 /// A click at a point only when the chosen app really is what lies there.
-func clickInside(_ rect: CGRect, _ app: NSRunningApplication) -> Bool {
+func clickInside(_ e: Entry, _ app: NSRunningApplication) -> Bool {
+  let rect = e.rect
   var hit: AXUIElement?
   guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(rect.midX), Float(rect.midY), &hit) == .success,
         let h = hit, owner(h) == app.processIdentifier else { return false }
-  clickCenter(rect); return true
+  // What lies there is the checked element itself, or plain content inside it: never another button on top.
+  var at = h
+  for _ in 0..<12 {
+    if CFEqual(at, e.el) { clickCenter(rect); return true }
+    if actionableRoles.contains(str(at, kAXRoleAttribute) ?? "") || actions(at).contains(kAXPressAction) { return false }
+    guard let up = attr(at, kAXParentAttribute), CFGetTypeID(up) == AXUIElementGetTypeID() else { return false }
+    at = up as! AXUIElement
+  }
+  return false
+}
+
+/// Characters an app reads as a key (Return, Delete, arrows, function keys) instead of as text.
+func isKeyScalar(_ s: Unicode.Scalar) -> Bool {
+  s.properties.generalCategory == .control || s.value == 0x2028 || s.value == 0x2029 || (0xE000...0xF8FF).contains(s.value)
 }
 
 /// Keys that stay inside an app. Nothing that leaves it, reads the clipboard, quits or opens a file window.
@@ -731,8 +745,11 @@ func guardedCommand(_ msg: [String: Any]) {
     DispatchQueue.main.sync { bar.words = msg["words"] as? [String: String] ?? [:]; bar.step = ""; bar.show(.working) }
     reply(["ok": true])
   case "step": let s = clip(msg["text"] as? String ?? "", 60); onMain { bar.step = s; if guardState.mayType() { bar.show(.working) } }; reply(["ok": true])
-  case "asking": guardState.ask(true); onMain { if guardState.info.active { bar.show(.asking) } }; reply(["ok": true])
-  case "asked": guardState.ask(false); onMain { if guardState.mayType() { bar.show(.working) } }; reply(["ok": true])
+  case "asking":
+    guardState.ask(true)
+    let around = (msg["id"] as? Int).flatMap { table[$0] }.flatMap { frame($0.el) }
+    onMain { if guardState.info.active { bar.show(.asking); bar.ring(around) } }; reply(["ok": true])
+  case "asked": guardState.ask(false); onMain { bar.ring(nil); if guardState.mayType() { bar.show(.working) } }; reply(["ok": true])
   case "finish":
     let s = clip(msg["text"] as? String ?? "", 60), was = guardState.info.active
     DispatchQueue.main.sync { if was { bar.ring(nil); bar.show(.done(s)) }; guardState.end(); inputTapOff() }
@@ -771,9 +788,9 @@ func guardedCommand(_ msg: [String: Any]) {
   case "press":
     guard let app = readyToAct(id), let e = guardedEntry(msg, app) else { return }
     onMain { bar.ring(e.rect) }; usleep(350_000); onMain { bar.ring(nil) }
-    guard let still = readyToAct(id), still.processIdentifier == app.processIdentifier else { return }
+    guard let still = readyToAct(id), still.processIdentifier == app.processIdentifier, let e = guardedEntry(msg, app) else { return }
     if actions(e.el).contains(kAXPressAction), AXUIElementPerformAction(e.el, kAXPressAction as CFString) == .success { return reply(["ok": true, "did": "pressed \"\(e.label)\""]) }
-    clickInside(e.rect, app) ? reply(["ok": true, "did": "clicked \"\(e.label)\""]) : fail("Another window covers it")
+    clickInside(e, app) ? reply(["ok": true, "did": "clicked \"\(e.label)\""]) : fail("Another window covers it")
   case "set_text":
     guard let app = readyToAct(id), let e = guardedEntry(msg, app) else { return }
     guard !isSecure(e.el) else { pauseWork("password"); return reply(["ok": false, "error": "Paused", "code": "paused", "paused": "password"]) }
@@ -793,6 +810,7 @@ func guardedCommand(_ msg: [String: Any]) {
   case "type":
     guard readyToAct(id) != nil else { return }
     let text = msg["text"] as? String ?? ""
+    guard !text.unicodeScalars.contains(where: isKeyScalar) else { return fail("This text holds keys, not only words") }
     typeText(text)
     guardState.mayType() ? reply(["ok": true, "did": "typed \(text.count) characters"]) : reply(["ok": false, "error": "It stopped while typing", "code": guardState.info.stopped ? "stopped" : "paused", "paused": guardState.info.paused ?? ""])
   case "scroll":

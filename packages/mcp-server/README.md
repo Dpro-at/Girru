@@ -30,6 +30,7 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `workspace_notify` | Side cards through Girru's one notification system: send, update or withdraw your own card and read the person's answer; agents never answer cards | `send`, `update`, `withdraw`, `answer_of`, `list` |
 | `problem_report` | A draft problem report about Girru for the signed-in person; never sends (the person reviews and sends it from Help › Report a Problem…) | `draft`, `read`, `drop` |
 | `mind_reach` | Read only: what Mind can open on this computer (Settings › Permissions › What Mind can reach) | `read` |
+| `screen_control` | Read only: the owner's switch for apps on this Mac, the chosen apps and when it turns off (Settings › Permissions › Agents can use apps on this Mac) | `read` |
 | `downloads_list` | App Store › Downloads: what Girru can bring to this computer, its state, size, licence in plain words and who uses it | `group` (optional filter) |
 | `download_suggest` | Ask the owner to add one Downloads item a task needs; the owner decides under Needs you | `id`, `why`, `agent_name` |
 | `meetings` | Department meetings, and agents invited into an ordinary or project chat (`create` with a `conversationId`, then `attendance`) | `list`, `read`, `departments`, `participants`, `create`, `draft`, `attendance`, `approve_task`, `dismiss_task` |
