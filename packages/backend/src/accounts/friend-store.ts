@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createCipheriv, createDecipheriv, randomBytes} from 'node:crypto';
 import Database from 'better-sqlite3';
+import {readPrivateMetadata} from '../devices/private-metadata.js';
 import {dataPath} from '../config/data-root.js';
 
 export type MessageState = 'waiting' | 'delivered' | 'failed' | 'received';
@@ -35,21 +36,52 @@ CREATE TABLE IF NOT EXISTS notes (user TEXT NOT NULL, account TEXT NOT NULL, key
 
 const KEPT_DELETED = 2000;
 
+// Only the process that exclusively creates a new database may generate its key.
+function reserveDatabase(file: string) {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, 'wx', 0o600);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    return {fresh: false, before: fs.lstatSync(file)};
+  }
+  try { return {fresh: true, before: fs.fstatSync(fd)}; }
+  finally { fs.closeSync(fd); }
+}
+
+function loadMessageKey(file: string, fresh: boolean): Buffer {
+  try {
+    const key = Buffer.from(readPrivateMetadata(file, 128).trim(), 'base64url');
+    if (key.length !== 32) throw Error('account_friends_key_missing');
+    return key;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    if (!fresh) throw Error('account_friends_key_missing');
+    const key = randomBytes(32);
+    fs.writeFileSync(file, key.toString('base64url'), {mode: 0o600, flag: 'wx'});
+    return key;
+  }
+}
+
 export class FriendStore {
   private db: Database.Database;
   private key: Buffer;
   constructor(folder = dataPath('friends')) {
     fs.mkdirSync(folder, {recursive: true, mode: 0o700});
     const keyFile = path.join(folder, 'messages.key'), file = path.join(folder, 'messages.db');
-    if (!fs.existsSync(keyFile)) {
-      // Without its key an existing file can never be read: say so instead of starting a second history over it.
-      if (fs.existsSync(file)) throw Error('account_friends_key_missing');
-      fs.writeFileSync(keyFile, randomBytes(32).toString('base64url'), {mode: 0o600, flag: 'wx'});
+    const {fresh, before} = reserveDatabase(file);
+    if (!before.isFile() || before.nlink !== 1) throw Error('account_friends_file_invalid');
+    this.key = loadMessageKey(keyFile, fresh);
+    this.db = new Database(file, {fileMustExist: true});
+    try {
+      const after = fs.lstatSync(file);
+      if (!after.isFile() || after.nlink !== 1 || after.dev !== before.dev || after.ino !== before.ino) {
+        throw Error('account_friends_file_invalid');
+      }
+    } catch (error) {
+      this.db.close();
+      throw error;
     }
-    this.key = Buffer.from(fs.readFileSync(keyFile, 'utf8').trim(), 'base64url');
-    if (this.key.length !== 32) throw Error('account_friends_key_missing');
-    if (!fs.existsSync(file)) fs.closeSync(fs.openSync(file, 'a', 0o600));
-    this.db = new Database(file);
     // TRUNCATE and secure_delete: no old page or log keeps the text of a deleted message.
     this.db.pragma('journal_mode = TRUNCATE');
     this.db.pragma('secure_delete = ON');
