@@ -279,10 +279,13 @@ function* writeGrantRows(agentId: string, entries: Array<{ tool: string; scopes:
 
 /** The owner's switch "Agents can run commands" covers agents made after it was turned on too; the tools check the switch on every call. */
 const COMMAND_TOOLS: readonly string[] = ['run_command', 'run_command_owner'];
+/** SCREEN-SWITCH-01: the same for "Agents can use apps on this Mac" (mac-control.ts checks the switch on every call). */
+export const MAC_TOOLS: readonly string[] = ['mac_apps', 'mac_task_start', 'mac_press_owner'];
 function* startingTools(agentId: string): Step<readonly string[]> {
   if (NO_MCP_AGENTS.has(agentId)) return DEFAULT_AGENT_TOOLS;
   const on = yield* one("SELECT p.user_id FROM user_prefs p JOIN users u ON u.id = p.user_id WHERE u.role = 'owner' AND p.key = 'agent-commands' AND p.value = 'true' LIMIT 1");
-  return on ? [...DEFAULT_AGENT_TOOLS, ...COMMAND_TOOLS] : DEFAULT_AGENT_TOOLS;
+  const apps = yield* one("SELECT p.user_id FROM user_prefs p JOIN users u ON u.id = p.user_id WHERE u.role = 'owner' AND p.key = 'screen-control' AND p.value LIKE '{\"on\":true%' LIMIT 1");
+  return on || apps ? [...DEFAULT_AGENT_TOOLS, ...(on ? COMMAND_TOOLS : []), ...(apps ? MAC_TOOLS : [])] : DEFAULT_AGENT_TOOLS;
 }
 
 /**

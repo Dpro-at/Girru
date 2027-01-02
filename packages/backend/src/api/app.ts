@@ -138,6 +138,7 @@ import { agentPathsRoutes } from './routes/agent-paths.js'; // TEAM-FILES-01
 import { taskBoardRoutes } from './routes/task-board.js'; // BOARD-01
 import { terminalRoutes } from './routes/terminal.js';
 import { wallpapersRoutes } from './routes/wallpapers.js';
+import { screenControlRoutes } from './routes/screen-control.js';
 import { uiFooterRoutes, uiThemeRoutes, agentCommandsRoutes, agentCommandRunRoutes, mindReachRoutes } from './routes/ui-footer.js';
 import { computerLookRoutes } from './routes/computer-look.js';
 import { uiAgentsChartRoutes } from './routes/ui-agents-chart.js';
@@ -524,6 +525,7 @@ export async function buildServer(options: BuildServerOptions = {}): Promise<Fas
   await fastify.register(taskBoardRoutes); // BOARD-01: company task board
   await fastify.register(uiFooterRoutes); // SH3: footer choices per person
   await fastify.register(wallpapersRoutes); // Live Wallpapers: installed ones, the running one, its settings
+  await fastify.register(screenControlRoutes); // SCREEN-SWITCH-01: owner switch for agents using chosen apps on this Mac
   await fastify.register(agentCommandsRoutes); // CP15: owner switch for agents running commands
   await fastify.register(mindReachRoutes); // R40: What Mind can reach (owner choice; members see it)
   await fastify.register(agentCommandRunRoutes); // CP15: the same command tool for agents connected by MCP

@@ -7,6 +7,8 @@ export type ApprovalAsk = { summary: string; question: string };
 
 const KNOWN: Readonly<Record<string, [string, string]>> = {
   run_command_owner: ['run a command on this computer', 'Run this command now?'],
+  mac_task_start: ['use apps on this Mac for one task', 'Allow it for this task?'],
+  mac_press_owner: ['press something that may not be undone', 'Press it once?'],
   girru_update_install: ['update Girru to the new version', 'Back up and update Girru now?'],
   company_invite: ['make an invite link to your company', 'Make this invite link?'],
   company_invite_cancel: ['cancel an invite link to your company', 'Cancel this invite link?'],

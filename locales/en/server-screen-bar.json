@@ -1,0 +1,21 @@
+{
+  "using": "{agent} is using {app}",
+  "escTwice": "Esc twice stops it",
+  "stop": "Stop",
+  "asking": "{agent} asks you in Girru",
+  "openGirru": "Open Girru",
+  "goOn": "Continue",
+  "yourTurn": "Your turn: type the password in {app}",
+  "typed": "I have typed it",
+  "waiting": "Waiting",
+  "inFront": "{front} is in front",
+  "back": "Back to {app}",
+  "blind": "Paused: macOS hides your keys from Girru right now",
+  "paused": "Paused",
+  "youUse": "you are using the Mac",
+  "stopped": "{agent} was stopped",
+  "done": "{agent} is finished",
+  "step": "step {n}",
+  "steps": "Steps done: {n}",
+  "direction": "ltr"
+}

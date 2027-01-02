@@ -144,6 +144,7 @@ import { companyInviteCancelTool, companyInviteTool, companyPeopleTool } from '.
 import { chatTasksTool, uiOpenPanelTool } from './chat-tasks.js';
 import { scheduleTaskTool } from './tasks/schedule-task.js';
 import { chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool } from './chat-agents.js';
+import { macAppsTool, macTaskStartTool, macPressOwnerTool } from './desktop/mac-control.js';
 import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
 import { mindWorksAtHome } from './core/mind-reach.js';
 import { givenAccess } from '../services/agent-paths.js';
@@ -186,6 +187,7 @@ const CORE_TOOLS: Tool[] = [
   openInCodeTool, // CODE-OPEN-01: a file in a project or the data folder, at a line; needs owner approval
   desktopControlTool,
   screenAgentTool,
+  macAppsTool, macTaskStartTool, macPressOwnerTool, // SCREEN-SWITCH-01: the apps the owner chose, one approved task at a time
   storageSaveTool, storageSearchTool, storageDeleteTool,
   createReminderTool,
   credentialsSaveTool,

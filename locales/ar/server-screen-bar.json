@@ -1,0 +1,21 @@
+{
+  "using": "{agent} يستخدم {app}",
+  "escTwice": "اضغط Esc مرتين للإيقاف",
+  "stop": "إيقاف",
+  "asking": "{agent} يسألك في Girru",
+  "openGirru": "افتح Girru",
+  "goOn": "متابعة",
+  "yourTurn": "دورك: اكتب كلمة المرور في {app}",
+  "typed": "كتبتها",
+  "waiting": "في الانتظار",
+  "inFront": "{front} في المقدمة",
+  "back": "العودة إلى {app}",
+  "blind": "متوقف مؤقتاً: يخفي macOS ضغطات المفاتيح عن Girru الآن",
+  "paused": "متوقف مؤقتاً",
+  "youUse": "أنت تستخدم جهاز Mac",
+  "stopped": "تم إيقاف {agent}",
+  "done": "انتهى {agent}",
+  "step": "الخطوة {n}",
+  "steps": "الخطوات المنجزة: {n}",
+  "direction": "rtl"
+}

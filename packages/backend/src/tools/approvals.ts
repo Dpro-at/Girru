@@ -69,6 +69,7 @@ export const APPROVAL_REQUIRED_TOOLS: Readonly<Record<string, ApprovalCategory>>
   girru_update_install:'other', // APP-UPDATE-CHAT-01: Girru updates itself only with the owner's Allow; 'other' so no permission mode lifts it
   chat_add_folder:'other', // CHAT-FOLDER-ASK-01: a folder joins the project only with the owner's Allow; no rule lifts it
   run_command_owner:'other', // CP15: a risky command waits for the owner's Run
+  mac_task_start:'other', mac_press_owner:'other', // SCREEN-SWITCH-01: apps on this Mac, one task or one press at a time
   workspace_control_apply:'settings', // Internal executor: only a real owner approval ticket admits it.
   team_control_apply:'settings',
   team_agent_create:'settings',team_agent_update:'settings',team_personality_apply:'settings',team_specialty_apply:'settings',
