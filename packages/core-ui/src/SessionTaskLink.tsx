@@ -45,7 +45,7 @@ export function TaskPicker({ client, source, title, own, current, error, busy, o
     e.preventDefault(); const i = rows.indexOf(chosen!); setActive(rows[(i + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length].cardId);
   };
   const row = (t: LinkTask) => <button key={t.cardId} id={`link-task-${t.cardId}`} type="button" role="option" tabIndex={-1} aria-selected={t === chosen} disabled={busy} className="lt-row" onMouseMove={() => { if (t !== chosen) setActive(t.cardId); }} onClick={() => onPick(t)}>
-    <UiIcon name={t.cardId === current ? 'check' : 'board'} size={14}/><span className="lt-no">{t.no}</span><span className="lt-title" dir="auto"><Found text={t.title} query={words}/></span><small>{t.state}</small></button>;
+    <UiIcon name={t.cardId === current ? 'check' : 'board'} size={14}/><span className="lt-no">{t.no}</span><span className="lt-title" dir="auto"><Found text={t.title} query={words}/></span><small>{words && t.projectName ? <><bdi>{t.projectName}</bdi> · </> : null}{t.state}</small></button>;
   return <Sheet title={tr('runs.linkTitle')} onClose={onClose}>
     <button type="button" className="tool lt-close" aria-label={tr('runs.cancel')} title={tr('runs.cancel')} onClick={onClose}><UiIcon name="close" size={14}/></button>
     <p className="lt-session"><Mark source={source}/><span dir="auto">{title || tr('code.untitledSession')}</span></p>
@@ -65,9 +65,9 @@ export type LinkTools = { client: SessionClient; onOpenCard: (boardId: string, c
 /** The link of one conversation in Runs: `line` is the Task row of its facts, `button` shows while it has none. */
 export function useTaskLink(x: { id: string; source: string; title: string }, own: { id?: string; name?: string | null }, tools?: LinkTools): { line: ReactNode; button: ReactNode; sheet: ReactNode } {
   const [link, setLink] = useState<SessionLink | null | 'failed'>(null), [picking, setPicking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), menu = useMenu();
-  const client = tools?.client, alive = useRef(true), working = useRef(false);
+  const client = tools?.client, alive = useRef(true), working = useRef(false), turn = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const read = useCallback(async () => { if (!client) return; const l = await readSessionLink(client, x.id); if (alive.current) setLink(l ?? 'failed'); }, [client, x.id]);
+  const read = useCallback(async () => { if (!client) return; const mine = ++turn.current, l = await readSessionLink(client, x.id); if (alive.current && mine === turn.current) setLink(l ?? 'failed'); }, [client, x.id]);
   // Another window, or an Undo after this page was left, may have changed it.
   useEffect(() => { void read(); window.addEventListener(CHANGED, read); return () => window.removeEventListener(CHANGED, read); }, [read]);
   const close = () => { setPicking(false); setError(''); };
@@ -84,9 +84,10 @@ export function useTaskLink(x: { id: string; source: string; title: string }, ow
       // No clear answer, or someone was faster: shows what is saved now and never sends it again by itself.
       if (alive.current) { close(); setLink(null); void read(); } tools.say(tr(FAILED[r])); return;
     }
+    turn.current++; // an older read still on its way must not replace this
     if (alive.current) { setLink(r); close(); }
     tools.say(task ? tr('runs.linkedTo', { task: nameOf(task) }) : tr('runs.linkUnlinked'), () => void writeSessionLink(client, x.id, before, r.rev).then(u => {
-      window.dispatchEvent(new Event(CHANGED)); if (typeof u === 'string') tools.say(tr(FAILED[u]));
+      changed(); if (typeof u === 'string') tools.say(tr(FAILED[u]));
     }));
   };
   const t = link.task;
@@ -101,14 +102,16 @@ export function useTaskLink(x: { id: string; source: string; title: string }, ow
   };
 }
 const CHANGED = 'girru:session-links';
+/** Every open page with links reads them again (Runs stays open behind the board). */
+const changed = () => { window.dispatchEvent(new Event(CHANGED)); };
 
 const seen = (iso: string) => { const d = new Date(iso), today = d.toDateString() === new Date().toDateString(); return d.toLocaleString(dateLocale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' }); };
 
 /** The conversations linked to this task, on its page. */
 export function LinkedSessions({ client, boardId, cardId, onShow }: { client: SessionClient; boardId: string; cardId: string; onShow?: (id: string) => void }) {
-  const [rows, setRows] = useState<LinkedSession[] | 'hidden' | 'failed' | null>(null), [note, setNote] = useState<{ text: string; undo?: () => void } | null>(null), [busy, setBusy] = useState(false), menu = useMenu(), alive = useRef(true);
+  const [rows, setRows] = useState<LinkedSession[] | 'hidden' | 'failed' | null>(null), [note, setNote] = useState<{ text: string; undo?: () => void } | null>(null), [busy, setBusy] = useState(false), menu = useMenu(), alive = useRef(true), turn = useRef(0);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const read = useCallback(async () => { const r = await readLinkedSessions(client, boardId, cardId); if (alive.current) setRows(r ?? 'failed'); }, [client, boardId, cardId]);
+  const read = useCallback(async () => { const mine = ++turn.current, r = await readLinkedSessions(client, boardId, cardId); if (alive.current && mine === turn.current) setRows(r ?? 'failed'); }, [client, boardId, cardId]);
   useEffect(() => { void read(); window.addEventListener(CHANGED, read); return () => window.removeEventListener(CHANGED, read); }, [read]);
   if (rows === null || rows === 'hidden') return null;
   if (rows === 'failed') return <span className="tp-link"><UiIcon name="alert" size={13}/>{tr('runs.linkSessionsNotRead')}<span className="tp-link-end"><button type="button" className="link-button" onClick={() => void read()}>{tr('runs.linkTryAgain')}</button></span></span>;
@@ -118,8 +121,8 @@ export function LinkedSessions({ client, boardId, cardId, onShow }: { client: Se
     const r = await unlinkFromTask(client, boardId, cardId, s);
     if (typeof r === 'string') { if (alive.current) setNote({ text: tr(FAILED[r]) }); }
     // A link made on another computer can only be made again there.
-    else if (alive.current) setNote({ text: tr('runs.linkUnlinked'), ...(s.state === 'elsewhere' ? {} : { undo: () => void writeSessionLink(client, s.id, { boardId, cardId }, r.rev).then(u => { if (alive.current) setNote(typeof u === 'string' ? { text: tr(FAILED[u]) } : null); void read(); }) }) });
-    await read(); if (alive.current) setBusy(false);
+    else if (alive.current) setNote({ text: tr('runs.linkUnlinked'), ...(s.state === 'elsewhere' ? {} : { undo: () => void writeSessionLink(client, s.id, { boardId, cardId }, r.rev).then(u => { if (alive.current) setNote(typeof u === 'string' ? { text: tr(FAILED[u]) } : null); changed(); }) }) });
+    changed(); if (alive.current) setBusy(false);
   };
   return <>
     {rows.map(s => <span key={`${s.id}:${s.rev}`} className="tp-link tp-session" data-gone={s.state === 'missing' || undefined}>

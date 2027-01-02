@@ -224,5 +224,6 @@
   "linkWhyElsewhere": "This session was linked on another computer. Open Girru there to see it.",
   "linkWhyUnread": "Girru cannot read this app’s history now.",
   "linkSessionsNotRead": "Linked sessions could not be read",
-  "linkTask": "Task"
+  "linkTask": "Task",
+  "linkNotShown": "Girru cannot show this session now. Its history may be gone, too large or not readable."
 }

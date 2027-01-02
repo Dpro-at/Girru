@@ -158,25 +158,30 @@ async function followable(link: string, allowed: string[], seen: Set<string>): P
   try { if (!(await discoveryFs.stat(real)).isDirectory()) return false; } catch { return false; }
   seen.add(real); return true;
 }
-async function walk(dir: string, depth: number, out: string[], allowed: string[], seen: Set<string>) {
-  let entries; try { entries = await discoveryFs.readdir(dir, { withFileTypes: true }); } catch { return; }
+/** What a look at the coding apps' folders could not read, so that "not seen" is not taken for "deleted". */
+type Gaps = { sources: Set<LocalSource>; files: { source: LocalSource; file: string }[] };
+/** Only "there is no such thing" proves absence; no permission or a lost disk does not. */
+const notThere = (e: unknown) => ['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException)?.code ?? '');
+async function walk(dir: string, depth: number, out: string[], allowed: string[], seen: Set<string>, unread?: () => void) {
+  let entries; try { entries = await discoveryFs.readdir(dir, { withFileTypes: true }); } catch (e) { if (!notThere(e)) unread?.(); return; }
   for (const e of entries) {
     const p = path.join(dir, e.name);
-    if (e.isSymbolicLink()) { if (depth > 0 && await followable(p, allowed, seen)) await walk(p, depth - 1, out, allowed, seen); continue; }
-    if (e.isDirectory() && depth > 0) await walk(p, depth - 1, out, allowed, seen);
+    if (e.isSymbolicLink()) { if (depth > 0) { if (await followable(p, allowed, seen)) await walk(p, depth - 1, out, allowed, seen, unread); else if (!await discoveryFs.realpath(p).then(r => seen.has(r), () => false)) unread?.(); } continue; }
+    if (e.isDirectory() && depth > 0) await walk(p, depth - 1, out, allowed, seen, unread);
     else if (e.isFile() && (e.name.endsWith('.jsonl') || e.name.endsWith('.jsonl.zst'))) out.push(p);
   }
 }
-async function sessionFiles(source: 'claude-code' | 'codex', home?: string): Promise<string[]> {
+async function sessionFiles(source: 'claude-code' | 'codex', home?: string, gaps?: Gaps): Promise<string[]> {
+  const unread = () => { gaps?.sources.add(source); };
   const out: string[] = []; const seen = new Set<string>();
   for (const root of sourceRoots(source, home)) {
     // ~/.config/claude is often a link to ~/.claude: each real folder is read once.
-    let real: string; try { real = await discoveryFs.realpath(root); } catch { continue; }
+    let real: string; try { real = await discoveryFs.realpath(root); } catch (e) { if (!notThere(e)) unread(); continue; }
     if (seen.has(real)) continue; seen.add(real);
     const h = path.resolve(home ?? os.homedir());
     const allowed = [...new Set([h, await discoveryFs.realpath(h).catch(() => h), real, root])];
-    if (source === 'claude-code') await walk(root, 1, out, allowed, seen);
-    else for (const sub of ['sessions', 'archived_sessions']) await walk(path.join(root, sub), 4, out, allowed, seen);
+    if (source === 'claude-code') await walk(root, 1, out, allowed, seen, unread);
+    else for (const sub of ['sessions', 'archived_sessions']) await walk(path.join(root, sub), 4, out, allowed, seen, unread);
   }
   return out;
 }
@@ -349,10 +354,11 @@ async function geminiProjectRoot(dir: string, home?: string): Promise<string | n
 }
 
 /** Every conversation of one source, with the file it lives in. */
-async function enumerate(source: LocalSource, home?: string): Promise<Found[]> {
+async function enumerate(source: LocalSource, home?: string, gaps?: Gaps): Promise<Found[]> {
+  const skipped = (file: string) => { gaps?.files.push({ source, file }); }, unread = () => { gaps?.sources.add(source); };
   const out: Found[] = [];
   if (source === 'claude-code' || source === 'codex') {
-    for (const file of await sessionFiles(source, home)) { const st = await statOf(file); if (st && readable(source, file, home)) out.push({ source, file, ...st }); }
+    for (const file of await sessionFiles(source, home, gaps)) { const st = await statOf(file); if (st && readable(source, file, home)) out.push({ source, file, ...st }); else skipped(file); }
   } else if (source === 'antigravity') {
     const file = path.join(sourceRoot(source, home), 'conversation_summaries.db');
     const st = await statOf(file);
@@ -362,30 +368,30 @@ async function enumerate(source: LocalSource, home?: string): Promise<Found[]> {
           const at = c.updatedAt ? Date.parse(c.updatedAt) : st.mtime;
           out.push({ source, file, key, mtime: at, size: c.turns.reduce((n, t) => n + t.text.length, 0) });
         }
-      } catch { /* unreadable: left out */ }
-    }
+      } catch { unread(); /* unreadable: left out */ }
+    } else unread();
   } else {
     const roots = new Set<string>();
     for (const root of sourceRoots(source, home)) {
       // The sandbox folder may be a link to the usual one: each real folder is read once.
       const real = await discoveryFs.realpath(root).catch(() => null); if (!real || roots.has(real)) continue; roots.add(real);
-      let dirs: Dirent[]; try { dirs = await discoveryFs.readdir(root, { withFileTypes: true }); } catch { dirs = []; }
+      let dirs: Dirent[]; try { dirs = await discoveryFs.readdir(root, { withFileTypes: true }); } catch { unread(); dirs = []; }
       for (const d of dirs) {
         if (!d.isDirectory()) continue;
         const dir = path.join(root, d.name);
         const seen = new Set<string>();
-        let chats: Dirent[]; try { chats = await discoveryFs.readdir(path.join(dir, 'chats'), { withFileTypes: true }); } catch { chats = []; }
+        let chats: Dirent[]; try { chats = await discoveryFs.readdir(path.join(dir, 'chats'), { withFileTypes: true }); } catch (e) { if (!notThere(e)) unread(); chats = []; }
         for (const f of chats) {
           const file = path.join(dir, 'chats', f.name);
           if (!f.isFile() || !readable(source, file, home)) continue;
-          const st = await statOf(file); if (!st) continue;
+          const st = await statOf(file); if (!st) { skipped(file); continue; }
           try { const c = await readGeminiChat(file, home); if (c?.key) seen.add(c.key); } catch { /* skipped */ }
           out.push({ source, file, ...st });
         }
         const log = path.join(dir, 'logs.json');
         const st = await statOf(log);
         if (st && readable(source, log, home)) {
-          try { for (const c of geminiLog(await readJson(log, home))) if (!seen.has(c.key)) out.push({ source, file: log, key: c.key, mtime: st.mtime, size: c.turns.reduce((n, t) => n + t.text.length, 0) }); } catch { /* skipped */ }
+          try { for (const c of geminiLog(await readJson(log, home))) if (!seen.has(c.key)) out.push({ source, file: log, key: c.key, mtime: st.mtime, size: c.turns.reduce((n, t) => n + t.text.length, 0) }); } catch { unread(); /* skipped */ }
         }
       }
     }
@@ -458,8 +464,17 @@ const COPY_GAP_MS = 1000;
  *    burst; turns are skipped until the first pause of a second or more between two
  *    lines, or the settings line naming this thread. The parent is remembered.
  */
-/** Secrets go out before the cut: a key cut in half is no longer recognised. The rules get slow on very long runs, so they only see the start, with room for a whole key after the cut. */
-const shownTitle = (text: string, max: number) => redactImportText(text.trim().slice(0, 4096)).text.replace(/\s+/g, ' ').slice(0, max);
+const TITLE_READ = 4096;
+/**
+ * The name shown for a conversation. Secrets go out before the cut: a key cut in half is no longer recognised. The rules
+ * get slow on very long runs, so they see only the start; a word that reaches past that start is left out whole, since
+ * its end (the @ of an address with a password, say) is what would give it away.
+ */
+const shownTitle = (text: string, max: number): string => {
+  let head = text.replace(/\s+/g, ' ').trim();
+  if (head.length > TITLE_READ) { head = head.slice(0, TITLE_READ + 1); head = head.slice(0, head.lastIndexOf(' ') + 1); }
+  return redactImportText(head).text.slice(0, max).trim();
+};
 type LogState = { source: 'claude-code' | 'codex'; own: string | null; inCopy: boolean; lastMs?: number; parentId: string | null; title: string | null;
   others: (sid: string) => boolean; seenUser: Set<string>; stats: ReadStats };
 const turnTexts = (c: unknown): string[] => typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((x: any) => x?.type === 'text' && typeof x.text === 'string').map((x: any) => x.text) : [];
@@ -731,9 +746,9 @@ async function mapLimit<T, R>(list: T[], n: number, fn: (x: T) => Promise<R>): P
 /** A plain file over its compressed copy (Codex), a Gemini event log over the JSON it was copied from. */
 const preference = (f: Found) => (f.file.endsWith('.zst') || (f.source === 'gemini-cli' && f.file.endsWith('.json')) ? 0 : 1);
 /** Every conversation once (by its stable id: the newest file of a Codex thread after a revert), newest first. */
-async function everySession(home?: string): Promise<[string, Found][]> {
+async function everySession(home?: string, gaps?: Gaps): Promise<[string, Found][]> {
   const byId = new Map<string, Found>();
-  for (const source of LOCAL_SOURCES) for (const f of await enumerate(source, home)) {
+  for (const source of LOCAL_SOURCES) for (const f of await enumerate(source, home, gaps)) {
     const id = sessionId(f.source, f.file, f.key); const prev = byId.get(id);
     if (!prev || preference(f) > preference(prev) || (preference(f) === preference(prev) && prev.mtime < f.mtime)) byId.set(id, f);
   }
@@ -811,16 +826,19 @@ export async function findSession(id: string, home?: string): Promise<SessionRef
   return { source: hit.source, file: hit.file, ...(hit.key ? { key: hit.key } : {}), legacyId: legacySessionId(hit.source, hit.file, hit.key), aliases: sessionAliases(hit.source, hit.file, hit.key) };
 }
 /**
- * Which of these conversations still have their history here (id -> last change), without reading any text, and the
- * apps that have at least one conversation here. An app with none may be unreadable or gone: nothing can be said of its conversations.
+ * Which of these conversations still have their history here (id -> last change), without reading any text. `sources` are
+ * the apps whose folders were all read and hold at least one conversation: only for these "not found" means "gone".
+ * `unsure` are conversations whose file is there and could not be read (or is empty just now).
  */
-export async function sessionPresence(ids: readonly string[], home?: string): Promise<{ found: Map<string, string>; sources: Set<LocalSource> }> {
-  const wanted = new Set(ids), found = new Map<string, string>(), sources = new Set<LocalSource>();
-  for (const [, f] of await everySession(home)) {
+export async function sessionPresence(ids: readonly string[], home?: string): Promise<{ found: Map<string, string>; sources: Set<LocalSource>; unsure: Set<string> }> {
+  const wanted = new Set(ids), found = new Map<string, string>(), sources = new Set<LocalSource>(), unsure = new Set<string>(), gaps: Gaps = { sources: new Set(), files: [] };
+  for (const [, f] of await everySession(home, gaps)) {
     sources.add(f.source);
     for (const id of sessionAliases(f.source, f.file, f.key)) if (wanted.has(id)) found.set(id, new Date(f.mtime).toISOString());
   }
-  return { found, sources };
+  for (const s of gaps.sources) sources.delete(s);
+  for (const f of gaps.files) for (const id of sessionAliases(f.source, f.file)) if (wanted.has(id)) unsure.add(id);
+  return { found, sources, unsure };
 }
 /** The home folder as ~ (in archives, logs and messages a person may read or share). */
 export const tildePath = (p: string, home = os.homedir()) => (home && (p === home || p.startsWith(home + path.sep)) ? `~${p.slice(home.length)}` : p);

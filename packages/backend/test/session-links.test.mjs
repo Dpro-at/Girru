@@ -3,7 +3,7 @@
 // Throwaway DB + HOME, invented logs, no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, renameSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -146,4 +146,26 @@ test('a very long first message does not hold up the list', async () => {
   log('long', `Long one ${'a-'.repeat(100_000)}`); // unbounded, this takes over a minute
   const from = performance.now(), s = (await listLocalSessions()).find((x) => x.title.startsWith('Long one'));
   assert.ok(s); assert.ok(performance.now() - from < 3000);
+});
+
+test('a folder or file that cannot be read now is not called deleted', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
+  const { sessionPresence } = await load('src/memory/import/local-agents.ts');
+  const other = join(dir, '.claude', 'projects', '-other'); mkdirSync(other, { recursive: true });
+  log('away', 'Goes away'); const away = (await listLocalSessions()).find((s) => s.title === 'Goes away').id;
+  const verdict = async () => { const p = await sessionPresence([away]); return p.found.has(away) ? 'found' : p.sources.has('claude-code') && !p.unsure.has(away) ? 'missing' : 'unknown'; };
+  assert.equal(await verdict(), 'found');
+  writeFileSync(join(claude, 'away.jsonl'), ''); assert.equal(await verdict(), 'unknown', 'empty just now');
+  rmSync(join(claude, 'away.jsonl')); assert.equal(await verdict(), 'missing');
+  chmodSync(other, 0o000); try { assert.equal(await verdict(), 'unknown', 'one folder was not read'); } finally { chmodSync(other, 0o700); }
+  assert.equal(await verdict(), 'missing');
+});
+
+test('a secret whose end lies beyond the part that is read never shows its start; a long normal message keeps its name', async () => {
+  const pass = randomBytes(3000).toString('hex'); // fake, test only
+  for (const [name, text] of [['far-url', `Far url https://someone:${pass}@example.invalid/x`], ['far-gap', `Far gap ${' '.repeat(4060)}${SECRET}`], ['far-lines', `Far lines ${'\n'.repeat(4088)}https://someone:${pass}@example.invalid/x`]]) {
+    log(name, text); const s = (await listLocalSessions()).find((x) => x.title.startsWith(text.slice(0, 7))); assert.ok(s, name);
+    for (const piece of [pass.slice(0, 8), 'sk-ant-api03']) assert.ok(!s.title.includes(piece), name);
+    assert.equal((await put(s.id, 'c1', null)).status, 200); assert.ok(!JSON.stringify(row(s.id)).includes(pass.slice(0, 8)));
+  }
+  log('wordy', `Wordy start ${'with many normal words '.repeat(500)}`); assert.ok((await listLocalSessions()).some((s) => s.title.startsWith('Wordy start with many normal') && s.title.length > 100));
 });

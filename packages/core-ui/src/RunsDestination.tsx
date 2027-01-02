@@ -62,7 +62,10 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const p8=useStoreP8(client);
  const [place,setPlace]=useState<RunsPlace>('running');
  // CHAT-BG-01: "N finished · M failed" in a chat's Tasks tab opens its runs here, filtered to that chat.
- useEffect(()=>{if(request){setPlace(request.place);setFilter(request.chat?{chat:request.chat.id,chatTitle:request.chat.title}:{});setWanted(request.outside??null);}},[request]);
+ // Outside conversations show only without a filter: one that was set comes back when Runs is left.
+ const filterBefore=useRef<typeof filter|null>(null);
+ useEffect(()=>{if(request){setPlace(request.place);if(request.outside&&Object.values(filter).some(Boolean))filterBefore.current=filter;setFilter(request.chat?{chat:request.chat.id,chatTitle:request.chat.title}:{});setWanted(request.outside??null);}},[request]);
+ useEffect(()=>{const was=filterBefore.current;if(active||!was)return;filterBefore.current=null;setFilter(now=>Object.values(now).some(Boolean)?now:was);},[active]);
  const [filter,setFilter]=useState<{agent?:string;project?:string;chat?:string;chatTitle?:string}>({});
  const [query,setQuery]=useState(''),[debounced,setDebounced]=useState('');
  useEffect(()=>{const t=setTimeout(()=>setDebounced(query.trim()),250);return()=>clearTimeout(t);},[query]);
@@ -82,7 +85,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const out=outside&&picked?.reader===outside?picked.id:null;
  // Opened from its task: looks for the conversation (that click asked for it) and shows it, also when it is older than the list.
  const [wanted,setWanted]=useState<string|null>(null),[asked,setAsked]=useState('');
- useEffect(()=>{if(!wanted||!outside)return;const found=()=>{const s=outside.getSnapshot();if(s.phase==='idle'||s.phase==='loading')return;setWanted(null);if(s.phase==='error')return;if(!s.sessions.some(x=>x.id===wanted)){say(tr('runs.linkWhyGone'));return;}setAsked(wanted);setOut({reader:outside,id:wanted});setInspector(true);};
+ useEffect(()=>{if(!wanted||!outside)return;const found=()=>{const s=outside.getSnapshot();if(s.phase==='idle'||s.phase==='loading')return;setWanted(null);if(s.phase==='error'){say(tr('runs.linkNotShown'));return;}if(!s.sessions.some(x=>x.id===wanted)){say(tr('runs.linkNotShown'));return;}setAsked(wanted);setOut({reader:outside,id:wanted});setInspector(true);};
   const off=outside.subscribe(found),s=outside.getSnapshot();if(s.phase==='ready'&&s.sessions.some(x=>x.id===wanted))found();else if(s.phase!=='loading')void outside.load();return off;},[wanted,outside]);
  const chooseOut=(id:string)=>{if(!outside)return;setOut({reader:outside,id});setMenu(null);if(isNarrowWindow())setInspector(true);};
  const choose=(id:string)=>{setOut(null);setSelected(id);if(isNarrowWindow())setInspector(true);};
@@ -185,7 +188,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
       <State state={r.state}/>
       <span className="runs-when" title={full(r.startedAt)}>{r.state==='working'?since(r.startedAt):at(r.endedAt??r.startedAt)}</span>
      </button>)}{next!==null&&<button type="button" className="runs-more" onClick={()=>void more()}>{tr('runs.showOlderRuns')}</button>}</>}
-    {outside&&<OutsideList reader={outside} query={debounced} selected={out??''} onSelect={chooseOut} asked={asked}/>}
+    {outside&&<OutsideList reader={outside} query={debounced} selected={out??''} onSelect={chooseOut} asked={out===asked?asked:''}/>}
    </div>
   </div>
   {inspector&&<aside className="runs-inspector" aria-label={scheduled?tr('runs.selectedSchedule'):tr('runs.runDetails')}>

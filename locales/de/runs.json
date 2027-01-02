@@ -224,5 +224,6 @@
   "linkWhyElsewhere": "Diese Sitzung wurde auf einem anderen Computer verknüpft. Öffne Girru dort, um sie zu sehen.",
   "linkWhyUnread": "Girru kann den Verlauf dieser App gerade nicht lesen.",
   "linkSessionsNotRead": "Verknüpfte Sitzungen konnten nicht gelesen werden",
-  "linkTask": "Aufgabe"
+  "linkTask": "Aufgabe",
+  "linkNotShown": "Girru kann diese Sitzung gerade nicht zeigen. Ihr Verlauf fehlt vielleicht, ist zu groß oder nicht lesbar."
 }

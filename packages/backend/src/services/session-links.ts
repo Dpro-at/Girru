@@ -14,7 +14,7 @@ const MAX_CARD_LINKS = 50, UNDO_MS = 86_400_000;
 
 export type LinkTask = { boardId: string; cardId: string; no: string | null; title: string; state: string; projectId: string | null; projectName: string | null; closed: boolean };
 export type SessionLink = { rev: string | null; task: LinkTask | null };
-/** found: its history is on this computer; missing: that app's other conversations are, this one is not; elsewhere: linked on another computer. */
+/** found: its history is on this computer; missing: that app's folders were all read and it is not there; unknown: it could not be told; elsewhere: linked on another computer. */
 export type LinkedSession = { id: string; source: LocalSource; title: string; state: 'found' | 'missing' | 'unknown' | 'elsewhere'; updatedAt: string | null; rev: string };
 export type LinkRefusal = 'not_found' | 'task_closed' | 'link_changed';
 
@@ -58,8 +58,11 @@ export async function sessionLink(ownerId: string, id: string): Promise<SessionL
  * A closed task is refused, except the one this conversation had just before (Undo).
  */
 export async function setSessionLink(ownerId: string, id: string, target: { boardId: string; cardId: string } | null, rev: string | null): Promise<SessionLink | { refused: LinkRefusal }> {
-  const row = await rowOf(ownerId, id);
+  let row = await rowOf(ownerId, id);
   if ((row?.rev ?? null) !== rev) return { refused: 'link_changed' };
+  // Looking for the conversation can take a while, so the task and the link are checked after it, right before the write.
+  const session = row || !target ? null : (await listLocalSessions()).find((s) => s.id === id) ?? null;
+  if (!row && target && ((row = await rowOf(ownerId, id)))) return { refused: 'link_changed' };
   const task = target ? await cardOf(ownerId, target.cardId) : null;
   if (target && (!task || task.boardId !== target.boardId)) return { refused: 'not_found' };
   if (task?.closed && row?.prev_card_id !== task.cardId && row?.card_id !== task.cardId) return { refused: 'task_closed' };
@@ -69,7 +72,6 @@ export async function setSessionLink(ownerId: string, id: string, target: { boar
   if (row) {
     ({ changes } = await q.run('UPDATE session_links SET card_id = ?, prev_card_id = ?, rev = ?, updated_at = ? WHERE owner_id = ? AND computer = ? AND session_id = ? AND rev = ?', cardId, row.card_id, next, now.toISOString(), ownerId, computer(), id, row.rev));
   } else {
-    const session = (await listLocalSessions()).find((s) => s.id === id);
     if (!session) return { refused: 'not_found' };
     // The name often is the first message: secrets are taken out before it is saved.
     ({ changes } = await q.run('INSERT INTO session_links (owner_id, computer, session_id, source, title, card_id, prev_card_id, rev, updated_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?) ON CONFLICT DO NOTHING',
@@ -90,7 +92,7 @@ export async function cardSessions(ownerId: string, boardId: string, cardId: str
   const seen = here.length ? await sessionPresence(here.map((r) => r.session_id)).catch(() => null) : null;
   return rows.map((r) => {
     const at = seen?.found.get(r.session_id) ?? null;
-    const state = r.computer !== computer() ? 'elsewhere' : at ? 'found' : seen?.sources.has(r.source) ? 'missing' : 'unknown';
+    const state = r.computer !== computer() ? 'elsewhere' : at ? 'found' : seen?.sources.has(r.source) && !seen.unsure.has(r.session_id) ? 'missing' : 'unknown';
     return { id: r.session_id, source: r.source, title: r.title, state, updatedAt: state === 'found' ? at : null, rev: r.rev };
   });
 }

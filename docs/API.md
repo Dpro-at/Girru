@@ -373,7 +373,7 @@ The open tasks that can be chosen: `{ tasks: [{ boardId, cardId, no, title, stat
 `{ task: { boardId, cardId } | null, rev }` links, moves or unlinks. `rev` is the value last read (`null` when there was none). `409 link_changed` when the link changed meanwhile, `409 task_closed` for a finished task, `404 not_found`; nothing is changed then.
 
 ### GET /api/session-links/cards/:boardId/:cardId
-The conversations linked to a task: `{ sessions: [{ id, source, title, state, updatedAt, rev }] }`. `state` is `found`, `missing` (its history file is gone), `elsewhere` (linked on another computer) or `unknown` (the app's history could not be read).
+The conversations linked to a task: `{ sessions: [{ id, source, title, state, updatedAt, rev }] }`. `state` is `found`, `missing` (the app's folders were all read and its history file is gone), `elsewhere` (linked on another computer) or `unknown` (it could not be told, for example because a folder or file could not be read).
 
 ### POST /api/session-links/cards/:boardId/:cardId/unlink
 `{ sessionId, rev }` → `{ rev }`.
