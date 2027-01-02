@@ -443,7 +443,7 @@ func quietSeconds() -> Double {
 final class GuardState {
   private let lock = NSLock()
   private var active = false, stopped = false, pausedFor: String?
-  private var asking = false, agent = "", began = Date(), graceUntil = Date()
+  private var asking = false, agent = "", began = Date(), graceUntil = Date(), handAway = Date()
   private var apps: [String: String] = [:]   // bundle id -> signature requirement
   private var target = "", moved: CGFloat = 0, lastPoint: CGPoint?
   static let longest: TimeInterval = 30 * 60
@@ -457,7 +457,7 @@ final class GuardState {
   func end() { locked { active = false; pausedFor = nil; apps = [:]; target = "" } }
   func stop() -> Bool { locked { let was = active; active = false; stopped = true; pausedFor = nil; apps = [:]; return was } }
   func pause(_ why: String) -> Bool { locked { guard active, pausedFor == nil else { return false }; pausedFor = why; return true } }
-  func resume() { locked { pausedFor = nil; asking = false; moved = 0; lastPoint = nil; graceUntil = Date().addingTimeInterval(0.8) } }
+  func resume() { locked { pausedFor = nil; asking = false; moved = 0; lastPoint = nil; graceUntil = Date().addingTimeInterval(0.8); handAway = Date().addingTimeInterval(2.5) } }
   func ask(_ on: Bool) { locked { asking = on } }
   func setTarget(_ id: String) { locked { target = id } }
   var info: (active: Bool, stopped: Bool, paused: String?, asking: Bool, agent: String, target: String) { locked { (active, stopped, pausedFor, asking, agent, target) } }
@@ -470,6 +470,8 @@ final class GuardState {
     locked {
       guard active, pausedFor == nil, !asking, Date() > graceUntil else { lastPoint = p; return false }
       guard let p = p else { return true }
+      // Right after Continue the hand still leaves the button: moving alone does not pause yet, a click or a key does.
+      guard Date() > handAway else { lastPoint = p; return false }
       if let last = lastPoint { moved += abs(p.x - last.x) + abs(p.y - last.y) }
       lastPoint = p
       return moved > 14
