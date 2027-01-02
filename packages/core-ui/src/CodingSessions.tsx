@@ -1,4 +1,5 @@
-import {useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore} from 'react';
+import {useEffect,useState,useSyncExternalStore} from 'react';
+import {useNewestScroll} from './newest-scroll';
 import {LocalImportController} from './local-import';
 import type {LocalSession} from './local-import-contract.js';
 import type {SessionClient} from './session';
@@ -23,13 +24,7 @@ export function CodingSessions(props:Props){
 function SessionList({controller,folder,reader:c}:Props&{reader:LocalImportController}){
  const s=useSyncExternalStore(c.subscribe,c.getSnapshot,c.getSnapshot);
  const [query,setQuery]=useState(''),[source,setSource]=useState(''),[page,setPage]=useState(0);
- const box=useRef<HTMLElement>(null),shown=useRef<{id?:string;height:number}>({height:0});
- // A conversation opens at its newest message; older ones added above leave the reader where they were.
- useLayoutEffect(()=>{
-  const el=box.current;if(!el)return;
-  if(s.preview){if(s.preview.id!==shown.current.id)el.scrollTop=el.scrollHeight;else el.scrollTop+=el.scrollHeight-shown.current.height;}
-  shown.current={id:s.preview?.id,height:el.scrollHeight};
- },[s.preview]);
+ const box=useNewestScroll<HTMLElement>(s.preview);
  const all=codingSessionMatches(s.sessions,folder),rows=codingSessionMatches(s.sessions,folder,query,source);
  const current=Math.min(page,Math.max(0,Math.ceil(rows.length/20)-1)),start=current*20;
  const resetPreview=()=>{setPage(0);c.closePreview();};

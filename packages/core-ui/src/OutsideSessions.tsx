@@ -1,0 +1,83 @@
+/**
+ * Runs › Running now: conversations of the coding apps that run outside Girru (board 06). Only watched, never stopped
+ * or steered. All Girru has is the app's own history file, so the state is always "Unknown": the time of a file proves
+ * neither that the app still works nor that it is done. Nothing is looked for until the owner asks.
+ */
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { LocalImportController } from './local-import';
+import type { LocalSession } from './local-import-contract';
+import type { Project } from './conversations';
+import { codingApps } from './provider-list.js';
+import { ProviderMark } from './providers';
+import { useNewestScroll } from './newest-scroll';
+import type { SessionClient } from './session';
+import { UiIcon } from './ui-icons';
+import { tr, dateLocale } from './i18n';
+
+const DAY = 86_400_000, MAX_SHOWN = 30;
+const APP: Record<string, { id: string; name: string }> = Object.fromEntries(([['claude-code', 'claude'], ['codex', 'codex'], ['antigravity', 'gemini']] as const).map(([source, tool]) => { const a = codingApps.find(x => x.tool === tool)!; return [source, { id: a.id, name: a.name }]; }));
+
+/** The conversations written to in the last 24 hours, newest first. */
+export function outsideSessions(sessions: readonly LocalSession[], query = '', now = Date.now()): LocalSession[] {
+  const words = query.trim().toLowerCase();
+  return sessions.filter(s => APP[s.source] && now - Date.parse(s.updatedAt) < DAY && (!words || `${s.title} ${APP[s.source].name} ${s.project?.name ?? s.rootName ?? ''}`.toLowerCase().includes(words)))
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+}
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+const day = (iso: string) => new Date(iso).toLocaleString(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+const quiet = (iso: string) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000)); return m < 60 ? tr('runs.outsideQuietMinutes', { count: m }) : tr('runs.outsideQuietHours', { count: Math.round(m / 60) }); };
+const Unknown = () => <span className="st-state runs-state" data-state="unknown"><i aria-hidden="true"/>{tr('runs.outsideUnknown')}</span>;
+
+/** Made and closed by one effect, so React's dev double-mount never leaves a closed reader on screen. */
+export function useOutsideSessions(client: SessionClient, on: boolean): LocalImportController | null {
+  const [reader, setReader] = useState<LocalImportController | null>(null);
+  useEffect(() => { if (!on) return; const c = new LocalImportController(client); setReader(c); return () => { c.dispose(); setReader(null); }; }, [client, on]);
+  return reader;
+}
+
+export function OutsideList({ reader, query, selected, onSelect }: { reader: LocalImportController; query: string; selected: string; onSelect: (s: LocalSession) => void }) {
+  const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), rows = outsideSessions(s.sessions, query);
+  return <div className="runs-outside" role="group" aria-label={tr('runs.outsideGirru')}>
+    <p className="runs-outside-head"><strong>{tr('runs.outsideGirru')}</strong><small>{tr('runs.outsideOnlyWatched')}</small>
+      <button type="button" disabled={s.phase === 'loading'} onClick={() => void reader.load()}><UiIcon name={s.phase === 'ready' ? 'refresh' : 'search'} size={13}/>{s.phase === 'loading' ? tr('runs.outsideLooking') : s.phase === 'ready' ? tr('runs.outsideLookAgain') : tr('runs.outsideLook')}</button></p>
+    {s.phase === 'error' && <p role="alert" className="fine-print">{s.notice}</p>}
+    {s.phase === 'ready' && !rows.length && <p className="fine-print" role="status">{tr('runs.outsideNone')}</p>}
+    {rows.slice(0, MAX_SHOWN).map(x => <button key={x.id} type="button" role="option" aria-selected={selected === x.id} aria-current={selected === x.id ? 'true' : undefined} className="runs-row" onClick={() => onSelect(x)}>
+      <span className="runs-kind" title={APP[x.source].name}><ProviderMark id={APP[x.source].id} size={15}/></span>
+      <span className="runs-name"><span dir="auto">{x.title || tr('code.untitledSession')}</span></span>
+      <span className="runs-who"><small>{x.project?.name ?? x.rootName}</small></span>
+      <Unknown/>
+      <span className="runs-when" title={day(x.updatedAt)}>{tr('runs.outsideSeen', { time: clock(x.updatedAt) })}</span>
+    </button>)}
+    {rows.length > MAX_SHOWN && <p className="fine-print">{tr('runs.outsideNewest', { n: String(MAX_SHOWN), all: String(rows.length) })}</p>}
+  </div>;
+}
+
+/** The newest messages of the picked conversation, and a copy of it in a new chat. */
+export function OutsideInspector({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: (projectId: string, id: string, source: 'claude-code' | 'codex') => void }) {
+  const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview);
+  useEffect(() => { void reader.preview(x.id); return () => reader.closePreview(); }, [reader, x.id]);
+  const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, project = projects.find(p => p.folder && p.folder === x.cwd);
+  return <div className="runs-insp">
+    <p className="runs-insp-kind">{tr('runs.outsideSession')} · {tr('runs.outsideUnknown')}</p>
+    <h3 dir="auto">{x.title || tr('code.untitledSession')}</h3>
+    <dl className="runs-facts">
+      <dt>{tr('runs.app')}</dt><dd><ProviderMark id={app.id} size={15}/>{app.name}</dd>
+      {(x.project?.name ?? x.rootName) && <><dt>{tr('runs.project')}</dt><dd>{x.project?.name ?? x.rootName}</dd></>}
+      <dt>{tr('runs.outsideLastSeen')}</dt><dd>{tr('runs.outsideFromHistory', { time: day(x.updatedAt) })}</dd>
+    </dl>
+    <div className="runs-outside-why"><UiIcon name="info" size={15}/><div><strong>{tr('runs.outsideCannotTell')}</strong><p>{quiet(x.updatedAt)}</p></div></div>
+    <section className="runs-sect"><h4>{tr('runs.outsideLatest')}</h4>
+      {s.previewLoading === x.id && <p role="status" className="fine-print">{tr('code.readingConversation')}</p>}
+      {s.previewError && <p role="alert" className="fine-print">{s.previewError}</p>}
+      <div className="runs-outside-box" ref={box}>
+      {preview && preview.older !== null && <button type="button" className="link" disabled={s.olderLoading} onClick={() => void reader.olderMessages()}>{s.olderLoading ? tr('code.readingConversation') : tr('code.showOlderMessages')}</button>}
+      {preview?.messages.map((m, i) => <div className="runs-outside-msg" key={i}><small>{m.role === 'user' ? tr('code.you') : app.name}</small><p dir="auto">{m.text}{m.cut ? '…' : ''}</p></div>)}
+      </div>
+    </section>
+    {source ? <>
+      <div className="runs-actions"><button type="button" className="primary" disabled={!project || !onContinue} onClick={() => project && onContinue?.(project.id, x.id, source)}><UiIcon name="copy" size={14}/>{tr('runs.outsideContinue')}</button></div>
+      <p className="fine-print">{project ? tr('runs.outsideCopyNote') : tr('runs.outsideNeedsProject')}</p></>
+      : <p className="fine-print">{tr('code.antigravityTextOnly')}</p>}
+  </div>;
+}

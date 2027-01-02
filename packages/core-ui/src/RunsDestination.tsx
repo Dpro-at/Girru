@@ -15,6 +15,8 @@ import {ScheduleSheet} from './ScheduleSheet';
 import {useStoreP8} from './store-switches';
 import {runNotesRef} from './task-links';
 import {RunWorkingNotes} from './RunNotes';
+import {OutsideInspector,OutsideList,useOutsideSessions} from './OutsideSessions';
+import type {LocalSession} from './local-import-contract';
 import { tr, trn, dateLocale } from './i18n';
 
 /**
@@ -53,7 +55,7 @@ const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCo
 function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??tr('runs.agent')} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
-export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers}:{onOpenComputers?:()=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
+export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers,onContinueOutside}:{onOpenComputers?:()=>void;/** A copy of an outside conversation as a new chat of this project. */onContinueOutside?:(projectId:string,id:string,source:'claude-code'|'codex')=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
  const session=useSyncExternalStore(client.subscribe,client.getSnapshot,client.getSnapshot);
  const owner=session.phase==='authenticated'&&session.user?.role==='owner';
  const p8=useStoreP8(client);
@@ -73,7 +75,11 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
  const refresh=useCallback(()=>setTick(n=>n+1),[]);
  // In a narrow window the details are a layer: closed at the start and when the window shrinks, opened by choosing a row.
  useOnNarrowWindow(useCallback(()=>setInspector(false),[]));
- const choose=(id:string)=>{setSelected(id);if(isNarrowWindow())setInspector(true);};
+ // Conversations of the coding apps outside Girru: this computer's owner only, in Running now, not while the list is filtered.
+ const watches=active&&owner&&place==='running'&&!filter.agent&&!filter.project&&!filter.chat,outside=useOutsideSessions(client,watches),[out,setOut]=useState<LocalSession|null>(null);
+ useEffect(()=>{if(!watches)setOut(null);},[watches]);
+ const chooseOut=(x:LocalSession)=>{setOut(x);setMenu(null);if(isNarrowWindow())setInspector(true);};
+ const choose=(id:string)=>{setOut(null);setSelected(id);if(isNarrowWindow())setInspector(true);};
  const scheduled=place==='scheduled';
 
  // The list of the place (live while something runs or waits).
@@ -123,7 +129,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
   if(mod&&!e.shiftKey&&k==='f'){e.preventDefault();search.current?.focus();return;}
   if(mod&&e.altKey&&k==='i'){e.preventDefault();setInspector(v=>!v);return;}
   if(mod&&!e.shiftKey&&k==='n'&&scheduled&&owner){e.preventDefault();setNewSchedule(true);return;}
-  if(typing)return;
+  if(typing||out)return;
   if(!mod&&(e.key==='ArrowDown'||e.key==='ArrowUp')&&rows.length){e.preventDefault();const i=rows.findIndex(r=>r.id===selected),n=Math.min(rows.length-1,Math.max(0,i+(e.key==='ArrowDown'?1:-1)));setSelected(rows[n].id);return;}
   if(!run||scheduled)return;
   if(!mod&&e.key==='Enter'){e.preventDefault();open(run);}
@@ -165,13 +171,14 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
       <span className="runs-when">{s.enabled&&s.nextRun?at(s.nextRun):'—'}</span>
      </button>)):
      runs===null?(!error&&<p role="status" className="fine-print">{tr('runs.loadingRuns')}</p>):!runs.length?<Empty place={place} searching={!!debounced||!!filter.agent||!!filter.project||!!filter.chat} onClear={()=>{setQuery('');setFilter({});}}/>:
-     <>{ordered.map(({r,depth,kids})=><button key={r.id} type="button" role="option" aria-selected={selected===r.id} aria-current={selected===r.id?'true':undefined} className="runs-row" data-depth={depth||undefined} onClick={()=>choose(r.id)} onDoubleClick={()=>open(r)} onContextMenu={e=>{e.preventDefault();setSelected(r.id);setMenu({x:e.clientX,y:e.clientY,id:r.id});}}>
+     <>{ordered.map(({r,depth,kids})=><button key={r.id} type="button" role="option" aria-selected={!out&&selected===r.id} aria-current={!out&&selected===r.id?'true':undefined} className="runs-row" data-depth={depth||undefined} onClick={()=>choose(r.id)} onDoubleClick={()=>open(r)} onContextMenu={e=>{e.preventDefault();setSelected(r.id);setMenu({x:e.clientX,y:e.clientY,id:r.id});}}>
       <span className="runs-kind" title={kids?tr('runs.subTask', { label: String(KIND[r.kind].label), kids: String(kids), value: String(kids===1?'':'s') }):KIND[r.kind].label}>{kids>0&&<span role="button" tabIndex={-1} className="runs-fold" aria-label={isOpen(r.id,kids)?tr('runs.foldTheSubTasks'):tr('runs.showTheSubTasks')} aria-expanded={isOpen(r.id,kids)} onClick={e=>{e.stopPropagation();toggle(r.id,kids);}}><UiIcon name="chevron" size={11}/></span>}<UiIcon name={KIND[r.kind].icon} size={15}/></span>
       <span className="runs-name"><span>{r.title}</span>{kids>0&&!isOpen(r.id,kids)&&<small>{kids} sub-tasks</small>}{depth===0&&r.parentId&&<small>{tr('runs.subTaskOfAnotherRun')}</small>}</span>
       <span className="runs-who">{r.needsYou&&<span className="dk-badge-pill" aria-label={tr('runs.needsYou')}>1</span>}<Face id={r.agentId} name={r.agentName}/></span>
       <State state={r.state}/>
       <span className="runs-when" title={full(r.startedAt)}>{r.state==='working'?since(r.startedAt):at(r.endedAt??r.startedAt)}</span>
      </button>)}{next!==null&&<button type="button" className="runs-more" onClick={()=>void more()}>{tr('runs.showOlderRuns')}</button>}</>}
+    {outside&&<OutsideList reader={outside} query={debounced} selected={out?.id??''} onSelect={chooseOut}/>}
    </div>
   </div>
   {inspector&&<aside className="runs-inspector" aria-label={scheduled?tr('runs.selectedSchedule'):tr('runs.runDetails')}>
@@ -179,6 +186,7 @@ export function RunsDestination({client,active,sidebarSlot,request,agents=[],pro
    {scheduled?(!sched?<p className="fine-print">{tr('runs.chooseAScheduleToSee')}</p>:
      sched.kind==='job'&&sched.link.jobId?<ScheduledJobInspector client={client} jobId={sched.link.jobId} active={active} onChanged={refresh} onOpenConnections={onOpenConnections} lastRuns={<LastRuns client={client} id={sched.id} tick={tick} onOpen={openRun}/>}/>:
      <OtherSchedule client={client} s={sched} tick={tick} onChanged={refresh} say={say} onOpenRun={openRun} onEditChat={id=>setChatSheet(id)} onOpenChat={onOpenChat} onOpenCard={onOpenCard} onOpenAgent={onOpenAgent}/>):
+    out&&outside?<OutsideInspector key={out.id} reader={outside} session={out} projects={projects} onContinue={onContinueOutside}/>:
     !run?<p className="fine-print">{runs?.length?tr('runs.chooseARunToSee'):tr('runs.detailsOfARunShow')}</p>:
     <RunInspector notes={p8&&owner&&runNotesRef(run)?<RunWorkingNotes key={run.id} client={client} at={runNotesRef(run)!} live={run.state==='working'} onCopy={t=>void copy(t)}/>:null} run={run} detail={detail?.run.id===run.id?detail:null} failed={detailError} onOpenRun={id=>{const r=runs?.find(x=>x.id===id);if(r)setSelected(id);else openRunAny(id);}} onStop={()=>setStopping(run)} onRetry={()=>void retry(run)} onOpen={()=>open(run)} onApprovals={onOpenApprovals} onAgent={onOpenAgent} onCopy={t=>void copy(t)} canStop={canStop(run)} canRetry={canRetry(run)}/>}
   </aside>}

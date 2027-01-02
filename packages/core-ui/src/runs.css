@@ -118,3 +118,15 @@
 .task-group input[type=checkbox][role=switch]:checked::after{transform:translateX(14px)}
 .runs-computers{display:flex;flex-direction:column;gap:6px;padding:8px 12px}
 .runs-computers .computer-task{text-align:left;color:inherit;font:inherit;cursor:pointer}
+
+/* Conversations of the coding apps outside Girru: only watched. */
+.runs-outside{display:flex;flex-direction:column;gap:1px;margin-block-start:14px;flex:none}
+.runs-outside-head{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:0 0 4px;padding:0 10px}.runs-outside-head strong{font-size:12.5px;font-weight:600}.runs-outside-head small{flex:1;color:var(--muted);font-size:11.5px}
+.runs-outside-head button{display:inline-flex;align-items:center;gap:6px;font-size:12px}.runs-outside .fine-print{padding:0 10px}
+.runs-who>small{max-inline-size:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--muted)}
+.st-state[data-state=unknown]{color:var(--muted)}.st-state[data-state=unknown]>i{background:transparent;box-shadow:inset 0 0 0 1.5px var(--muted)}
+.runs-outside-why{display:flex;gap:9px;padding:11px 12px;border-radius:9px;background:var(--row-active);line-height:1.5}.runs-outside-why svg{flex:none;margin-top:2px}.runs-outside-why p{margin:2px 0 0;color:var(--text-2,var(--text))}
+.runs-outside-msg{padding:8px 10px;border-radius:8px;background:var(--row-hover)}.runs-outside-msg small{color:var(--muted);font-size:11.5px}.runs-outside-msg p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.runs-outside-box{display:flex;flex-direction:column;gap:7px;max-block-size:46vh;overflow:auto;overflow-anchor:none}.runs-outside-box>*{flex:none}.runs-outside-box>.link{align-self:flex-start}
+.runs-outside .runs-row{grid-template-columns:18px minmax(0,1fr) auto 84px 96px}.runs-outside-head{inline-size:100%;box-sizing:border-box}
+@media (max-width:900px){.runs-outside .runs-row{grid-template-columns:18px minmax(0,1fr) auto 96px}}
