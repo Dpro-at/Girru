@@ -79,7 +79,6 @@ Girru is an open-source workspace that brings your AI agents, projects, tools, a
   </tr>
   <tr>
     <td align="center" width="33%"><a href="https://girru.dev/apps/terminal/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/terminal-dark.webp"><img src="docs/images/readme/apps/terminal-light.webp" alt="Terminal" width="260"></picture></a><br><sub><b>Terminal</b></sub></td>
-    <td align="center" width="33%"><a href="https://girru.dev/apps/waf-security/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/apps/security-dark.webp"><img src="docs/images/readme/apps/security-light.webp" alt="Security" width="260"></picture></a><br><sub><b>Security</b></sub></td>
     <td align="center" width="33%"><a href="https://github.com/Dpro-at/Girru/blob/main/SCREENSHOTS.md#agent-avatars"><img src="https://raw.githubusercontent.com/Dpro-at/Girru/main/docs/images/readme/avatar-styles.jpg" alt="Avatars" width="260"></a><br><sub><b>Avatars</b></sub></td>
   </tr>
 </table>
@@ -384,6 +383,10 @@ Thank you to everyone who helps build Girru, from code to translations.
 <a href="https://github.com/saaranshgarg1" title="saaranshgarg1"><img src="https://avatars.githubusercontent.com/u/68538240?v=4&s=80" width="40" height="40" alt="saaranshgarg1"></a>
 <a href="https://github.com/rogervokma-stack" title="rogervokma-stack"><img src="https://avatars.githubusercontent.com/u/275432938?v=4&s=80" width="40" height="40" alt="rogervokma-stack"></a>
 <a href="https://github.com/hmphu" title="hmphu"><img src="https://avatars.githubusercontent.com/u/2835749?v=4&s=80" width="40" height="40" alt="hmphu"></a>
+<a href="https://github.com/angting-ai" title="angting-ai"><img src="https://avatars.githubusercontent.com/u/364003922?v=4&s=80" width="40" height="40" alt="angting-ai"></a>
+<a href="https://github.com/Rum-eysa" title="Rum-eysa"><img src="https://avatars.githubusercontent.com/u/122815309?v=4&s=80" width="40" height="40" alt="Rum-eysa"></a>
+<a href="https://github.com/SAVecdev" title="SAVecdev"><img src="https://avatars.githubusercontent.com/u/174074913?v=4&s=80" width="40" height="40" alt="SAVecdev"></a>
+<a href="https://github.com/swswordholy-tech" title="swswordholy-tech"><img src="https://avatars.githubusercontent.com/u/271720128?v=4&s=80" width="40" height="40" alt="swswordholy-tech"></a>
 </p>
 <!-- contributors:end -->
 

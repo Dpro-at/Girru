@@ -426,12 +426,16 @@ export class ConversationsController {
     } catch { this.publish({ git: null }); }
   }
 
-  resumeCodingSession(id:string,source:'claude-code'|'codex'){
-    const project=this.activeProject();if(!this.live()||!project?.folder||!/^[a-f0-9]{32}$/.test(id))return;
+  /** A new chat with a copy of an earlier session. `target` names the project, whatever chat is open now; its folder must still
+   *  be the session's. Nothing changes (false) when it cannot be done; an unsent draft stays with its own chat. */
+  resumeCodingSession(id:string,source:'claude-code'|'codex',target?:{projectId:string;folder:string}):boolean{
+    const project=target?this.#state.projects.find(p=>p.id===target.projectId):this.activeProject();
+    if(!this.live()||!project?.folder||(target&&project.folder!==target.folder)||!/^[a-f0-9]{32}$/.test(id))return false;
     const base='subscription:'+(source==='claude-code'?'claude':'codex');
     const capability=this.#state.models.find(m=>m.id===base)?.think===true;
     const model=base+':'+id;this.filterProject(project.id);this.newChat();
     this.publish({model,models:[...this.#state.models.filter(m=>m.id!==model),{id:model,provider:'subscription',label:tr('common.previousSession', { value: String((source==='codex'?'Codex':'Claude Code')) }),size:'',...(capability?{think:true}:{})}]});
+    return true;
   }
   #modelWrites: Promise<void> = Promise.resolve();
   #pendingModelWrites = 0;

@@ -3,6 +3,7 @@ import {ComputerSettings,ComputerAccountPart} from './ComputerSettings';
 import { AvatarPage } from './AvatarSettings';
 import { VoiceSettings } from './VoiceSettings';
 import {FooterSettings} from './FooterSettings';
+import {LiveWallpaperSettings} from './LiveWallpaperSettings';
 import {ChatNoticeSettings} from './ChatNoticeSettings';
 import {NoticeSettingsPanel} from './Notifications';
 import {WorkspacePackSettings} from './WorkspacePackSettings';
@@ -49,7 +50,7 @@ type Row={value:Place;label:string;icon:UiIconName;words:string;note?:string;jum
 const ROWS:Record<Place,Row>={
  voice:{value:'voice',get label() { return tr('app.voice'); },icon:'speaker',words:'voice speech audio generate clone saved voices microphone text to speech local models',get note() { return tr('app.howYourAgentsSoundEverything'); }},
  avatar:{value:'avatar',get label() { return tr('app.avatar'); },icon:'person',words:'avatar look face picture 2d 3d model glb vrm layers versions expressions gallery change girl boy body style',get note() { return tr('app.howYourAgentsLookPick'); }},
- general:{value:'general',get label() { return tr('app.general'); },icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done cards do not disturb quiet sound touch id',get note() { return tr('app.appearanceTheFooterAndNotifications'); }},
+ general:{value:'general',get label() { return tr('app.general'); },icon:'sun',words:'theme appearance light dark system footer sections icons language english notifications notify done cards do not disturb quiet sound touch id live wallpapers desktop background preview',get note() { return tr('app.appearanceTheFooterAndNotifications'); }},
  account:{value:'account',get label() { return tr('app.account'); },icon:'contact',words:'two-step sign-in authenticator recovery codes password sign out everywhere devices sessions email role',get note() { return tr('app.yourIdentityTwoStepSign'); }},
  replies:{value:'replies',get label() { return tr('app.modelsAndReplies'); },icon:'cpu',words:'models tools main agent primary model ollama local coding apps claude code codex gemini antigravity answer chat reply source',get note() { return tr('app.chooseWhereYourAgentsGet'); }},
  move:{value:'move',get label() { return tr('app.shareSettings'); },icon:'archive',words:'move another computer export import file agents personalities specialties skills bring in take',get note() { return tr('app.moveYourGeneralSetupTo'); }},
@@ -133,12 +134,13 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
         <PreferenceGroup title={tr('app.appearance')}><div className="preference-row settings-theme-row"><div className="preference-label"><strong>{tr('app.theme')}</strong><small>{tr('app.useYourDeviceAppearanceOr')}</small></div>
           <div className="settings-themes" role="radiogroup" aria-label={tr('app.theme')}>{(['system','light','dark'] as const).map(v=><label key={v} className="settings-theme" data-theme-choice={v}><input type="radio" name="app-theme" value={v} checked={preference===v} onChange={()=>onTheme(v)} aria-label={v==='system'?tr('app.system'):v==='light'?tr('app.light'):tr('app.dark')}/><span className="settings-theme-picture" aria-hidden="true"/><span>{v==='system'?tr('app.system'):v==='light'?tr('app.light'):tr('app.dark')}</span></label>)}</div></div></PreferenceGroup>
         {live&&<FooterSettings client={client!}/>}
+        {live&&owner&&<LiveWallpaperSettings client={client!}/>}
         {live&&<NoticeSettingsPanel client={client!}/>}
         {live&&<ChatNoticeSettings client={client!}/>}
         <PreferenceGroup title={tr('app.language')}><PreferenceRow title={tr('app.programLanguage')} description={tr('app.moreLanguagesComeLater')}><span className="preference-status">{tr('app.english')}</span></PreferenceRow></PreferenceGroup>
       </>}
       {active_==='account'&&(live?<><AccountSettings client={client!}/>{owner&&<ComputerAccountPart client={client!}/>}</>:signIn(tr('app.account'),tr('app.connectToManageAccount')))}
-      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn(tr('app.modelsAndReplies'),tr('app.connectToChooseReplyEngines')))}
+      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal} onPermissions={()=>choose('permissions')}/>:signIn(tr('app.modelsAndReplies'),tr('app.connectToChooseReplyEngines')))}
       {active_==='move'&&owner&&<WorkspacePackSettings client={client!}/>}
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
       {active_==='avatar'&&owner&&<AvatarPage client={client!} onOpenChat={onOpenDeviceChat} onOpenGenvr={onOpenGenvr}/>}

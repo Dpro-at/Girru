@@ -53,6 +53,30 @@ export async function showAdded(ownerId: string, item: { deviceId: string; label
   }, 'system');
 }
 
+/** What happened to this computer's own place in the account. The card tells it once; Computers keeps saying it after the card is closed. */
+export type OwnPlace = 'removed' | 'silent' | 'silent-signed-out';
+const OWN: Record<OwnPlace, { priority: 'security' | 'normal'; title: (label: string) => string; body: string }> = {
+  removed: { priority: 'security', title: l => `${l} was removed from your account`, body: 'Your work is still here. Tasks between your computers have stopped.' },
+  silent: { priority: 'normal', title: () => 'Signed in locally for now', body: 'Google confirmed you, but your Girru account did not answer. Girru tries again by itself.' },
+  // Without a saved account session nothing can try again by itself, so the card does not promise it.
+  'silent-signed-out': { priority: 'normal', title: () => 'Signed in locally for now', body: 'Google confirmed you, but your Girru account did not answer. Sign in again in Computers a little later.' },
+};
+const ownKey = (kind: OwnPlace) => (kind === 'removed' ? 'own-removed' : 'own-silent');
+
+export async function showOwn(ownerId: string, kind: OwnPlace, computerLabel: string): Promise<PublicNotice> {
+  const label = computerLabel.slice(0, 64) || 'This computer', words = OWN[kind];
+  return createNotice({
+    userId: ownerId, source: JOIN_SOURCE, kind: 'info', priority: words.priority, groupKey: ownKey(kind),
+    title: words.title(label), body: words.body,
+    payload: { open: { place: 'computers' } },
+    meta: { account: { kind, label } },
+  }, 'system');
+}
+/** This computer is back in the account: what these cards say is over. */
+export async function withdrawOwn(ownerId: string, kinds: OwnPlace[] = ['removed', 'silent']): Promise<void> {
+  for (const kind of kinds) await withdrawNoticeGroup(ownerId, JOIN_SOURCE, ownKey(kind));
+}
+
 export function withdraw(ownerId: string, deviceId: string): Promise<boolean> {
   return withdrawNoticeGroup(ownerId, JOIN_SOURCE, key(deviceId));
 }

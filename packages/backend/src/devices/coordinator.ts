@@ -1,3 +1,4 @@
+import {stopReceivedChat} from './received-work.js';
 import {readExecutionTiming,scheduledBackgroundEnabled,type ExecutionTiming} from './task-timing.js';
 import {forUpdate} from '../db/pg/dialect.js';
 import type {ComputerRunAdmission} from './run-admission.js';
@@ -33,6 +34,7 @@ export const BLOCKED: Record<string, string> = {
   computer_no_ai_tool: 'No AI tool is signed in on this computer. Sign in to one, then try again.',
   computer_tasks_off: 'Tasks from your other computers are off here. Open the project on this computer and save it, then try again.',
   computer_not_taking: 'This computer is not taking new tasks. Turn on “Takes new tasks”, then try again.',
+  computer_other_version: 'These two computers run different versions of Girru. Update both to the same version, then send it again.',
   computer_local_authority_unavailable: 'Only the owner of this computer can run tasks here.',
 };
 const blockedReason = (error: unknown) => BLOCKED[error instanceof Error ? error.message : ''] ?? 'This task could not start here. Try again.';
@@ -58,6 +60,8 @@ export class ComputerCoordinator {
     private lastAdvertisement=Number.NEGATIVE_INFINITY;
     private advertising=false;
     private authorityTimer:NodeJS.Timeout|null=null;
+    /** The account's word on new tasks between this computer and another one: a reason to refuse, or null. Checked when a task is asked for, again before it leaves, and where it arrives. Cancelling and results are never held. */
+    taskGate:((peer:string,moment:'ask'|'send'|'receive')=>string|null)|null=null;
     private syncStatusReceiver:((peer:string,payload:Extract<Envelope,{kind:'sync_status'}>['payload'])=>Promise<void>)|null=null;
     onSyncStatus(receiver:(peer:string,payload:Extract<Envelope,{kind:'sync_status'}>['payload'])=>Promise<void>){this.syncStatusReceiver=receiver;}
     async sendSyncStatus(peer:string,payload:Extract<Envelope,{kind:'sync_status'}>['payload']){return this.queue(peer,'sync_status',payload,payload.recordId);}
@@ -88,7 +92,9 @@ export class ComputerCoordinator {
         }
     } for (const row of await this.repo.pending()) {
         try {
-            await this.transport.send(readEnvelope(row.envelope_json));
+            const envelope = readEnvelope(row.envelope_json);
+            if (envelope.kind === 'task' && this.taskGate?.(envelope.target, 'send')) continue; /* It waits here; it can still be cancelled. */
+            await this.transport.send(envelope);
         }
         catch { /* Revoked/offline work stays local and cannot execute. */ }
     } }
@@ -99,7 +105,7 @@ export class ComputerCoordinator {
         }
         catch { /* Presence is transient; never queued as a future live claim. */ }
     } }
-    async dispatch(actor: Actor, target: string, input: unknown) { if(this.stopped)throw Error('computer_application_stopped');await this.membership.assertOwner(actor); const payload = taskPayload.parse(input);readExecutionTiming(payload.timing,this.now()); if (redactImportText(payload.text).total)
+    async dispatch(actor: Actor, target: string, input: unknown) { if(this.stopped)throw Error('computer_application_stopped');await this.membership.assertOwner(actor); const payload = taskPayload.parse(input);const held=this.taskGate?.(target,'ask');if(held)throw Error(held);readExecutionTiming(payload.timing,this.now()); if (redactImportText(payload.text).total)
         throw Error('computer_credentials_refused'); const peer = await this.membership.current(target);if(payload.source?.conversationId){const c=await findConversation(actor.userId!,payload.source.conversationId);if(!c||c.projectId&&!await findProject(actor.userId!,c.projectId))throw Error('computer_source_conversation_changed');}if(payload.source?.cardId){if(!payload.source.boardId)throw Error('computer_source_card_changed');const card=(await getBoard(actor.userId!,payload.source.boardId)).cards.find(c=>c.id===payload.source!.cardId);if(!card||card.version!==payload.source.cardVersion)throw Error('computer_source_card_changed');}const a = await this.repo.reserve({ local_device_id: this.repo.localId, owner_id: this.membership.ownerId, source_id: this.repo.localId, target_id: target, task_id: payload.taskId, attempt_id: payload.attemptId, payload_hash: fingerprint(payload), payload_json: canonical(payload), epoch: Number(peer.epoch), state: 'queued', fence: randomUUID(), session_id: null, run_id: null, approval_id: null, status_sequence: 0, detail: 'Queued on this computer; awaiting target receipt.' }); if(a.source_id===this.repo.localId&&payload.source)await this.repo.runner.read(run('UPDATE computer_attempts SET source_session_id=?,source_card_id=? WHERE local_device_id=? AND task_id=?',payload.source.conversationId??null,payload.source.cardId??null,this.repo.localId,payload.taskId));if (a.state === 'queued')
         await this.queue(target, 'task', payload, payload.attemptId); return this.viewAttempt(a); }
     async cancel(actor: Actor, taskId: string) { await this.membership.assertOwner(actor); const a = await this.repo.attempt(taskId);if(a?.target_id===this.repo.localId&&['waiting_approval','blocked','scheduled'].includes(a.state)){if(a.approval_id)await denyApproval(a.approval_id,actor.userId!).catch(()=>undefined);await this.change(taskId,'cancelled','The target owner cancelled before execution.');return this.viewAttempt((await this.repo.attempt(taskId))!);} if (!a || a.source_id !== this.repo.localId)
@@ -162,6 +168,8 @@ export class ComputerCoordinator {
         const receiptBinding=this.binding.get(p.projectBinding);if(receiptBinding&&!a.target_card_id){const owner=this.membership.ownerId,landing=await this.landingColumn(owner,receiptBinding.boardId);await this.repo.mutate(a.task_id,function*(current){if(current.target_card_id)return;const active=yield* one<any>('SELECT role,status FROM users WHERE id=?',owner);const project=yield* one('SELECT id FROM chat_projects WHERE id=? AND user_id=?',receiptBinding.projectId,owner);if(active?.role!=='owner'||active.status!=='active'||!project)throw Error('computer_receipt_owner_changed');const card=yield* createCardSteps(owner,receiptBinding.boardId,{columnId:landing??receiptBinding.columnId,title:(p.title??p.text).slice(0,160),/* A sign only Girru writes: it came from another computer and waits for the owner here. The sender's priority is not used. */description:'From another of your computers · waits for your OK here.\n\n'+p.text,agents:[receiptBinding.agentId],type:'request'},{});yield* run('UPDATE computer_attempts SET target_card_id=?,target_card_version=? WHERE local_device_id=? AND task_id=?',card.id,card.version,current.local_device_id,current.task_id);});a=(await this.repo.attempt(a.task_id))!;}
         let b: LocalComputerBinding;
         try {
+            const held = this.taskGate?.(e.sender, 'receive');
+            if (held) throw Error(held);
             b = await this.resources(p);
         }
         catch (error) {
@@ -277,17 +285,24 @@ export class ComputerCoordinator {
         throw Error('computer_cancel_binding'); /* Review fix: only a cancel bound to this attempt forgets its wait for an OK. */ for (const [sid, w] of this.waitingOk) if (w.task === a.task_id) this.waitingOk.delete(sid); if (['waiting_approval', 'scheduled', 'blocked'].includes(a.state)) {
         await this.change(a.task_id, 'cancelled', 'The target confirmed cancellation before execution.');
         return;
-    } if (['accepted', 'running'].includes(a.state)) {
-        await this.change(a.task_id, 'cancel_requested', 'The target is stopping its local run.');
-        if(this.runAdmission&&a.run_id){if(!await this.runAdmission.stop(a.run_id))await this.change(a.task_id,'unknown','The target cannot confirm cancellation.');return;}
+    } /* A repeated cancel stops again: the first one may have failed half way. */ if (['accepted', 'running', 'cancel_requested'].includes(a.state)) {
+        if (a.state !== 'cancel_requested') await this.change(a.task_id, 'cancel_requested', 'The target is stopping its local run.');
+        if(this.runAdmission&&a.run_id){/* A running first run reports its own end. Otherwise the task went on in its chat (after an approval, or it waits for one): stop all of that, and say so only when something was really stopped. */const own=await this.runAdmission.stop(a.run_id),rest=await stopReceivedChat(a.owner_id,a.session_id).catch(()=>-1);if(rest<0){await this.change(a.task_id,'unknown','The target cannot confirm cancellation.');return;}if(!own)await this.change(a.task_id,rest?'cancelled':'unknown',rest?'The target stopped the task.':'The target cannot confirm cancellation.');return;}
         const live = a.run_id && chatRuns.get(a.run_id);
         if (live)
             live.requestStop('the computer that sent this task');
         else
             await this.change(a.task_id, 'unknown', 'No live executor can confirm cancellation.');
     } }
-    async freezeForRecovery(){this.stop();for(const a of await this.repo.attempts())if(!['completed','cancelled','unknown'].includes(a.state)){if(a.run_id)await this.runAdmission?.stop(a.run_id);await this.repo.runner.read(run("UPDATE computer_attempts SET state='unknown',fence='',detail='Owner recovery locked the old group; inspect target outcomes before new work.' WHERE local_device_id=? AND task_id=?",a.local_device_id,a.task_id));}}
-    private async closeEffects(){for(const a of await this.repo.attempts())if(a.target_id===this.repo.localId&&['accepted','running','cancel_requested'].includes(a.state)){if(a.run_id)await this.runAdmission?.stop(a.run_id);await this.repo.mutate(a.task_id,function*(current){yield* run("UPDATE computer_attempts SET state='unknown',fence='',detail='Authority or execution lease is unavailable.' WHERE local_device_id=? AND task_id=?",current.local_device_id,current.task_id);});}}
+    async freezeForRecovery(){this.stop();for(const a of await this.repo.attempts())if(!['completed','cancelled','unknown'].includes(a.state)){await this.stopWork(a);await this.repo.runner.read(run("UPDATE computer_attempts SET state='unknown',fence='',detail='Owner recovery locked the old group; inspect target outcomes before new work.' WHERE local_device_id=? AND task_id=?",a.local_device_id,a.task_id));}}
+    /** The run of a task and, for one that works here, every later run of its chat. */
+    private async stopWork(a:ComputerAttempt){if(a.run_id)await this.runAdmission?.stop(a.run_id);if(a.target_id===this.repo.localId)await stopReceivedChat(a.owner_id,a.session_id);}
+    /** The account ended this computer's sign-in: work other computers started here stops now, not at its next step. Nothing new starts, and no state is sent. */
+    async endReceivedWork(){this.stop();const mine=(await this.repo.attempts()).filter(a=>a.target_id===this.repo.localId&&['accepted','running','cancel_requested'].includes(a.state));
+        const stopped=await Promise.allSettled(mine.map(a=>this.stopWork(a)));
+        for(const a of mine)await this.repo.runner.read(run("UPDATE computer_attempts SET state='unknown',fence='',detail='This computer was signed out of the account while the task was running.' WHERE local_device_id=? AND task_id=?",a.local_device_id,a.task_id));
+        if(stopped.some(r=>r.status==='rejected'))throw Error('computer_run_stop_failed');}
+    private async closeEffects(){for(const a of await this.repo.attempts())if(a.target_id===this.repo.localId&&['accepted','running','cancel_requested'].includes(a.state)){await this.stopWork(a);await this.repo.mutate(a.task_id,function*(current){yield* run("UPDATE computer_attempts SET state='unknown',fence='',detail='Authority or execution lease is unavailable.' WHERE local_device_id=? AND task_id=?",current.local_device_id,current.task_id);});}}
     private renewing=false;
     private async renewAuthority(){if(this.stopped||this.renewing)return;this.renewing=true;try{await this.renewAuthorityOne();}finally{this.renewing=false;}}
     private async renewAuthorityOne(){if(this.stopped)return;await this.membership.authority.refresh?.();await this.membership.authority.assertReady?.();for(const a of await this.repo.attempts())if(a.target_id===this.repo.localId&&['accepted','running','cancel_requested'].includes(a.state)){const member=await this.membership.current(a.source_id);if(Number(member.epoch)!==a.epoch)throw Error('computer_membership_epoch_changed');const changed=await this.repo.runner.read(run('UPDATE computer_execution_leases SET expires_at=? WHERE local_device_id=? AND task_id=? AND fence=? AND revoked=0 AND expires_at>?',String(this.now()+15000),this.repo.localId,a.task_id,a.fence,String(this.now())));if(changed.changes!==1)throw Error('computer_execution_lease_lost');}}

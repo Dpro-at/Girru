@@ -83,7 +83,7 @@ export function CardView({ card, agents, personality, onBack, onOpenMemory, side
       {tab === 'persona' && (s.persona ? <AgentPersonalityLibrary card={card} personality={personality} onDone={onDone}/> : <p className="ag-muted" role="status">{s.phase === 'loading' ? tr('agent-card.readingThePersonality') : tr('agent-card.thePersonalityCouldNotBe')}</p>)}
       {tab === 'voice' && <AgentVoicePart key={s.agentId} client={card.client as never} agentId={s.agentId} name={name} onDone={onDone} onOpenVoiceSettings={onOpenVoiceSettings}/>}
       {tab === 'skills' && <AgentSpecialtiesSkills key={s.agentId} client={card.client} agentId={s.agentId} onDone={onDone}/>}
-      {tab === 'permissions' && <AgentPermissions card={card} onDone={onDone} onOpenMcp={onOpenMcp} onOpenBrowser={onBrowserRules?()=>onBrowserRules(s.agentId):undefined}/>}
+      {tab === 'permissions' && <AgentPermissions card={card} name={name} onDone={onDone} onOpenMcp={onOpenMcp} onOpenBrowser={onBrowserRules?()=>onBrowserRules(s.agentId):undefined}/>}
       {tab === 'activity' && <ActivityPart card={card} onOpenApprovals={onOpenApprovals}/>}
       {tab === 'files' && <AgentFiles key={s.agentId} client={card.client as never} agentId={s.agentId} name={name} onDone={onDone} onPersonality={() => void card.openTab('persona')}/>}
       {tab === 'subs' && agents && <AgentSubAgents key={s.agentId} client={card.client as never} agentId={s.agentId} agents={agents} onDone={onDone} onOpenAgent={onOpenAgent}/>}

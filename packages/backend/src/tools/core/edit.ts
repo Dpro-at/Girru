@@ -10,6 +10,10 @@ import { workFolderFor } from '../../services/task-worktree.js';
 import { FileSandboxError, canonicalPath, realPath, resolveReadPath } from './file-sandbox.js';
 import { mindReadRoot, mindWriteLevel } from './mind-reach.js';
 import type { Tool, ToolExecutionContext } from '../types.js';
+import { realish } from '../../config/data-root.js';
+import { givenFolder, neverWritten } from '../../services/agent-paths.js';
+import { noteVersion, withReservedFile } from '../../services/file-reservations.js';
+import { closedPathNote, isHandOff, targetPath } from './given-paths.js';
 
 export const MAX_EDIT_BYTES = 24_000;
 
@@ -50,7 +54,7 @@ export function checkedFileEdit(root: string, input: unknown, before: unknown, a
 
 export const editTool: Tool = {
   name: 'edit',
-  description: 'Replace the exact current text of an existing file in this chat\'s project folder. Read it first and provide its complete before and after text (24 KB, 1000 lines maximum each). A changed file is refused. The owner approves each edit unless the chat is in "Accept edits". No paths outside the folder or protected files.',
+  description: 'Replace the exact current text of an existing file in this chat\'s project folder. Read it first and provide its complete before and after text (24 KB, 1000 lines maximum each). A changed file is refused. The chat\'s mode decides if the owner is asked first. An absolute path also works in a folder you were given. Another agent\'s file is refused while it edits it. No protected files.',
   input_schema: { type: 'object', properties: { path: { type: 'string' }, before: { type: 'string' }, after: { type: 'string' } }, required: ['path', 'before', 'after'] },
   async execute(params, context) {
     try {
@@ -62,7 +66,20 @@ export const editTool: Tool = {
       if (readOnly) return { content: [{ type: 'text', text: readOnly }], error: readOnly };
       // R40: Mind's edit outside the project, in the owner's home folder (the registry made it ask first).
       const home = !added && typeof params.path === 'string' && path.isAbsolute(params.path) && await mindWriteLevel(context, params.path) ? await mindReadRoot(context, params.path) : null;
-      const result = added ? checkedFileEdit(added, path.relative(added, params.path as string), params.before, params.after) : home ? checkedFileEdit(home, path.relative(home, canonicalPath(params.path as string)), params.before, params.after) : checkedFileEdit(await projectRoot(context), params.path, params.before, params.after);
+      // TEAM-FILES-01: a folder given to this agent (by the owner, or by the main agent for this work). Work handed
+      // over changes real files only there.
+      const target = added || home ? null : targetPath(context, params.path), given = target ? await givenFolder(context, target, 'edit') : null;
+      if (!added && !home && !given && (isHandOff(context) || (typeof params.path === 'string' && path.isAbsolute(params.path)))) {
+        const closed = await closedPathNote(context, target) ?? (isHandOff(context) ? 'You may not change files in this work. Say in your answer which folder you need: the main agent or the owner can give it to you.' : null);
+        if (closed) return { content: [{ type: 'text', text: closed }], error: closed };
+      }
+      const root = added ?? home ?? given ?? await projectRoot(context);
+      const rel = added ? path.relative(added, params.path as string) : home ? path.relative(home, canonicalPath(params.path as string)) : given ? path.relative(given, realish(target!)) : params.path;
+      const { real } = resolveReadPath(root, rel);
+      if (neverWritten(path.relative(root, real))) throw Error('This part of the folder is never changed by agents');
+      // One agent edits a file at a time; `before` must still be the file's exact text.
+      const result = await withReservedFile(context, real, () => checkedFileEdit(root, rel, params.before, params.after));
+      noteVersion(context, real, params.after);
       return { content: [{ type: 'text', text: `Updated ${result.path}` }], details: result };
     } catch (error) {
       const message = error instanceof FileSandboxError ? error.message : error instanceof Error ? error.message : 'The edit was refused';

@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { q } from '../repositories/sql-steps.js';
+import { wallpaperChat } from './wallpaper-worlds.js';
+import { liveChat } from './live/chat.js';
 import { createConversation, createProject, findConversation, findProject, listConversationMessages, patchProject } from '../repositories/chat-conversations.js';
 
 export class WorldError extends Error {
@@ -74,6 +76,11 @@ async function worldRow(userId: string, projectId: string) {
   return q.one<WorldRow>('SELECT folder,chat_project_id,agent_id,chat_conversation_id FROM genvr_worlds WHERE user_id=? AND project_id=?', userId, projectId);
 }
 async function worldTitle(userId: string, projectId: string) {
+  if (/^live-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)) {
+    const row = await q.one<{ name: string }>('SELECT name FROM genvr_live WHERE user_id=? AND id=? AND removed IS NULL', userId, projectId.slice(5));
+    if (!row) throw new WorldError(404, 'not_found');
+    return row.name;
+  }
   return (await q.one<{ title: string }>('SELECT title FROM genvr_projects WHERE user_id=? AND id=?', userId, projectId).catch(() => undefined))?.title;
 }
 
@@ -129,6 +136,8 @@ export async function openWorld(userId: string, projectId: string, name: string)
     conversationId = (await createConversation(userId, { title: `${title} · Studio`.slice(0, 120), projectId: chatProjectId, agentId: agent?.id ?? null })).id;
     await q.run('UPDATE genvr_worlds SET chat_conversation_id=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND project_id=?', conversationId, userId, projectId);
   }
+  await wallpaperChat(userId, projectId, conversationId).catch(() => undefined);
+  await liveChat(userId, projectId, conversationId).catch(() => undefined);
   return { folder: shownFolder(row.folder), path: row.folder, chatProjectId, conversationId, answerer: agent ? answererOf(agent) : null };
 }
 

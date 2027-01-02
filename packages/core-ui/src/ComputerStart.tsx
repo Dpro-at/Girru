@@ -135,7 +135,7 @@ export function JoinStart({client, onFresh, onSame, onPassword}: {client: Sessio
   if (status === undefined) return <p role="status" className="setup-note">{tr('computer-start.readingYourAccount')}</p>;
   if (status === null || status.desktopAvailable === false || status.configured === false) return null;
   if (!approved) return <>
-    <AddThisComputer client={client} status={status}/>
+    <AddThisComputer client={client} status={status} road/>
     <p className="computer-join fine-print"><button type="button" className="link-button" onClick={() => leave(onFresh)}>{tr('computer-start.setUpThisComputerOn')}</button></p>
   </>;
   if (!others.length || status.workspaces?.length) return <p role="status" className="setup-note">{tr('computer-start.opening')}</p>;

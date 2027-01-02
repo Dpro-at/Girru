@@ -10,6 +10,11 @@ import {teamAdminTools} from './tasks/team-admin.js';
 import {teamControlTools} from './tasks/team-control.js';
 import {meetingAttendanceTool,meetingHost,meetingHostSync} from './meetings/attendance.js';
 import { avatarDesignTool } from './avatar-design.js';
+import { wallpaperStepTool } from './wallpaper-step.js';
+import { wallpaperPicturesOn } from '../services/wallpaper-switch.js';
+import { wallpaperPlacesTool } from './wallpaper-places.js';
+import { wallpaperPictureMakeTool, wallpaperPicturesTool } from './wallpaper-pictures.js';
+import { wallpaperMaker, wallpaperMakerSync } from '../services/wallpaper-worlds.js';
 import { vaultTool } from './vault.js';
 import { avatarDesigner, avatarDesignerSync } from '../services/avatar-design.js';
 import {mainAdminEligible,mainAdminEligibleSync} from './tasks/team-admin-authority.js';
@@ -140,6 +145,8 @@ import { chatTasksTool, uiOpenPanelTool } from './chat-tasks.js';
 import { scheduleTaskTool } from './tasks/schedule-task.js';
 import { chatAgentsListTool, chatOpenWithAgentTool, chatAgentPinTool } from './chat-agents.js';
 import { chatAddFolderTool, chatFoldersTool } from './chat-folders.js';
+import { mindWorksAtHome } from './core/mind-reach.js';
+import { givenAccess } from '../services/agent-paths.js';
 
 import { getMcpTools, getMcpToolsSync, isMcpToolName } from '../mcp-client/index.js';
 
@@ -163,6 +170,7 @@ const CORE_TOOLS: Tool[] = [
   memoryBridgeTool, memoryBridgeApplyTool, // MEM-BRIDGE-01: owner-only; apply needs owner approval
   projectSyncTool, projectSyncApplyTool, // PROJECT-SYNC-01: one preview for files + handoff + facts; apply needs owner approval
   discoveryTool, discoveryApplyTool, // DISCOVER-01: what coding agents left on this computer; owner-only; apply needs owner approval
+  wallpaperStepTool, // LIVE-WALLPAPER-STEPS-01: the step row under a live wallpaper, only in the chat beside it
   avatarDesignTool, // AVATAR-MAKE-01: show pictures / apply the kit, only in the owner's own "Make your own…" chat
   chatAddFolderTool, chatFoldersTool, // CHAT-FOLDER-ASK-01: ask to add a folder (always the owner's Allow), read the chat's folders
   chatTasksTool, uiOpenPanelTool, // CHAT-TASKS-01: read this chat's tasks; show the owner a side panel tab (read only, changes nothing)
@@ -260,7 +268,7 @@ function runScope(context: ToolExecutionContext): RunScope {
  * throws when an agentId is given; use createAgentToolsRegistry).
  */
 export function createToolsRegistry(context: ToolExecutionContext): ToolsRegistry {
-  context={...context,memoryDrawers:narrowProjectMemorySync(context),teamAdminAvailable:mainAdminEligibleSync(context),meetingHost:meetingHostSync(context),avatarDesigner:avatarDesignerSync(context)};
+  context={...context,memoryDrawers:narrowProjectMemorySync(context),teamAdminAvailable:mainAdminEligibleSync(context),meetingHost:meetingHostSync(context),avatarDesigner:avatarDesignerSync(context),wallpaperMaker:wallpaperMakerSync(context)};
   // MCP tools: the cache or a synchronous SQLite read; on PostgreSQL the
   // cache only (B2.2c; use createAgentToolsRegistry to get them for sure).
   const registry = buildToolsRegistry(context, getMcpToolsSync());
@@ -284,7 +292,7 @@ export function createToolsRegistry(context: ToolExecutionContext): ToolsRegistr
  * drivers; B2.2b-3). Use it wherever the caller can await.
  */
 export async function createAgentToolsRegistry(context: ToolExecutionContext): Promise<ToolsRegistry> {
-  context={...context,memoryDrawers:await narrowProjectMemory(context),teamAdminAvailable:await mainAdminEligible(context),meetingHost:!!await meetingHost(context),avatarDesigner:await avatarDesigner(context)};
+  context={...context,memoryDrawers:await narrowProjectMemory(context),teamAdminAvailable:await mainAdminEligible(context),meetingHost:!!await meetingHost(context),avatarDesigner:await avatarDesigner(context),wallpaperMaker:await wallpaperMaker(context),homeWork:await mindWorksAtHome(context),givenPaths:await givenAccess(context)};
   const registry = buildToolsRegistry(context, await getMcpTools());
   if (!context.grants) {
     registry.updateContext({
@@ -301,8 +309,8 @@ export async function createAgentToolsRegistry(context: ToolExecutionContext): P
 }
 
 /**
- * TEAM-LEAD-01: in a chat turn where the primary agent leads a team, its own registry has no tools
- * that change files or run commands (reading, search, board and team tools stay). Work it starts for
+ * TEAM-LEAD-01: in a chat turn where the primary agent leads a team, its own registry has no
+ * coding apps, free code or screen control; Girru's own file tools and commands stay (TEAM-FILES-01). Work it starts for
  * other agents (delegations, tasks) builds its own registry and is not affected.
  */
 export function dropCoordinatorTools(registry: ToolsRegistry, context: ToolExecutionContext): void {
@@ -330,6 +338,9 @@ function buildToolsRegistry(context: ToolExecutionContext, mcpTools: Tool[]): To
   for (const tool of [...CORE_TOOLS,...syntheticComputerTools(),computerSyncApplyTool,...computerNativeTools]) {
     registry.register(tool);
   }
+
+  // LIVE-WALLPAPER-PICTURES-01: rooms from painted pictures, not switched on for people yet.
+  if (wallpaperPicturesOn()) for (const tool of [wallpaperPictureMakeTool, wallpaperPicturesTool, wallpaperPlacesTool]) registry.register(tool);
 
   // STORE-MAP-01 P2 (AG1): skills and specialties by name, the full text on demand.
   if (storeP2Enabled()) registry.register(guideReadTool);

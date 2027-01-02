@@ -3,7 +3,8 @@
  *
  * session_start opens a new chat under this one (parent_id) with the chosen
  * agent and the task as its first message; it works on its own, in the same
- * project, with that agent's own model, rules and grants. session_list /
+ * project, on this chat's model (SUB-MODEL-01) with that agent's own rules and
+ * grants. session_list /
  * session_read watch them, session_message talks to one (Steer while it
  * works, else a new message), session_stop stops it.
  *
@@ -14,6 +15,7 @@
  * goes through its own approvals as usual. Depth stops at 2, and at most
  * MAX_SESSIONS of one chat's family run at the same time.
  */
+import { wallpaperPicturesOn } from '../../services/wallpaper-switch.js';
 import { isNewsRun } from '../../services/chat-news.js';
 import { randomUUID } from 'node:crypto';
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
@@ -21,7 +23,8 @@ import { one, sql } from '../../repositories/sql-steps.js';
 import { createConversation, findConversation, listConversationMessages, listConversations, type Conversation } from '../../repositories/chat-conversations.js';
 import { chatRuns } from '../../services/chat-runs.js';
 import { mayDelegate } from '../../services/agent-org.js';
-import { coordinator } from './team.js';
+import { appSignedIn, coordinator } from './team.js';
+import { chatModel, namedSource, REPLY_SOURCE_HELP } from './chat-model.js';
 
 export const SESSION_TOOLS = ['session_start', 'session_list', 'session_read', 'session_message', 'session_stop'] as const;
 /** Sub-sessions of one chat's family running at the same time (more wait for the owner to start them again). */
@@ -105,6 +108,20 @@ async function state(c: Conversation): Promise<{ state: 'working' | 'needs_you' 
 
 const agentName = async (id: string | null) => id ? (await sql().read(one<{ name: string }>('SELECT name FROM agents_config WHERE id = ?', id)))?.name ?? id : 'the main agent';
 
+const PICTURES = { type: 'array', items: { type: 'string' }, description: 'Only in the chat beside a live wallpaper: names of up to 4 of its pictures (wallpaper_pictures "list"). The agent sees them with this message, when its model can see pictures (Codex and Claude can). A file path in the text does not show it a picture.' } as const;
+/** Pictures of this chat's live wallpaper for another session: checked first, copied into its chat only when it starts. */
+async function picturesFor(names: unknown, context: ToolExecutionContext): Promise<{ copy(sessionId: string): Promise<string[] | undefined> } | string> {
+  if (names === undefined || (Array.isArray(names) && !names.length)) return { copy: async () => undefined };
+  if (!wallpaperPicturesOn()) return 'pictures cannot be sent to a session';
+  const { wallpaperOfChat } = await import('../../services/wallpaper-worlds.js');
+  const { picturesForChat, wallpaperPictures } = await import('../../services/wallpaper-pictures.js');
+  const projectId = await wallpaperOfChat(context);
+  if (!projectId) return 'pictures can only be sent from the chat beside a live wallpaper';
+  const at = { userId: context.userId!, projectId }, known = new Set((await wallpaperPictures(at)).map(p => p.name));
+  if (!Array.isArray(names) || names.length > 4 || !names.every(n => known.has(n as string))) return 'pictures: up to 4 names from wallpaper_pictures "list"';
+  return { copy: async sessionId => (await picturesForChat({ ...at, sessionId }, names)).map(i => i.id) };
+}
+
 /** The owner's own chat with an agent that may coordinate; else the reason. */
 async function gate(context?: ToolExecutionContext): Promise<{ rows: NonNullable<Awaited<ReturnType<typeof coordinator>>>; f: Family } | string> {
   const rows = await coordinator(context);
@@ -118,13 +135,15 @@ export const sessionStartTool: Tool = {
   name: 'session_start',
   requiresApproval: true,
   selfOnly: true,
-  description: `Start a sub-session: a new chat under this one where one agent works on one self-contained task on its own (its own model, rules and approvals), in this chat's project. Use it to split bigger work into parts that can run side by side; keep small things to yourself. The owner approves each start (in Auto it starts at once). It keeps working when your reply ends. At most ${MAX_SESSIONS} run at the same time. It returns at once with the session id; watch it with session_list / session_read, talk to it with session_message, stop it with session_stop. Its final reply is its report.`,
+  description: `Start a sub-session: a new chat under this one where one agent works on one self-contained task on its own (its own rules and approvals), in this chat's project and on this chat's model; name another coding app with reply_source only when it fits the task better or the owner asks. Use it to split bigger work into parts that can run side by side; keep small things to yourself. The owner approves each start (in Auto it starts at once). It keeps working when your reply ends. At most ${MAX_SESSIONS} run at the same time. It returns at once with the session id; watch it with session_list / session_read, talk to it with session_message, stop it with session_stop. Its final reply is its report.`,
   input_schema: {
     type: 'object',
     properties: {
       agent_id: { type: 'string', description: 'An agent you may give work to (team_list)' },
       task: { type: 'string', description: `The task, what to deliver and how to report (up to ${TASK_CHARS} characters)` },
       title: { type: 'string', description: 'A short name for the session (shown in the sidebar)' },
+      reply_source: { type: 'string', description: REPLY_SOURCE_HELP },
+      ...(wallpaperPicturesOn() ? { pictures: PICTURES } : {}),
     },
     required: ['agent_id', 'task'],
   },
@@ -138,22 +157,29 @@ export const sessionStartTool: Tool = {
     if (!agentId || agentId === context!.agentId || !mayDelegate(context!.agentId!, agentId, rows)) return refused('pick an agent you may give work to (see team_list)');
     if (f.depth + 1 > MAX_DEPTH) return refused('a sub-session cannot start more sessions this deep');
     if (familyWorking(f) >= MAX_SESSIONS) return refused(`${MAX_SESSIONS} sessions of this chat are already working; wait for one to finish`);
+    const pictures = await picturesFor(params?.pictures, context!);
+    if (typeof pictures === 'string') return refused(pictures);
+    // SUB-MODEL-01: the named coding app, else this chat's model; kept on the session, so its later messages use it too.
+    const named = params?.reply_source;
+    if (named !== undefined && !namedSource(named)) return refused('reply_source is not one of the coding apps (see its description)');
+    if (named !== undefined && !await appSignedIn(named)) return refused(`${named} is not signed in on this computer; leave reply_source out to use this chat's model`);
+    const model: string | undefined = named ?? await chatModel(context);
     const owner = await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id = ?', context!.userId!));
     const title = (typeof params?.title === 'string' && params.title.trim() ? params.title : task).replace(/\s+/g, ' ').trim().slice(0, 80);
     // AUTO-MODE-01: a sub-session of an "Auto" chat works in Auto too (the owner already approved the work; the hard list
     // still asks in that session's own chat). Any other chat's sub-session gets "Ask me" (Plan first stays Plan first).
     const mode = f.me.mode === 'plan' ? 'plan' : (f.me.mode ?? 'auto') === 'auto' ? 'auto' : 'ask';
-    const made = await createConversation(context!.userId!, { title, agentId, projectId: f.me.projectId ?? null, parentId: f.me.id, mode });
+    const made = await createConversation(context!.userId!, { title, agentId, projectId: f.me.projectId ?? null, parentId: f.me.id, mode, ...(model ? { model } : {}) });
     const c = await findConversation(context!.userId!, made.id);
     if (!c) return refused('the session could not be made');
     const by = await agentName(context!.agentId ?? null);
     const message = `${task}\n\n(Started by ${by} from the chat "${f.me.title ?? 'Chat'}". Work on your own; when you are done, end with a short report of what you did and what is left.)`;
     // Late import: the chat routes import the tools, so the tools load the routes only when a session starts.
     const { startTurn } = await import('../../api/routes/chat-conversations.js');
-    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message, displayMessage: task });
+    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message, displayMessage: task, images: await pictures.copy(c.id), ...(model ? { model } : {}) });
     if (out.code !== 202) return refused(`the session could not start (${String((out.body as { code?: string }).code ?? out.code)})`);
     const name = await agentName(agentId);
-    return text(`Started the session "${title}" with ${name} (id ${c.id}). It works on its own; check it with session_list.`, { session: { id: c.id, title, agentId, agentName: name } });
+    return text(`Started the session "${title}" with ${name}${model ? ` on ${model}` : ''} (id ${c.id}). It works on its own; check it with session_list.`, { session: { id: c.id, title, agentId, agentName: name, ...(model ? { model } : {}) } });
   },
 };
 
@@ -191,7 +217,7 @@ export const sessionMessageTool: Tool = {
   requiresApproval: true,
   selfOnly: true,
   description: 'Send a message to one sub-session (the owner approves each message): while it works it sees it at its next step (Steer); otherwise it answers it as a new message. It reads as a message from you, the agent, not from the owner.',
-  input_schema: { type: 'object', properties: { session_id: { type: 'string' }, text: { type: 'string' } }, required: ['session_id', 'text'] },
+  input_schema: { type: 'object', properties: { session_id: { type: 'string' }, text: { type: 'string' }, ...(wallpaperPicturesOn() ? { pictures: { ...PICTURES, description: `${PICTURES.description} Not while it works.` } } : {}) }, required: ['session_id', 'text'] },
   async execute(params, context) {
     const g = await gate(context);
     if (typeof g === 'string') return refused(g);
@@ -199,14 +225,17 @@ export const sessionMessageTool: Tool = {
     const t = typeof params?.text === 'string' ? params.text.trim() : '';
     if (!c) return refused('that is not a sub-session of this chat');
     if (!t || t.length > 4000) return refused('give the message in 1 to 4000 characters');
+    const pictures = await picturesFor(params?.pictures, context!);
+    if (typeof pictures === 'string') return refused(pictures);
     const by = await agentName(context!.agentId ?? null);
     const from = `(A message from ${by}, the agent that started this session; not from the owner.)\n${t}`;
     const run = chatRuns.activeFor(c.id);
+    if (run && Array.isArray(params?.pictures) && params.pictures.length) return refused('a working session takes no pictures; wait until it is done');
     if (run) return run.steer(from) ? text('Sent; the session sees it at its next step.') : refused('the session cannot take more messages right now');
     if (familyWorking(g.f) >= MAX_SESSIONS) return refused(`${MAX_SESSIONS} sessions of this chat are already working; wait for one to finish`);
     const owner = await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id = ?', context!.userId!));
     const { startTurn } = await import('../../api/routes/chat-conversations.js');
-    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message: from, displayMessage: t });
+    const out = await startTurn({ userId: context!.userId!, role: owner?.role ?? 'owner', c, runId: `session-${randomUUID()}`, message: from, displayMessage: t, images: await pictures.copy(c.id), ...(c.model ? { model: c.model } : {}) });
     return out.code === 202 ? text('Sent; the session is answering.') : refused(`the session could not answer (${String((out.body as { code?: string }).code ?? out.code)})`);
   },
 };
@@ -225,7 +254,8 @@ export const sessionStopTool: Tool = {
     if (!run) return text('It was not working.');
     // The session's stop line names who stopped it (never "you stopped this reply" for the owner).
     run.requestStop(`${await agentName(context!.agentId ?? null)} (session_stop)`);
-    return text(`Stopped "${c.title ?? 'the session'}". What it did so far is kept.`);
+    // The stop is a request: a command that is already running may still finish.
+    return text(`Asked "${c.title ?? 'the session'}" to stop; it is stopping now. session_list shows when it has stopped. What it did so far is kept.`);
   },
 };
 

@@ -40,9 +40,18 @@ Use these MCP tools through the owner's authenticated local session.
 
 ## What Mind can reach (tool `mind_reach`, Settings › Permissions)
 
-- The owner chooses what Mind (the main agent) may open on this computer: Projects only, Read everywhere (any folder in the home folder; changing a file outside a project waits for the owner in Approvals) or Read and change everywhere (deleting still asks). Other agents always keep their own projects.
+- The owner chooses what Mind (the main agent) may open on this computer: Projects only, Read everywhere (any folder in the home folder; changing a file outside a project waits for the owner in Approvals) or Read and change everywhere (the default; deleting still asks). Other agents keep their own projects and the folders they are given (below).
 - Use a full path (for example ~/Notes/plan.md written out in full) to read outside the project. Passwords and keys (.env, .ssh, Keychain, token files, shell history, coding-app sign-ins), Girru's own data and other people's folders are never opened, whatever the choice.
 - See the choice with `team_admin_read` action `mind_reach`. When you need more, ask with `mind_reach_apply` (action set, draft {level}) and say why: it waits for the owner's Allow in Approvals every time. Coding apps (the `mind_reach` MCP tool) only read it.
+
+## Folders for other agents (tool `team_folders`, Agents › an agent › Permissions › Paths)
+
+- Main agent only. Another agent reads its chat's project and changes files only in a folder it was given for that. Before you hand over work that changes files, give it exactly the folders the task needs: action `give`, folders `[{agents: [ids from team_list], path: full path, access: "read" or "edit"}]`, and `task` with the task's name. One call can hold several agents and folders; all of it is given or nothing.
+- A folder inside the chat's project is given at once in Auto. When any folder lies outside, the whole call is one request to the owner. Ask once for the whole group, not once per agent.
+- A folder ends with this chat's work, or with the board card named in `card`. Take it back earlier with action `take` (`id`, or `agent`, or `all: true`). Action `list` shows who has what and which files are in use. What the owner added stays; only the owner takes it away.
+- Passwords, keys, `.env` files, Girru's own data, system files and other people's folders can never be given.
+- While an agent is editing a file, everybody may read it and nobody else may change it. The refusal names the agent and its task: work on something else or wait, never copy the file to get around it. The file is free when that work is done, fails or is stopped. The owner can release it in Agents › an agent › Files › Files in use.
+- Read a file before you replace it with `write`. If somebody changed it since, the write is refused: read it again and apply your change to the new text.
 
 ## Runs (tool `workspace_runs`, the Runs section)
 
@@ -94,6 +103,7 @@ Use these MCP tools through the owner's authenticated local session.
 - `servers` lists the SFTP and folder places that can keep the work online (never a sign-in). `check` (placeId) signs in and tests that Girru can write there; it also says when the sign-in is root or sudo.
 - Only when the owner asks: `send_now` sends what waits and brings other computers' changes; `full_copy` puts a fresh locked full copy on the server for a new computer.
 - Only when the owner asked for that exact step, with `confirmed: true`: `turn_on` (placeId; check it first), `own_user` (placeId; makes a Girru-only user on a server signed in as root or sudo, which is safer, and returns a new place to turn on with) and `stop` (the work here stays as it is).
+- Scheduled work (scheduled chats and cards, reminders, jobs) runs on one computer only: the one the work was first kept online from. `status` says whether that is this computer. If that computer is off, schedules wait. Only when the owner asked, with `confirmed: true`: `run_schedules_here` moves them to this computer.
 - The recovery key opens the work if every computer is lost. Only the owner sees it, in Settings › Database; never ask for it or repeat it. A new computer opens the same work when the owner signs in there and presses Allow on a computer they already use. If none of their other computers is on, the owner adds the server again and types the recovery key in Settings › Database (Unlock it with your recovery key…). There is no tool for either.
 
 ## Voice (tool `workspace_voice`, Settings › Voice)

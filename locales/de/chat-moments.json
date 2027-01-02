@@ -127,9 +127,6 @@
   "reportsBackThere": "· meldet sich dort zurück",
   "itsParentChat": "dem übergeordneten Chat",
   "filesInThisReply": "Dateien in dieser Antwort",
-  "changed2": "Geändert",
-  "written": "Geschrieben",
-  "read": "Gelesen",
   "you": "Sie",
   "askedForNeverGiven": "{who} hat Zugriff auf {path} angefordert. {sentence}. Girru gewährt Agenten diesen Zugriff nie und hat Sie daher nicht gefragt.",
   "thisReplyStoppedEarly": "Diese Antwort wurde vorzeitig beendet.",
@@ -244,5 +241,13 @@
   "fieldModel": "Modell",
   "fieldNewTools": "Neue Werkzeuge",
   "fieldToolsTaken": "Entzogene Werkzeuge",
-  "fieldDelete": "Endgültig löschen"
+  "fieldDelete": "Endgültig löschen",
+  "fieldFolderRead": "Lesen",
+  "fieldFolderEdit": "Lesen und bearbeiten",
+  "wantsToGiveFolders": "{who} möchte anderen Agenten einen Ordner außerhalb des Projekts geben.",
+  "endsWithTheTask": "Es endet mit der Aufgabe „{task}“.",
+  "endsWithThisWork": "Es endet mit dieser Arbeit.",
+  "dontAllow": "Nicht erlauben",
+  "giveFolderOutside_one": "{count} Agenten einen Ordner außerhalb des Projekts geben?",
+  "giveFolderOutside_other": "{count} Agenten einen Ordner außerhalb des Projekts geben?"
 }

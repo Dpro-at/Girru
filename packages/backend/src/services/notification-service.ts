@@ -1,3 +1,4 @@
+import { schedulesRunHere } from './online/schedules.js';
 import { safeConsole } from './safe-error-log.js';
 /**
  * Notification Service
@@ -867,6 +868,7 @@ function* fireScheduleStep(sched: any, now: Date): Step<any[]> {
 
 /** Called by the cron runner — fires any overdue schedules */
 export async function processScheduledNotifications(): Promise<void> {
+  if (!schedulesRunHere()) return; // another computer fires them; the notice itself goes online
   const runner = sql();
   const now = new Date();
   const due = await runner.read((function* () {

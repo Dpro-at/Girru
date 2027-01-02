@@ -1,7 +1,7 @@
 import {CODING_APPS,CODING_APP_MODEL,codingAppOf,type CodingAppKind} from '../llm/provider-registry.js';
 import {launchTrackedSubscription} from './subscription-launcher.js';
 import {launchWindowsSubscription,stopWindowsSubscriptions} from './subscription-launcher-win.js';
-import {findSession,readSession} from '../memory/import/local-agents.js';
+import {findSession,readSession,nativeSessionId} from '../memory/import/local-agents.js';
 /** Explicit owner-selected CLI sessions; never an agent tool or a channel provider. */
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -14,6 +14,8 @@ import {storeP6Enabled} from './store-p6.js';
 import {storeP7Enabled} from './store-p7.js';
 import {windowsAppCliDirs} from './windows-app-clis.js';
 import {MAX_IMAGE_BYTES,sniffImage} from './chat-images.js';
+import {readRegularFile} from './read-regular-file.js';
+import {STDERR_TAIL_BYTES,errorHint,failureHint,subscriptionError,subscriptionUsage,type SubscriptionUsage} from './subscription-report.js';
 export type SubscriptionKind=CodingAppKind;
 export const subscriptionModel=(value:unknown):value is string=>typeof value==='string'&&CODING_APP_MODEL.test(value);
 // Log registry labels and fixed categories only. A model can contain a session ID.
@@ -26,7 +28,10 @@ export function subscriptionFailureFields(model: string | undefined, error: unkn
   const message = error instanceof Error ? error.message : '';
   const reason = stopped ? 'stopped' : /^cli_exit_-?\d{1,4}$/.test(message) ? 'cli_exit'
     : logReasons.find(code => code === message) ?? 'unclassified';
-  return { provider: codingAppOf(model)?.modelPrefix ?? 'unknown', reason };
+  // The exit code and one fixed word about the cause (never the app's own text) make a stopped reply explainable.
+  const exit = reason === 'cli_exit' ? { exit: Number(message.slice('cli_exit_'.length)) } : {};
+  const hint = stopped ? undefined : errorHint(error);
+  return { provider: codingAppOf(model)?.modelPrefix ?? 'unknown', reason, ...exit, ...(hint ? { hint } : {}) };
 }
 
 /** The coding app's own model after the slash (subscription:claude/opus, subscription:codex/gpt-6.1-sol), or undefined for its default (CORE-PICKER-02). */
@@ -146,7 +151,7 @@ export function subscriptionArgs(kind:SubscriptionKind,nativeId?:string,variant?
  if(appToolsOnly){if(kind==='claude')args[args.indexOf('--tools')+1]='';else{args[args.indexOf('--sandbox')+1]='read-only';args.splice(1,0,'--disable','shell_tool','--disable','unified_exec','-c','web_search="disabled"');}}
  if(nativeId){if(kind==='claude')args.push('--resume',nativeId,'--fork-session');else args.splice(args.length-1,1,'fork',nativeId,'-');}
  if(variant&&/^[a-z0-9][a-z0-9.-]{0,40}$/.test(variant)){if(kind==='claude')args.push('--model',variant);else args.splice(1,0,'-m',variant);}
- if(kind==='codex')for(const file of chatImageFiles(images))args.splice(1,0,'-i',file);
+ if(kind==='codex')args.splice(1,0,...chatImageFiles(images).flatMap(file=>['-i',file])); // in the order they were given: the text names them first, second, …
  // CHAT-GAPS-01: Claude Code takes images only through --input-format stream-json, which needs stream-json output, which needs --verbose in print mode.
  if(kind==='claude'&&chatImageFiles(images).length)args.splice(args.indexOf('--output-format'),2,'--input-format','stream-json','--output-format','stream-json','--verbose');
  if(effort){if(kind==='claude')args.push('--effort',effort);else args.splice(1,0,'-c',`model_reasoning_effort="${effort}"`);}
@@ -166,12 +171,14 @@ export function subscriptionAnswer(kind:SubscriptionKind,stdout:string,streamed=
 }
 /** One coding-app call: 4 minutes for a reply; AUTO-STEPS-01: 15 minutes when it edits files (a big translation or a long change). */
 export const SUBSCRIPTION_TIMEOUT_MS=240000,SUBSCRIPTION_EDIT_TIMEOUT_MS=900000;
-export async function runSubscription(model:string,folder:string,prompt:string,signal:AbortSignal,options:{appToolsOnly?:boolean;readOnly?:boolean;editsOnly?:boolean;addDirs?:readonly string[];images?:readonly string[];thinking?:unknown;agentId?:string|null}={}):Promise<string>{
+/** A refusal the app itself named (plan limit, organisation), whatever its exit code. */
+const namedRefusal=(error:unknown):error is Error=>error instanceof Error&&(error.message==='subscription_org_blocked'||error.message==='cli_usage_limit');
+export async function runSubscription(model:string,folder:string,prompt:string,signal:AbortSignal,options:{appToolsOnly?:boolean;readOnly?:boolean;editsOnly?:boolean;addDirs?:readonly string[];images?:readonly string[];thinking?:unknown;agentId?:string|null;/** Codex names its run; its pictures lie in a folder of this name. */thread?:(id:string)=>void;/** The tokens the app counted for this call; not called when it did not say. */usage?:(u:SubscriptionUsage)=>void}={}):Promise<string>{
  if(!subscriptionEnabled()||!subscriptionModel(model))throw Error('cli_disabled');
  const cwd=await fs.realpath(safeChildCwd(folder));if(!(await fs.stat(cwd)).isDirectory()||cwd===os.homedir()||cwd===await fs.realpath(os.homedir()).catch(()=>os.homedir())||cwd===path.parse(cwd).root)throw Error('project_required');
  const kind=codingAppOf(model)!.app.kind,bin=await subscriptionBinary(kind);
  let nativeId:string|undefined;const opaque=model.split('/')[0].split(':')[2];
- if(opaque){const ref=await findSession(opaque);if(!ref||ref.source!==(kind==='claude'?'claude-code':'codex'))throw Error('session_missing');const session=await readSession(ref);if(!session.cwd||await fs.realpath(session.cwd)!==cwd)throw Error('session_folder_mismatch');nativeId=path.basename(ref.file).match(/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\.jsonl$/)?.[1];if(!nativeId)throw Error('session_missing');}if(!bin)throw Error('cli_missing');if(signal.aborted)throw Error('cancelled');
+ if(opaque){const ref=await findSession(opaque);if(!ref||ref.source!==(kind==='claude'?'claude-code':'codex'))throw Error('session_missing');const session=await readSession(ref);if(!session.cwd||await fs.realpath(session.cwd)!==cwd)throw Error('session_folder_mismatch');nativeId=nativeSessionId(ref.source,ref.file)??undefined;if(!nativeId)throw Error('session_missing');}if(!bin)throw Error('cli_missing');if(signal.aborted)throw Error('cancelled');
  if(typeof prompt!=='string'||Buffer.byteLength(prompt,'utf8')>200000)throw Error('cli_input_invalid');
  // Claude Code with images: read them now (a file asked for that cannot be read stops the turn rather than answering without it).
  const imageBlocks=kind==='claude'&&chatImageFiles(options.images).length?await claudeImageBlocks(chatImageFiles(options.images)):[];
@@ -187,21 +194,37 @@ export async function runSubscription(model:string,folder:string,prompt:string,s
  let launched;try{const o={cwd:geminiConfig?.dir??cwd,env,...(streamed?{maxInputBytes:CLAUDE_IMAGE_STDIN_BYTES}:{})};launched=windowsJobs()?await launchWindowsSubscription(bin,args,o):await launchTrackedSubscription(subscriptionProcesses(),bin,args,o);}catch(error){await geminiConfig?.cleanup();await session?.end();throw error;}
  const child=launched.child;
  return new Promise((resolve,reject)=>{
-  let output='',bytes=0,failed=false,timedOut=false;
+  let output='',errors='',bytes=0,failed=false,timedOut=false,tooLarge=false;
   const stop=()=>{if(failed)return;failed=true;if(child.connected)child.disconnect();else child.kill('SIGTERM');};
   // The reason a run ended without an answer is kept as a short code: timed out, or the app's exit code.
   const timer=setTimeout(()=>{timedOut=true;stop();},options.editsOnly?SUBSCRIPTION_EDIT_TIMEOUT_MS:SUBSCRIPTION_TIMEOUT_MS);signal.addEventListener('abort',stop,{once:true});
   const cleanup=()=>{void geminiConfig?.cleanup().catch(()=>{});void session?.end();clearTimeout(timer);signal.removeEventListener('abort',stop);};
-  child.stdout!.on('data',chunk=>{bytes+=chunk.length;if(bytes>2*1024*1024)stop();else output+=chunk.toString();});child.stderr!.resume();
+  child.stdout!.on('data',chunk=>{bytes+=chunk.length;if(bytes>2*1024*1024){tooLarge=!failed;stop();}else output+=chunk.toString();});
+  // Only the end of stderr is held, and only until it is turned into one fixed word.
+  child.stderr!.on('data',chunk=>{errors=(errors+chunk.toString()).slice(-STDERR_TAIL_BYTES);});
   child.on('error',()=>{cleanup();reject(Error('cli_unavailable'));});
   void launched.completion.then(code=>{
-   cleanup();if(failed){reject(Error(signal.aborted?'cancelled':timedOut?'cli_timeout':'cli_failed'));return;}
-   if(code!==0){try{subscriptionAnswer(kind,output,streamed);}catch(error){if(error instanceof Error&&(error.message==='subscription_org_blocked'||error.message==='cli_usage_limit')){reject(error);return;}}reject(Error(Number.isInteger(code)?`cli_exit_${code}`:'cli_failed'));return;}
-   try{const answer=subscriptionAnswer(kind,output,streamed).trim();if(!answer)throw Error();resolve(answer);}catch{reject(Error('cli_failed'));}
+   cleanup();const used=options.usage?subscriptionUsage(kind,output):null;if(used)options.usage!(used);
+   if(failed){reject(signal.aborted?Error('cancelled'):timedOut?Error('cli_timeout'):subscriptionError('cli_failed',tooLarge?'output_too_large':undefined));return;}
+   if(code!==0){try{subscriptionAnswer(kind,output,streamed);}catch(error){if(namedRefusal(error)){reject(error);return;}}reject(subscriptionError(Number.isInteger(code)?`cli_exit_${code}`:'cli_failed',failureHint(errors)));return;}
+   try{const answer=subscriptionAnswer(kind,output,streamed).trim();if(!answer)throw Error('empty_answer');if(options.thread&&kind==='codex'){const id=/"thread_id":"([a-f0-9-]{36})"/.exec(output)?.[1];if(id)options.thread(id);}resolve(answer);}catch(error){reject(namedRefusal(error)?error:subscriptionError('cli_failed',error instanceof Error&&error.message==='empty_answer'?'empty_answer':'unreadable_answer'));}
   });
   if(signal.aborted||processesStopping){stop();return;}
   try{launched.start(kind==='gemini'?JSON.stringify({event:'user',message:{content:'Use no native tools, MCP, files, browser, shell, agents or schedules. Return only the requested text/JSON. Girru executes its own tools separately.\n'+prompt}})+'\n':input??prompt);}catch{stop();cleanup();reject(Error('cli_unavailable'));}
  });
+}
+
+/** One picture from the owner's Codex. No shell, no web, a new empty folder to stand in; only images of Girru's own chat folder go along.
+ * Codex keeps its pictures in its own folder under the name of the run; this one is read and that copy is taken away again. */
+export async function runCodexPicture(prompt:string,images:readonly string[],signal:AbortSignal):Promise<Buffer>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'girru-picture-'));let thread='';
+ try{
+  await runSubscription('subscription:codex',dir,prompt,signal,{appToolsOnly:true,images,thread:id=>{thread=id;}});
+  const from=thread?path.join(process.env.CODEX_HOME||path.join(os.homedir(),'.codex'),'generated_images',thread):'';
+  const names=from?(await fs.readdir(from).catch(()=>[])).filter(n=>/^[\w.-]+\.png$/i.test(n)):[];if(!names.length)throw Error('no_picture');
+  const rows=await Promise.all(names.map(async n=>({n,t:(await fs.lstat(path.join(from,n))).mtimeMs})));rows.sort((a,b)=>b.t-a.t);
+  const bytes=Buffer.from((await readRegularFile(path.join(from,rows[0]!.n),40*1024*1024,{root:from})).data);await fs.rm(from,{recursive:true,force:true});return bytes;
+ }finally{await fs.rm(dir,{recursive:true,force:true});}
 }
 
 /** Antigravity owns account credentials. A fresh empty workspace prevents loading project instructions.

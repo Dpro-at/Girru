@@ -24,10 +24,11 @@ const LOCAL_TABLES = new Set([
   'auth_sessions', 'login_attempts', 'login_devices', 'gateway_sessions', 'session_capabilities',
   'verification_challenges', 'verification_receipts',
   'credentials', 'skill_secrets', 'ssh_hosts',
-  'dpro_trusted_devices', 'dpro_local_principals', 'dpro_workspaces', 'dpro_workspace_resources', 'dpro_import_requests',
+  'dpro_trusted_devices', 'dpro_local_principals', 'dpro_account_standing', 'dpro_workspaces', 'dpro_workspace_resources', 'dpro_import_requests',
   'job_executions', 'audit_logs', 'interactive_usage', 'paid_usage', 'cost_analytics', 'change_events', 'change_scopes',
   'projection_state', 'camera_sessions', 'coding_app_runs', 'performance_profiles', 'local_agent_imports',
   'memory_key_state', 'memory_cache_revisions', 'memory_consolidation_log', 'memory_recall_changes',
+  'agent_paths', 'file_reservations', // TEAM-FILES-01: folders and files of this computer
   'phone_devices', 'phone_identity', 'phone_approvals_shown', 'phone_settings',
   // Per-install settings: backup places (their sign-ins live in this computer's vault), moved apps, channels.
   'app_settings',
@@ -41,6 +42,8 @@ const STATE_TABLE = '_girru_online_state';
 const CLOCK_TABLE = '_girru_row_clock';
 /** KEEP-ONLINE: when the same row was changed on two computers, the edit that lost is kept here (on this computer only, the newest few thousand). */
 export const HISTORY_TABLE = '_girru_row_history';
+/** ONLINE-SCHEDULES-01: one row, shared like the work itself: the computer that runs the schedules (see schedules.ts). */
+export const RUNNER_TABLE = 'schedule_runner';
 const HISTORY_KEEP = 5000;
 const TRIGGER_PREFIX = '_girru_t_';
 
@@ -81,6 +84,7 @@ export function installCapture(db: Database.Database, computerId: string): { tab
     CREATE TABLE IF NOT EXISTS ${CHANGES_TABLE} (seq INTEGER PRIMARY KEY AUTOINCREMENT, tbl TEXT NOT NULL, pk TEXT NOT NULL, op TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS ${STATE_TABLE} (id INTEGER PRIMARY KEY CHECK (id = 1), me TEXT NOT NULL, applying INTEGER NOT NULL DEFAULT 0, sent_seq INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS ${CLOCK_TABLE} (tbl TEXT NOT NULL, pk TEXT NOT NULL, at INTEGER NOT NULL, by TEXT NOT NULL, PRIMARY KEY (tbl, pk)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS ${RUNNER_TABLE} (id INTEGER PRIMARY KEY CHECK (id = 1), computer TEXT NOT NULL, since INTEGER NOT NULL);
   `);
   db.prepare(`INSERT INTO ${STATE_TABLE} (id, me) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET me = excluded.me`).run(computerId);
   const tables = syncedTables(db);
@@ -117,6 +121,7 @@ export function removeCapture(db: Database.Database): void {
     for (const t of triggers) db.exec(`DROP TRIGGER IF EXISTS ${q(t.name)}`);
     const own = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '\\_girru\\_%' ESCAPE '\\'").all() as { name: string }[];
     for (const t of own) db.exec(`DROP TABLE IF EXISTS ${q(t.name)}`);
+    db.exec(`DROP TABLE IF EXISTS ${RUNNER_TABLE}`);
   })();
 }
 

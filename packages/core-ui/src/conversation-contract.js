@@ -85,6 +85,7 @@ export function conversationPath(path) {
   if (path === '/api/chat/project-folders') return { kind: 'folder-picker' };
   if (path === SIDEBAR_PATH) return { kind: 'sidebar' };
   if (path === '/api/chat/panel') return { kind: 'panel' };
+  if (/^\/api\/chat\/usage\/(?:1|7|30|90)$/.test(path)) return { kind: 'usage-all' };
   if (path === '/api/chat/last') return { kind: 'last' };
   if (path === '/api/chat/settings') return { kind: 'chat-settings' };
   if (path === PROJECTS_PATH) return { kind: 'projects' };
@@ -206,7 +207,7 @@ export function allowedConversation(method, path, body) {
   if (!p) return false;
   if (p.kind === 'chat-editor-directory') return method === 'POST' && body === undefined;
   // CHAT-TASKS-01 / CHAT-BG-01 (Tasks tab) and CHAT-BRANCHES-01 (branches in the side panel): read only.
-  if (p.kind === 'chat-usage' || p.kind === 'chat-team' || p.kind === 'chat-tasks' || p.kind === 'chat-branches') return method === 'GET' && body === undefined;
+  if (p.kind === 'usage-all' || p.kind === 'chat-usage' || p.kind === 'chat-team' || p.kind === 'chat-tasks' || p.kind === 'chat-branches') return method === 'GET' && body === undefined;
   if (p.kind === 'chat-stop' || p.kind === 'app-stop') return method === 'POST' && body === undefined;
   if (p.kind === 'chat-schedule') return method === 'GET' || method === 'DELETE' ? body === undefined : method === 'PUT' && scheduleOk(body);
   if (p.kind === 'panel') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && onlyKeys(body, ['order', 'folded', 'hidden', 'diff']) && (body.order === undefined || partList(body.order)) && (body.folded === undefined || partList(body.folded)) && (body.hidden === undefined || partList(body.hidden)) && (body.diff === undefined || DIFF_VIEWS.includes(body.diff));
@@ -424,7 +425,12 @@ export function conversationResponse(path, status, body) {
     return { ...(body.completed === true && record(body.assistantMessage) && body.assistantMessage.role === 'assistant' && body.assistantMessage.runId === body.runId ? { completed: true, assistantMessage: message(body.assistantMessage) } : {}), ...replyRound(body.replyRound), runId: body.runId, ...(body.replayed === true ? { replayed: true } : {}), ...(record(body.userMessage) ? { userMessage: message(body.userMessage) } : {}) };
   }
   if (p.kind === 'chat-editor-directory') { if (!folderOk(body.folder) || !/^(?:\/|[A-Za-z]:[\/\\]|\\\\)/.test(body.folder)) throw Error('protocol'); return { folder: body.folder }; }
-  if (p.kind === 'chat-usage') return { usage: (Array.isArray(body.usage) ? body.usage : []).slice(0, 50).filter(record).map(u => ({ model: str(u.model, 120), tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, replies: num(u.replies) ?? 0 })) };
+  if (p.kind === 'usage-all') {
+    const row = u => ({ tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, tokensCached: num(u.tokensCached) ?? null, exactReplies: num(u.exactReplies) ?? 0, replies: num(u.replies) ?? 0, ...(num(u.others) ? { others: num(u.others) } : {}) });
+    const list = x => (Array.isArray(x) ? x : []).slice(0, 200).filter(record);
+    return { days: num(body.days) ?? 0, models: list(body.models).map(u => ({ model: str(u.model, 120), ...row(u) })), projects: list(body.projects).map(u => ({ id: typeof u.id === 'string' ? u.id.slice(0, 120) : null, name: typeof u.name === 'string' ? u.name.slice(0, 200) : null, ...row(u) })) };
+  }
+  if (p.kind === 'chat-usage') return { usage: (Array.isArray(body.usage) ? body.usage : []).slice(0, 50).filter(record).map(u => ({ model: str(u.model, 120), tokensIn: num(u.tokensIn) ?? 0, tokensOut: num(u.tokensOut) ?? 0, tokensCached: num(u.tokensCached) ?? null, exactReplies: num(u.exactReplies) ?? 0, replies: num(u.replies) ?? 0 })) };
   if (p.kind === 'chat-tasks') return chatTasksView(body);
   if (p.kind === 'chat-branches') return chatBranchesView(body);
   if (p.kind === 'chat-team') return { team: (Array.isArray(body.team) ? body.team : []).slice(0, 20).filter(record).map(t => ({ agentId: str(t.agentId, 128), agentName: str(t.agentName, 80), model: str(t.model, 120), status: ['started', 'answered', 'waiting_approval', 'failed'].includes(t.status) ? t.status : 'failed', at: str(t.at, 40) })),

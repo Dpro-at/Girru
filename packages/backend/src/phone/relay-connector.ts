@@ -59,6 +59,13 @@ export class RelayConnector {
     else this.close();
   }
 
+  /** The owner asked to try again: connect now instead of after the pause. A connection on its way is left alone. */
+  nudge(): void {
+    if (!this.wanted || this.ws) return;
+    this.attempt = 0;
+    this.connect();
+  }
+
   setAllow(ids: string[]): void {
     const next = [...new Set(ids)].sort();
     if (next.join() === this.allow.join()) return;

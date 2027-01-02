@@ -9,8 +9,9 @@
  * app_settings, which never goes online; the key itself lives in the vault.
  */
 import type Database from 'better-sqlite3';
-import { installCapture, removeCapture, waitingCount } from './changes.js';
-import { exchangeOnce, onlineStatus, type OnlineStatus } from './exchange.js';
+import { installCapture, removeCapture, RUNNER_TABLE, waitingCount } from './changes.js';
+import { setScheduleSource } from './schedules.js';
+import { exchangeOnce, onlineStatus, sendWaiting, type OnlineStatus } from './exchange.js';
 import type { OnlineFolder } from './folder.js';
 import { newOnlineKey } from './seal.js';
 
@@ -19,8 +20,10 @@ const SEND_CHECK_MS = 2_000;
 const LOOK_EVERY_MS = 30_000;
 const TIDY_EVERY_MS = 6 * 3600_000;
 const RETRY_AFTER_MS = 60_000;
+/** ONLINE-SCHEDULES-01: after a start or a sleep, look once for a newer choice before running schedules. Longer than a retry, so a server that is down never stops them. */
+const LOOK_STALE_MS = 3 * 60_000;
 
-export interface OnlineConfig { placeId: string; computerId: string; keyCredentialId: string; since: string; /** KEEP-ONLINE: 'password' when the key comes from the Girru password (no separate recovery key). */ keyFrom?: 'password' }
+export interface OnlineConfig { placeId: string; computerId: string; keyCredentialId: string; since: string; /** ONLINE-SCHEDULES-01: this computer opened work another one kept online, so it never takes the schedules by itself. */ joined?: boolean; /** KEEP-ONLINE: 'password' when the key comes from the Girru password (no separate recovery key). */ keyFrom?: 'password' }
 
 export interface OnlineDeps {
   db(): Database.Database;
@@ -31,6 +34,8 @@ export interface OnlineDeps {
   computerId(): string;
   now(): number;
   /** TEAM-ACCESS-01: the team's part of a round (send shared projects' changes, take in members' writes). */
+  /** ONLINE-SCHEDULES-01: for settings written before `joined` existed: did this computer join? */
+  joined?(): boolean;
   /** TEAM-ACCESS-01: a reason this workspace may not be kept online (a team company workspace never is). */
   refuse?(): string | null;
   team?(db: Database.Database, folder: OnlineFolder, key: Buffer, computer: string): Promise<{ onBatch(batch: import('./changes.js').Batch): Promise<void>; after(): Promise<void> } | null>;
@@ -51,7 +56,9 @@ function writeConfig(db: Database.Database, c: OnlineConfig | null): void {
 }
 
 export interface OnlineComputer { id: string; me: boolean; lastAt: number | null }
-export interface OnlineView extends OnlineStatus { on: boolean; placeId: string | null; since: string | null; busy: boolean; computers: OnlineComputer[]; keyFrom?: 'password' }
+/** ONLINE-SCHEDULES-01: which computer runs the scheduled work (null: not chosen yet). */
+export interface OnlineSchedules { here: boolean; computer: string | null }
+export interface OnlineView extends OnlineStatus { schedules: OnlineSchedules; on: boolean; placeId: string | null; since: string | null; busy: boolean; computers: OnlineComputer[]; keyFrom?: 'password' }
 
 export class OnlineWorkspace {
   private timer: NodeJS.Timeout | null = null;
@@ -61,7 +68,33 @@ export class OnlineWorkspace {
   private retryAt = 0;
   private key: Buffer | null = null;
 
+  private freshRound = false;
+
   constructor(private deps: OnlineDeps) {}
+
+  /** ONLINE-SCHEDULES-01: the computer chosen to run the schedules. */
+  private runner(): string | null {
+    try { return (this.deps.db().prepare(`SELECT computer FROM ${RUNNER_TABLE} WHERE id = 1`).get() as { computer: string } | undefined)?.computer ?? null; } catch { return null; }
+  }
+  private joined(c: OnlineConfig): boolean { return c.joined ?? this.deps.joined?.() ?? false; }
+  private isRunner(c: OnlineConfig): boolean { const r = this.runner(); return r ? r === c.computerId : !this.joined(c); }
+  /** Looked at the server a short time ago (or tried to): a choice made on another computer meanwhile is known. */
+  private fresh(): boolean { return this.lastLook > 0 && Math.abs(this.deps.now() - this.lastLook) < LOOK_STALE_MS; }
+  /** May scheduled work run on this computer now? */
+  runsSchedules(): boolean {
+    const c = this.config();
+    return !c || (this.isRunner(c) && (this.fresh() || (!!this.running && this.freshRound)));
+  }
+  private nameRunner(computer: string): void {
+    this.deps.db().prepare(`INSERT INTO ${RUNNER_TABLE} (id, computer, since) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET computer = excluded.computer, since = excluded.since`).run(computer, this.deps.now());
+  }
+  /** The owner chose this computer: it runs the schedules from now on, the others stop when they see it. */
+  runSchedulesHere(): OnlineView {
+    const c = this.config();
+    if (!c) throw new Error('online_not_on');
+    if (this.runner() !== c.computerId) this.nameRunner(c.computerId);
+    return this.view();
+  }
 
   config(): OnlineConfig | null { return readConfig(this.deps.db()); }
   /** TEAM-ACCESS-01: the key of the work online, for the team's own files (access list, project keys). */
@@ -69,12 +102,12 @@ export class OnlineWorkspace {
 
   view(): OnlineView {
     const c = this.config();
-    if (!c) return { on: false, placeId: null, since: null, busy: false, computers: [], waiting: 0, lastSentAt: null, lastReceivedAt: null, problem: null, problemAt: null, needsUpdate: false };
+    if (!c) return { schedules: { here: true, computer: null }, on: false, placeId: null, since: null, busy: false, computers: [], waiting: 0, lastSentAt: null, lastReceivedAt: null, problem: null, problemAt: null, needsUpdate: false };
     const db = this.deps.db();
     const st = onlineStatus(db);
     const computers: OnlineComputer[] = [{ id: c.computerId, me: true, lastAt: st.lastSentAt }];
     try { for (const r of db.prepare('SELECT computer, at FROM _girru_online_seen ORDER BY at DESC LIMIT 20').all() as { computer: string; at: number }[]) if (r.computer !== c.computerId) computers.push({ id: r.computer, me: false, lastAt: r.at }); } catch { /* nothing received yet */ }
-    return { on: true, placeId: c.placeId, since: c.since, busy: !!this.running, computers, ...st, ...(c.keyFrom ? { keyFrom: c.keyFrom } : {}) };
+    return { schedules: { here: this.isRunner(c), computer: this.runner() }, on: true, placeId: c.placeId, since: c.since, busy: !!this.running, computers, ...st, ...(c.keyFrom ? { keyFrom: c.keyFrom } : {}) };
   }
 
   /**
@@ -92,7 +125,7 @@ export class OnlineWorkspace {
     const computerId = this.deps.computerId();
     try {
       installCapture(db, computerId);
-      writeConfig(db, { placeId, computerId, keyCredentialId, since: new Date(this.deps.now()).toISOString(), ...(keyFrom ? { keyFrom } : {}) });
+      writeConfig(db, { placeId, computerId, keyCredentialId, since: new Date(this.deps.now()).toISOString(), joined: false, ...(keyFrom ? { keyFrom } : {}) });
     } catch (e) { removeCapture(db); await this.deps.forgetKey(keyCredentialId); throw e; }
     this.key = key;
     this.start();
@@ -107,6 +140,7 @@ export class OnlineWorkspace {
     const db = this.deps.db();
     removeCapture(db);
     writeConfig(db, null);
+    setScheduleSource(null);
     await this.deps.forgetKey(c.keyCredentialId);
     this.key = null;
     return this.view();
@@ -117,13 +151,20 @@ export class OnlineWorkspace {
     if (this.running) return this.running;
     const c = this.config();
     if (!c) return Promise.resolve();
+    this.freshRound = this.fresh();
     this.running = (async () => {
       let folder: OnlineFolder | null = null;
       try {
         this.key ??= await this.deps.readKey(c.keyCredentialId);
         folder = await this.deps.open(c.placeId);
         const team = this.deps.team ? await this.deps.team(this.deps.db(), folder, this.key, c.computerId).catch(() => null) : null;
-        await exchangeOnce(this.deps.db(), folder, this.key, team ? (b) => team.onBatch(b) : undefined);
+        const hook = team ? (b: import('./changes.js').Batch) => team.onBatch(b) : undefined;
+        await exchangeOnce(this.deps.db(), folder, this.key, hook);
+        // ONLINE-SCHEDULES-01: nobody was chosen yet (and the other computers' changes are in): the computer the work began on.
+        if (this.config() && !this.runner() && !this.joined(c)) {
+          this.nameRunner(c.computerId);
+          await sendWaiting(this.deps.db(), folder, this.key, hook);
+        }
         await team?.after().catch(() => undefined);
         this.retryAt = 0;
         // KEEP-ONLINE: every few hours, note what was taken, refresh the weekly full copy and remove change files nobody needs. Never a problem to show.
@@ -165,6 +206,7 @@ export class OnlineWorkspace {
   }
 
   start(): void {
+    setScheduleSource({ here: () => this.runsSchedules(), me: () => this.config()?.computerId ?? null });
     if (this.timer || !this.config()) return;
     this.timer = setInterval(() => { void this.tick().catch(() => undefined); }, SEND_CHECK_MS);
     this.timer.unref();

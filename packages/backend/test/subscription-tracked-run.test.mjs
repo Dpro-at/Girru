@@ -12,3 +12,17 @@ test('actual subscription cancellation terminates tracked group without returnin
 test('shutdown fences later subscription launches before a provider can start',async()=>{
  const value=await fixture("throw Error('must not start');",`await api.stopSubscriptionProcesses();try{await api.runSubscription('subscription:claude',${JSON.stringify(workspace)},'fixture',new AbortController().signal);throw Error('unexpected success');}catch(e){if(e.message!=='cli_disabled')throw e;}console.log('launch refused');`);assert.equal(value,'launch refused');
 });
+
+test('the runner passes on the reported tokens, and a failed run keeps its exit code and a safe hint',async()=>{
+ const ok=await fixture("process.stdin.resume();process.stdin.on('end',()=>process.stdout.write(JSON.stringify({type:'result',result:'hi',usage:{input_tokens:7,cache_creation_input_tokens:0,cache_read_input_tokens:90,output_tokens:3}})));",`let used;await api.runSubscription('subscription:claude',${JSON.stringify(workspace)},'x',new AbortController().signal,{usage:u=>{used=u;}});await api.stopSubscriptionProcesses();console.log(JSON.stringify(used));`);
+ assert.deepEqual(JSON.parse(ok),{tokensIn:7,tokensCached:90,tokensOut:3});
+ const bad=await fixture("process.stdin.resume();process.stdin.on('end',()=>{process.stderr.write('x'.repeat(200000)+'\\nerror: unknown option --private-words');process.exitCode=3;});",`try{await api.runSubscription('subscription:claude',${JSON.stringify(workspace)},'x',new AbortController().signal);console.log('unexpected');}catch(e){await api.stopSubscriptionProcesses();console.log(JSON.stringify([e.message,api.subscriptionFailureFields('subscription:claude',e,false)]));}`);
+ assert.deepEqual(JSON.parse(bad),['cli_exit_3',{provider:'subscription:claude',reason:'cli_exit',exit:3,hint:'bad_option'}]);
+});
+
+test('a refusal the app names keeps its reason, whatever the exit code',async()=>{
+ const refuse=(row,code)=>fixture(`process.stdin.resume();process.stdin.on('end',()=>{process.stdout.write(${JSON.stringify(JSON.stringify(row))});process.exitCode=${code};});`,`try{await api.runSubscription('subscription:claude',${JSON.stringify(workspace)},'x',new AbortController().signal);console.log('unexpected');}catch(e){await api.stopSubscriptionProcesses();console.log(e.message);}`);
+ const limit={type:'result',is_error:true,result:'usage limit reached'},org={type:'result',is_error:true,api_error_code:'oauth_not_allowed_for_organization',result:'x'};
+ for(const code of [0,1]){assert.equal(await refuse(limit,code),'cli_usage_limit');assert.equal(await refuse(org,code),'subscription_org_blocked');}
+ assert.equal(await refuse({type:'result',is_error:true,result:'other'},0),'cli_failed');
+});

@@ -277,6 +277,14 @@ function* writeGrantRows(agentId: string, entries: Array<{ tool: string; scopes:
   }
 }
 
+/** The owner's switch "Agents can run commands" covers agents made after it was turned on too; the tools check the switch on every call. */
+const COMMAND_TOOLS: readonly string[] = ['run_command', 'run_command_owner'];
+function* startingTools(agentId: string): Step<readonly string[]> {
+  if (NO_MCP_AGENTS.has(agentId)) return DEFAULT_AGENT_TOOLS;
+  const on = yield* one("SELECT p.user_id FROM user_prefs p JOIN users u ON u.id = p.user_id WHERE u.role = 'owner' AND p.key = 'agent-commands' AND p.value = 'true' LIMIT 1");
+  return on ? [...DEFAULT_AGENT_TOOLS, ...COMMAND_TOOLS] : DEFAULT_AGENT_TOOLS;
+}
+
 /**
  * Make sure an existing agent has a grant profile; seeds legacy or default
  * grants once (one transaction; on PostgreSQL the agent row is locked, so
@@ -287,15 +295,16 @@ function* ensureGrantProfileStep(agentId: string, available: Available): Step<Pr
   if (!(yield* agentExists(agentId))) return undefined;
   // A tool added to the default set later reaches every agent whose grants the system set and the owner never edited.
   const seeded = yield* readProfile(agentId);
+  const starting = yield* startingTools(agentId);
   if (seeded && (seeded.source === 'legacy' || seeded.source === 'default')) {
     const have = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
-    const missing = DEFAULT_AGENT_TOOLS.filter((t) => !have.has(t));
+    const missing = starting.filter((t) => !have.has(t));
     if (!missing.length) return seeded;
     yield* atomic(function* () {
       const now = yield* readProfile(agentId);
       if (!now || (now.source !== 'legacy' && now.source !== 'default')) return;
       const again = new Set((yield* all<{ tool_name: string }>('SELECT tool_name FROM agent_tool_grants WHERE agent_id = ?', agentId)).map((r) => r.tool_name));
-      for (const tool of DEFAULT_AGENT_TOOLS) if (!again.has(tool)) yield* run('INSERT INTO agent_tool_grants (agent_id, tool_name, scopes, granted_by) VALUES (?, ?, NULL, ?)', agentId, tool, 'system:default-update');
+      for (const tool of starting) if (!again.has(tool)) yield* run('INSERT INTO agent_tool_grants (agent_id, tool_name, scopes, granted_by) VALUES (?, ?, NULL, ?)', agentId, tool, 'system:default-update');
     });
     return yield* readProfile(agentId);
   }
@@ -309,7 +318,7 @@ function* ensureGrantProfileStep(agentId: string, available: Available): Step<Pr
       yield* writeGrantRows(agentId, names.map((tool) => ({ tool, scopes: null })), 'system:legacy');
       yield* run(`UPDATE agent_grant_profiles SET source = 'legacy', updated_at = ${nowText(d)} WHERE agent_id = ?`, agentId);
     } else {
-      yield* writeGrantRows(agentId, DEFAULT_AGENT_TOOLS.map((tool) => ({ tool, scopes: null })), 'system:default');
+      yield* writeGrantRows(agentId, starting.map((tool) => ({ tool, scopes: null })), 'system:default');
       yield* run(`INSERT INTO agent_grant_profiles (agent_id, source) VALUES (?, 'default')`, agentId);
     }
     return yield* readProfile(agentId);

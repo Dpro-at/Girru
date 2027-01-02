@@ -1,3 +1,4 @@
+import { schedulesRunHere } from './online/schedules.js';
 import {isEncryptedMemoryProfileSelected} from '../memory/encryption/consumer-host.js';
 import {createScheduledEncryptedRun} from '../agent/execution/stored-run-scheduler.js';
 import {withStoredRunControl} from '../agent/execution/stored-run-entry.js';
@@ -179,6 +180,7 @@ function registerAgentCron(agent: AgentRow): void {
   if (!backgroundEnabled()) return;
 
   const task = cron.schedule(agent.cron_schedule, async () => withStoredRunControl(async()=>{
+    if (!schedulesRunHere()) return; // another computer of the owner runs the schedules
     // Update last_heartbeat (timestamptz on PostgreSQL; CURRENT_TIMESTAMP on both drivers)
     await sql().read(run(`UPDATE agents_config SET last_heartbeat = CURRENT_TIMESTAMP WHERE id = ?`, agent.id));
 

@@ -25,6 +25,7 @@ import { execToolRefusal, isToolAllowedByExecPolicy, isToolObjectAllowedByExecPo
 import { channelToolCallRefusal, isToolAllowedInChannel } from './channel-policy.js';
 import { defaultGrants, grantCallRefusal, isToolGranted, type AgentToolGrants } from './grants.js';
 import { approvalCategory, consumeApprovalTicket, isConfinedChannelReply, requestApproval } from './approvals.js';
+import { givesOutside, teamFoldersTool } from './tasks/team-folders.js';
 import { actorFromToolContextAsync } from '../repositories/actor.js';
 import { NO_MCP_AGENTS } from '../mcp-client/config.js';
 import { hasSecretRef, resolveSecretRefs, scrubSecretValues, vaultToolResult } from '../services/chat-secrets.js';
@@ -33,7 +34,7 @@ import { hasSecretRef, resolveSecretRefs, scrubSecretValues, vaultToolResult } f
 const KEEPS_TEXT = /^(?:memory_|board_|task_|handoff_|session_|rule_suggest$|plan_steps$|ask_choice$|create_reminder$)/;
 
 /** Self-only tools need no grant; an extension or MCP tool can never claim it. */
-const SELF_ONLY_TOOLS = new Set(['plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'schedule_task', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design']);
+const SELF_ONLY_TOOLS = new Set(['plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_start', 'session_list', 'session_read', 'session_message', 'session_stop', 'board_suggest_card', 'board_card_run', 'schedule_task', 'computer_offer', 'project_propose', 'rule_suggest', 'handoff_save', 'handoff_read', 'guide_read', 'run_note', 'meeting_attendance', 'avatar_design', 'wallpaper_step', 'wallpaper_places', 'wallpaper_picture_make', 'wallpaper_pictures']);
 const isSelfOnly = (tool: Tool) => tool.selfOnly === true && SELF_ONLY_TOOLS.has(tool.name) && !tool.extensionId && !(tool as { mcp?: unknown }).mcp && !tool.execClass;
 /**
  * CORE-MEM-HANDOFF: the agent's own handoff note also lives in board task runs
@@ -50,6 +51,8 @@ const selfOnlyOffered = (tool: Tool, context: ToolExecutionContext) => HANDOFF_T
   : tool.name === 'meeting_attendance' ? context.meetingHost === true && context.chatPlan === true && !context.toolPolicy
   // AVATAR-MAKE-01: only the chat's own agent in the owner's own "Make your own…" chat (the owner opened it for this).
   : tool.name === 'avatar_design' ? context.avatarDesigner === true && context.chatPlan === true && !context.toolPolicy
+  // LIVE-WALLPAPER-STEPS-01: only the chat's own agent in the owner's chat beside a live wallpaper.
+  : tool.name === 'wallpaper_step' || tool.name === 'wallpaper_places' || tool.name === 'wallpaper_picture_make' || tool.name === 'wallpaper_pictures' ? context.wallpaperMaker === true && context.chatPlan === true && !context.toolPolicy
   : tool.name === 'guide_read' ? !!context.agentId && context.agentId !== 'small-local-agent'
   // STORE-MAP-01 P8 (D27): working notes inside any run (registered only while P8 is on, for models not on this computer).
   : tool.name === 'run_note' ? !context.toolPolicy && context.handoffTools !== false && context.agentId !== 'small-local-agent' && (context.chatPlan === true || (!!context.taskId && !context.delegatedFrom?.length) || !!context.delegation)
@@ -66,7 +69,7 @@ export function injectedOrder(result: { content?: { type: string; text?: string 
 }
 
 /** Tools that only read, or keep text in Girru's own owner-reviewed stores, never ask because of the chat mode. */
-const MODE_FREE = new Set(['read', 'search', 'list', 'plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_list', 'session_read', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'memory_save', 'memory_search', 'memory_recall', 'team_list', 'team_results', 'web_fetch', 'web_search', 'gif_search']);
+const MODE_FREE = new Set(['read', 'search', 'list', 'plan_steps', 'reply_with_voice', 'voice_status', 'voice_setup', 'ask_choice', 'store_suggest', 'session_list', 'session_read', 'board_suggest_card', 'computer_offer', 'project_propose', 'rule_suggest', 'memory_save', 'memory_search', 'memory_recall', 'team_list', 'team_results', 'web_fetch', 'web_search', 'gif_search', 'wallpaper_step', 'wallpaper_places', 'wallpaper_pictures']);
 /** Girru's own file tools (in the agent's workspace). An extension or MCP tool never counts as one. */
 const isFileEdit = (tool: { name: string; extensionId?: string; mcp?: unknown }) => !tool.extensionId && !tool.mcp && (tool.name === 'write' || tool.name === 'edit');
 /**
@@ -75,6 +78,12 @@ const isFileEdit = (tool: { name: string; extensionId?: string; mcp?: unknown })
  * themselves check the owner and the folder, and every mode but "Accept edits" asks the owner first.
  */
 const chatFolderFile = (tool: Tool, context: ToolExecutionContext) => isFileEdit(tool) && !tool.execClass && context.chatPlan === true && !context.toolPolicy && !!context.fileReadRoot && !!context.userId && !!context.sessionId && !context.delegatedFrom?.length && !context.taskId;
+/**
+ * TEAM-FILES-01: Girru's own file tools for an agent that was given folders, and for the main agent in the home
+ * folder. No separate grant: the folder is the permission, and the tools check it again on every call.
+ */
+const givenFolderFile = (tool: Tool, context: ToolExecutionContext) => !tool.extensionId && !(tool as { mcp?: unknown }).mcp && !tool.execClass && !context.toolPolicy && !!context.userId
+  && ((isFileEdit(tool) && (context.givenPaths === 'edit' || (context.homeWork === true && context.chatPlan === true))) || (tool.name === 'read' && !!context.givenPaths));
 /**
  * AUTO-MODE-01 (owner decision 2026-12-08): in "Auto" the owner has already approved the work. The owner's own
  * chat runs Girru's own tools without asking (board, plan, sessions, memory upkeep, file edits in its project
@@ -85,7 +94,7 @@ const chatFolderFile = (tool: Tool, context: ToolExecutionContext) => isFileEdit
 export const AUTO_HARD_CATEGORIES: ReadonlySet<string> = new Set(['message', 'delete', 'money', 'install', 'settings']);
 export const AUTO_HARD_TOOLS: ReadonlySet<string> = new Set([
   'girru_update_install', 'company_invite', 'company_invite_cancel', 'chat_add_folder', 'run_command_owner', 'report_publish', 'credentials_save',
-  'team_access_apply', 'team_mcp_apply', 'team_agent_delete', 'mind_reach_apply', 'memory_access_apply', 'memory_person_export', 'memory_privacy_decide', 'memory_question_forget', 'discovery', 'discovery_apply',
+  'team_access_apply', 'team_mcp_apply', 'team_agent_delete', 'mind_reach_apply', 'team_folders', 'memory_access_apply', 'memory_person_export', 'memory_privacy_decide', 'memory_question_forget', 'discovery', 'discovery_apply',
   'device_task_request', 'device_sync_request', 'computer_task_accept', 'computer_sync_apply', 'workspace_control_apply', 'team_control_apply',
 ]);
 /** The owner's own chat turn in "Auto" (not a channel, a hand-off, a task run or a sub-agent of another run). */
@@ -161,7 +170,7 @@ export class ToolsRegistry {
       && (!isTeamAdminTool(tool)||this.context.teamAdminAvailable===true)
       && isToolObjectAllowedByExecPolicy(tool)
       && (!policy || isToolAllowedInChannel(policy, tool))
-      && (isSelfOnly(tool) ? selfOnlyOffered(tool, this.context) : isToolGranted(grants, tool.name) || chatFolderFile(tool, this.context))
+      && (isSelfOnly(tool) ? selfOnlyOffered(tool, this.context) : isToolGranted(grants, tool.name) || chatFolderFile(tool, this.context) || givenFolderFile(tool, this.context))
       && modeFor(this.context.permissions, tool) !== 'off'
     );
   }
@@ -225,7 +234,7 @@ export class ToolsRegistry {
     // A genuine owner-approval ticket admits this one internal no-agent builtin; never a default grant.
     let controlCapability=tool===workspaceControlApplyTool&&!this.context.agentId&&!this.context.sessionId&&!policy?consumeControlTicket(options.approvalTicket,toolName):null;
     // SECURITY (S1.2): only tools granted to this agent run, even if the model emits others
-    const grantRefused = controlCapability ? null : (isSelfOnly(tool) && selfOnlyOffered(tool, this.context)) || chatFolderFile(tool, this.context) ? null : grantCallRefusal(this.grants(), toolName, tool, params);
+    const grantRefused = controlCapability ? null : (isSelfOnly(tool) && selfOnlyOffered(tool, this.context)) || chatFolderFile(tool, this.context) || givenFolderFile(tool, this.context) ? null : grantCallRefusal(this.grants(), toolName, tool, params);
     if (grantRefused) {
       console.warn(`[ToolsRegistry] ⛔ Refused ungranted tool for agent ${this.context.agentId ?? '(none)'}: ${toolName}`);
       return grantRefused;
@@ -296,6 +305,9 @@ export class ToolsRegistry {
     if (category && !reviewerRequired && !usesSecret && !currentChatRun()?.reviewTools && this.context.agentId && ownerAutoTurn(this.context, chatMode) && canAlwaysAllow(tool, params)
       && await isAlwaysAllowed(this.context.agentId, tool)) { category = null; standing = true; }
     if (outside === 'ask') { category = 'other'; standing = false; }
+    // TEAM-FILES-01: the main agent gives folders inside the chat's project by itself; any other folder (or "Ask me"
+    // and "Plan first") is one request to the owner that no mode and no "Always allow" lifts.
+    if (tool === teamFoldersTool && params.action === 'give' && (chatMode === 'ask' || chatMode === 'plan' || await givesOutside(params, this.context))) { category = 'other'; standing = false; }
     let computerCapability:ReturnType<typeof consumeComputerTicket>=null;
     let approvalConsumed=!!controlCapability;
     if(category&&!approvalConsumed&&(reviewerRequired||!isConfinedChannelReply(policy,toolName))){if(isWorkspaceControlTool(tool)){controlCapability=consumeControlTicket(options.approvalTicket,toolName);approvalConsumed=!!controlCapability;}else if((tool===computerTaskAcceptTool||tool===computerSyncApplyTool)){computerCapability=consumeComputerTicket(options.approvalTicket,toolName);approvalConsumed=!!computerCapability;}else approvalConsumed=consumeApprovalTicket(options.approvalTicket,toolName);}

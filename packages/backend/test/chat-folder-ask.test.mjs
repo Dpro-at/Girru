@@ -34,6 +34,7 @@ const { chatAddFolderTool, chatFoldersTool } = await import(join(backend, 'src/t
 const { folderAskRefusal } = await import(join(backend, 'src/tools/folder-guard.ts'));
 const approvals = await import(join(backend, 'src/tools/approvals.ts'));
 const { writeTool } = await import(join(backend, 'src/tools/core/write.ts'));
+const { readTool } = await import(join(backend, 'src/tools/core/read.ts'));
 const p = await createProject('owner', { name: 'App', folder: main });
 const chat = await createConversation('owner', { title: 'App', agentId: 'main', projectId: p.id });
 const ctx = (extra = {}) => ({ workspaceDir: main, fileReadRoot: main, agentId: 'main', userId: 'owner', sessionId: chat.id, chatPlan: true, memoryDrawers: [], ...extra });
@@ -80,6 +81,9 @@ test('the owner picks read or write (nothing else); it then adds the folder read
 test('an added write folder takes write and commands; a denied folder is not asked again in this chat', async () => {
   const done = await chatAddFolderTool.execute({ path: other, access: 'write', reason: 'Write the test.' }, ctx());
   assert.equal(done.error, undefined, text(done));
+  // TEAM-FILES-01: an existing file is replaced only after it was read.
+  assert.match((await writeTool.execute({ path: join(other, 'notes.md'), content: 'new' }, ctx())).error, /Read it first/);
+  await readTool.execute({ path: join(other, 'notes.md') }, ctx({ extraReadRoots: [other] }));
   const w = await writeTool.execute({ path: join(other, 'notes.md'), content: 'new' }, ctx());
   assert.equal(w.error, undefined, text(w));
   assert.equal(readFileSync(join(other, 'notes.md'), 'utf8'), 'new');

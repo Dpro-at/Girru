@@ -319,3 +319,26 @@ test('Downloads says what the runtime really has: a model already here is added,
     assert.notEqual((await memoryHelper.status()).state, 'added');
   } finally { Object.assign(ollama, before); }
 });
+
+test('Downloads brings Ollama too: Download without it installs the program, then the model; a failure can be tried again', async () => {
+  const { memoryHelper } = await load('src/services/downloads/index.ts');
+  const I = await load('src/memory/runtime-install.ts');
+  const before = { running: ollama.running, models: [...ollama.models] };
+  let release; const gate = new Promise((r) => { release = r; }); const asked = [];
+  try {
+    ollama.running = false; ollama.models = []; fresh(); I.resetRuntimeInstall();
+    I.setRuntimeInstallDeps({ platform: 'darwin', tmpDir: () => dir, home: () => dir, run: async () => ({ code: 1, stdout: '', stderr: '' }), afterInstall: () => {},
+      fetch: async (url) => { asked.push(url); await gate; return new Response(null, { status: 503 }); } });
+    assert.equal((await Hp.ensureMemoryHelper()).reason, 'runtime_missing');
+    assert.deepEqual([(await memoryHelper.status()).state, (await memoryHelper.status()).reason], ['failed', 'needs-install']);
+    assert.equal(asked.length, 0, 'nothing is installed before the owner presses Download');
+    await memoryHelper.start();
+    for (let i = 0; i < 100 && !asked.length; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(asked, [I.MAC_URL]);
+    assert.equal((await memoryHelper.status()).state, 'downloading');
+    release(); await I.runtimeInstallIdle();
+    assert.deepEqual([(await memoryHelper.status()).state, (await memoryHelper.status()).reason], ['failed', 'failed']);
+    I.setRuntimeInstallDeps({ platform: 'linux' }); I.resetRuntimeInstall();
+    assert.equal((await memoryHelper.status()).reason, 'needs-runner', 'Linux needs the owner in the terminal');
+  } finally { release(); Object.assign(ollama, before); I.resetRuntimeInstall(); }
+});

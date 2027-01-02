@@ -150,5 +150,8 @@
   "hidePart": "Hide this part",
   "allPartsHidden": "Every part of the panel is hidden.",
   "showAll": "Show all",
-  "dragToMoveOrAlt": "Click to show or hide · drag or Alt+↑/↓ to move"
+  "dragToMoveOrAlt": "Click to show or hide · drag or Alt+↑/↓ to move",
+  "reusedFromCache": "Reused from cache",
+  "countedByTheApp": "Counted by the app itself",
+  "estimatedByGirru": "Estimated by Girru"
 }

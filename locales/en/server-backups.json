@@ -1,6 +1,7 @@
 {
   "kindMustBeManualOr": "kind must be manual or before-update",
   "yourWorkIsAlreadyKept": "Your work is already kept online",
+  "yourWorkIsNotKept": "Your work is not kept online",
   "thatIsNotARecovery": "That is not a recovery key. It has 13 groups of 4 letters and numbers.",
   "thisRecoveryKeyDoesNot": "This recovery key does not open the work on that server.",
   "noWorkIsKeptOnline": "No work is kept online in that server folder.",

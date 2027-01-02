@@ -95,9 +95,23 @@ Agents cannot write their own notes; only the owner saves them.
 | Route | What it does |
 |---|---|
 | `GET /api/me/mind-reach` | any signed-in person: `{ level, levels, canChange, projects, mac }` (project names and `mac` for the owner only); `level` is `projects`, `read` or `change`; `mac` is `given`, `missing`, `not-mac` or `not-needed` |
-| `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). A new install starts with `read`; an install that already has chats keeps `projects` |
+| `PUT /api/me/mind-reach` | owner only, from the app (a call marked by a coding app is refused), body exactly `{ level }`; kept in the audit log (from, to). Without a stored level the default is `change`; a stored level stays until the owner changes it |
 
-Mind (the primary agent, in the owner's own chat) may then read any folder in the owner's home folder with Girru's file tools. Key and password folders, the app-settings folders (Library, .config, AppData), Girru's own data, `.env`/key/database files and other people's folders are never opened. With `read`, a change outside a project always waits for the owner's approval; with `change` it follows the chat mode. Deleting always asks. Other agents keep their projects. The MCP tool `mind_reach` only reads it (`read`); a coding app cannot change it. Mind itself may ask with the tool `mind_reach_apply`, which always waits for the owner's Allow in Approvals.
+Mind (the primary agent, in the owner's own chat) may then read any folder in the owner's home folder with Girru's file tools. Key and password folders, the app-settings folders (Library, .config, AppData), Girru's own data, `.env`/key/database files and other people's folders are never opened. With `read`, a change outside a project always waits for the owner's approval; with `change` it follows the chat mode. Deleting always asks. Other agents keep their projects and the folders they are given. The MCP tool `mind_reach` only reads it (`read`); a coding app cannot change it. Mind itself may ask with the tool `mind_reach_apply`, which always waits for the owner's Allow in Approvals.
+
+### Agent folders and files in use
+
+Owner only. Every change is kept in the audit log.
+
+| Route | What it does |
+|---|---|
+| `GET /api/agents/:id/paths` | `{ main, own, paths }`: `main` is true for the primary agent (it needs no list), `own` are the projects of the agent's chats, `paths` the folders it was given: `{ id, agentId, path, access, lasting, task, byMain }` |
+| `POST /api/agents/:id/paths` | body exactly `{ path, access }` with `access` `read` or `edit`; the folder stays until the owner takes it away. `400` with `code` `closed_folder`, `not_found`, `not_a_folder`, `invalid_path`, `too_many` or `main_agent` |
+| `PUT` / `DELETE /api/agents/:id/paths/:pathId` | changes the access (`{ access }`) / takes the folder away; it counts from the agent's next step |
+| `GET /api/agent-paths` | what the main agent gave to others, with `agentName` |
+| `DELETE /api/agent-paths` | takes all of that back; folders the owner added stay |
+| `GET /api/file-reservations` | `{ files }`: who is editing which file, for which task and since when |
+| `DELETE /api/file-reservations/:id` | releases one file by hand |
 
 ### Coding-app sessions (`GIRRU_STORE_P6`)
 | Route | Body / answer |
@@ -329,6 +343,40 @@ Get session messages
 Delete session
 
 ---
+
+### GET /api/chat/conversations/:id/usage
+Tokens by model: `{ usage: [{ model, tokensIn, tokensOut, tokensCached, replies, exactReplies }] }`. `exactReplies` counts the replies whose tokens the coding app reported itself; the others are estimates. `tokensCached` is input read from the provider's cache, not part of `tokensIn`, and `null` when it was not reported.
+
+### GET /api/chat/usage/:days
+Tokens of all your chats in the last 1, 7, 30 or 90 days: `{ days, models: [{ model, … }], projects: [{ id, name, … }] }` with the same fields as above. Only your own chats; replies without token numbers are left out. Agents read it with the MCP tool `chats`, operation `usage`.
+
+### GET /api/memory/import/local/sessions/:id/latest
+Owner only, on this computer. The newest messages of a conversation a coding app saved here: `{ id, source, messages: [{ role, text, cut }], older }`, at most 20 messages, secrets removed. `older` is the cursor for the next call, or `null` at the beginning. Nothing is imported or changed.
+
+### GET /api/memory/import/local/sessions/:id/before/:cursor
+The messages before the cursor, in the same form. `409 conversation_changed` when the conversation was changed there meanwhile (for example reverted): start again with `latest`.
+
+### POST /api/memory/import/local/sessions/:id/suggest
+Owner only, on this computer. `{ text, projectId }`: a text (at most 2000 characters) about a saved conversation goes to the review of that project's shared memory. Answers `{ result, projectId }` with `proposed`, `already_known` or `not_proposed`. Only this text is used, and nothing is stored before the owner approves it. `409 no_project` when the project's folder is not exactly the conversation's; `422 has_secret` when the text holds something like a key.
+
+## Links between outside sessions and tasks
+
+Owner only, on this computer. A conversation of a coding app outside Girru can be linked to one task of the Board. Only the link and the conversation's name (secrets removed) are saved. Linking starts nothing and changes nothing on the task. Agents have no tool for it.
+
+### GET /api/session-links/tasks
+The open tasks that can be chosen: `{ tasks: [{ boardId, cardId, no, title, state, projectId, projectName, closed }] }`.
+
+### GET /api/session-links/sessions/:id
+`{ rev, task }`; `task` is `null` without a link. A linked task that was finished or archived later stays, with `closed: true`.
+
+### PUT /api/session-links/sessions/:id
+`{ task: { boardId, cardId } | null, rev }` links, moves or unlinks. `rev` is the value last read (`null` when there was none). `409 link_changed` when the link changed meanwhile, `409 task_closed` for a finished task, `404 not_found`; nothing is changed then.
+
+### GET /api/session-links/cards/:boardId/:cardId
+The conversations linked to a task: `{ sessions: [{ id, source, title, state, updatedAt, rev }] }`. `state` is `found`, `missing` (its history file is gone), `elsewhere` (linked on another computer) or `unknown` (the app's history could not be read).
+
+### POST /api/session-links/cards/:boardId/:cardId/unlink
+`{ sessionId, rev }` → `{ rev }`.
 
 ## Runs
 

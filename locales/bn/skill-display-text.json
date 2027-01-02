@@ -1,0 +1,21 @@
+{
+  "untitled": "নামহীন স্কিল",
+  "blockedSsh": "SSH আইডেন্টিটি পাওয়া গেছে। রেফারেন্সের জন্য এর পাথ আর পাবলিক ফিঙ্গারপ্রিন্ট দেখানো হচ্ছে; প্রাইভেট key এই কম্পিউটারেই থাকে, ইমপোর্ট করা হয় না।",
+  "blockedNameTaken": "Girru-তে এই নামে আরেকটা স্কিল আগে থেকেই আছে। এখান থেকে সেটা বদলানো হবে না; Skills-এ গিয়ে দুটো মিলিয়ে দেখুন।",
+  "blockedUnsupported": "এর সেটিংস এমন ফরম্যাটে লেখা যা Girru এখনো চালাতে পারে না, তাই এটা যোগ করা যাবে না।",
+  "blockedOther": "এটা এখানে যোগ করা যাবে না ({code})।",
+  "sourceWorkspace": "এই ওয়ার্কস্পেসে বানানো",
+  "sourceBundled": "Girru-র সাথেই আসে",
+  "sourceGenvr": "GenVR থেকে",
+  "sourceCatalogue": "Girru-র ক্যাটালগ থেকে",
+  "sourceClaude": "Claude Code থেকে",
+  "sourceCodex": "Codex থেকে",
+  "sourceShared": "শেয়ার করা এজেন্ট স্কিল থেকে",
+  "sourceProject": "একটা প্রজেক্ট ফোল্ডার থেকে",
+  "sourceOtherGroup": "অন্যান্য জায়গা",
+  "sourceOtherLine": "অন্য কোনো জায়গা থেকে",
+  "appShared": "শেয়ার করা এজেন্ট স্কিল",
+  "appProject": "একটা প্রজেক্ট ফোল্ডার",
+  "mainGuide": "মূল গাইড",
+  "officialPlugins": "অফিসিয়াল Claude Code প্লাগইন"
+}

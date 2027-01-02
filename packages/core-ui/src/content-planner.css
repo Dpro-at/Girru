@@ -8,6 +8,8 @@
 .cplan-workspace :is(h2,h3,p){margin:0}
 .cplan-workspace a{color:var(--accent)}
 .cplan-workspace p{line-height:1.5;color:var(--text-2)}
+/* Older Girru versions cut the second line of a menu item off. */
+.dk-menu .dk-menu-hint{white-space:normal;text-align:start}
 .cplan-gap{flex:1}
 .cplan-fallback{inline-size:220px;border-inline-end:1px solid var(--border)}
 .cplan-logo{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:24%;background:#fff;color:#33383f}
@@ -205,6 +207,14 @@
 /* the new sheets */
 .dk-sheet :is(.cplan-confirm,.cplan-send,.cplan-rewrite){display:flex;flex-direction:column;gap:12px}
 .cplan-confirm>button{align-self:flex-start}
+.cplan-browser{flex:none;object-fit:contain}
+.cplan-browser-row{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:9px;background:var(--subtle)}
+.cplan-browser-row b{flex:1;font-weight:500}
+.cplan-browser-list{display:grid;gap:2px;padding:6px;border-radius:9px;background:var(--subtle)}
+.dk-sheet .cplan-browser-list button{display:flex;align-items:center;gap:10px;justify-content:flex-start;background:transparent;text-align:start}
+.dk-sheet .cplan-browser-list button:hover{background:var(--row-hover)}
+.cplan-browser-list button small{margin-inline-start:auto;color:var(--text-3)}
+.cplan-open-in{display:inline-flex;align-items:center;gap:6px}
 .dk-sheet p{margin:0}
 .cplan-step{color:var(--text-3)}
 .cplan-lines,.cplan-files{list-style:none;margin:0;padding:0;display:grid;gap:8px}

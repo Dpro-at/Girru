@@ -2,15 +2,17 @@ import type { SessionClient } from './session';
 import { LOCAL_IMPORT_PATH, MAX_IMPORT_SESSIONS } from './local-import-contract.js';
 import type { ImportJob, LocalSession, LocalSource } from './local-import-contract.js';
 import { tr } from './i18n';
-export type ConversationPreview = { id: string; source: LocalSource; messages: { role: 'user' | 'assistant'; text: string }[]; truncated: boolean };
+export type ConversationPreview = { id: string; source: LocalSource; messages: { role: 'user' | 'assistant'; text: string; cut: boolean }[]; /** Where the next older page starts; null at the beginning. */ older: string | null };
 export type LocalImportState = Readonly<{
   phase: 'idle' | 'loading' | 'ready' | 'error'; sessions: readonly LocalSession[]; selected: readonly string[];
   job?: ImportJob; notice?: string; archive: string; busy?: boolean;
   progress?: { total: number; done: number; proposed: number };
-  preview?: ConversationPreview; previewLoading?: string; previewError?: string;
+  preview?: ConversationPreview; previewLoading?: string; previewError?: string; olderLoading?: boolean;
 }>;
 const record = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 /** UI follows durable server jobs; leaving this page never cancels an import. */
+/** `unknown`: no clear answer, so it may have arrived. */
+export type SuggestResult = 'proposed' | 'already_known' | 'not_proposed' | 'no_project' | 'has_secret' | 'unknown';
 export class LocalImportController {
   #state: LocalImportState = Object.freeze({ phase: 'idle', sessions: [], selected: [], archive: '' });
   #listeners = new Set<() => void>(); #timer: ReturnType<typeof setTimeout> | undefined; #disposed = false;
@@ -69,15 +71,38 @@ export class LocalImportController {
   }
   async preview(id: string) {
     if (this.#disposed || !this.#state.sessions.some(s => s.id === id)) return;
-    const ticket = ++this.#previewTicket; this.publish({ preview: undefined, previewLoading: id, previewError: undefined });
+    const ticket = ++this.#previewTicket; this.publish({ preview: undefined, previewLoading: id, previewError: undefined, olderLoading: false });
     try {
-      const r = await this.client.request({ method: 'GET', path: `${LOCAL_IMPORT_PATH}/sessions/${id}` } as never);
+      const r = await this.client.request({ method: 'GET', path: `${LOCAL_IMPORT_PATH}/sessions/${id}/latest` } as never);
       if (this.#disposed || ticket !== this.#previewTicket) return;
       if (r.status !== 200 || !record(r.body)) throw Error();
       this.publish({ preview: r.body as ConversationPreview, previewLoading: undefined });
     } catch { if (ticket === this.#previewTicket) this.publish({ previewLoading: undefined, previewError: tr('local-import-text.previewFailed') }); }
   }
-  closePreview() { this.#previewTicket++; this.publish({ preview: undefined, previewLoading: undefined, previewError: undefined }); }
+  /** Adds the page before the messages already shown; they stay when it cannot be read. */
+  async olderMessages() {
+    const now = this.#state.preview;
+    if (this.#disposed || !now || now.older === null || this.#state.olderLoading) return;
+    const ticket = this.#previewTicket; this.publish({ olderLoading: true, previewError: undefined });
+    try {
+      const r = await this.client.request({ method: 'GET', path: `${LOCAL_IMPORT_PATH}/sessions/${now.id}/before/${now.older}` } as never);
+      if (this.#disposed || ticket !== this.#previewTicket) return;
+      if (r.status === 409) { await this.preview(now.id); if (this.#state.preview?.id === now.id) this.publish({ previewError: tr('local-import-text.conversationChanged') }); return; }
+      if (r.status !== 200 || !record(r.body)) throw Error();
+      const page = r.body as ConversationPreview;
+      this.publish({ preview: { ...page, messages: [...page.messages, ...now.messages] }, olderLoading: false });
+    } catch { if (ticket === this.#previewTicket) this.publish({ olderLoading: false, previewError: tr('local-import-text.previewFailed') }); }
+  }
+  /** One text of the owner about a session, for the review of its project's shared memory. Sent once; never repeated by itself. */
+  async suggest(id: string, projectId: string, text: string): Promise<SuggestResult> {
+    if (this.#disposed || !this.#state.sessions.some(s => s.id === id)) return 'unknown';
+    try {
+      const r = await this.client.request({ method: 'POST', path: `${LOCAL_IMPORT_PATH}/sessions/${id}/suggest`, body: { text, projectId } } as never), b = record(r.body) ? r.body : {};
+      if (r.status === 200 && b.projectId === projectId && (b.result === 'proposed' || b.result === 'already_known' || b.result === 'not_proposed')) return b.result;
+      return b.code === 'no_project' || b.code === 'has_secret' ? b.code : 'unknown';
+    } catch { return 'unknown'; }
+  }
+  closePreview() { this.#previewTicket++; this.publish({ preview: undefined, previewLoading: undefined, previewError: undefined, olderLoading: false }); }
   private poll(id: string) {
     clearTimeout(this.#timer); if (this.#disposed) return;
     const ticket = this.#jobTicket;

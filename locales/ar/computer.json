@@ -334,5 +334,8 @@
   "existingLocalItem": "عنصر محلي موجود (اتركه فارغًا لإنشاء عنصر جديد)",
   "availableModelOnThisComputer": "نموذج متاح على هذا الحاسوب",
   "openApprovalsToReview": "افتح «الموافقات» لمراجعة التغيير المحلي بعينه.",
-  "localVersionKept": "أُبقيت النسخة المحلية."
+  "localVersionKept": "أُبقيت النسخة المحلية.",
+  "linkDown": "المهام بين حواسيبك متوقفة مؤقتًا. يواصل Girru محاولة الوصول إليها.",
+  "otherVersion": "يحتاج ذلك الحاسوب إلى إصدار Girru نفسه الموجود على هذا الحاسوب.",
+  "otherVersionWord": "إصدار مختلف"
 }

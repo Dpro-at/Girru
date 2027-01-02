@@ -8,6 +8,7 @@ import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import {DocumentEditor} from './DocumentEditor';
 import {NotesOutsideChip} from './AgentNotes';
+import {FilesInUse} from './AgentPaths';
 import {LIBRARY_BYTES,fileName as validFileName,libraryPath} from './agent-library-contract.js';
 import {pdfBase64,PDF_BYTES,PDF_UNREADABLE} from './doc-index';
 import { tr, trn, dateLocale } from './i18n';
@@ -131,6 +132,7 @@ export function AgentFiles({client,agentId,name,onDone,onPersonality}:{client:Se
     </>:<div className="ag-empty"><UiIcon name="file" size={28}/><p>{tr('agent-files.selectAFileToRead')}</p></div>}
    </div>
   </div>
+  <FilesInUse client={client} onDone={onDone}/>
   {adding&&<AddFileSheet onClose={()=>setAdding(false)} onAdd={async(file,read)=>{setAdding(false);if(file.content!==undefined){const r=await req('POST',libraryPath(agentId,'/file'),{name:file.name,content:file.content,read});if(r.status!==201){setProblem(say((r.body as {code?:string})?.code));return;}onDone(tr('agent-files.fileAdded',{name:file.name}));await load();void pick(file.name);}else await addFiles(file.files);}}/>}
   <ContextMenu menu={menu.menu} onClose={menu.close}/>
  </section>;

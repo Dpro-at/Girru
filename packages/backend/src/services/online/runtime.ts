@@ -10,7 +10,7 @@ import { getDatabase } from '../../db/database.js';
 import { adoptOnlinePlace, forgetOnlineKey, onlinePlace, openOnlineFolder, openOnlineFolderOn, placeSignIn, readOnlineKey, storeOnlineKey, withPlaceSignIn, type Destination } from '../backup-destinations.js';
 import Database from 'better-sqlite3';
 import { bringFullCopy, sendFullCopy } from './full-copy.js';
-import { checkedHandover, newComputerId, writeJoinNote, ONLINE_JOIN_FILE, PENDING_SUFFIX, type OnlineHandover } from './join.js';
+import { checkedHandover, BEFORE_SUFFIX, newComputerId, writeJoinNote, ONLINE_JOIN_FILE, PENDING_SUFFIX, type OnlineHandover } from './join.js';
 import { OnlineWorkspace } from './service.js';
 import { encryptedMemoryInUse } from '../../memory/encryption/server-mode.js';
 
@@ -33,6 +33,7 @@ export function onlineWorkspace(): OnlineWorkspace {
     forgetKey: (id) => forgetOnlineKey(id),
     computerId: newComputerId,
     now: Date.now,
+    joined: () => fs.existsSync(mainDatabasePath() + BEFORE_SUFFIX),
     refuse: () => (fs.existsSync(path.join(dataRoot(), 'team-company.json')) ? 'online_team_company' : null),
     team: (db, folder, key, computer) => import('../../team/runtime.js').then(m => m.teamRound(db, folder, key, computer)),
   });
@@ -186,7 +187,7 @@ async function recoverOnce(placeId: unknown, key: Buffer, ownerId: string, keyFr
       await bringFullCopy(folder, key, pending, computerId);
       const ownerFrom = ownerInCopy(pending);
       keyCredentialId = await storeOnlineKey('', key);
-      writeJoinNote(dataRoot(), { ownerFrom, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString(), ...(keyFrom ? { keyFrom } : {}) } });
+      writeJoinNote(dataRoot(), { ownerFrom, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString(), joined: true, ...(keyFrom ? { keyFrom } : {}) } });
       return { computerId, undoId };
     } catch (e) {
       fs.rmSync(pending, { force: true });
@@ -216,7 +217,7 @@ async function joinOnce(raw: unknown, ownerId: string): Promise<{ computerId: st
     });
     await adoptOnlinePlace(ownerId, dest, h.signIn);
     keyCredentialId = await storeOnlineKey('', key);
-    writeJoinNote(dataRoot(), { ownerFrom: h.owner, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString(), ...(h.keyFrom ? { keyFrom: h.keyFrom } : {}) } });
+    writeJoinNote(dataRoot(), { ownerFrom: h.owner, ownerTo: ownerId, config: { placeId: dest.id, computerId, keyCredentialId, since: new Date().toISOString(), joined: true, ...(h.keyFrom ? { keyFrom: h.keyFrom } : {}) } });
     return { computerId, undoId: undo.id };
   } catch (e) {
     fs.rmSync(pending, { force: true });

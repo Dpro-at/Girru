@@ -63,8 +63,9 @@ export function LocalImportView({ controller: c, active, onReview, client }: { c
       {s.previewLoading && <p role="status">{tr('discovery.openingConversation')}</p>}
       {s.previewError && <p role="alert">{s.previewError}</p>}
       {s.preview && <><p>{SOURCE[s.preview.source]} · {s.sessions.find(x => x.id === s.preview?.id)?.title}</p>
+        {s.preview.older !== null && <button type="button" className="link-button" disabled={s.olderLoading} onClick={() => void c.olderMessages()}>{s.olderLoading ? tr('code.readingConversation') : tr('code.showOlderMessages')}</button>}
         <div className="local-import-messages">{s.preview.messages.map((m,i) => <article key={i} data-role={m.role}><strong>{m.role === 'user' ? tr('discovery.you') : SOURCE[s.preview!.source]}</strong><p dir="auto">{m.text}</p></article>)}</div>
-        {s.preview.truncated && <p className="fine-print">{tr('discovery.showingAShortenedPreviewImport')}</p>}
+        {(s.preview.older !== null || s.preview.messages.some(m => m.cut)) && <p className="fine-print">{tr('discovery.showingAShortenedPreviewImport')}</p>}
       </>}
     </aside>}
     {s.notice && <p className="card-notice" role="alert">{s.notice}</p>}

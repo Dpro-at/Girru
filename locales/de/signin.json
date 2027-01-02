@@ -117,5 +117,9 @@
   "welcomeOneBody": "Melden Sie sich mit Google an. Neu bei Girru? Ihr Konto wird dabei erstellt. Nutzen Sie Girru bereits? Dann wird Ihre Arbeit auf diesen Computer übertragen.",
   "noGoogle": "Kein Google-Konto?",
   "createWithEmail": "Konto mit E-Mail-Adresse erstellen",
-  "orWithEmail": "oder mit E-Mail-Adresse"
+  "orWithEmail": "oder mit E-Mail-Adresse",
+  "noticeGoogleUnfinished": "Die Google-Anmeldung wurde nicht abgeschlossen. Es wurde nichts geändert. Versuchen Sie es erneut oder verwenden Sie E-Mail-Adresse und Passwort.",
+  "noticeGoogleCancelled": "Die Google-Anmeldung wurde abgebrochen. Es wurde nichts geändert.",
+  "noticeGoogleRefused": "Google hat die Anmeldung nicht bestätigt. Es wurde nichts geändert. Versuchen Sie es erneut oder verwenden Sie E-Mail-Adresse und Passwort.",
+  "noticeGoogleUnreachable": "Die Google-Anmeldung ist gerade nicht erreichbar. Es wurde nichts geändert. Versuchen Sie es in ein paar Minuten erneut oder verwenden Sie E-Mail-Adresse und Passwort."
 }

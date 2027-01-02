@@ -12,7 +12,7 @@ type AppWords = Readonly<{ Icon: Mark; plugins: CodingApp | null; settingsName: 
 const WORDS: Record<CodingAppId, AppWords> = {
   'subscription:claude': { Icon: ClaudeCodeIcon, plugins: 'claude-code', settingsName: 'Claude Code', get chatName() { return tr('chat-view.claudeCode'); }, get description() { return tr('reply.useYourExistingClaudeAccount'); }, get signIn() { return tr('reply.runClaudeInYourTerminal'); } },
   'subscription:codex': { Icon: CodexIcon, plugins: 'codex', settingsName: 'Codex', chatName: 'Codex', get description() { return tr('reply.useYourExistingChatgptAccount'); }, get signIn() { return tr('reply.runCodexLoginInYourTerminal'); } },
-  'subscription:gemini': { Icon: GeminiIcon, plugins: null, settingsName: 'Google Gemini', get chatName() { return tr('chat-view.googleGemini'); }, get description() { return tr('reply.installTheOfficialGeminiCommand'); }, get signIn() { return tr('reply.antigravityRunAgyInYourTerminal'); } },
+  'subscription:gemini': { Icon: GeminiIcon, plugins: null, settingsName: 'Antigravity', get chatName() { return tr('chat-view.googleGemini'); }, get description() { return tr('reply.installTheOfficialGeminiCommand'); }, get signIn() { return tr('reply.antigravityRunAgyInYourTerminal'); } },
 };
 export type CodingAppView = CodingAppEntry & Readonly<{ Icon: Mark; words: AppWords }>;
 /** The coding apps in the order every screen lists them. */

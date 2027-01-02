@@ -59,7 +59,21 @@ test('the faces are provided once for the whole window, owners only', () => {
 test('faces from 32 px up move; only 24 stays still; the moving face fills its circle even inside a grid', () => {
   const s = src('AgentFace.tsx');
   assert.match(s, /const moving = !!face && faceSize\(size\) >= 32 && !!client && !!id;/);
-  assert.match(s, /if \(moving\) return <span className=\{`\$\{cls\} agent-face-live`\}/);
+  assert.match(s, /if \(still && moving\) return <span className=\{`\$\{cls\} agent-face-live`\}/);
   assert.match(s, /<AvatarFace client=\{client!\} agentId=\{id!\} name=\{name\} size=\{s\} view="head" talking="voice"/);
   assert.match(src('styles.css'), /\.agent-face-live > \.avatar-face \{ position:absolute !important; inset:0;/);
+});
+
+test('while the moving face loads, the still picture shows once; the face never holds itself again and again', async t => {
+  const { JSDOM } = require('../../backend/node_modules/jsdom');
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://127.0.0.1/' }), before = {};
+  for (const [k, v] of Object.entries({ window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true })) { before[k] = global[k]; global[k] = v; }
+  const { createRoot } = require('../node_modules/react-dom/client'), root = createRoot(document.getElementById('root'));
+  t.after(async () => { await React.act(async () => root.unmount()); Object.assign(global, before); dom.window.close(); });
+  // The picture is there, the full avatar never answers.
+  const client = { request: ({ path: p }) => p.endsWith('/face') ? Promise.resolve({ status: 200, body: { type: 'image/png', data: 'iVBORw0K', crop: 'head' } }) : new Promise(() => {}) };
+  await React.act(async () => root.render(React.createElement(AgentFacesProvider, { client, agents: [{ id: 'loop-1', name: 'Loop' }] }, React.createElement(AgentFace, { name: 'Loop', agentId: 'loop-1', size: 32 }))));
+  for (let i = 0; i < 6; i++) await React.act(async () => { await new Promise(r => setTimeout(r, 5)); });
+  assert.equal(document.querySelectorAll('.agent-face-live').length, 1);
+  assert.equal(document.querySelectorAll('.agent-face-pic img').length, 1);
 });

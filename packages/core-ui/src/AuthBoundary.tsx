@@ -1,3 +1,4 @@
+import { useNoWallpaper } from './wallpapers';
 import {LegalConsent} from './LegalConsent';
 import { generatePassword, passwordStrength } from './password-tools.js';
 import {UiIcon} from './ui-icons';
@@ -28,6 +29,8 @@ const notices = {
   host_not_allowed: 'signin.noticeHostNotAllowed',
   invalid: 'signin.noticeInvalid', denied: 'signin.noticeDenied', limited: 'signin.noticeLimited',
   'google-not-linked': 'signin.noticeGoogleNotLinked',
+  'google-unfinished': 'signin.noticeGoogleUnfinished', 'google-cancelled': 'signin.noticeGoogleCancelled',
+  'google-refused': 'signin.noticeGoogleRefused', 'google-unreachable': 'signin.noticeGoogleUnreachable',
   unavailable: 'signin.noticeUnavailable', expired: 'signin.noticeExpired',
   'logout-confirmed': 'signin.noticeLogoutConfirmed', 'logout-unknown': 'signin.noticeLogoutUnknown',
 };
@@ -95,6 +98,7 @@ function plainLocalBrowser(): boolean {
 function SessionWorkspace({ client, setupCode }: { client: SessionClient; setupCode: string | null; initialPage?: 'home' | 'account' }) {
   const { t } = useI18n();
   const state = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
+  useNoWallpaper(state.phase === 'signed-out' && (state.setup === 'login' || state.setup === 'required'));
   const [ownerNotice, setOwnerNotice] = useState<keyof typeof ownerSetupNotices | null>(null);
   const [viaGoogle, setViaGoogle] = useState(false);
   const [mode, setMode] = useState<SetupMode>(() => readSetupEntry() === 'recover' ? 'recover' : 'join');

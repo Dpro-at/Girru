@@ -2,6 +2,11 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {createSystemTray}=require('../src/system-tray.cjs');
+test('the tray offers pause and change only while a wallpaper runs',()=>{
+ let menu,now={showing:null,paused:false};const opened=[],electron={nativeImage:{createFromPath:()=>({resize(){return this;},setTemplateImage(){}})},Tray:class{setToolTip(){}setContextMenu(m){menu=m;}on(){}},Menu:{buildFromTemplate:t=>t},app:{quit(){}}};
+ const wallpaper={state:()=>now,pause:on=>{now={...now,paused:on};}},tray=createSystemTray({electron,platform:'darwin',wallpaper,getWindow:()=>({isDestroyed:()=>false,isMinimized:()=>false,show(){},focus(){}}),navigate:p=>opened.push(p),checkUpdates(){}});
+ const has=l=>menu.find(x=>x.label===l);assert.ok(!has('Pause Wallpaper'));now.showing='a-room';tray.refresh();has('Pause Wallpaper').click();assert.equal(now.paused,true);tray.refresh();assert.ok(has('Continue Wallpaper'));has('Change Wallpaper…').click();assert.deepEqual(opened,['wallpapers']);
+});
 for(const platform of ['darwin','win32'])test(`${platform} tray exposes tools and checks updates without installing`,async()=>{
  let menu,template=false,checked=0,quit=0;const opened=[];let shown=0;
  const image={resize(){return this;},setTemplateImage(value){template=value;}};

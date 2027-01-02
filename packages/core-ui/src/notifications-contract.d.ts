@@ -16,7 +16,8 @@ export type JoinMeta = { deviceId: string; kind: 'add' | 'joined' | 'added'; lab
 export type Notice = {
   id: string; title: string; body: string; source: string; kind: NoticeKind; priority: NoticePriority;
   state: NoticeState; type: string; isRead: boolean; groupKey: string | null; payload: NoticePayload;
-  meta: { join: JoinMeta } | null;
+  /** `account`: what happened to this computer's own place in the account. */
+  meta: { join?: JoinMeta; account?: { kind: 'removed' | 'silent' | 'silent-signed-out'; label: string } } | null;
   answer: { actionId?: string; choiceId?: string; text?: string; at: string } | null;
   createdAt: string; changedAt: number;
 };

@@ -6,8 +6,8 @@
   "copyPath": "Pfad kopieren",
   "previousCodingSessions": "Frühere Programmiersitzungen",
   "lookingForCodingSessions": "Programmiersitzungen werden gesucht…",
-  "browseClaudeCodeCodexSessions": "Sitzungen von Claude Code und Codex durchsuchen",
-  "previousLocalSessionsInThis": "Frühere lokale Sitzungen in diesem Ordner. „Fortsetzen“ öffnet eine separate Abzweigung. Das Original bleibt unverändert. Die Vorschau importiert keine Erinnerungen. Bis zu 400 aktuelle Sitzungen werden durchsucht.",
+  "browseClaudeCodeCodexSessions": "Frühere Programmiersitzungen durchsuchen",
+  "previousLocalSessionsInThis": "Frühere lokale Sitzungen in diesem Ordner. „Fortsetzen“ öffnet eine separate Abzweigung. Das Original bleibt unverändert, aber beide können dieselben Projektdateien ändern. Die Vorschau importiert keine Erinnerungen. Bis zu 400 aktuelle Sitzungen werden durchsucht.",
   "search": "Suche",
   "searchCodingSessions": "Programmiersitzungen suchen",
   "conversationTitle": "Unterhaltungstitel",
@@ -29,9 +29,11 @@
   "previousConversation": "Vorherige Unterhaltung",
   "you": "Sie",
   "assistant": "Assistent",
-  "previewShortenedNativeContinuationRetains": "Gekürzte Vorschau. Beim Fortsetzen in der ursprünglichen App bleibt der Sitzungskontext erhalten.",
-  "continueThisCodingSession": "Diese Programmiersitzung fortsetzen",
+  "previewShortenedNativeContinuationRetains": "Einige lange Nachrichten sind hier gekürzt. Beim Fortsetzen bleibt die ganze Unterhaltung erhalten.",
+  "continueThisCodingSession": "Als Kopie fortsetzen",
   "closePreview": "Vorschau schließen",
   "pathCopied": "Pfad kopiert.",
-  "thePathCouldNotBeCopied": "Pfad konnte nicht kopiert werden."
+  "thePathCouldNotBeCopied": "Pfad konnte nicht kopiert werden.",
+  "showOlderMessages": "Ältere Nachrichten anzeigen",
+  "antigravityTextOnly": "Antigravity speichert hier nur den Text, nicht die einzelnen Schritte. Sie können ihn lesen, aber nicht in Girru fortsetzen."
 }

@@ -7,6 +7,7 @@
  * next run is set before starting, so a busy or failed run never repeats in a loop.
  * Runs only while the background is on, once a minute.
  */
+import { schedulesRunHere } from './online/schedules.js';
 import { randomUUID } from 'node:crypto';
 import { q } from '../repositories/sql-steps.js';
 import { BoardError } from './task-board.js';
@@ -85,6 +86,7 @@ async function event(cardId: string, ownerId: string, kind: string, detail: stri
 export type StartRun = (ownerId: string, boardId: string, cardId: string, agentId: string | null, model: string, runKey: string, options: CardRunOptions) => Promise<'started' | 'busy' | 'failed'>;
 /** One tick: every due, unpaused card schedule starts its Continue. Archived cards wait (nothing runs), and so does a task whose chat the owner silenced: it runs once they write there again. */
 export async function runDueCardSchedules(start: StartRun, now: Date = new Date()): Promise<number> {
+  if (!schedulesRunHere()) return 0; // another computer of the owner runs them
   const due = await q.all<Row & { board_id: string; archived: number }>('SELECT s.*, c.board_id, c.archived FROM card_schedules s JOIN board_cards c ON c.id = s.card_id WHERE s.paused = 0 AND s.next_run <= ? AND NOT EXISTS (SELECT 1 FROM chat_sessions h WHERE h.id = s.report_chat AND h.quiet = 1)', now.toISOString());
   let started = 0;
   for (const r of due) {

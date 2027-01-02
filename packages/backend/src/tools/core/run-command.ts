@@ -1,4 +1,10 @@
 import { addedWriteFolder } from './added-folders.js';
+import { denyReason } from './file-sandbox.js';
+import { mindWorksAtHome } from './mind-reach.js';
+import { holdsSecretFolders, homeReadRefusal } from '../folder-guard.js';
+import { isHandOff } from './given-paths.js';
+import { givenFolder } from '../../services/agent-paths.js';
+import { heldText, othersHoldInside } from '../../services/file-reservations.js';
 /**
  * CP15 (Mohamed, 2026-11-10): agents run commands in the chat's project folder, for every engine
  * (Claude Code, Codex, Gemini, API and local models).
@@ -63,13 +69,53 @@ const EXECUTABLES: Readonly<Record<string, string>> = Object.freeze({
 });
 const GIT_WORD = /^[A-Za-z0-9._\/~^@+-]{1,200}$/;
 
+/** Key, password and app-config folders of the home folder stay closed to commands, as to the read tool. */
+const closedPlace = (abs: string, cwd: string) => !homeReadRefusal(cwd) && !!homeReadRefusal(abs);
+
 /** A path the command may read: inside the project folder after links are followed. */
 function insideFolder(value: string, cwd: string): boolean {
   if (value.startsWith('~') || /^[A-Za-z]:/.test(value) || value.startsWith('\\\\')) return false;
   let abs = path.resolve(cwd, value);
   try { abs = realpathSync(abs); } catch { /* not there yet: checked as written */ }
   const rel = path.relative(cwd, abs);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  if (rel === '') return true;
+  // TEAM-FILES-01: a command opens no file the read tool refuses (.env, keys, databases, Girru's data).
+  return !rel.startsWith('..') && !path.isAbsolute(rel) && !closedPlace(abs, cwd) && !denyReason(rel, abs) && !denyReason(path.relative(cwd, path.resolve(cwd, value)));
+}
+
+const closedFile = (name: string, bases: readonly string[]) => !!name && (!!denyReason(name.replace(/^[./]+(?=[^./])/, (x) => x.replace(/^(\.\/)+/, '')))
+  || bases.some((b) => { const abs = path.resolve(b, name); return closedPlace(abs, b) || !!denyReason(path.relative(b, abs), abs); }));
+/**
+ * TEAM-FILES-01: a search or a diff walks over files nobody named. Parts that come from a closed file are left out
+ * of what the agent gets: whole file sections of a diff, and matching lines of a search ("path:line").
+ */
+export function withoutClosedFiles(words: readonly string[], raw: string, bases: readonly string[] = []): string {
+  // Colour codes in front of a line would hide where a file starts.
+  const out = raw.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+  const known = new Map<string, boolean>();
+  const closedName = (name: string) => { let c = known.get(name); if (c === undefined) known.set(name, c = closedFile(name, bases)); return c; };
+  const sub = words[0] === 'git' ? words.find((w, i) => i > 0 && words[i - 1] !== '-c' && w !== '-c') ?? '' : words[0];
+  let hidden = false;
+  const note = (text: string) => hidden ? `${text}${text.endsWith('\n') || !text ? '' : '\n'}(Some results were left out: they come from files closed to agents, such as keys or .env.)\n` : text;
+  if (['diff', 'show', 'log'].includes(sub) && words[0] === 'git') {
+    let skip = false;
+    return note(out.split('\n').filter((l) => {
+      if (/^diff --(git|cc|combined) /.test(l)) { skip = l.split(/[\s"]+/).slice(2).some((t) => closedName(t.replace(/^[a-z]\//, ''))); if (skip) hidden = true; }
+      else if (skip && (/^commit [0-9a-f]{7,64}\b/.test(l) || /^[0-9a-f]{7,40} /.test(l))) skip = false;
+      return !skip;
+    }).join('\n'));
+  }
+  if (sub === 'grep' || sub === 'rg') {
+    // One named file prints no names, and that name was already checked.
+    const named = words[0] === 'git' || words[0] === 'rg' || words.slice(1).some((w) => /^-[a-zA-Z]*r/.test(w)) || words.slice(1).filter((w) => !w.startsWith('-')).length > 2;
+    if (!named) return out;
+    return note(out.split('\n').filter((l) => {
+      const closed = l.split(':').slice(0, words[0] === 'git' ? 2 : 1).some((n) => closedName(n));
+      if (closed) hidden = true;
+      return !closed;
+    }).join('\n'));
+  }
+  return out;
 }
 
 /** Splits flags from other words; null when a flag is not listed. '#n' allows -N, -nN, --max-count=N and "-n N". */
@@ -128,6 +174,8 @@ export function allowedCommand(command: string, cwd: string, remotes: (cwd: stri
   if (!sub || !Object.hasOwn(GIT_FLAGS, sub)) return null;
   const rest = checkFlags(gitArgs, GIT_FLAGS[sub]);
   if (!rest) return null;
+  // Drawn graph lines in front of a patch would hide where one file ends (withoutClosedFiles).
+  if (sub === 'log' && gitArgs.includes('--graph') && gitArgs.includes('-p')) return null;
   if (sub === 'stash' ? !(rest.length === 1 && rest[0] === 'list') : sub === 'remote' || sub === 'branch' || sub === 'tag' ? rest.length > 0 : false) return null;
   if (sub === 'grep') { if (!rest.length || !rest.slice(1).every(p => GIT_WORD.test(p) && !p.includes('..') && insideFolder(p, cwd))) return null; }
   else if (!rest.every(w => GIT_WORD.test(w) && !w.includes('..') && !w.includes('//') && insideFolder(w, cwd))) return null;
@@ -137,7 +185,7 @@ export function allowedCommand(command: string, cwd: string, remotes: (cwd: stri
   if (!config || !gitConfigIsPlain(config)) return null;
   // Hooks, file monitors, pagers and external diff programs never run from an agent's git command.
   const noDiffTools = ['diff', 'show', 'log'].includes(sub) ? ['--no-ext-diff', '--no-textconv'] : sub === 'blame' || sub === 'grep' ? ['--no-textconv'] : [];
-  return ['git', '-c', `core.hooksPath=${os.devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'core.pager=cat', '-c', 'diff.external=', '-c', 'core.gitProxy=', '-c', 'pull.rebase=false', '-c', 'submodule.recurse=false', '-c', 'fetch.recurseSubmodules=false', '-c', 'diff.ignoreSubmodules=all', '-c', 'status.submoduleSummary=false', sub, ...noDiffTools, ...(sub === 'pull' ? ['--no-rebase', '--no-recurse-submodules', '--no-progress'] : sub === 'fetch' ? ['--no-recurse-submodules', '--no-progress'] : sub === 'status' || sub === 'diff' ? ['--ignore-submodules=all'] : []), ...gitArgs];
+  return ['git', '-c', `core.hooksPath=${os.devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'core.pager=cat', '-c', 'color.ui=false', '-c', 'color.diff=false', '-c', 'color.grep=false', '-c', 'diff.external=', '-c', 'core.gitProxy=', '-c', 'pull.rebase=false', '-c', 'submodule.recurse=false', '-c', 'fetch.recurseSubmodules=false', '-c', 'diff.ignoreSubmodules=all', '-c', 'status.submoduleSummary=false', sub, ...noDiffTools, ...(sub === 'pull' ? ['--no-rebase', '--no-recurse-submodules', '--no-progress'] : sub === 'fetch' ? ['--no-recurse-submodules', '--no-progress'] : sub === 'status' || sub === 'diff' ? ['--ignore-submodules=all'] : []), ...gitArgs];
 }
 
 /** Security review: allowed commands that only read (no fetch, pull or ls-remote): these run even in "Ask me". */
@@ -153,6 +201,12 @@ export function readOnlyCommand(command: string, cwd: string): boolean {
 export function riskyCommand(command: string, cwd: string): boolean {
   return allowedCommand(command, cwd) === null;
 }
+
+/** The top folder of the repository git would use from here; null when there is none. */
+function gitTop(cwd: string): string | null {
+  try { const r = spawnSync('git', ['rev-parse', '--show-toplevel'], {cwd, encoding: 'utf8', timeout: 5000, env: commandEnv(), windowsHide: true}); return r.status === 0 ? realpathSync(r.stdout.replace(/\r?\n$/, '')) : null; } catch { return null; }
+}
+const isInside = (child: string, parent: string) => { const r = path.relative(parent, child); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
 const realishFolder = (p: string) => { try { return realpathSync(p); } catch { return p; } };
 
@@ -253,7 +307,7 @@ function collectOutput(start: () => ChildProcess, timeout: number): Promise<Comm
   });
 }
 
-interface CommandPlan {command: string; timeout: number; cwd: string}
+interface CommandPlan {command: string; timeout: number; cwd: string; byFolder?: boolean}
 async function prepareCommand(params: unknown, context: ToolExecutionContext | undefined): Promise<CommandPlan | ToolResult> {
   if (!await agentCommandsOn(context?.accessOwnerId ?? context?.userId)) return text('Running commands is off on this computer. The owner can turn it on in Settings › Permissions › Agents can run commands.', 'agent_commands_off');
   const raw = params && typeof params === 'object' ? (params as Record<string, unknown>).command : undefined;
@@ -262,9 +316,12 @@ async function prepareCommand(params: unknown, context: ToolExecutionContext | u
   if (!plan) return text('Give one command as text (and an optional timeout in milliseconds).', 'invalid_command');
   // CHAT-FOLDER-ASK-01: `folder` runs the command in one of the project's added folders that allow writing.
   if (plan.folder !== undefined) {
-    const added = await addedWriteFolder(context, plan.folder);
-    if (!added || added !== realishFolder(plan.folder)) return text('That folder is not one of this chat’s added folders with write access. Ask with chat_add_folder first.', 'folder_not_added');
-    return {command: plan.command, timeout: plan.timeout, cwd: added};
+    const wanted = realishFolder(plan.folder), added = await addedWriteFolder(context, plan.folder);
+    // TEAM-FILES-01: also a folder given to this agent to edit, and for the main agent any folder in the home folder.
+    const ok = added === wanted || !!await givenFolder(context, plan.folder, 'edit') || (path.isAbsolute(plan.folder) && !!context && await mindWorksAtHome(context) && !homeReadRefusal(plan.folder) && !holdsSecretFolders(plan.folder));
+    const cwd = ok ? projectCwd({...context, workspaceDir: wanted, fileReadRoot: wanted}) : null;
+    if (!cwd) return text('That folder is not one of this chat’s added folders with write access. Ask with chat_add_folder first.', 'folder_not_added');
+    return {command: plan.command, timeout: plan.timeout, cwd, byFolder: true};
   }
   const cwd = projectCwd(context);
   if (!cwd) return text('This chat has no project folder, so commands cannot run here. Choose a folder for the chat first.', 'no_project_folder');
@@ -293,7 +350,17 @@ export const runCommandTool: Tool = {
     if (!('command' in plan)) return plan;
     const words = allowedCommand(plan.command, plan.cwd);
     if (!words) return text(`This command needs the owner: call run_command_owner with the same command, and Girru shows it with a Run button.\n${plan.command}`, 'owner_run_required');
-    return reportCommand(plan, await runShell(words, plan.cwd, plan.timeout), context, false);
+    const top = words[0] === 'git' ? gitTop(plan.cwd) : null;
+    // TEAM-FILES-01: a folder inside a bigger repository opens only that folder, not the repository around it.
+    if (top && plan.byFolder && !isInside(top, plan.cwd)) return text(`This folder is part of a bigger git repository (${top}), and git would reach all of it. Ask the owner with run_command_owner.`, 'owner_run_required');
+    // A pull changes files: only where this agent may edit, and not while another agent is editing there.
+    if (!readOnlyCommand(plan.command, plan.cwd) && words.includes('pull')) {
+      if (isHandOff(context) && !await givenFolder(context, top ?? plan.cwd, 'edit')) return text('You may read this project but not change it, and a pull changes files. Say in your answer that it needs one.', 'folder_not_given');
+      const held = await othersHoldInside(context!, top ?? plan.cwd);
+      if (held) return text(`${heldText(held)} The pull was not run, because it could change that file.`, 'file_held');
+    }
+    const r = await runShell(words, plan.cwd, plan.timeout);
+    return reportCommand(plan, {...r, out: withoutClosedFiles(words, r.out, top ? [plan.cwd, top] : [plan.cwd])}, context, false);
   },
 };
 

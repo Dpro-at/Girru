@@ -52,3 +52,28 @@ test('resumed coding sessions inherit thinking only from an available backend de
     assert.equal(canThink(c.getSnapshot().model, c.getSnapshot().models), think, 'catalogue reload retains advertised session binding capability');
   }
 });
+
+test('a copy of an outside session opens in the named project, whatever chat is open; a refusal changes nothing', async t => {
+  const A = id, B = '22222222-2222-4222-8222-222222222222', chatA = 'chat-in-a', free = 'chat-free';
+  const conv = (cid, projectId) => ({ id: cid, title: cid, agentId: null, projectId, pinned: false, preview: '', createdAt: '', updatedAt: '' });
+  const client = { getSnapshot: () => ({ phase: 'authenticated', epoch: 1, user: { role: 'owner' } }), subscribe: () => () => {}, request: async r => {
+    if (r.path === '/api/models') return { status: 200, body: { models: [{ id: 'subscription:codex', provider: 'subscription', label: 'Codex', size: '' }] } };
+    if (r.path === '/api/chat/projects') return { status: 200, body: { projects: [{ id: A, name: 'A', folder: '/tmp/a' }, { id: B, name: 'B', folder: '/tmp/b' }] } };
+    if (r.path === '/api/chat/conversations') return { status: 200, body: { conversations: [conv(chatA, A), conv(free, null)] } };
+    const open = /\/conversations\/([^/]+)\/messages/.exec(r.path);
+    if (open) return { status: 200, body: { conversation: conv(open[1], open[1] === chatA ? A : null), messages: [], activeRunId: null } };
+    return { status: 200, body: {} };
+  } };
+  const model = 'subscription:codex:' + 'a'.repeat(32), sid = 'a'.repeat(32);
+  for (const openChat of [chatA, free, null]) {
+    const c = new ConversationsController(client); t.after(() => c.dispose());
+    await c.load(); await c.loadProjects(); await c.loadModels(); if (openChat) await c.open(openChat);
+    c.edit('not sent yet'); const before = c.getSnapshot();
+    for (const target of [{ projectId: 'gone', folder: '/tmp/b' }, { projectId: B, folder: '/tmp/moved' }]) {
+      assert.equal(c.resumeCodingSession(sid, 'codex', target), false);
+      const now = c.getSnapshot(); assert.deepEqual([now.activeId, now.draft, now.model, now.projectFilter], [before.activeId, 'not sent yet', before.model, before.projectFilter]);
+    }
+    assert.equal(c.resumeCodingSession(sid, 'codex', { projectId: B, folder: '/tmp/b' }), true);
+    assert.deepEqual([c.getSnapshot().activeId, c.activeProject().id, c.getSnapshot().model], [null, B, model], `open chat: ${openChat}`);
+  }
+});

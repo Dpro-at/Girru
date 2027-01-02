@@ -169,6 +169,10 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: '*', prefix: '/api/approvals', access: 'owner' },      // runs held agent tool calls (S1.3)
   { methods: '*', exact: '/api/agents/:id/tool-grants', access: 'owner' }, // agent permissions (S1.4)
   { methods: '*', exact: '/api/agents/:id/permissions', access: 'owner' }, // memory scope + off/ask/allow (CORE-PERMS-01)
+  { methods: '*', exact: '/api/agents/:id/paths', access: 'owner' }, // the folders an agent may work in (TEAM-FILES-01)
+  { methods: '*', exact: '/api/agents/:id/paths/:pathId', access: 'owner' },
+  { methods: '*', prefix: '/api/agent-paths', access: 'owner' },
+  { methods: '*', prefix: '/api/file-reservations', access: 'owner' }, // files agents are editing now
   { methods: ['PUT'], exact: '/api/agents/:id/reports-to', access: 'owner' }, // org chart: who it reports to (AGENTS-ORG-01)
   { methods: '*', exact: '/api/agents/:id/library', access: 'owner' }, // agent page › Files (AGENT-FILES-01)
   { methods: '*', exact: '/api/agents/:id/library/file', access: 'owner' },
@@ -184,6 +188,7 @@ export const TIER_RULES: readonly Rule[] = [
   { methods: ['POST'], exact: '/api/agents/:id/sub-agent-work/:runId/stop', access: 'owner' }, // stop a quick helper run (AGENTS-ORG-01)
   { methods: '*', prefix: '/api/meetings', access: 'owner' },
   { methods: '*', prefix: '/api/boards', access: 'owner' },        // company task board (BOARD-01)
+  { methods: '*', prefix: '/api/session-links', access: 'owner' }, // outside coding conversations linked to tasks (SESSION-TASK-LINK-01)
   { methods: '*', prefix: '/api/chat/projects', access: 'owner' }, // chat projects name host folders the agent may read (CHAT-PRO-02 A)
   { methods: '*', prefix: '/api/chat/transcribe', access: 'owner' }, // microphone: runs local speech-to-text programs (CHAT-PRO-02 C)
   { methods: '*', pattern: /^\/api\/agents\/:id\/personality\/(current|versions|lock|unlock|rollback)$/, access: 'owner' }, // versioned personality (CORE-01)

@@ -26,12 +26,12 @@ test('the response filter keeps only the page fields', () => {
   assert.deepEqual(mindReachResponse({ level: 'all' }), {});
 });
 
-test('owner: Read everywhere is marked recommended; choosing Projects only saves it; never-list shows', async () => {
+test('owner: Read and change everywhere is marked recommended; choosing Projects only saves it; never-list shows', async () => {
   const calls = [], state = { level: 'read', canChange: true, projects: ['agent_player', 'Flowxtra'], mac: 'given' };
   const { box, root } = await mount(React.createElement(MindReachSettings, { client: client(state, calls) }));
   const radios = [...box.querySelectorAll('input[type=radio]')];
   assert.equal(radios.length, 3); assert.ok(radios[1].checked);
-  assert.match(box.textContent, /Read everywhere · recommended/);
+  assert.match(box.textContent, /Read and change everywhere · recommended/);
   assert.match(box.textContent, /Your home folder.*read/);
   assert.match(box.textContent, /agent_player, Flowxtra/);
   assert.match(box.textContent, /macOS lets Girru open your folders/);

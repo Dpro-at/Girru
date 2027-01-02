@@ -6,8 +6,8 @@
   "copyPath": "نسخ المسار",
   "previousCodingSessions": "جلسات البرمجة السابقة",
   "lookingForCodingSessions": "جارٍ البحث عن جلسات البرمجة…",
-  "browseClaudeCodeCodexSessions": "تصفّح جلسات Claude Code وCodex",
-  "previousLocalSessionsInThis": "جلسات محلية سابقة في هذا المجلد. «متابعة» تفتح فرعًا منفصلًا؛ ويبقى الأصل دون تغيير. المعاينة لا تستورد الذكريات. يُفحص ما يصل إلى 400 جلسة حديثة.",
+  "browseClaudeCodeCodexSessions": "تصفّح جلسات البرمجة السابقة",
+  "previousLocalSessionsInThis": "جلسات محلية سابقة في هذا المجلد. «متابعة» تفتح فرعًا منفصلًا؛ ويبقى الأصل دون تغيير، لكن كليهما يمكنه تعديل ملفات المشروع نفسها. المعاينة لا تستورد الذكريات. يُفحص ما يصل إلى 400 جلسة حديثة.",
   "search": "بحث",
   "searchCodingSessions": "البحث في جلسات البرمجة",
   "conversationTitle": "عنوان المحادثة",
@@ -29,9 +29,11 @@
   "previousConversation": "المحادثة السابقة",
   "you": "أنت",
   "assistant": "المساعد",
-  "previewShortenedNativeContinuationRetains": "المعاينة مختصرة. المتابعة من التطبيق الأصلي تحتفظ بسياق الجلسة المصدر.",
-  "continueThisCodingSession": "متابعة جلسة البرمجة هذه",
+  "previewShortenedNativeContinuationRetains": "بعض الرسائل الطويلة مختصرة هنا. عند المتابعة تبقى المحادثة كاملة.",
+  "continueThisCodingSession": "المتابعة كنسخة",
   "closePreview": "إغلاق المعاينة",
   "pathCopied": "تم نسخ المسار.",
-  "thePathCouldNotBeCopied": "تعذّر نسخ المسار."
+  "thePathCouldNotBeCopied": "تعذّر نسخ المسار.",
+  "showOlderMessages": "عرض رسائل أقدم",
+  "antigravityTextOnly": "يحفظ Antigravity هنا النص فقط دون خطواته. يمكنك قراءته، لكن لا يمكن متابعته في Girru."
 }

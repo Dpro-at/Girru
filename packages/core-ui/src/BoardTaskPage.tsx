@@ -21,6 +21,7 @@ import type { ActivityItem, BoardColor, BoardController, Card, CardType, Every, 
 import { AppLogo, TaskFileSheet, TaskWorkedOn, appOf } from './BoardTaskFile';
 import { ROLES } from './board-contract.js';
 import { useStoreP8 } from './store-switches';
+import { LinkedSessions } from './SessionTaskLink';
 import { TaskLinksController } from './task-links';
 import type { LinksState } from './task-links';
 import { LatestHandoffCard, LinkedGroup, LinkedList, handoffEvents } from './BoardTaskLinks';
@@ -53,7 +54,7 @@ function Tool({ icon, label, onClick, disabled }: { icon: UiIconName; label: str
 const IDLE: LinksState = { phase: 'idle', links: null, busy: false };
 const noop = () => () => {};
 
-export function TaskPage({ card, controller, busy, onOpenChat, onOpenMemory, onBack, draftCache }: { card: Card; controller: BoardController; busy: boolean; onOpenChat?: (id: string) => void; onOpenMemory?: (to: MemoryTarget) => void; onBack: () => void; draftCache: Map<string, string> }) {
+export function TaskPage({ card, controller, busy, onOpenChat, onOpenMemory, onShowSession, onBack, draftCache }: { onShowSession?: (id: string) => void; card: Card; controller: BoardController; busy: boolean; onOpenChat?: (id: string) => void; onOpenMemory?: (to: MemoryTarget) => void; onBack: () => void; draftCache: Map<string, string> }) {
   const s = controller.getSnapshot(), d = s.draft!, page = s.page?.data ?? null;
   // STORE-MAP-01 P8: the task's links (asks nothing while the switch is off).
   const p8 = useStoreP8(controller.client);
@@ -124,7 +125,7 @@ export function TaskPage({ card, controller, busy, onOpenChat, onOpenMemory, onB
       </div>
     </div>
     <TaskSide card={card} controller={controller} busy={busy} page={page} onOpenChat={onOpenChat} linked={linked} linksMissing={p8 && ls.phase === 'missing'}
-      linksPart={linked && <LinkedGroup links={linked} mark={card.taskFile} title={card.title} onOpenMemory={onOpenMemory} onOpenChat={onOpenChat} onShowFile={card.taskFile && fileDetail ? () => setShowFile(true) : undefined} onShowHandoff={() => setHandoffFocus(n => n + 1)}/>}/>
+      linksPart={linked && <LinkedGroup links={linked} mark={card.taskFile} title={card.title} onOpenMemory={onOpenMemory} onOpenChat={onOpenChat} onShowFile={card.taskFile && fileDetail ? () => setShowFile(true) : undefined} onShowHandoff={() => setHandoffFocus(n => n + 1)} sessions={s.boardId && <LinkedSessions client={controller.client} boardId={s.boardId} cardId={card.id} onShow={onShowSession}/>}/>}/>
     {showFile && fileDetail && <TaskFileSheet text={fileDetail.text} title={tr('board-task-page.taskInFile', { no: String(fileDetail.no), file: String(fileDetail.file) })} onClose={() => setShowFile(false)}/>}
     {editing && <DocumentEditor key={editing} title={editing === 'description' ? tr('board-task-page.taskDescription') : tr('board-task-page.commentDraft')} files={[{ id: editing, name: editing === 'description' ? 'Description.md' : 'Comment.md', content: editing === 'description' ? d.description : comment }]}
       maxLength={editing === 'description' ? 5000 : 4000} onChange={(_, text) => editing === 'description' ? controller.editDraft({ description: text }) : setComment(text)}

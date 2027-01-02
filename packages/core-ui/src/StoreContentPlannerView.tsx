@@ -5,6 +5,7 @@ import {allowedPlanner} from './content-planner-contract.js';
 import type {PlannerHost,PlannerRequest} from './content-planner-data';
 import {hostAppResponse} from './store-host-app-contract.js';
 import {PlannerFailure} from './content-planner-data';
+import {installedBrowsers,openInInstalled} from './installed-browsers';
 import {tr} from './i18n';
 type State={installed:boolean;enabled:boolean;ready:boolean;needsRestart:boolean;clientHash:string|null};
 type AppMount={update:(props:unknown)=>void;unmount:()=>void};
@@ -16,7 +17,7 @@ export function StoreContentPlannerView({client,active,sidebarSlot,request,onOpe
  doors.current={onOpenWeb,onOpenPlanner};
  // The app itself has no way to a model: Girru asks the agent the owner chose, with only the text and style it was given.
  const host=useMemo<PlannerHost>(()=>{const ask=async(method:string,path:string,body?:unknown)=>{const r=await client.request({method,path,...(body===undefined?{}:{body})} as never);return {status:r.status,body:r.body as Record<string,unknown>};},rewrite='/api/store/apps/content-planner/rewrite',no=(b:Record<string,unknown>)=>new PlannerFailure(String(b?.code??'unavailable'),typeof b?.error==='string'?b.error:'');
-  return Object.freeze({...(onOpenWeb?{openBrowser:(url:string)=>{if(/^https?:\/\//.test(url))doors.current.onOpenWeb?.(url);}}:{}),openPlanner:()=>doors.current.onOpenPlanner?.(),
+  return Object.freeze({...(onOpenWeb?{openBrowser:(url:string)=>{if(/^https?:\/\//.test(url))doors.current.onOpenWeb?.(url);}}:{}),browsers:()=>installedBrowsers(!!onOpenWeb),openIn:async(id,url)=>{if(!/^https?:\/\//.test(url))return false;if(id==='girru'){doors.current.onOpenWeb?.(url);return !!onOpenWeb;}return openInInstalled(id,url);},openPlanner:()=>doors.current.onOpenPlanner?.(),
    agents:async()=>{const r=await ask('GET','/api/agents');if(r.status!==200)throw no(r.body);return ((r.body.agents??[]) as {id:string;name?:string;isPrimary?:boolean}[]).slice().sort((a,b)=>Number(!!b.isPrimary)-Number(!!a.isPrimary)).map(a=>({id:a.id,name:a.name||a.id}));},
    rewrite:async(v,live)=>{const start=await ask('POST',rewrite,v);if(start.status!==200)throw no(start.body);const id=String(start.body.jobId);
     for(let i=0;i<100&&live();i++){await new Promise(f=>setTimeout(f,i<5?600:1500));const r=await ask('GET',`${rewrite}/${id}`),b=r.body;if(r.status!==200||b.state==='error')throw no(b);if(b.state==='done')return {title:String(b.title),body:String(b.body),note:String(b.note)};}

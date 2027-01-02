@@ -59,6 +59,7 @@ import { allowedMemoryRecall, memoryRecallRoute, memoryRecallResponse } from './
 import { allowedMemoryBridge, memoryBridgeRoute, memoryBridgeResponse } from './memory-bridge-contract.js';
 import { allowedProjectFiles, projectFilesRoute, projectFilesResponse } from './project-files-contract.js';
 import { allowedTaskLinks, taskLinksPathResponse, taskLinksRoute } from './task-links-contract.js';
+import { allowedSessionLinks, sessionLinksResponse, sessionLinksRoute } from './session-links-contract.js';
 import { allowedPerson, personPathResponse, personRoute } from './memory-people-contract.js';
 import { allowedTrust, trustPathResponse, trustRoute } from './memory-trust-contract.js';
 import { allowedCodeOpen, codeOpenResponse, codeOpenRoute } from './code-open-contract.js';
@@ -67,6 +68,7 @@ import { allowedDiscovery, discoveryRoute, discoveryResponse } from './discovery
 import { allowedMemoryDesktop, memoryDesktopRoute, memoryDesktopResponse } from './memory-desktop-contract.js';
 import { allowedTerminal, terminalPath, terminalRoute, terminalResponse, TerminalEventParser, TERMINAL_STREAM_MS } from './terminal-contract.js';
 import { allowedFooter, footerRoute, footerResponse } from './footer-contract.js';
+import { allowedWallpapers, wallpapersRoute, wallpapersResponse } from './wallpapers-contract.js';
 import { allowedNotice, noticeRoute, noticeResponse } from './notifications-contract.js';
 import { allowedMemoryHelper, memoryHelperRoute, memoryHelperResponse } from './memory-helper-contract.js';
 import { allowedDownloads, downloadsRoute, downloadsResponse } from './downloads-contract.js';
@@ -120,7 +122,7 @@ type GoogleSetup={setupToken:string;name?:string;workspaceType?:'individual'|'co
 /** What waits for the Terms: a Google start (new owner) or an email owner (SIGNIN-01). */
 /** owner: email sign-up; setup: Terms before Google (older setup without the unified welcome); googleNew: Google already said this email is a NEW Girru account. */
 type LegalPending={owner?:Omit<OwnerSetupBody,'legalAcceptance'>;setup?:GoogleSetup;googleNew?:{epoch:number;keep:TokenKeep|undefined}};
-export type SessionState = Readonly<{ mode: Mode; epoch: number; legalConsent?:LegalConsentState; retryAfterSeconds?: number; googleAccountConfirmation?: boolean; setup?: 'checking' | 'required' | 'login' | 'unavailable'; phase: 'signed-out' | 'signing-in' | 'verifying' | 'recovery-codes' | 'authenticated' | 'signing-out'; verification?:Readonly<{method:'totp'|'recovery';expiresAt:number;provider?:'google'}>; user?: User; notice?: BoundaryNotice | 'invalid' | 'denied' | 'limited' | 'unavailable' | 'expired' | 'logout-confirmed' | 'logout-unknown' | 'recovered' | 'google-not-linked' }>;
+export type SessionState = Readonly<{ mode: Mode; epoch: number; legalConsent?:LegalConsentState; retryAfterSeconds?: number; googleAccountConfirmation?: boolean; setup?: 'checking' | 'required' | 'login' | 'unavailable'; phase: 'signed-out' | 'signing-in' | 'verifying' | 'recovery-codes' | 'authenticated' | 'signing-out'; verification?:Readonly<{method:'totp'|'recovery';expiresAt:number;provider?:'google'}>; user?: User; notice?: BoundaryNotice | 'invalid' | 'denied' | 'limited' | 'unavailable' | 'expired' | 'logout-confirmed' | 'logout-unknown' | 'recovered' | 'google-not-linked' | GoogleNotice }>;
 import { SessionFailure } from './session-failure';
 export { SessionFailure } from './session-failure';
 export interface WireRequest { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; body?: unknown; headers: Readonly<Record<string, string>>; signal: AbortSignal }
@@ -182,6 +184,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (templatePath(path)) return allowedTemplates(method,path,body);
   if (skillLibraryPath(path)) return allowedSkillLibrary(method,path,body);
   if (footerRoute(path)) return allowedFooter(method, path, body);
+  if (wallpapersRoute(path)) return allowedWallpapers(method, path, body);
   if (noticeRoute(path)) return allowedNotice(method, path, body);
   if (path === '/api/me/agent-commands') return method === 'GET' ? body === undefined : method === 'PUT' && record(body) && Object.keys(body).join() === 'on' && typeof body.on === 'boolean';
   if (path === MIND_REACH_PATH) return allowedMePrefs(method, path, body);
@@ -215,6 +218,7 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
   if (memoryBridgeRoute(path)) return allowedMemoryBridge(method, path, body);
   if (projectFilesRoute(path)) return allowedProjectFiles(method, path, body);
   if (taskLinksRoute(path)) return allowedTaskLinks(method, path, body);
+  if (sessionLinksRoute(path)) return allowedSessionLinks(method, path, body);
   if (personRoute(path)) return allowedPerson(method, path, body);
   if (trustRoute(path)) return allowedTrust(method, path, body);
   if (codeOpenRoute(path)) return allowedCodeOpen(method, path, body);
@@ -253,7 +257,12 @@ export function allowedRequest(method: string, path: string, body?: unknown): bo
 
 /** Google proved who you are, but no account in this workspace is linked to that Google identity yet. */
 const GOOGLE_NOT_LINKED = 'google-not-linked';
-const googleNotice = (error: unknown): 'google-not-linked' | 'unavailable' => error instanceof Error && error.message === GOOGLE_NOT_LINKED ? GOOGLE_NOT_LINKED : 'unavailable';
+/** Why the Google window ended without a sign-in; each has its own sentence on the sign-in screen. */
+export type GoogleNotice = 'google-unfinished' | 'google-cancelled' | 'google-refused' | 'google-unreachable';
+const GOOGLE_ENDED: Record<string, GoogleNotice> = {cancelled: 'google-cancelled', refused: 'google-refused', unreachable: 'google-unreachable'};
+class GoogleEnded extends Error { constructor(readonly notice: GoogleNotice) { super(notice); } }
+const googleEnded = (reason?: unknown) => new GoogleEnded((typeof reason === 'string' && GOOGLE_ENDED[reason]) || 'google-unfinished');
+const googleNotice = (error: unknown): 'google-not-linked' | 'unavailable' | GoogleNotice => error instanceof GoogleEnded ? error.notice : error instanceof Error && error.message === GOOGLE_NOT_LINKED ? GOOGLE_NOT_LINKED : 'unavailable';
 function boundaryNotice(response: WireResponse): BoundaryNotice | undefined {
   const code = record(response.body) ? response.body.code : undefined;
   if ((response.status === 403 && ['published_password', 'account_inactive', 'origin_not_allowed'].includes(code as string))
@@ -315,6 +324,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (cardRoute(path)) return { status: response.status, body: agentCardResponse(path, response.status, response.body) };
   if (terminalRoute(path)) return { status: response.status, body: terminalResponse(path, response.status, response.body) };
   if (footerRoute(path)) return { status: response.status, body: footerResponse(response.status, response.body) };
+  if (wallpapersRoute(path)) return { status: response.status, body: wallpapersResponse(response.status, response.body) };
   if (noticeRoute(path)) return { status: response.status, body: noticeResponse(response.status, response.body, path) };
   if (path === '/api/me/agent-commands') return { status: response.status, body: record(response.body) && typeof response.body.on === 'boolean' ? { on: response.body.on } : {} };
   if (path === MIND_REACH_PATH) return { status: response.status, body: response.status === 200 ? mindReachView(response.body) : mePrefsResponse(path, response.status, response.body) };
@@ -364,6 +374,7 @@ function projectResponse(path: string, response: WireResponse): WireResponse {
   if (memoryBridgeRoute(path)) return { status: response.status, body: memoryBridgeResponse(path, response.status, response.body) };
   if (projectFilesRoute(path)) return { status: response.status, body: projectFilesResponse(path, response.status, response.body) };
   if (taskLinksRoute(path)) return { status: response.status, body: taskLinksPathResponse(path, response.status, response.body) };
+  if (sessionLinksRoute(path)) return { status: response.status, body: sessionLinksResponse(path, response.status, response.body) };
   if (personRoute(path)) return { status: response.status, body: personPathResponse(path, response.status, response.body) };
   if (trustRoute(path)) return { status: response.status, body: trustPathResponse(path, response.status, response.body) };
   if (codeOpenRoute(path)) return { status: response.status, body: codeOpenResponse(response.status, response.body) };
@@ -610,7 +621,7 @@ export class SessionClient {
     this.#googlePendingNonce=clientNonce;try{const started=await this.#send('POST','/api/auth/google/start',{kind:setup?'setup':'signin',clientNonce,...setup,...(legalAcceptance?{legalAcceptance}:{})},undefined,epoch);
       if(started.status!==200||!record(started.body)||typeof started.body.flowId!=='string')throw Error();
       const flow={flowId:started.body.flowId,clientNonce,...(setup?{setupToken:setup.setupToken}:{})};this.#googleFlow=flow;this.#googlePendingNonce=undefined;
-      for(let n=0;n<240;n++){if(epoch!==this.#state.epoch)return;const status=await this.#send('POST','/api/auth/google/status',{flowId:flow.flowId,clientNonce},undefined,epoch);if(status.status!==200||!record(status.body)||status.body.state==='failed')throw Error();if(status.body.state==='ready'){if(setup?.unifiedWelcome&&status.body.requiresAccountCreation===true){if(legalAcceptance)this.#publish({...this.#state,googleAccountConfirmation:true});else await this.#loadLegal({googleNew:{epoch,keep}});return;}await this.#finishGoogle(flow,epoch,keep);return;}await new Promise(resolve=>setTimeout(resolve,1000));}throw Error();
+      for(let n=0;n<240;n++){if(epoch!==this.#state.epoch)return;const status=await this.#send('POST','/api/auth/google/status',{flowId:flow.flowId,clientNonce},undefined,epoch);if(status.status!==200||!record(status.body))throw Error();if(status.body.state==='failed')throw googleEnded(status.body.reason);if(status.body.state==='ready'){if(setup?.unifiedWelcome&&status.body.requiresAccountCreation===true){if(legalAcceptance)this.#publish({...this.#state,googleAccountConfirmation:true});else await this.#loadLegal({googleNew:{epoch,keep}});return;}await this.#finishGoogle(flow,epoch,keep);return;}await new Promise(resolve=>setTimeout(resolve,1000));}throw googleEnded();
     }catch(error){if(epoch===this.#state.epoch)this.#reset('live','signed-out',googleNotice(error),this.#state.setup);}
   }
   async confirmGoogleAccountCreation() {
@@ -755,7 +766,7 @@ export class SessionClient {
     if (worldRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (teamRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if ((reportsRoute(request.path) || meetingsRoute(request.path) || marketRoute(request.path) || practiceRoute(request.path) || packRoute(request.path) || workspaceAppsRoute(request.path) || sourceCatalogueRoute(request.path) || appsCatalogueRoute(request.path) || storeRoute(request.path) || hostAppRoute(request.path) || chatAddonsRoute(request.path) || request.path === '/api/chat/project-folders' || approvalRoute(request.path) || connectionsRoute(request.path) || libraryPath(request.path) || templatePath(request.path) || mcpImportPath(request.path) || sshKeysRoute(request.path) || channelRoute(request.path) || connectorRoute(request.path) || localImportRoute(request.path) || chatBoardRoute(request.path) || chatMemoryRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
-    if ((memoryDesktopRoute(request.path) || memoryPagesRoute(request.path) || memoryRecallRoute(request.path) || memoryBridgeRoute(request.path) || projectFilesRoute(request.path) || taskLinksRoute(request.path) || personRoute(request.path) || trustRoute(request.path) || docIndexRoute(request.path) || projectTrustRoute(request.path) || codeOpenRoute(request.path) || discoveryRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
+    if ((memoryDesktopRoute(request.path) || memoryPagesRoute(request.path) || memoryRecallRoute(request.path) || memoryBridgeRoute(request.path) || projectFilesRoute(request.path) || taskLinksRoute(request.path) || sessionLinksRoute(request.path) || personRoute(request.path) || trustRoute(request.path) || docIndexRoute(request.path) || projectTrustRoute(request.path) || codeOpenRoute(request.path) || discoveryRoute(request.path)) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (terminalRoute(request.path) && (this.#state.user?.role !== 'owner' || terminalPath(request.path)?.kind === 'stream')) throw new SessionFailure('blocked');
     if (request.method === 'PUT' && !conversationRoute(request.path) && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');
     if (request.method === 'POST' && request.path.startsWith('/api/memory/') && this.#state.user?.role !== 'owner') throw new SessionFailure('blocked');

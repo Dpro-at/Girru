@@ -257,6 +257,16 @@ iv TEXT
 created_at DATETIME
 ```
 
+### agent_paths, file_reservations
+Folders an agent may work in, and the files agents are editing now (migration 226). Both stay on this computer.
+```sql
+-- agent_paths: id, user_id, agent_id, path, access ('read' | 'edit'), session_id, card_id, task,
+--   given_by_agent (NULL: the owner gave it), created_at, expires_at
+--   session_id and card_id NULL: it stays until taken away; otherwise it ends with that chat's work or that board card
+-- file_reservations: path_key (primary key: the real path, letter case folded where the disk ignores it), id, path,
+--   user_id, agent_id, session_id, task, taken_at, expires_at (renewed while the work runs; past it the file is free)
+```
+
 ### audit_logs
 Security audit logs
 ```sql
@@ -386,6 +396,18 @@ open the same account.
 - Owner routes live under `/api/backups/online` (status, send now, check the
   server, full copy, recovery key, unlock). The recovery key and unlock answer only
   this computer (a request from another address gets `online_this_computer_only`).
+- Scheduled work (scheduled chats and cards, reminders, jobs, agent check-ins) runs
+  on one computer only: the one named in `schedule_runner`, a single shared row. It
+  is the computer the work was first kept online from; a computer that joins never
+  takes it by itself. While that computer is off, schedules wait.
+  `POST /api/backups/online/schedules-here` moves them to the computer that asks. A
+  computer looks at the server once after it starts or wakes before it runs a
+  schedule; one that cannot reach the server keeps its last known answer, so after
+  a move the old computer should be online or off. Every computer needs a Girru
+  version that knows this rule: an older one still runs the schedules too.
+- A task run that was interrupted, and a board card that starts by itself, goes on
+  only on the computer that changed it last. Apps (extensions) are set up per
+  computer and keep their own timers.
 - Memory is kept online with the rest: its rows (`memories`, `memory_versions`,
   pinned facts, project scopes…) are in the main database. The old index file
   `memory/memory.db` is no longer written; the search index is rebuilt from the

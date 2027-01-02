@@ -78,7 +78,7 @@ test('preview does not select or import, and closing discards a late response', 
   return {status:200,body:{sessions:[{id:SID,source:'codex',title:'Fictional',imported:null}]}};
  }});client.selectMode('live');await client.login('demo@example.invalid','mock-only');
  const c=new LocalImportController(client,5);t.after(()=>c.dispose());await c.load();
- const pending=c.preview(SID);c.closePreview();resolvePreview({status:200,body:{id:SID,source:'codex',messages:[{role:'user',text:'Fictional preference'}],truncated:false}});await pending;
+ const pending=c.preview(SID);c.closePreview();resolvePreview({status:200,body:{id:SID,source:'codex',messages:[{role:'user',text:'Fictional preference',cut:false}],older:null}});await pending;
  assert.equal(c.getSnapshot().preview,undefined);assert.deepEqual(c.getSnapshot().selected,[]);assert.equal(posts,0);
 });
 test('preview and resume contract restrict routes and transcript size',()=>{
@@ -89,6 +89,35 @@ test('preview and resume contract restrict routes and transcript size',()=>{
  const body={id:SID,source:'codex',messages:[{role:'user',text:'Safe text'}],file:'/private/source'};
  assert.ok(!JSON.stringify(localImportResponse(path,200,body)).includes('/private'));
  assert.throws(()=>localImportResponse(path,200,{...body,messages:[{role:'user',text:'x'.repeat(2001)}]}));
+});
+test('a saved conversation opens at its newest messages and older ones are added above',async t=>{
+ const base=createLoginMock(),paths=[],old='/before/7-'+'a'.repeat(16);let broken=false;
+ const client=new SessionClient({live:async r=>{
+  if(!r.path.startsWith('/api/memory/import/local'))return base(r);
+  if(!r.path.includes('/sessions/'))return {status:200,body:{sessions:[{id:SID,source:'antigravity',title:'Fictional',imported:null}]}};
+  paths.push(r.path.split(SID)[1]);
+  if(r.path.endsWith('/latest'))return {status:200,body:{id:SID,source:'antigravity',messages:[{role:'user',text:'new',cut:false}],older:'7-'+'a'.repeat(16)}};
+  if(broken==='changed')return {status:409,body:{code:'conversation_changed'}};
+  if(broken)return {status:404,body:{code:'not_found'}};
+  return {status:200,body:{id:SID,source:'antigravity',messages:[{role:'assistant',text:'old',cut:true}],older:null}};
+ }});client.selectMode('live');await client.login('demo@example.invalid','mock-only');
+ const c=new LocalImportController(client,5);t.after(()=>c.dispose());await c.load();
+ await c.preview(SID);broken=true;await c.olderMessages();
+ assert.deepEqual(c.getSnapshot().preview.messages.map(m=>m.text),['new'],'what is shown stays when older messages cannot be read');assert.ok(c.getSnapshot().previewError);
+ broken=false;await c.olderMessages();await c.olderMessages();
+ assert.deepEqual(c.getSnapshot().preview.messages.map(m=>[m.text,m.cut]),[['old',true],['new',false]]);
+ assert.deepEqual(paths,['/latest',old,old],'nothing is asked for before the beginning');
+ await c.preview(SID);broken='changed';await c.olderMessages();
+ assert.deepEqual([c.getSnapshot().preview.messages.map(m=>m.text),c.getSnapshot().olderLoading,!!c.getSnapshot().previewError],[['new'],false,true],'a changed conversation starts again and says so');
+});
+test('session pages accept only a saved id and a position',()=>{
+ const path='/api/memory/import/local/sessions/'+SID;
+ for(const ok of ['/latest','/before/12-'+'a'.repeat(16)])assert.equal(allowedLocalImport('GET',path+ok),true);
+ for(const bad of ['/before/12','/before/0-'+'a'.repeat(16),'/before/-1','/before/1e9','/before/','/latest/x','/latest?x=1'])assert.equal(allowedLocalImport('GET',path+bad),false,bad);
+ assert.equal(allowedLocalImport('POST',path+'/latest'),false);
+ const body={id:SID,source:'codex',messages:[{role:'user',text:'Safe',cut:false,file:'/private/x'}],older:null,cwd:'/private/y'};
+ assert.ok(!JSON.stringify(localImportResponse(path+'/latest',200,body)).includes('/private'));
+ assert.throws(()=>localImportResponse(path+'/latest',200,{...body,older:3}));
 });
 test('a fresh page reattaches to a running server job without a new POST',async t=>{
  const base=createLoginMock();let posts=0;

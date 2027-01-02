@@ -166,5 +166,8 @@
   "hidePart": "إخفاء هذا الجزء",
   "allPartsHidden": "كل أجزاء اللوحة مخفية.",
   "showAll": "إظهار الكل",
-  "dragToMoveOrAlt": "انقر للإظهار أو الإخفاء · اسحب أو استخدم Alt+↑/↓ للنقل"
+  "dragToMoveOrAlt": "انقر للإظهار أو الإخفاء · اسحب أو استخدم Alt+↑/↓ للنقل",
+  "reusedFromCache": "أُعيد استخدامه من الذاكرة المؤقتة",
+  "countedByTheApp": "عدّها التطبيق نفسه",
+  "estimatedByGirru": "تقدير من Girru"
 }

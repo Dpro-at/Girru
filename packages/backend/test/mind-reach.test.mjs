@@ -40,11 +40,12 @@ const { homeReadRefusal } = await import(join(backend, 'src/tools/folder-guard.t
 const text = (r) => r.content.map((b) => b.text ?? '').join('\n');
 test.after(() => { closeDatabase(); process.chdir(backend); rmSync(dir, { recursive: true, force: true }); });
 
-test('a fresh install starts with Read everywhere; an install with chats keeps Projects only', async () => {
-  assert.equal(await mindReach('owner'), 'read');
-  db.prepare("INSERT INTO chat_sessions(id,user_id,title,model) VALUES('old-chat','member','Old','qwen3:4b')").run();
-  assert.equal(await mindReach('member'), 'projects', 'someone who already chatted keeps projects');
-  assert.equal(await mindReach('owner'), 'read', 'the first answer is kept');
+test('without a stored level the start is Read and change; a stored level never opens by itself', async () => {
+  const { setPref } = await import(join(backend, 'src/repositories/user-prefs.ts'));
+  assert.equal(await mindReach('owner'), 'change');
+  await setPref('member', 'mind-reach', 'projects');
+  assert.equal(await mindReach('member'), 'projects', 'nobody but the owner opens more');
+  await setMindReach('owner', 'projects'); assert.equal(await mindReach('owner'), 'projects'); await setMindReach('owner', 'read');
   await assert.rejects(setMindReach('owner', 'everything'));
 });
 

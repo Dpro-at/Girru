@@ -127,6 +127,8 @@ export function isInsideIgnoringCase(root: string, target: string): boolean {
 const SSH_KEY_NAME = /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?(\.pub)?$/i;
 const DB_NAME = /\.(db|sqlite3?)($|[-.])/i;
 const KEY_FILE = /\.(pem|key|p12|pfx|ppk)$/i;
+/** secrets.json, app.secrets.yml, service-account.json, service_account-prod.json */
+const SECRET_FILE = /(^|[._-])secrets?\.(json|ya?ml|toml|ini|txt)$|^service[._-]?account.*\.json$/i;
 /** CLI token (auth.json), backend instance secret (instance.json) and similar. */
 const SECRET_FILE_NAMES: ReadonlySet<string> = new Set(['auth.json', 'instance.json', 'secrets.env', 'secrets.sealed', 'secrets.carried.json', 'secrets.before-join.sealed', '.netrc', '.npmrc', '.git-credentials', '.pgpass', '.credentials.json', 'studio-connection.json']);
 
@@ -165,14 +167,17 @@ function denyReasonForComponents(parts: string[]): string | null {
     if (lc.startsWith('.env') || (i === parts.length - 1 && lc.endsWith('.env'))) return 'environment files are never readable or writable by agents';
     if (lc === '.git') return 'git internals are off limits';
     if (lc === '.ssh') return 'SSH keys are off limits';
+    if (lc === '.aws' || lc === '.gnupg' || lc === '.kube') return 'folders with keys are off limits';
     if (lc === '.data' && parts[i + 1]?.toLowerCase() === 'encryption') return 'encryption keys are off limits';
+    // TEAM-FILES-01: Girru's data folder, wherever it lies; only the agents' own workspaces in it are open.
+    if (lc === '.data' && parts[i + 1]?.toLowerCase() !== 'workspaces') return 'the Girru data folder is off limits';
     if (lc.startsWith('credentials')) return 'credential files are off limits';
   }
   const base = parts[parts.length - 1] ?? '';
   if (DB_NAME.test(base)) return 'database files are off limits';
   if (SSH_KEY_NAME.test(base) || base.toLowerCase() === 'authorized_keys') return 'SSH keys are off limits';
   if (KEY_FILE.test(base)) return 'key files are off limits';
-  if (SECRET_FILE_NAMES.has(base.toLowerCase())) return 'token and instance-secret files are off limits';
+  if (SECRET_FILE_NAMES.has(base.toLowerCase()) || SECRET_FILE.test(base)) return 'token and instance-secret files are off limits';
   return null;
 }
 
@@ -193,7 +198,7 @@ export function denyReason(relFromRoot: string, absolute?: string): string | nul
     }
     if (isProtectedDataPath(absolute)) return 'the backend data folder is off limits (only agent workspaces are allowed)';
     const base = parts[parts.length - 1] ?? '';
-    if (isEnvFileName(base) || DB_NAME.test(base) || SSH_KEY_NAME.test(base) || KEY_FILE.test(base) || SECRET_FILE_NAMES.has(base.toLowerCase())) return 'this file is off limits';
+    if (isEnvFileName(base) || DB_NAME.test(base) || SSH_KEY_NAME.test(base) || KEY_FILE.test(base) || SECRET_FILE_NAMES.has(base.toLowerCase()) || SECRET_FILE.test(base)) return 'this file is off limits';
   }
   return null;
 }

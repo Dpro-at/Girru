@@ -1,3 +1,5 @@
+import { onlyMineSql, schedulesRunHere } from '../../services/online/schedules.js';
+import { USAGE_DAYS, usageSummary } from '../../services/usage-summary.js';
 import { codingAppOf, providerOfModel } from '../../llm/provider-registry.js';
 import {admitReportRun,finishReportRun,reportCanStart,reconcileReportAttempts,recordReportApprovalDecision,decidedReportApprovals,resumeReportAfterApproval,isBoardReport,captureBoardReport} from '../../services/reports.js';
 import fs from 'node:fs';
@@ -13,6 +15,7 @@ import { appUnavailableText, stripLeadingTags } from '../../services/chat-reply-
 import { getTranslator } from '../../i18n/index.js';
 import { RESERVED_AGENT_ID } from '../../repositories/agents-config.js';
 import { bundledSkillFolder, chatSkillNote, copyChatSkill } from '../../services/avatar-design.js';
+import { liveNote } from '../../services/live/chat.js';
 import {projectFolders} from '../../services/project-folder-picker.js';
 import { existingWorkFolderFor, workFolderFor } from '../../services/task-worktree.js';
 import { overlapsRunningApp } from '../../config/backend-root.js';
@@ -84,6 +87,10 @@ import { BoardError } from '../../services/task-board.js';
 import { addCardChat, cardContinueMessage } from '../../services/task-page.js';
 import { runDueCardSchedules, type CardRunOptions } from '../../services/card-schedules.js';
 import { isChatQuiet, isStopMessage, setChatQuiet } from '../../services/chat-quiet.js';
+import { chatEnded, reopenChat } from '../../services/ended-chats.js';
+import { releaseFiles } from '../../services/file-reservations.js';
+import { chatWorkEnded } from '../../services/work-end.js';
+import { noteCardChat, withOrigins } from '../../services/chat-lineage.js';
 import { isNewsRun, newsForModel, postNews } from '../../services/chat-news.js';
 import { notify as notifyOwner } from '../../services/notification-service.js';
 import { ChatMemoryError, conversationMemories, rememberFromChat } from '../../services/chat-memory.js';
@@ -220,10 +227,10 @@ const BOT_NOTE = 'Chat › Bot is the owner\'s one to one chat with each agent. 
 const PLAN_NOTE = 'When a request needs several steps (3 or more), first call plan_steps with the whole plan so the owner sees it, then work through it and call plan_steps again with the whole list as each step finishes. Keep steps short. Any work with 3 or more steps counts, also when the owner did not ask for a plan. The owner sees the plan as a step card under your reply (and in the Tasks tab), so never paste the checklist into your reply. Skip the plan for a quick question or a one-step answer. When the owner gives a larger task that other agents of the team should share, you may call board_suggest_card once; the owner decides, or in Auto it is made at once. When the owner shares a lasting fact, preference or decision worth keeping, you may call memory_save; in this chat it is shown to the owner, who accepts or rejects it. When a tool answers that it waits for the owner\'s approval, say so in one short line and end your reply: after the owner decides, this chat continues by itself with the result. Never call the same tool again to retry it.';
 
 /** TEAM-LEAD-01: the system note for a primary agent that leads a team in this chat. */
-export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Do not do the work yourself.';
+export const LEAD_NOTE = 'You lead the team. Split the work into Board cards with full instructions (problem, goal, who does what, who reviews, done when, limits), assign each card to the most suitable agent by their specialties (team_profile), follow progress and review results. Small changes you may do yourself: you can read, write and edit files in the owner\'s folders. An agent works in its own project only. When its task needs to change files, or needs another folder, give it exactly that folder first with team_folders (one or several agents in one call, read or edit): inside this chat\'s project it works at once, for a folder outside it the owner is asked once. It ends with the task; take it back earlier when it is no longer needed.';
 
 /**
- * TEAM-LEAD-01: the primary agent leads (plans and assigns, never edits files or runs commands itself)
+ * TEAM-LEAD-01: the primary agent leads: it plans and assigns, and does small changes itself (TEAM-FILES-01)
  * when at least one other agent is on the team. Alone it works as before.
  */
 export async function leadsTeam(agentId: string | null | undefined): Promise<boolean> {
@@ -280,6 +287,11 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   if (heldRound) return send(409, { code: 'conversation_busy', runId: heldRound });
   const replyAgent: string | undefined = b.agentId ?? c.agentId ?? undefined;
   try { await assertMeetingWriter(userId,c.id,replyAgent); } catch(error) { if(error instanceof MeetingError)return send(error.status,{code:error.code,error:error.message});throw error; }
+  // The computer that started this chat's work may not work here any more: only the owner's own message opens it again.
+  // A chat started from an ended one is over too, also when it was made just now.
+  const ownerWrote = !!t.ownerTyped && t.role === 'owner', above = ownerWrote ? [c.id] : await withOrigins(userId, c.id), over = () => above.some(chatEnded);
+  if (ownerWrote) reopenChat(c.id);
+  if (over()) return send(409, { code: 'received_work_ended' });
   const existing = chatRuns.get(b.runId);
   // CHAT-BUILD-01: a replay carries the stored user message, so the client never shows a second copy.
   const replay = async () => send(202, { runId: b.runId, replayed: true, ...await listConversationMessages(c.id).then((m) => { const u = m.find((x) => x.runId === b.runId && x.role === 'user'); return u ? { userMessage: u } : {}; }, () => ({})) });
@@ -305,9 +317,9 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   const resolvedReplyAgent=subscriptionModel(effectiveModel)?replyAgent??configured?.id:replyAgent;
   if(subscriptionModel(effectiveModel)&&(!subscriptionEnabled()||t.role!=='owner'))return send(400,{code:'no_folder',error:'Coding apps are available only to the owner in the desktop app.'});
   // CORE-PICKER-03: without a project folder a coding app works in this conversation's own private folder.
-  // TEAM-LEAD-01: the primary agent of this chat leads its team (decided before the folder setup: a leader gets no write folder).
+  // TEAM-LEAD-01: the primary agent of this chat leads its team (TEAM-FILES-01: it also works itself, with Girru's own file tools).
   const leadAgent = !member && !appMissing && await leadsTeam(b.agentId ?? configured?.id) ? (b.agentId ?? configured?.id)! : undefined;
-  const codeEnabled = !leadAgent && await getPref(userId, `chat.code:${c.id}`) === true;
+  const codeEnabled = await getPref(userId, `chat.code:${c.id}`) === true;
   // A project folder that is (or holds) the running Girru program works in its own task worktree instead.
   let codingFolder: string | undefined, projectFolder: string | undefined;
   try {
@@ -316,7 +328,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   } catch (error) {
     return send(400, { code: 'no_folder', error: error instanceof Error ? error.message : getTranslator('en')('server-chat.folderUnavailable') });
   }
-  const writeFolders = leadAgent ? [] : project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
+  const writeFolders = project?.folders.filter((f) => f.write && !overlapsRunningApp(f.path)).map((f) => f.path) ?? [];
   const prior = await listConversationMessages(c.id);
   // CHAT-BUILD-01: a retry after a lost 202 (same runId, same conversation) gets the accepted turn back, never a second one.
   const continuation = t.continuationMessageId ? prior.find(m => m.id === t.continuationMessageId && m.role === 'user') : undefined;
@@ -393,7 +405,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   starting.delete(b.runId);
   const runContext: ChatRunContext = { runId: b.runId, conversationId: c.id, ...(t.ownerTyped && t.role === 'owner' && !holdsForeignText(c.id, t.message) ? { ownerTyped: () => chatRuns.get(b.runId)?.onlyOwner === true } : {}), ...journalContext(journal, reviewTools, () => { const run = chatRuns.get(b.runId); if (run) { run.error = 'checkpoint_failed'; run.requestStop(); } }),
     // CHAT-BUILD-01 stage 3: the chat's Mode and Thinking, and the project's added folders the agent may read.
-    chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
+    chatMode: c.mode ?? 'auto', thinking: c.thinking ?? 'normal', ...(effectiveModel ? { model: effectiveModel } : {}), ...(project?.folders.length ? { readRoots: project.folders.map((f) => f.path) } : {}),
     // CHAT-BUILD-01 stage 5: Steer now, and notices from tools (text that tried to give orders).
     ...(leadAgent ? { coordinatorAgent: leadAgent } : {}),
     takeSteers: () => chatRuns.get(b.runId)?.takeSteers() ?? [], hasSteers: () => chatRuns.get(b.runId)?.hasSteers() ?? false, notice: (code, text) => chatRuns.get(b.runId)?.notice(code, text), images: (list) => chatRuns.get(b.runId)?.images(list), clock: new TurnClock(arrivedAt) };
@@ -406,15 +418,23 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
     if (out.approved) approvedResults = reviewTools ? await recoveryApprovalResults(userId, c.id) : await approvalResultsSince(userId, c.id, since).catch(() => '');
     approvedResults = [approvedResults, out.approved ? '[The owner approved the waiting request with this message; it already ran. Say what was done from its result and go on.]' : '', out.note].filter(Boolean).join('\n');
   };
+  // LIVE-GIRRU-01: beside a Live, the reply knows which one is open and what OBS does right now.
+  const liveFacts = await liveNote(userId, c.id);
+  if (over()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'received_work_ended' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,
     ...(writer ? { ownNames: [team.get(writer) ?? writer, writer, ...(writer === (c.agentId ?? configured?.id) ? ['Main agent'] : [])] } : {}),
-    onFinished: async status=>{await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
+    onFinished: async status=>{
+      // TEAM-FILES-01: finished, failed or stopped: the files this reply was editing are free at once.
+      await releaseFiles(c.id).catch(()=>console.warn('[ChatRuns] Files in use not released'));
+      await t.onFinished?.(status);await continueDecidedReportApprovals(t.userId,c.id);await sessionRunFinished(c.id,t.runId,status);
       // AUTO-CONTINUE-01: the owner's own chat (not a participant or a report run) goes on with its open plan.
       // Only the owner's own chat turn continues by itself: a turn with its own start gate or fence (MCP, another computer, a report) never does.
       if(!t.participantReply&&!t.ownModel&&!t.onFinished&&!t.canStart&&!t.effectFence){const next=await continueOpenPlan(t.userId,t.role,c.id,t.runId,status).catch(()=>null);
         // HEARTBEAT-01 (a): a session that is done (it does not go on by itself) wakes the chat that started it.
-        if(next?.code!==202)await wakeParentChat(t.userId,t.role,c.id,status).catch(()=>null);}},
+        if(next?.code!==202)await wakeParentChat(t.userId,t.role,c.id,status).catch(()=>null);}
+      // TEAM-FILES-01: the folders given for this work end with it (not while it goes on by itself).
+      await chatWorkEnded(t.userId,c.id).catch(()=>console.warn('[ChatRuns] Given folders not ended'));},
     // A failed checkpoint leaves the outcome unknown: close the row as interrupted (later turns ask before every tool).
     onUnstored: async () => { await recoverStaleRun(b.runId); },
     onPersisted: async status => {
@@ -430,9 +450,9 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
         // No snapshot could be taken safely here: the reply says "Undo not available for this folder" instead of offering it.
         await q.run("UPDATE chat_messages SET checkpoint_files = -1 WHERE run_id = ? AND role = 'assistant'", b.runId).catch(() => undefined);
       }
-      // CHAT-BUILD-01 stage 4: the stored reply keeps its model and estimated tokens (tokens by model).
-      if (runContext.usage) await q.run("UPDATE chat_messages SET model = ?, tokens_in = ?, tokens_out = ? WHERE run_id = ? AND role = 'assistant'",
-        runContext.usage.model.slice(0, 120), Math.round(runContext.usage.tokensIn), Math.ceil((chatRuns.get(b.runId)?.answer.length ?? 0) / 4), b.runId).catch(() => undefined);
+      // CHAT-BUILD-01 stage 4: the stored reply keeps its model and tokens (tokens by model): the app's own count, or an estimate.
+      if (runContext.usage) await q.run("UPDATE chat_messages SET model = ?, tokens_in = ?, tokens_out = ?, tokens_cached = ?, tokens_exact = ? WHERE run_id = ? AND role = 'assistant'",
+        runContext.usage.model.slice(0, 120), Math.round(runContext.usage.tokensIn), runContext.usage.tokensOut ?? Math.ceil((chatRuns.get(b.runId)?.answer.length ?? 0) / 4), runContext.usage.tokensCached ?? null, runContext.usage.exact ? 1 : 0, b.runId).catch(() => undefined);
       // MEM-TRUST-01 Phase 0: first visible answer and completion go into the reply trace.
       if (runContext.clock) await setTraceTimings(userId, b.runId, runContext.clock.complete()).catch(() => undefined);
       // MEM-CACHE-01: after the reply, the local model may rewrite a few quick summaries of older turns.
@@ -445,7 +465,7 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
       ...(writeFolders.length ? { writeFolders } : {}),
       ...(project ? { memoryScope: { project: projectKeyOf(project) }, ...(projectFolder ? { fileReadRoot: projectFolder } : {}) } : {}),
       ...(codingFolder ? { fileReadRoot: codingFolder } : {}),
-      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
+      systemPromptAppend: [leadAgent ? LEAD_NOTE : '', codeEnabled ? 'Code is open on this conversation folder. Change its files with edit (part of an existing file) or write (a whole file); both change the real files in this folder after the owner approves (in "Accept edits" they run at once). Never claim a file changed until the tool confirms it. A stale proposal must be read and proposed again.' : '', t.participantContext ?? '', t.participantReply ? 'You are the selected participant in this shared conversation. Give only your own reply, in your own personality and department; never impersonate or answer on behalf of another participant.' : '', chatSkillNote(c), liveFacts, approvedResults, project ? projectNote(project.name, project.folder, project.repoUrl, project.folders) : '', PLAN_NOTE, BOT_NOTE, c.mode === 'plan' ? PLAN_FIRST_NOTE : c.mode === 'ask' ? ASK_NOTE : '', HANDOFF_NOTE, [...prior, userMessage].some((m) => new RegExp(SECRET_REF_RE.source).test(m.content)) ? SECRET_NOTE : '', prior.some((m) => m.role === 'assistant' && (m.agentId ?? c.agentId ?? writer ?? null) !== (writer ?? null)) ? TEAM_NOTE : ''].filter(Boolean).join('\n\n'),
       ...(effectiveModel ? { model: effectiveModel, ...(effectiveModel === AUTO_MODEL ? {} : { provider: modelProvider(effectiveModel) }) } : {}),
     }))),
   });
@@ -766,7 +786,8 @@ export async function runCardFromChat(ownerId: string, originId: string, cardId:
   try {
     const out = await continueCard(ownerId, 'owner', card.board_id, cardId, agentId).catch((e) => ({ code: 500, body: { code: e instanceof Error ? e.message : 'failed' } } as const));
     if (out.code >= 300 || !('conversationId' in out) || !out.conversationId) return { ok: false, reason: String((out.body as { code?: string })?.code ?? out.code) };
-    cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title });
+    cardRunOrigin.set(out.conversationId, { origin: originId, cardId, title: card.title }); noteCardChat(out.conversationId, originId);
+    if (chatEnded(originId)) chatRuns.activeFor(out.conversationId)?.requestStop('the computer task runner');
     return { ok: true, conversationId: out.conversationId };
   } finally { pendingCardRuns.delete(cardId); }
 }
@@ -785,7 +806,7 @@ export async function startReadyCards(): Promise<number> {
     WHERE c.archived = 0 AND c.card_type = 'task' AND c.conversation_id IS NOT NULL AND lower(replace(trim(col.name), ' ', '')) = 'todo'
       AND NOT EXISTS (SELECT 1 FROM card_schedules s WHERE s.card_id = c.id)
       AND EXISTS (SELECT 1 FROM board_card_agents a WHERE a.card_id = c.id)
-      AND NOT EXISTS (SELECT 1 FROM board_card_chats h WHERE h.card_id = c.id AND h.conversation_id <> c.conversation_id)
+      AND NOT EXISTS (SELECT 1 FROM board_card_chats h WHERE h.card_id = c.id AND h.conversation_id <> c.conversation_id)${onlyMineSql('board_cards', 'c.id')}
     ORDER BY c.position, c.created_at LIMIT 20`);
   let started = 0;
   for (const r of rows) {
@@ -794,10 +815,11 @@ export async function startReadyCards(): Promise<number> {
     const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', r.owner_id);
     if (!user || user.status !== 'active' || user.role !== 'owner') continue;
     const origin = await findConversation(r.owner_id, r.origin);
-    if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
+    if (!origin || origin.archived || (origin.mode ?? 'auto') !== 'auto' || autoHalted.has(origin.id) || chatEnded(origin.id) || !await nothingWaitsForOwner(r.owner_id, origin)) continue;
     const out = await continueCard(r.owner_id, user.role, r.board_id, r.id).catch(() => null);
     if (!out || out.code >= 300 || !out.conversationId) continue;
-    cardRunOrigin.set(out.conversationId, { origin: origin.id, cardId: r.id, title: r.title });
+    cardRunOrigin.set(out.conversationId, { origin: origin.id, cardId: r.id, title: r.title }); noteCardChat(out.conversationId, origin.id);
+    if (chatEnded(origin.id)) { chatRuns.activeFor(out.conversationId)?.requestStop('the computer task runner'); continue; }
     free--; started++;
     console.log('[ChatRuns] Card started by itself', { status: out.code });
   }
@@ -871,7 +893,7 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   if (!approvalListener) {
     approvalListener = true; addApprovalDecidedListener((id) => { void continueAfterApproval(id).catch(() => null); });
     // CHAT-BUILD-01 stage 4: chats on a schedule, checked once a minute while the background is on.
-    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); void startReadyCards().catch(() => 0); }, 60_000).unref();
+    if (backgroundEnabled()) setInterval(() => { void ensureChatRecovery().then(async()=>{if(!schedulesRunHere())return;await reconcileReportAttempts();await continueDecidedReportApprovals();await runDueSchedules(sendScheduled);}).catch(()=>null); void runDueCardSchedules(runScheduledCard).catch(() => 0); void startReadyCards().catch(() => 0); }, 60_000).unref();
   }
   fastify.addHook('preHandler', async (request, reply) => {
     const user = authenticateActiveUser(request);
@@ -944,9 +966,15 @@ export async function chatConversationRoutes(fastify: FastifyInstance) {
   fastify.get('/api/chat/conversations/:id/usage', async (request: Req, reply) => {
     const c = await findConversation(caller(request), request.params.id!);
     if (!c) return notFound(reply);
-    const rows = await q.all<{ model: string; tokens_in: number | null; tokens_out: number | null; replies: number }>(
-      "SELECT model, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, COUNT(*) AS replies FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND model IS NOT NULL GROUP BY model ORDER BY model", c.id);
-    return { usage: rows.map((r) => ({ model: r.model, tokensIn: Number(r.tokens_in ?? 0), tokensOut: Number(r.tokens_out ?? 0), replies: Number(r.replies) })) };
+    const rows = await q.all<{ model: string; tokens_in: number | null; tokens_out: number | null; tokens_cached: number | null; exact: number | null; replies: number }>(
+      "SELECT model, SUM(tokens_in) AS tokens_in, SUM(tokens_out) AS tokens_out, SUM(tokens_cached) AS tokens_cached, SUM(tokens_exact) AS exact, COUNT(*) AS replies FROM chat_messages WHERE session_id = ? AND role = 'assistant' AND model IS NOT NULL GROUP BY model ORDER BY model", c.id);
+    return { usage: rows.map((r) => ({ model: r.model, tokensIn: Number(r.tokens_in ?? 0), tokensOut: Number(r.tokens_out ?? 0), tokensCached: r.tokens_cached === null ? null : Number(r.tokens_cached), exactReplies: Number(r.exact ?? 0), replies: Number(r.replies) })) };
+  });
+  // All chats of this person, for Settings > Models and replies > Usage.
+  fastify.get('/api/chat/usage/:days', async (request, reply) => {
+    const given = (request.params as { days: string }).days, days = Number(given);
+    if (!(USAGE_DAYS as readonly number[]).includes(days) || String(days) !== given) return bad(reply, 'days must be 1, 7, 30 or 90');
+    return usageSummary(caller(request), days);
   });
   // The agents this chat handed parts of the work to (newest first).
   fastify.get('/api/chat/conversations/:id/team', async (request: Req, reply) => {

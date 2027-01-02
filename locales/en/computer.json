@@ -330,5 +330,8 @@
   "existingLocalItem": "Existing local item (leave blank to create)",
   "availableModelOnThisComputer": "Available model on this computer",
   "openApprovalsToReview": "Open Approvals to review the exact local change.",
-  "localVersionKept": "Local version kept."
+  "localVersionKept": "Local version kept.",
+  "linkDown": "Tasks between your computers are paused. Girru keeps trying to reach them.",
+  "otherVersion": "That computer needs the same Girru version as this one.",
+  "otherVersionWord": "other version"
 }

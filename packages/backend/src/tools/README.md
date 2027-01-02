@@ -130,6 +130,7 @@ generated from that one definition, and the server checks every argument itself:
   native tools, the subscription JSON protocol and MCP. Grants, policies and approvals are unchanged.
 - **Guides (`GIRRU_STORE_P2`):** `guide_read` loads the full text of one of the agent's own skills
   or specialties; the prompt lists them by name and first line only.
+  The agent of a chat that works with a bundled skill can load that skill here too.
 - **Memory quality (`GIRRU_STORE_P9B`, [`memory/trust.ts`](memory/trust.ts)):** `memory_trust_review`
   (read only: memories corrected after use and open questions, in the owner's own turns and open
   drawers only), `memory_corrected_checked`, `memory_question_answer` and `memory_question_forget`.
@@ -356,6 +357,14 @@ Every write waits for the owner's approval of that exact call; grants, MCP and
 delete use the `other` category so no permission mode lifts them. The main agent
 never changes itself or a primary agent and never grants the team-administration
 tools; the owner grants those tools to the main agent on the Permissions page.
+
+`team_folders` (TEAM-FILES-01, `tasks/team-folders.ts`) gives other agents folders
+to work in, lists them and takes them back. Rows are in `agent_paths`
+(`services/agent-paths.ts`); `core/given-paths.ts` connects them to read, write,
+edit and commands. A give outside the chat's project uses the `other` category, so
+it always asks the owner. `services/file-reservations.ts` keeps one editor per file
+(`file_reservations`): an atomic upsert with a ten-minute lease that is renewed while
+the work runs; `services/work-end.ts` ends both with the chat's work.
 
 Management is offered only to the live primary agent in the owner's own active
 chat, with explicit grants. Delegations, background tasks, sub-agents, archived

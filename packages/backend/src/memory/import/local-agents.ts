@@ -23,6 +23,7 @@ import { discoveryFs, isolatedReadRegularFile } from '../../services/discovery-f
  * an older computer, is matched by its last folder names). The list reads only
  * the start of large files, so every conversation is listed, not only the newest.
  */
+import { redactImportText } from './redact.js';
 import { createHash } from 'node:crypto';
 const readRegularFile = isolatedReadRegularFile;
 import { fileURLToPath } from 'node:url';
@@ -109,6 +110,11 @@ export function conversationName(source: LocalSource, file: string): string {
   if (source === 'codex') { const m = CODEX_ROLLOUT.exec(base); if (m) return m[1].toLowerCase(); }
   if (source === 'gemini-cli' && /\.jsonl?$/.test(base) && path.basename(path.dirname(file)) === 'chats') return base.replace(/\.jsonl?$/, '');
   return base.replace(/\.zst$/, '');
+}
+/** The id Claude Code or Codex itself uses for a saved conversation (also of a compressed or reverted Codex file), or null. Stays on the server. */
+export function nativeSessionId(source: 'claude-code' | 'codex', file: string): string | null {
+  const name = conversationName(source, file).replace(/\.jsonl$/, '');
+  return new RegExp(`^${UUID_RE}$`, 'i').test(name) ? name : null;
 }
 /**
  * Opaque, stable id of a session (no path leaves the server): named by the agent's own
@@ -452,6 +458,8 @@ const COPY_GAP_MS = 1000;
  *    burst; turns are skipped until the first pause of a second or more between two
  *    lines, or the settings line naming this thread. The parent is remembered.
  */
+/** Secrets go out before the cut: a key cut in half is no longer recognised. The rules get slow on very long runs, so they only see the start, with room for a whole key after the cut. */
+const shownTitle = (text: string, max: number) => redactImportText(text.trim().slice(0, 4096)).text.replace(/\s+/g, ' ').slice(0, max);
 type LogState = { source: 'claude-code' | 'codex'; own: string | null; inCopy: boolean; lastMs?: number; parentId: string | null; title: string | null;
   others: (sid: string) => boolean; seenUser: Set<string>; stats: ReadStats };
 const turnTexts = (c: unknown): string[] => typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((x: any) => x?.type === 'text' && typeof x.text === 'string').map((x: any) => x.text) : [];
@@ -464,7 +472,7 @@ function stateTurns(st: LogState, o: any): { turns: Turn[]; cwd?: string; at?: s
   if (st.source === 'claude-code') {
     noteType('claude-code', o.type, st.stats);
     const cwd = typeof o.cwd === 'string' ? o.cwd : undefined;
-    if (o.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) { st.title = o.customTitle.trim().slice(0, 200); return { turns: [] }; }
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) { st.title = shownTitle(o.customTitle, 200); return { turns: [] }; }
     if (o.type === 'attachment') {
       const a = o.attachment;
       const kind = typeof a?.origin === 'object' ? a?.origin?.kind : a?.origin;
@@ -610,7 +618,7 @@ type Head = { cwd: string | null; startedAt: string | null; title: string; turns
 const heads = new Map<string, { stamp: string; head: Head | null }>();
 const headOfText = (s: SessionText, turns: number | null): Head | null => {
   const first = s.turns.find(t => t.role === 'user');
-  return first ? { cwd: s.cwd, startedAt: s.startedAt, title: (s.title || first.text).replace(/\s+/g, ' ').slice(0, 120), turns, parentId: s.parentId ?? null } : null;
+  return first ? { cwd: s.cwd, startedAt: s.startedAt, title: shownTitle(s.title || first.text, 120), turns, parentId: s.parentId ?? null } : null;
 };
 /** What the list shows of a conversation; small files are read in full, large ones only from the start. Kept until the file changes. */
 async function headOf(f: Found, home?: string): Promise<Head | null> {
@@ -801,6 +809,18 @@ export async function findSession(id: string, home?: string): Promise<SessionRef
   for (const f of all) if (current && sessionId(f.source, f.file, f.key) === current && (!hit || preference(f) > preference(hit) || (preference(f) === preference(hit) && hit.mtime < f.mtime))) hit = f;
   if (!hit) return null;
   return { source: hit.source, file: hit.file, ...(hit.key ? { key: hit.key } : {}), legacyId: legacySessionId(hit.source, hit.file, hit.key), aliases: sessionAliases(hit.source, hit.file, hit.key) };
+}
+/**
+ * Which of these conversations still have their history here (id -> last change), without reading any text, and the
+ * apps that have at least one conversation here. An app with none may be unreadable or gone: nothing can be said of its conversations.
+ */
+export async function sessionPresence(ids: readonly string[], home?: string): Promise<{ found: Map<string, string>; sources: Set<LocalSource> }> {
+  const wanted = new Set(ids), found = new Map<string, string>(), sources = new Set<LocalSource>();
+  for (const [, f] of await everySession(home)) {
+    sources.add(f.source);
+    for (const id of sessionAliases(f.source, f.file, f.key)) if (wanted.has(id)) found.set(id, new Date(f.mtime).toISOString());
+  }
+  return { found, sources };
 }
 /** The home folder as ~ (in archives, logs and messages a person may read or share). */
 export const tildePath = (p: string, home = os.homedir()) => (home && (p === home || p.startsWith(home + path.sep)) ? `~${p.slice(home.length)}` : p);

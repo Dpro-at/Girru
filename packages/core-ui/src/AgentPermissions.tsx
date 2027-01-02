@@ -5,6 +5,7 @@ import {requestTitle} from './ApprovalPage';
 import {permissionCategories} from './hire-contract.js';
 import type {Connector} from './connectors-contract.js';
 import {Sheet} from './desktop-ui';
+import {AgentPaths} from './AgentPaths';
 import {UiIcon} from './ui-icons';
 import type {UiIconName} from './ui-icons';
 import { initial } from './memory-desktop';
@@ -37,7 +38,7 @@ export function usePermissionSave(card:AgentCardController,onDone:PartDone){
 }
 
 /** MC3: what the agent may do (three choices per action) and which connection tools it may use. */
-export function AgentPermissions({card,onDone,onOpenMcp,onOpenBrowser}:{card:AgentCardController;onDone:PartDone;onOpenMcp?:()=>void;onOpenBrowser?:()=>void}){
+export function AgentPermissions({card,name,onDone,onOpenMcp,onOpenBrowser}:{card:AgentCardController;name?:string;onDone:PartDone;onOpenMcp?:()=>void;onOpenBrowser?:()=>void}){
  const s=useSyncExternalStore(card.subscribe,card.getSnapshot,card.getSnapshot);
  const {commit,ask}=usePermissionSave(card,onDone);
  const [servers,setServers]=useState<Connector[]|null>(null),[failed,setFailed]=useState(false),[open,setOpen]=useState<string|null>(null),[retry,setRetry]=useState(0);
@@ -48,6 +49,7 @@ export function AgentPermissions({card,onDone,onOpenMcp,onOpenBrowser}:{card:Age
  const builtIn=g.available.filter(t=>!t.name.startsWith('mcp__'));
  return <div className="ag-part ag-perms">
   {s.notice&&<p className="ag-alert" role="alert">{s.notice} <button type="button" className="link-button" onClick={()=>void card.reloadPermissions()}>{tr('agent.loadLatest')}</button></p>}
+  <AgentPaths key={s.agentId} client={card.client as never} agentId={s.agentId} name={name??s.agent?.name??''} onDone={onDone}/>
   <section aria-label={tr('agent.whatItMayDo')} className="ag-perm-col"><h3>{tr('agent.whatItMayDo')}</h3>
    {permissionCategories.map(c=><div key={c} className="ag-action"><UiIcon name={ACTIONS[c]?.icon??'tool'} size={15}/><span>{ACTIONS[c]?.label??c}</span>
     <span className="dk-segmented" role="radiogroup" aria-label={ACTIONS[c]?.label??c}>{MODES.map(([m,key])=>{const label=tr(key);return <button type="button" key={m} role="radio" aria-checked={d.modes[c]===m} aria-pressed={d.modes[c]===m} disabled={busy} onClick={()=>commit(()=>card.setMode(c,m),tr('agent.permissionToastChoice',{label:ACTIONS[c]?.label??c,choice:label}))}>{label}</button>;})}</span></div>)}

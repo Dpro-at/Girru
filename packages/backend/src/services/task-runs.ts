@@ -29,6 +29,7 @@
  * server was down or the run waited for the owner does not count).
  */
 
+import { onlyMineSql } from './online/schedules.js';
 import { isoUtc } from '../api/timestamps.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -533,7 +534,7 @@ export function requeueDecidedApprovalRuns(): Promise<number> {
       WHERE status = 'waiting_approval' AND status_reason = 'approval' AND cancel_requested = 0
         AND EXISTS (SELECT 1 FROM task_run_steps s JOIN tool_approvals a ON a.id = s.approval_id
                     WHERE s.run_id = task_runs.id AND s.status = 'waiting_approval'
-                      AND a.status IN ('executed', 'denied', 'expired', 'failed'))
+                      AND a.status IN ('executed', 'denied', 'expired', 'failed'))${onlyMineSql('task_runs', 'task_runs.id')}
     `);
     return res.changes;
   })());
@@ -620,7 +621,7 @@ export function claimableRunIds(now = Date.now(), limit = 20): Promise<string[]>
   return sql().read((function* () {
     const rows = yield* all<{ id: string }>(`
       SELECT id FROM task_runs
-      WHERE cancel_requested = 0 AND (status = 'queued' OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at < ?)))
+      WHERE cancel_requested = 0 AND (status = 'queued' OR (status = 'running' AND (lease_expires_at IS NULL OR lease_expires_at < ?)))${onlyMineSql('task_runs', 'task_runs.id')}
       ORDER BY created_at LIMIT ?
     `, now, limit);
     return rows.map((r) => r.id);

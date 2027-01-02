@@ -39,19 +39,20 @@ The public definitions in `src/tools.ts` (and domain modules) and `publicToolCat
 | `workspace_store` | Store | `mine`, `home`, `search`, `app`, `updates`, `install`, `add_private`, `uninstall`, `setups`, `setup` (`add_setup` and `remove_setup` are refused: the owner adds and removes a Setup in the app) |
 | `content_planner` | Content Planner (the Store app must be added): social posts, accounts and platforms on this computer; needs a Content Planner version with the coding-app route. No operation approves or sends a post | `overview`, `calendar`, `free_times`, `save_post`, `check_double`, `ask_review`, `progress`, `handoff`, `record_result`, `history`, `save_account`, `save_platform`, `save_note`, `remove` |
 | `agents` | Agents and team organization | `list`, `read`, `permissions`, `departments`, `rename_department`, `set_department`, `org`, `sub_agents`, `sub_agent_work`, `set_reports_to`, `add_sub_agent`, `files`, `file`, `write_file`, `chart`, `set_chart`, `setup_tools`, `suggest_team`, `propose_hire` |
-| `chats` | Chats (the chat sidebar) | `messages`, `send`, `list`, `projects`, `rename`, `pin`, `archive`, `move`, `set_mode`, `set_thinking`, `variables`, `status`, `pull_request`, `panel`, `set_panel`, `reply_as_voice` |
+| `chats` | Chats (the chat sidebar) | `messages`, `send`, `list`, `projects`, `rename`, `pin`, `archive`, `move`, `set_mode`, `set_thinking`, `variables`, `status`, `usage`, `pull_request`, `panel`, `set_panel`, `reply_as_voice` |
 | `workspace_approvals` | Approvals (read only) | `waiting`, `history`, `permissions`, `rules`, `coverage` |
 | `workspace_rules` | Rules agents follow | `list`, `read`, `conflicts`, `effective`, `versions`, `files`, `suggest` |
 | `workspace_tasks` | Project task files | `list`, `get`, `activity`, `continue`, `sort`, `people`, `checklist`, `schedule` |
 | `workspace_runs` | Runs | `list`, `get`, `schedules`, `schedule_runs`, `schedule_task`, `stop`, `retry` |
 | `memory_helper` | Memory helper: state, RAM limit, night writer, night work | `status`, `settings`, `start`, `stop` |
+| `live_wallpaper` | Preview, only on a Mac, and the owner can switch it off: live wallpapers of this computer, and worlds made for the desktop | `read`, `preview`, `use`, `stop`, `set`, `create`, `make`, `step`, `use_world` |
 | `workspace_footer` | Footer sections | `read`, `set` |
 | `run_command` | Run a command in a project | See the tool input schema |
 | `account_settings` | Account security and updates | `two_step`, `devices`, `sign_out_device`, `updates`, `check_updates` |
 | `workspace_backups` | Backups | `status`, `back_up_now`, `places`, `set_place_folder`, `recovery_status`, `ask_recovery_code` |
 | `workspace_vault` | Vault | `status`, `ask_unlock`, `list`, `use_http`, `request_reveal` (acts as the agent "Coding apps (MCP)"; only items the owner gave it; secrets hidden) |
 | `security_status` | Security status | `status`, `check` (read only; plain words per protection; `details: true` adds the standards by name) |
-| `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop` |
+| `workspace_database` | Your work online | `status`, `servers`, `check`, `send_now`, `full_copy`, `turn_on`, `own_user`, `stop`, `run_schedules_here` |
 | `skill_library` | Skill library | `versions`, `list`, `read`, `agent`, `catalogue`, `found`, `look`, `look_status`, `preview`, `add` |
 | `personality_library` | Personality library | `list`, `read`, `team`, `versions`, `exams`, `save`, `preview`, `assign`, `archive`, `blend`, `assess`, `try`, `assignment`, `tune`, `mode`, `agentCurrent`, `agentVersions`, `lock`, `unlock`, `restore`, `proposals`, `proposal` |
 | `specialty_library` | Specialty library | `list`, `read`, `catalogue`, `agents`, `assigned`, `impact`, `versions`, `version`, `draft`, `preview`, `save`, `hire`, `updates`, `update_review`, `update_apply`, `update_prepare_review` |

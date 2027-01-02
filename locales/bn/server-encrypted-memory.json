@@ -1,0 +1,21 @@
+{
+  "encryptedMemoryIsUnavailable": "এনক্রিপ্ট করা মেমরি পাওয়া যাচ্ছে না",
+  "notFound": "খুঁজে পাওয়া যায়নি",
+  "encryptedMemoryOperationUnavailable": "এনক্রিপ্ট করা মেমরির এই কাজটা এখন করা যাচ্ছে না",
+  "objectRequestRequired": "অবজেক্ট রিকোয়েস্ট লাগবে",
+  "invalidPagination": "পেজিনেশন সঠিক নয়",
+  "invalidTextImport": "টেক্সট ইমপোর্ট সঠিক নয়",
+  "invalidPinnedFact": "পিন করা তথ্যটা সঠিক নয়",
+  "invalidAuxiliaryUpdate": "সহায়ক আপডেটটা সঠিক নয়",
+  "invalidRequest": "রিকোয়েস্ট সঠিক নয়",
+  "invalidMemory": "মেমরিটা সঠিক নয়",
+  "reviewedGraphDecisionRequired": "রিভিউ করা গ্রাফ সিদ্ধান্ত লাগবে",
+  "hostAuthorizedDocumentRequired": "হোস্টের অনুমোদিত ডকুমেন্ট লাগবে",
+  "invalidDocumentReview": "ডকুমেন্ট রিভিউ সঠিক নয়",
+  "explicitReviewedNewContentDecision": "নতুন কনটেন্টের জন্য স্পষ্টভাবে রিভিউ করা সিদ্ধান্ত লাগবে",
+  "invalidRecord": "রেকর্ডটা সঠিক নয়",
+  "invalidProposal": "প্রস্তাবটা সঠিক নয়",
+  "reviewedDecisionRequired": "রিভিউ করা সিদ্ধান্ত লাগবে",
+  "explicitConfirmationRequired": "স্পষ্টভাবে নিশ্চিত করতে হবে",
+  "thisOperationRequiresAnEncrypted": "এই কাজের জন্য এনক্রিপ্টেড অ্যাডাপ্টার লাগবে"
+}

@@ -1,6 +1,7 @@
 {
   "kindMustBeManualOr": "يجب أن يكون kind هو manual أو before-update",
   "yourWorkIsAlreadyKept": "عملك محفوظ على الإنترنت بالفعل",
+  "yourWorkIsNotKept": "عملك غير محفوظ على الإنترنت",
   "thatIsNotARecovery": "هذا ليس مفتاح استرداد. يتكون من 13 مجموعة، كل مجموعة 4 أحرف وأرقام.",
   "thisRecoveryKeyDoesNot": "مفتاح الاسترداد هذا لا يفتح العمل على ذلك الخادم.",
   "noWorkIsKeptOnline": "لا يوجد عمل محفوظ على الإنترنت في مجلد ذلك الخادم.",

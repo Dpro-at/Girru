@@ -15,11 +15,13 @@ export interface ChatRunContext {
   /** NEEDS-ONE-01: the conversation this reply belongs to, so a memory question it raises can show in that chat. */
   conversationId?: string;
   chatMode?: ChatMode;
+  /** SUB-MODEL-01: the model this reply runs on, so the work it gives to other agents runs on the same one. */
+  model?: string;
   thinking?: ChatThinking;
   /** The project's added folders the agent may read (absolute paths). */
   readRoots?: string[];
-  /** CHAT-BUILD-01 stage 4: the model that wrote this reply and the estimated tokens it was given (tokens by model). */
-  usage?: { model: string; tokensIn: number };
+  /** CHAT-BUILD-01 stage 4: the model that wrote this reply and its tokens (tokens by model). Estimated, unless `exact`: then the coding app counted them itself. */
+  usage?: { model: string; tokensIn: number; tokensOut?: number; tokensCached?: number; exact?: boolean };
   /** CHAT-BUILD-01 stage 5: messages the owner sent while the agent works (taken at the next step). */
   takeSteers?: () => string[];
   /** True when such messages wait (without taking them). */
@@ -29,7 +31,7 @@ export interface ChatRunContext {
   /** AVATAR-MAKE-01: pictures (saved with this chat) the agent shows in this reply. */
   images?: (list: readonly { id: string; type: string; name: string }[]) => void;
   failed?: boolean;
-  /** TEAM-LEAD-01: the primary agent leads a team in this reply: it plans and assigns, it does not change files or run commands. */
+  /** TEAM-LEAD-01: the primary agent leads a team in this reply: it plans and assigns; it changes files only with Girru's own tools. */
   coordinatorAgent?: string;
   /** MEM-TRUST-01 Phase 0: where this reply's time goes (measurement only). */
   clock?: TurnClock;
@@ -38,6 +40,7 @@ export interface ChatRunContext {
 }
 const storage = new AsyncLocalStorage<ChatRunContext>();
 export const currentChatRun = () => storage.getStore();
-/** TEAM-LEAD-01: tools a leading agent never gets in its own chat turn (file changes, commands, coding apps). */
-export const COORDINATOR_DROPPED_TOOLS: ReadonlySet<string> = new Set(['write', 'edit', 'exec', 'execute_code', 'run_command', 'run_command_owner', 'claude_cli', 'gemini_cli', 'ask_coding_app', 'open_in_code', 'desktop_control', 'screen_agent']);
+/** TEAM-LEAD-01: tools a leading agent never gets in its own chat turn: programs that change files past Girru's own file rules
+ * (coding apps, free code, the screen). Since TEAM-FILES-01 it has Girru's own write, edit and commands. */
+export const COORDINATOR_DROPPED_TOOLS: ReadonlySet<string> = new Set(['exec', 'execute_code', 'claude_cli', 'gemini_cli', 'ask_coding_app', 'open_in_code', 'desktop_control', 'screen_agent']);
 export function withChatRun<T>(context: ChatRunContext, execute: () => T): T { return storage.run(context, execute); }

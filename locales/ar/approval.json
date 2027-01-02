@@ -168,5 +168,6 @@
   "actionDeleteAnAgentPermanently": "حذف وكيل نهائيًا",
   "levelCareful": "بحذر",
   "levelFinal": "لا يمكن التراجع عنه",
-  "actionChangeWhatMindCanReach": "تغيير ما يستطيع Mind الوصول إليه على هذا الكمبيوتر"
+  "actionChangeWhatMindCanReach": "تغيير ما يستطيع Mind الوصول إليه على هذا الكمبيوتر",
+  "actionGiveAgentsFolders": "منح وكلاء مجلدًا"
 }

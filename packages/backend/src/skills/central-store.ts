@@ -1,3 +1,4 @@
+import {skillHere} from '../services/wallpaper-switch.js';
 import {syncDirectory} from '../services/sync-directory.js';
 import { readRegularFile } from '../services/read-regular-file.js';
 import { discoveryFs, isolatedReadRegularFile } from '../services/discovery-fs.js';
@@ -100,7 +101,7 @@ export class CentralSkills {
   const b=this.validatePortable(name,files);await this.initialize();return this.store(b,'owner-reviewed-source',expected.hash??undefined,{expectedId:expected.id,expectedRevision:expected.revision,generatedId:expected.generatedId,guard});
  }
  async installMarkdown(content:string,name:string,origin:string){const prepared=prepareSkillMarkdown(content,name);await this.initialize();return this.store(prepared,origin);}
- async seedBundled(){await this.seedLegacy();await this.seedGenvrSdk();const directory=fileURLToPath(new URL('../../skills/',import.meta.url));for(const entry of await fs.readdir(directory,{withFileTypes:true}).catch(()=>[])){if(!entry.isDirectory())continue;try{const b=await bundle(path.join(directory,entry.name),true);if(!(await q.one('SELECT id FROM central_skills WHERE name=?',b.name)))await this.store(b,'bundled');}catch{/* Invalid optional bundled skills never block startup. */}}}
+ async seedBundled(){await this.seedLegacy();await this.seedGenvrSdk();const directory=fileURLToPath(new URL('../../skills/',import.meta.url));for(const entry of await fs.readdir(directory,{withFileTypes:true}).catch(()=>[])){if(!entry.isDirectory()||!skillHere(entry.name))continue;try{const b=await bundle(path.join(directory,entry.name),true);if(!(await q.one('SELECT id FROM central_skills WHERE name=?',b.name)))await this.store(b,'bundled');}catch{/* Invalid optional bundled skills never block startup. */}}}
  /** Skills shipped inside the optional installed GenVR SDK: added when new and updated
   *  when a newer SDK changes them. Rows the owner imported or edited (other origins) are never replaced. */
  private async seedGenvrSdk(){const runtime=genvrRuntime();const directory=process.env.DPRO_GENVR_SKILLS||(runtime?path.join(runtime.packageDir,'skills'):null);if(!directory)return;for(const entry of await fs.readdir(directory,{withFileTypes:true}).catch(()=>[])){if(!entry.isDirectory())continue;try{const b=await bundle(path.join(directory,entry.name),true);const row=await q.one<SkillRow>('SELECT * FROM central_skills WHERE name=?',b.name);if(!row)await this.store(b,'genvr-sdk');else if((row.origin==='genvr-sdk'||row.origin==='bundled')&&row.content_hash!==b.hash)await this.store(b,'genvr-sdk',row.content_hash);}catch{/* An invalid SDK skill never blocks startup. */}}}

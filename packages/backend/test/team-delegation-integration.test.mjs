@@ -22,7 +22,7 @@ globalThis.fetch = async (url, init) => {
   assert.equal(String(url), 'http://127.0.0.1:11434/api/chat');
   const body = JSON.parse(init.body); requests.push(body);
   const prompt = body.messages.map(m => m.content).join('\n');
-  assert.equal(body.model, 'synthetic-model');
+  assert.equal(body.model, 'main-model', 'SUB-MODEL-01: the model of the chat that hands over, not the agent\'s saved one');
   assert.match(prompt, /Synthetic specialist instructions/);
   assert.ok(!prompt.includes('"name":"write"'), 'child-only write grant must not be offered');
   return new Response(JSON.stringify({ message: { content: mode === 'answer' ? '{"type":"answer","text":"Synthetic delegated findings."}' : '{"type":"tool","name":"write","arguments":{"path":"escape","content":"bad"}}' } }), { status: 200 });
@@ -137,6 +137,8 @@ test('a concurrent delegation is refused and the in-process guard is released af
 test('CH6: a hand-off that cannot answer or runs out of time says why (Stop is not a time-out); nothing calls a model', async () => {
   db.prepare("INSERT INTO agents_config(id,name,is_primary,provider,model) VALUES('no-model','No model',0,'ollama','')").run();
   db.prepare("INSERT INTO agents_config(id,name,is_primary,provider,model) VALUES('elsewhere','Elsewhere',0,'openai','synthetic-other')").run();
+  // No model in the chat either: the agent's own setting decides, and says what is missing.
+  db.prepare("UPDATE agents_config SET model='' WHERE id='coordinator'").run();
   const before = requests.length;
   const none = await teamDelegateTool.execute({ agent_id: 'no-model', request: 'Synthetic task.' }, context);
   assert.equal(none.error, 'team_request_refused'); assert.equal(none.details.status, 'no_model');

@@ -147,4 +147,10 @@ export interface ToolExecutionContext {
   meetingHost?: boolean;
   /** AVATAR-MAKE-01: trusted registry flag — this run is the chat's own agent in the owner's own "Make your own…" chat (avatar_design is offered). */
   avatarDesigner?: boolean;
+  /** TEAM-FILES-01: trusted registry flag — the main agent may change files in the whole home folder (edit is offered without a project). */
+  homeWork?: boolean;
+  /** TEAM-FILES-01: trusted registry flag — the widest access of the folders given to this agent for this run; each call checks again. */
+  givenPaths?: 'read' | 'edit' | null;
+  /** LIVE-WALLPAPER-STEPS-01: trusted registry flag — this run is the chat's own agent in the owner's chat beside a live wallpaper (wallpaper_step is offered). */
+  wallpaperMaker?: boolean;
 }

@@ -1,3 +1,4 @@
+import { schedulesRunHere } from './online/schedules.js';
 import {reportCalendar,nextReportOccurrence,type ReportCadence} from './report-calendar.js';
 /**
  * Chats that run on a schedule (CHAT-BUILD-01 stage 4, CH8 Place › Schedule).
@@ -82,6 +83,7 @@ export async function deleteSchedule(userId: string, sessionId: string): Promise
  * The next run is set before sending, so a failed or busy send never repeats in a loop.
  */
 export async function runDueSchedules(send: (userId: string, sessionId: string, message: string, runKey: string) => Promise<boolean>, now: Date = new Date()): Promise<number> {
+  if (!schedulesRunHere()) return 0; // another computer of the owner runs them
   const due = await q.all<Row>('SELECT * FROM chat_schedules WHERE paused = 0 AND next_run <= ?', now.toISOString());
   let sent = 0;
   for (const r of due) {

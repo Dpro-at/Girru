@@ -15,10 +15,36 @@ import {ACCOUNT_MOVE, ContinuityRequests, SameSetupArrived} from './ComputerStar
 import {AllowTask, TakesNewTasks} from './ComputerTaskRules';
 import {ComputerWorksOn, ProjectCopyAsks} from './ComputerWorksOn';
 import {RenameComputerSheet, forgetComputerLater, ForgetNotice, useForgetPending} from './ComputerActions';
-import {UiIcon} from './ui-icons';
+import {UiIcon, type UiIconName} from './ui-icons';
 import {AddPersonSheet, IncomingPersonTasks, PeopleRequests, PersonPage, SendToPersonSheet, YouOnGirru, people as peopleCall, peopleWords, personName, personOnline, usePeople} from './ComputerPeople';
 import {Avatar} from './desktop-ui';
-import { tr, trn } from './i18n';
+import {HOLD_MS, computersPicture, downNow, sameDay, seenAt, sendBlock, silentNow, versionGap} from './computers-state';
+import { tr, trn, dateLocale } from './i18n';
+
+/** True once something has been so for a while: one missed answer is not worth a message. */
+function useHeld(now: boolean) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => { if (!now) { setHeld(false); return; } const t = setTimeout(() => setHeld(true), HOLD_MS); return () => clearTimeout(t); }, [now]);
+  return now && held;
+}
+const clockOf = (at: number) => new Date(at).toLocaleTimeString(dateLocale(), {hour: '2-digit', minute: '2-digit'});
+const dayOf = (at: number) => new Date(at).toLocaleDateString(dateLocale(), {day: 'numeric', month: 'short'});
+/** “09:18” today, “18 Dec” before. */
+const whenOf = (at: number) => sameDay(at, Date.now()) ? clockOf(at) : dayOf(at);
+/** The same inside a sentence: “today, 09:18”. */
+const whenSaid = (at: number) => sameDay(at, Date.now()) ? tr('computers-section.todayAt', { time: clockOf(at) }) : dayOf(at);
+const SYSTEMS: Record<string, string> = {macos: 'macOS', windows: 'Windows', linux: 'Linux'};
+
+/** One calm row: what is so, and at most one way on. */
+function StateRow({icon, title, text, children}: {icon: UiIconName; title: ReactNode; text: ReactNode; children?: ReactNode}) {
+  return <div className="computer-task computers-state" role="status"><UiIcon name={icon} size={18}/><span className="computer-task-text"><b>{title}</b><small>{text}</small></span>{children && <span className="computer-task-actions">{children}</span>}</div>;
+}
+/** Asks again now, and shows that it does. */
+function AgainButton({label, run}: {label: string; run: () => Promise<unknown>}) {
+  const [busy, setBusy] = useState(false), live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  return <button type="button" disabled={busy} onClick={() => { setBusy(true); void Promise.all([run().catch(() => undefined), new Promise(r => setTimeout(r, 800))]).finally(() => { if (live.current) setBusy(false); }); }}>{busy ? tr('computers-section.checking') : label}</button>;
+}
 
 /** Tasks that wait for this computer's owner to allow them. */
 const WAITING = new Set(['waiting_approval', 'blocked']);
@@ -86,7 +112,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   // Your ID never disappears: the last one read stays while signed out, offline or still starting.
   const me = peopleOn ? ppl!.me : account?.person ?? null;
   const folk = peopleOn ? ppl!.people : [];
-  useEffect(() => { if (!active) return; const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n' && peopleOn) { e.preventDefault(); setAddingPerson(true); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [active, peopleOn]);
+  useEffect(() => { if (!active) return; const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'n' && peopleOn && account?.accountReached !== false) { e.preventDefault(); setAddingPerson(true); } }; window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey); }, [active, peopleOn, account?.accountReached]);
   const selectedPerson = selected.startsWith('person:') ? folk.find(p => p.linkId === selected.slice(7)) : undefined;
   const incoming = peopleOn ? ppl!.incoming : [];
   const personTasksWaiting = (peopleOn ? ppl!.tasks : []).filter(t => t.direction === 'in' && (t.state === 'waiting' || t.state === 'review')).length;
@@ -101,12 +127,16 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   // CP11e (D10): computers take tasks from each other only on the same Girru version.
   const ownVersion = account?.view?.devices?.find(d => d.id === account?.view?.deviceId)?.appVersion;
   // CP11e (D10): this computer sees by itself that another of your computers runs a newer Girru.
-  const newerElsewhere = (account?.view?.devices ?? []).filter(d => d.id !== account?.view?.deviceId && d.status === 'approved' && !!ownVersion && (d.appVersion ?? '').localeCompare(ownVersion, undefined, {numeric: true}) > 0).sort((a, b) => (b.appVersion ?? '').localeCompare(a.appVersion ?? '', undefined, {numeric: true}))[0];
-  const older = (publicKey?: string) => { const v = accountDevice(publicKey)?.appVersion; return !!v && !!ownVersion && v !== ownVersion ? v : null; };
+  const newerElsewhere = (account?.view?.devices ?? []).filter(d => d.id !== account?.view?.deviceId && d.status === 'approved' && !!versionGap(ownVersion, d)?.theirsNewer).sort((a, b) => (b.appVersion ?? '').localeCompare(a.appVersion ?? '', undefined, {numeric: true}))[0];
   const self = view?.self ?? null;
   // While this computer waits to be added, the coordinator has no list yet; the account still knows it.
   const accountSelf = account?.view?.devices?.find(d => d.id === account?.view?.deviceId) ?? null;
   const stand = accountPlace(account, !!view && (view.testOnly || !!view.configured));
+  const silent = useHeld(silentNow(account)), down = useHeld(downNow(account));
+  const picture = computersPicture(stand, account, {silent, down}), {offline, onlySelf, bare, paused} = picture;
+  const gapTo = (publicKey?: string) => versionGap(ownVersion, accountDevice(publicKey));
+  const blockOf = (publicKey?: string) => sendBlock(picture, gapTo(publicKey));
+  const canAddPeople = peopleOn && !offline && !bare;
   // One entry for this computer in the list and in the counts, whether the computers part or only the account knows it.
   const own = self ? {id: self.id, name: nameOf(self.id, self.name), icon: iconOf(self.id)}
     : {id: accountSelf?.id ?? account?.mapping?.deviceId ?? '', name: nameOf(accountSelf?.id ?? account?.mapping?.deviceId ?? '', accountSelf?.label ?? '').trim() || tr('computers-section.thisComputer'), icon: computerIcon(look, accountSelf?.id ?? account?.mapping?.deviceId ?? '', accountSelf?.osFamily)};
@@ -116,8 +146,9 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const waitingNow = stand === 'connecting' || stand === 'starting';
   const [slow, setSlow] = useState(false), [tries, setTries] = useState(0);
   useEffect(() => { setSlow(false); if (!waitingNow || !active) return; const t = setTimeout(() => setSlow(true), 20_000); return () => clearTimeout(t); }, [waitingNow, active, tries]);
-  const tryAgain = () => { setTries(n => n + 1); retryAccountNow(); };
-  const devices = useMemo(() => (view?.devices ?? []).filter(d => d.state !== 'revoked'), [view]);
+  // Connected: the account and the way to the other computers are asked at once. Not connected: the next read signs in again.
+  const tryAgain = async () => { setTries(n => n + 1); if (account?.connected) await call(client, '/api/computers/account/resume', {}).catch(() => undefined); retryAccountNow(); };
+  const devices = useMemo(() => onlySelf ? [] : (view?.devices ?? []).filter(d => d.state !== 'revoked'), [view, onlySelf]);
   const forgetting = useForgetPending();
   // The same computer signed in again shows once (the newest); the older copies wait on one line to be forgotten.
   const newestFirst = [...devices].filter(d => d.id !== forgetting).sort((a, b) => (accountDevice(b.publicKey)?.registeredAt ?? 0) - (accountDevice(a.publicKey)?.registeredAt ?? 0));
@@ -126,6 +157,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const attempts = view?.attempts ?? [];
   useEffect(() => { if (!selected && self) setSelected(self.id); }, [selected, self]);
   const device = devices.find(d => d.id === selected);
+  // What was selected is not shown any more (removed, signed out, or the list ended): back to this computer.
+  useEffect(() => { if (self && selected && selected !== self.id && (offline || bare) && !devices.some(d => d.id === selected)) setSelected(self.id); }, [self, selected, offline, bare, devices]);
   const isSelf = !!self && selected === self.id;
   const waitingFrom = (id: string) => attempts.filter(a => self && a.targetDevice === self.id && a.sourceDevice === id && WAITING.has(a.state));
   const needs = isSelf ? attempts.filter(a => self && a.targetDevice === self.id && (WAITING.has(a.state) || (a.runWaiting ?? 0) > 0)) : waitingFrom(selected);
@@ -141,7 +174,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
 
   const renameItem = (id: string, name: string): MenuItem => ({label: tr('computers-section.renameAndIcon'), icon: 'pencil', shortcut: '↩', run: () => setRenaming({id, name, icon: look?.icons[id] as ComputerIconKey ?? null})});
   const menuFor = (d: {id: string; name: string; publicKey?: string}): MenuItem[] => [
-    {label: tr('computers-section.sendATask'), icon: 'send', shortcut: '⌘↩', run: () => setSending(d.id)},
+    ...(blockOf(d.publicKey) ? [] : [{label: tr('computers-section.sendATask'), icon: 'send' as const, shortcut: '⌘↩', run: () => setSending(d.id)}]),
     {label: tr('computers-section.project'), icon: 'board', run: () => { setSelected(d.id); setInspector(true); }},
     renameItem(d.id, nameOf(d.id, d.name)),
     ...(groups.length ? ['sep' as const, ...groups.filter(g => !g.members.includes(d.id)).map(g => ({label: tr('computers-section.moveTo', { name: String(g.name) }), icon: 'folder' as const, run: () => void group({action: 'move', id: g.id, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))})), ...(groupOf(d.id) ? [{label: tr('computers-section.removeFromGroup'), icon: 'close' as const, run: () => void group({action: 'move', id: null, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))}] : [])] : []),
@@ -157,38 +190,44 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const menuForSelf = (): MenuItem[] => [renameItem(self?.id ?? '', nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer'))), {label: tr('computers-section.settingsComputers'), icon: 'gear', run: onSettings}];
   // CP17 E: search (name or id, as you type) and an All / Online / Offline filter with counts.
   const isOn = (d: {state?: string}) => d.state === 'available' || d.state === 'busy';
-  const q = query.trim().toLowerCase();
+  const q = bare ? '' : query.trim().toLowerCase();
+  // Without an answer from the account nobody knows who is on: the last list is shown whole.
+  const filter: Place = bare || offline ? 'all' : place;
   const matches = (id: string, name: string) => !q || name.toLowerCase().includes(q) || id.toLowerCase().includes(q);
-  const shown = listed.filter(d => matches(d.id, nameOf(d.id, d.name)) && (place === 'all' || (place === 'online') === isOn(d)));
-  const shownPeople = folk.filter(p => (!q || personName(p.person).toLowerCase().includes(q) || p.person.publicId.toLowerCase().includes(q)) && (place === 'all' || (place === 'online') === personOnline(p)));
+  const shown = listed.filter(d => matches(d.id, nameOf(d.id, d.name)) && (filter === 'all' || (filter === 'online') === isOn(d)));
+  const shownPeople = (offline || bare ? [] : folk).filter(p => (!q || personName(p.person).toLowerCase().includes(q) || p.person.publicId.toLowerCase().includes(q)) && (filter === 'all' || (filter === 'online') === personOnline(p)));
   // This computer is always one of them, and it is on: you are looking at it.
   const onCount = listed.filter(isOn).length + 1 + folk.filter(personOnline).length, offCount = listed.filter(d => !isOn(d)).length + folk.filter(p => !personOnline(p)).length;
-  const selfShown = matches(own.id, own.name) && place !== 'offline';
+  const selfShown = matches(own.id, own.name) && filter !== 'offline';
   const ownWaiting = (self ? attempts.filter(a => a.targetDevice === self.id && WAITING.has(a.state)).length : 0) + incoming.length + personTasksWaiting;
+  const seenOf = (d: {publicKey?: string; lastSeenAt?: number | null}) => seenAt(accountDevice(d.publicKey), d.lastSeenAt, account?.listAt);
   const placeButton = (d: (typeof listed)[number]) => <button key={d.id} type="button" className="nav-item dk-place" aria-current={selected === d.id ? 'page' : undefined} onClick={() => setSelected(d.id)} onContextMenu={e => { setSelected(d.id); menu.at(e, menuFor(d)); }}>
       <UiIcon name={iconOf(d.id, d.publicKey)} size={15}/><span className="dk-place-name">{nameOf(d.id, d.name)}</span>
-      <span className={`computer-dot ${d.state === 'available' || d.state === 'busy' ? 'on' : shownState(d) === 'connecting' ? 'connecting' : 'off'}`} title={stateWords(d)} aria-label={stateWords(d)}/>
+      {offline ? seenOf(d) !== null && <span className="dk-count" title={tr('computers-section.lastSeen', { when: whenSaid(seenOf(d)!) })}>{whenOf(seenOf(d)!)}</span>
+        : <span className={`computer-dot ${d.state === 'available' || d.state === 'busy' ? 'on' : shownState(d) === 'connecting' ? 'connecting' : 'off'}`} title={stateWords(d)} aria-label={stateWords(d)}/>}
       {waitingFrom(d.id).length > 0 && <span className="dk-badge-pill" title={tr('computers-section.needsYou')}>{waitingFrom(d.id).length}</span>}
     </button>;
+  const ownWord = stand === 'pending' ? tr('computers-section.waiting') : stand === 'removed' ? tr('computers-section.removedWord') : stand === 'signed-out' ? tr('computers-section.signedOutWord') : null;
   const nav = <nav className="dk-sidebar computers-places" aria-label={tr('computers-section.myComputers')}>
-    <div className="computers-search"><input ref={searchRef} type="search" aria-label={tr('computers-section.searchComputers')} placeholder={tr('computers-section.search')} title={peopleOn ? tr('computers-section.searchComputersAndPeopleF') : tr('computers-section.searchComputersF')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}/>{peopleOn && <button type="button" className="tool computers-add" title={tr('computers-section.addAPersonN')} aria-label={tr('computers-section.add')} onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={13}/>{tr('computers-section.add')}</button>}</div>
-    <div className="computers-filter" role="radiogroup" aria-label={tr('computers-section.show')}>
+    {!bare && <div className="computers-search"><input ref={searchRef} type="search" aria-label={tr('computers-section.searchComputers')} placeholder={tr('computers-section.search')} title={peopleOn ? tr('computers-section.searchComputersAndPeopleF') : tr('computers-section.searchComputersF')} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setQuery(''); }}/>{canAddPeople && <button type="button" className="tool computers-add" title={tr('computers-section.addAPersonN')} aria-label={tr('computers-section.add')} onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={13}/>{tr('computers-section.add')}</button>}</div>}
+    {!bare && !offline && <div className="computers-filter" role="radiogroup" aria-label={tr('computers-section.show')}>
       {([['all', tr('computers-section.placeAll'), onCount + offCount], ['online', tr('computers-section.placeOnline'), onCount], ['offline', tr('computers-section.placeOffline'), offCount]] as const).map(([k, label, n]) => <button key={k} type="button" role="radio" aria-checked={place === k} onClick={() => setPlace(k)}>{label} <span>{n}</span></button>)}
-    </div>
+    </div>}
     <p className="section-label dk-label computers-label"><span>{tr('computers-section.myComputers')}</span></p>
     {selfShown && <button type="button" className="nav-item dk-place" aria-current={self ? isSelf ? 'page' : undefined : selectedPerson ? undefined : 'page'} title={stand === 'pending' ? tr('computers-section.waitingToBeAddedTo') : undefined} onClick={showOwn} onContextMenu={e => { showOwn(); if (self) menu.at(e, menuForSelf()); }}>
-      <UiIcon name={own.icon} size={15}/><span className="dk-place-name">{own.name}</span>{(stand === 'pending' || own.name !== tr('computers-section.thisComputer')) && <span className="dk-count">{stand === 'pending' ? tr('computers-section.waiting') : tr('computers-section.thisOne')}</span>}
+      <UiIcon name={own.icon} size={15}/><span className="dk-place-name">{own.name}</span>{(ownWord || own.name !== tr('computers-section.thisComputer')) && <span className="dk-count">{ownWord ?? tr('computers-section.thisOne')}</span>}
       {ownWaiting > 0 && <span className="dk-badge-pill" title={tr('computers-section.needsYou')}>{ownWaiting}</span>}
     </button>}
     {shown.filter(d => !groupOf(d.id)).map(d => placeButton(d))}
-    {groups.map(g => { const inGroup = shown.filter(d => g.members.includes(d.id)); if (q && !inGroup.length) return null; return <div key={g.id} className="computers-group" role="group" aria-label={g.name}>
+    {!bare && groups.map(g => { const inGroup = shown.filter(d => g.members.includes(d.id)); if (q && !inGroup.length) return null; return <div key={g.id} className="computers-group" role="group" aria-label={g.name}>
       {groupRenaming?.id === g.id ? <input className="computers-group-input" autoFocus aria-label={tr('computers-section.groupName')} maxLength={40} value={groupRenaming.name} onChange={e => setGroupRenaming({id: g.id, name: e.target.value})} onKeyDown={e => { if (e.key === 'Enter' && groupRenaming.name.trim()) { void group({action: 'rename', id: g.id, name: groupRenaming.name.trim()}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe2'))); setGroupRenaming(null); } else if (e.key === 'Escape') setGroupRenaming(null); }} onBlur={() => setGroupRenaming(null)}/>
       : <p className="section-label dk-label computers-label" onContextMenu={e => menu.at(e, [{label: tr('computers-section.renameGroup'), icon: 'pencil', run: () => setGroupRenaming({id: g.id, name: g.name})}, {label: tr('computers-section.deleteGroup'), icon: 'trash', danger: true, run: () => void group({action: 'delete', id: g.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe3')))}])}><span>{g.name}</span></p>}
       {inGroup.map(d => placeButton(d))}{!inGroup.length && <p className="fine-print computers-none">{trn('computers-section.emptyRightClickAComputer', { name: g.name })}</p>}
     </div>; })}
-    {newGroup !== null ? <input className="computers-group-input" autoFocus aria-label={tr('computers-section.newGroupName')} placeholder={tr('computers-section.groupName')} maxLength={40} value={newGroup} onChange={e => setNewGroup(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && newGroup.trim()) { void group({action: 'create', name: newGroup.trim()}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe4'))); setNewGroup(null); } else if (e.key === 'Escape') setNewGroup(null); }} onBlur={() => setNewGroup(null)}/>
+    {bare || offline ? null : newGroup !== null ? <input className="computers-group-input" autoFocus aria-label={tr('computers-section.newGroupName')} placeholder={tr('computers-section.groupName')} maxLength={40} value={newGroup} onChange={e => setNewGroup(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && newGroup.trim()) { void group({action: 'create', name: newGroup.trim()}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe4'))); setNewGroup(null); } else if (e.key === 'Escape') setNewGroup(null); }} onBlur={() => setNewGroup(null)}/>
       : <button type="button" className="nav-item dk-place computers-new-group" onClick={() => setNewGroup('')}><UiIcon name="plus" size={14}/><span className="dk-place-name">{tr('computers-section.newGroup')}</span></button>}
-    {peopleOn && <div className="computers-group" role="group" aria-label={tr('computers-section.people')}>
+    {offline && <p className="fine-print computers-none">{onlySelf ? tr('computers-section.othersCannotBeShown') : tr('computers-section.peopleCannotBeShown')}</p>}
+    {canAddPeople && <div className="computers-group" role="group" aria-label={tr('computers-section.people')}>
       <p className="section-label dk-label computers-label"><span>{tr('computers-section.people')}</span><button type="button" className="computers-label-add" title={tr('computers-section.addAPersonN')} aria-label={tr('computers-section.addAPerson')} onClick={() => setAddingPerson(true)}><UiIcon name="plus" size={12}/></button></p>
       {shownPeople.map(p => <button key={p.linkId} type="button" className="nav-item dk-place" aria-current={selected === 'person:' + p.linkId ? 'page' : undefined} onClick={() => setSelected('person:' + p.linkId)} onContextMenu={e => { setSelected('person:' + p.linkId); menu.at(e, menuForPerson(p)); }}>
         <Avatar person name={personName(p.person)} size={16}/><span className="dk-place-name">{personName(p.person)}</span>
@@ -197,8 +236,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
       {!q && <button type="button" className="nav-item dk-place computers-new-group" onClick={() => setAddingPerson(true)}><UiIcon name="user-plus" size={14}/><span className="dk-place-name">{tr('computers-section.add2')}</span></button>}
     </div>}
     {q && !shown.length && !selfShown && !shownPeople.length && <p className="fine-print computers-none">{peopleOn ? tr('computers-section.nothing') : tr('computers-section.noComputer')} {trn('computers-section.matches', { trim: query.trim() })}</p>}
-    {!q && place !== 'all' && !shown.length && !selfShown && !shownPeople.length && <p className="fine-print computers-none">{place === 'offline' ? tr('computers-section.noComputerIsOffline') : tr('computers-section.noComputerIsOnline')}</p>}
-    {olderCopies.length > 0 && <button type="button" className="nav-item dk-place computers-older" title={tr('computers-section.theSameComputersSignedIn')} onClick={() => { for (const d of olderCopies) forgetComputerLater(client, {id: d.id, name: nameOf(d.id, d.name), publicKey: d.publicKey}); }}>
+    {!q && filter !== 'all' && !shown.length && !selfShown && !shownPeople.length && <p className="fine-print computers-none">{filter === 'offline' ? tr('computers-section.noComputerIsOffline') : tr('computers-section.noComputerIsOnline')}</p>}
+    {olderCopies.length > 0 && !offline && <button type="button" className="nav-item dk-place computers-older" title={tr('computers-section.theSameComputersSignedIn')} onClick={() => { for (const d of olderCopies) forgetComputerLater(client, {id: d.id, name: nameOf(d.id, d.name), publicKey: d.publicKey}); }}>
       <UiIcon name="trash" size={14}/><span className="dk-place-name">{trn('computers-section.olderCopies', { length: olderCopies.length })}</span><span className="dk-count">{tr('computers-section.forget')}</span>
     </button>}
   </nav>;
@@ -219,17 +258,20 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   // What this computer needs from its account, said once under your ID (CP17 look, one row).
   // After an account recovery the owner chooses the workspace: it never starts by itself.
   const choose = account?.startProblem === 'account_workspace_choice_required';
-  const states: Partial<Record<typeof stand, {icon: 'clock' | 'lock' | 'alert' | 'screen'; title: string; text: string}>> = {
+  const states: Partial<Record<typeof stand, {icon: UiIconName; title: string; text: string}>> = {
     connecting: {icon: 'clock', title: tr('computers-section.connectingToYourAccount'), text: slow ? tr('computers-section.takesLonger') : tr('computers-section.thisTakesAFewSeconds')},
     starting: choose ? {icon: 'alert', title: tr('computers-section.chooseWorkspace'), text: tr('computers-section.chooseWorkspaceText')}
       // Started already, only the list is late: never say that it did not start.
       : account?.active ? {icon: 'clock', title: tr('computers-section.readingYourComputers'), text: slow ? tr('computers-section.takesLonger') : tr('computers-section.thisTakesAFewSeconds')}
       : slow || account?.startProblem ? {icon: 'alert', title: tr('computers-section.notReadyYet'), text: tr('computers-section.notReadyText')}
       : {icon: 'clock', title: tr('computers-section.gettingYourComputersReady'), text: tr('computers-section.thisTakesAFewSeconds')},
-    unreachable: {icon: 'alert', title: tr('computers-section.couldNotConnect'), text: tr('computers-section.couldNotConnectText')},
-    'signed-out': {icon: 'lock', title: tr('computers-section.youAreSignedOut'), text: tr('computers-section.signedOutText')},
+    unreachable: {icon: 'clock', title: tr('computers-section.accountSilent'), text: tr('computers-section.accountSilentAlone')},
+    removed: {icon: 'alert', title: tr('computers-section.wasRemoved'), text: tr('computers-section.wasRemovedText')},
+    'signed-out': {icon: 'info', title: tr('computers-section.youAreSignedOut'), text: tr('computers-section.signedOutText')},
     alone: {icon: 'screen', title: tr('computers-section.worksOnItsOwn'), text: tr('computers-section.linkIsOptional')},
   };
+  // The account does not answer, or only the way to the other computers is down: said once at the top, on every computer's page.
+  const silentRow = offline && <StateRow icon="clock" title={tr('computers-section.accountSilent')} text={onlySelf || !account?.listAt ? tr('computers-section.accountSilentAlone') : tr('computers-section.accountSilentList', { when: whenSaid(account.listAt) })}><AgainButton label={tr('computers-section.tryAgain')} run={tryAgain}/></StateRow>;
   const state = states[stand], canTry = !choose && (stand === 'unreachable' || slow || stand === 'starting' && !!account?.startProblem);
 
   let main: ReactNode;
@@ -251,7 +293,7 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
         <span className="computers-title"><h2>{own.name}</h2>{own.name !== tr('computers-section.thisComputer') && <small>{tr('computers-section.thisComputer')}</small>}</span>
       </header>
       {notice && <p role="status" className="fine-print">{notice}</p>}
-      {me && <YouOnGirru client={client} me={me} kept={!peopleOn} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
+      {me && stand !== 'removed' && stand !== 'signed-out' && <YouOnGirru client={client} me={me} kept={!canAddPeople} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
       {peopleOn && <PeopleRequests client={client} incoming={incoming} onChanged={() => void refreshPeople()}/>}
       {peopleOn && <IncomingPersonTasks client={client} tasks={ppl!.tasks} onChanged={() => void refreshPeople()} onOpenChat={onOpenChat}/>}
       {stand === 'pending' || linking ? <>
@@ -263,9 +305,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
         <span className="computer-task-actions">
           {stand === 'signed-out' && <button type="button" className="primary google-button" onClick={() => setLinking(true)}><GoogleMark/>{tr('computers-section.signInAgain')}</button>}
           {stand === 'alone' && <button type="button" className="google-button" onClick={() => setLinking(true)}><GoogleMark/>{tr('computers-section.linkThisComputer')}</button>}
-          {canTry && <button type="button" onClick={tryAgain}>{tr('computers-section.tryAgain')}</button>}
-          {/* Recovery lives there, for a computer the account no longer accepts. No connection is not a sign-in problem: Google is never asked for then. */}
-          {(stand === 'signed-out' || stand === 'unreachable' || stand === 'starting' && choose) && <button type="button" className={choose ? 'primary' : undefined} onClick={onAccount}>{tr('computers-section.settingsAccount')}</button>}
+          {canTry && <AgainButton label={tr('computers-section.tryAgain')} run={tryAgain}/>}
+          {stand === 'starting' && choose && <button type="button" className="primary" onClick={onAccount}>{tr('computers-section.settingsAccount')}</button>}
         </span>
       </div>}
     </div>;
@@ -274,22 +315,28 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     // CP12 A: one short line: on or off, and the project it works on.
     const project = (isSelf ? view.dispatchOptions : device?.dispatchOptions ?? [])[0]?.label;
     const onWord = isSelf ? tr('computers-section.on') : device ? (shownState(device) === 'connecting' ? tr('computers-section.connecting') : device.state === 'available' || device.state === 'busy' ? tr('computers-section.on') : device.state === 'paused' ? tr('computers-section.onNotTakingNewTasks') : tr('computers-section.off')) : '';
-    const status = project ? tr('computers-section.statusWorksOn', { state: onWord, project: String(project) }) : tr('computers-section.statusNoProject', { state: onWord });
+    const gap = !isSelf && device ? gapTo(device.publicKey) : null, blocked = !isSelf && device ? blockOf(device.publicKey) : null;
+    const seen = !isSelf && device ? seenOf(device) : null;
+    const status = !isSelf && blocked === 'offline' ? seen ? tr('computers-section.lastSeen', { when: whenSaid(seen) }) : '' : !isSelf && blocked === 'paused' && onWord === tr('computers-section.on') ? tr('computers-section.onPaused') : project ? tr('computers-section.statusWorksOn', { state: onWord, project: String(project) }) : tr('computers-section.statusNoProject', { state: onWord });
     main = <div className="computers-main">
       <header className="computers-head">
         <span className="computers-tile"><UiIcon name={isSelf ? iconOf(self?.id ?? '') : iconOf(device?.id ?? '', device?.publicKey)} size={22}/></span>
         <span className="computers-title"><h2>{name}</h2><small>{status}</small></span>
-        {!isSelf && device && <ComputerTaskRequest key={sending} client={client} presetTarget={device.id} label={tr('computers-section.sendATask2')} openNow={sending === device.id || undefined} onClosed={() => setSending('')}/>}
+        {!isSelf && device && !blocked && <ComputerTaskRequest key={sending} client={client} presetTarget={device.id} label={tr('computers-section.sendATask2')} openNow={sending === device.id || undefined} onClosed={() => setSending('')}/>}
         {(isSelf ? self : device) && <button type="button" className="tool" title={tr('computers-section.more')} aria-label={tr('computers-section.more')} onClick={e => menu.at(e, isSelf ? menuForSelf() : menuFor(device!))}><UiIcon name="more" size={15}/></button>}
         <button type="button" className="tool" title={inspector ? tr('computers-section.hideDetails') : tr('computers-section.showDetails')} aria-label={inspector ? tr('computers-section.hideDetails') : tr('computers-section.showDetails')} aria-pressed={inspector} onClick={() => setInspector(v => !v)}><UiIcon name="inspector" size={15}/></button>
       </header>
       {notice && <p role="status" className="fine-print">{notice}</p>}
       <ForgetNotice/>
+      {silentRow}
+      {paused && (isSelf ? <StateRow icon="unlink" title={tr('computers-section.tasksPaused')} text={tr('computers-section.tasksPausedText')}><AgainButton label={tr('computers-section.tryAgain')} run={tryAgain}/></StateRow>
+        : device && <StateRow icon="unlink" title={tr('computers-section.cannotSendNow', { from: own.name, to: name })} text={tr('computers-section.cannotSendNowText', { from: own.name })}><AgainButton label={tr('computers-section.tryAgain')} run={tryAgain}/></StateRow>)}
       <ProjectCopyAsks client={client}/>
-      {isSelf && me && <YouOnGirru client={client} me={me} kept={!peopleOn} passwordFirst={passwordStep(account) === 'enter' || passwordStep(account) === 'choose-elsewhere'} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
+      {isSelf && me && <YouOnGirru client={client} me={me} kept={!canAddPeople} passwordFirst={passwordStep(account) === 'enter' || passwordStep(account) === 'choose-elsewhere'} onAdd={() => setAddingPerson(true)} onChanged={() => void refreshPeople()} onSettings={onSettings}/>}
       {isSelf && <PasswordRow client={client} status={account}/>}
-      {isSelf && newerElsewhere && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{tr('computers-section.updateGirruOnThisComputer')}</b><small>{trn('computers-section.hasANewerGirruUntil', { label: newerElsewhere.label, appVersion: newerElsewhere.appVersion })}</small></span>{onUpdates && <span className="computer-task-actions"><button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button></span>}</div>}
-      {!isSelf && device && older(device.publicKey) && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{trn('computers-section.hasAnotherGirruVersion', { nameOf: nameOf(device.id, device.name) })}</b><small>{tr('computers-section.itCanStillBeSeen')}</small></span></div>}
+      {isSelf && newerElsewhere && !offline && <div className="computer-task computer-version" role="status"><UiIcon name="download" size={16}/><span className="computer-task-text"><b>{tr('computers-section.updateGirruOnThisComputer')}</b><small>{trn('computers-section.hasANewerGirruUntil', { label: newerElsewhere.label, appVersion: newerElsewhere.appVersion })}</small></span>{onUpdates && <span className="computer-task-actions"><button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button></span>}</div>}
+      {gap && !offline && <StateRow icon="download" title={tr('computers-section.needsSameVersion', { name })} text={gap.theirsNewer ? tr('computers-section.versionTheirsNewer', { theirs: gap.theirs, mine: gap.mine, name }) : tr('computers-section.versionMineNewer', { theirs: gap.theirs, mine: gap.mine, name, when: whenSaid(gap.at) })}>
+        {gap.theirsNewer && onUpdates ? <button type="button" className="primary" onClick={onUpdates}>{tr('computers-section.update')}</button> : <AgainButton label={tr('computers-section.checkAgain')} run={tryAgain}/>}</StateRow>}
       {!isSelf && checking && checking.deviceId === selected && <div className="computer-task" role="group"><TrustCompare client={client} item={checking}
         intro={<>{trn('computers-section.checkTheCodeIntro', { b: <b>{nameOf(checking.deviceId, checking.label)}</b> })}</>}
         onTrusted={() => setChecking(null)}
@@ -300,19 +347,22 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
       <section aria-label={tr('computers-section.workingOn')}><p className="section-label">{tr('computers-section.workingOn')}</p>
         {working.length ? <div className="computer-list" role="list">
           {working.map(a => row(a, <>{a.sessionId && !sentHere(a) && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}{(WORKING.has(a.state) || sentAndWaits(a)) && a.state !== 'cancel_requested' && <button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button>}</>))}
-        </div> : <p className="fine-print">{tr('computers-section.nothingRightNow')}{!isSelf && device && device.state !== 'available' && device.state !== 'busy' ? tr('computers-section.tasksYouSendWaitOn') : ''}</p>}
+        </div> : <p className="fine-print">{tr('computers-section.nothingRightNow')}{!isSelf && device && !blocked && device.state !== 'available' && device.state !== 'busy' ? tr('computers-section.tasksYouSendWaitOn') : ''}</p>}
       </section>
       {/* CP3b: only this computer in the account. */}
-      {isSelf && !devices.length && <div className="computers-alone"><UiIcon name="screen" size={22}/><span><b>{tr('computers-section.yourAgentsCanAlsoWork')}</b><small>{tr('computers-section.installGirruOnYourOther')}</small></span></div>}
+      {isSelf && !devices.length && !offline && <div className="computers-alone"><UiIcon name="screen" size={22}/><span><b>{tr('computers-section.yourAgentsCanAlsoWork')}</b><small>{tr('computers-section.installGirruOnYourOther')}</small></span></div>}
     </div>;
   }
 
+  const theirs = device ? accountDevice(device.publicKey) : undefined;
   const inspectorPane = usable && inspector && (isSelf || device) ? <aside className="computers-inspector" aria-label={tr('computers-section.aboutThisComputer')}>
     {/* The computer's name already heads the page beside this panel; the panel names what it holds instead of repeating it. */}
     <b>{tr('computers-section.aboutThisComputer')}</b>
     <span className="computers-field"><small>{tr('computers-section.project2')}</small>{((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).map(o => <span key={o.id}><UiIcon name="folder" size={14}/>{o.label}</span>)}{!((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).length && <span>{isSelf ? tr('computers-section.noneYet') : tr('computers-section.noneYetChooseItsFolder')}</span>}
       {isSelf && <button type="button" className="cp-link" onClick={() => setWorksOn(true)}>{(view?.dispatchOptions ?? []).length ? tr('computers-section.change') : tr('computers-section.chooseAFolder')}</button>}</span>
     {isSelf && <TakesNewTasks client={client}/>}
+    {!isSelf && theirs?.appVersion && typeof theirs.appVersionAt === 'number' && <span className="computers-field"><small>Girru</small><span>{sameDay(theirs.appVersionAt, Date.now()) ? tr('computers-section.versionChecked', { version: theirs.appVersion, time: clockOf(theirs.appVersionAt) }) : tr('computers-section.versionAsOf', { version: theirs.appVersion, day: dayOf(theirs.appVersionAt) })}</span></span>}
+    {!isSelf && theirs?.osFamily && SYSTEMS[theirs.osFamily] && <span className="computers-field"><small>{tr('computers-section.system')}</small><span>{SYSTEMS[theirs.osFamily]}</span></span>}
   </aside> : null;
 
   return <section className="computers" data-inspector={inspectorPane ? 'open' : 'closed'} data-inline-sidebar={!sidebarSlot || undefined} aria-label={tr('computers-section.computers')}>

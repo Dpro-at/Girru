@@ -57,7 +57,9 @@ export function movePart(order: readonly PanelPart[], id: PanelPart, by: -1 | 1)
   const next = [...order]; [next[i], next[j]] = [next[j], next[i]]; return next;
 }
 
-export type Usage = { model: string; tokensIn: number; tokensOut: number; replies: number };
+export type Usage = { model: string; tokensIn: number; tokensOut: number; replies: number; /** Text the company reused from its cache, kept apart; null when not reported. */ tokensCached?: number | null; /** Replies whose tokens the app counted itself. */ exactReplies?: number };
+/** Every reply was counted by the app itself; otherwise the number is shown as an estimate (~). */
+export const counted = (u: Usage) => u.replies > 0 && (u.exactReplies ?? 0) >= u.replies;
 export type Delegation = { agentId: string; agentName: string; model: string; status: 'started' | 'answered' | 'waiting_approval' | 'failed'; at: string };
 export type Schedule = { every: 'hourly' | 'daily' | 'weekly'; at: string; weekday: number | null; message: string; paused: boolean; nextRun: string };
 export type Connection = { id: string; name: string; about: string; enabled: boolean; needsYou: boolean };
@@ -338,7 +340,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
     <div className="details-status" role="status">
       <button type="button" className="details-context" aria-expanded={byModel} title={tr('chat-details.tokensByModel')} onClick={() => setByModel(v => !v)}>
         <span className="details-context-line">{tr('chat-details.context')}<b>{ctx === null ? '—' : `${ctx}%`}</b></span>
-        {tokens > 0 && <small>{trn('chat-details.tokensByModel2', { kTokens: kTokens(tokens) })}</small>}
+        {tokens > 0 && <small>{trn('chat-details.tokensByModel2', { kTokens: (live.usage.every(counted) ? '' : '~') + kTokens(tokens) })}</small>}
         <meter min={0} max={100} value={ctx ?? 0} aria-label={tr('chat-details.howFullThisChatIs')}/></button>
       <span className="details-divider" aria-hidden="true"/>
       <span className="details-who">{working.length ? <><Faces names={working}/>{tr('chat-details.workingCount', { count: working.length })}</> : waits ? <span className="details-waits">{tr('chat-details.waitForYouCount', { count: waits })}</span> : <>{tr('chat-details.ready')}</>}</span>
@@ -357,7 +359,7 @@ export function ChatDetails({ controller, client, recall, memoryCard, readBy, fa
           <small>{tr('chat-details.clickToSeeItIn')}</small></span>}
       </span>)}
     </div>}
-    {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <div key={u.model}><span>{answers(u.model)}</span><span>{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? tr('chat-details.free') : ''}</span></div>) : <p className="panel-quiet">{tr('chat-details.tokensShowHereAfterThe')}</p>}</div>}
+    {byModel && <div className="details-usage">{live.usage.length ? live.usage.map(u => <Fragment key={u.model}><div><span>{answers(u.model)}</span><span title={tr(counted(u) ? 'chat-details.countedByTheApp' : 'chat-details.estimatedByGirru')}>{counted(u) ? '' : '~'}{kTokens(u.tokensIn + u.tokensOut)}{localModel(u.model) ? tr('chat-details.free') : ''}</span></div>{!!u.tokensCached && <div className="details-cached"><span>{tr('chat-details.reusedFromCache')}</span><span>{kTokens(u.tokensCached)}</span></div>}</Fragment>) : <p className="panel-quiet">{tr('chat-details.tokensShowHereAfterThe')}</p>}</div>}
     {shown.length === 1 && !s.turns.length && <p className="panel-quiet">{tr('chat-details.workFilesAndHelpersShow')}</p>}
     {shown.map(id => {
       if (id === 'places') return <Fragment key={id}>{envRows}</Fragment>;

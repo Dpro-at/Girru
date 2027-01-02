@@ -15,6 +15,8 @@ import type { Tool, ToolResult } from '../types.js';
 import { chatWorkspace, runSubscription, subscriptionEnabled } from '../../services/subscription-chat.js';
 import { one, sql } from '../../repositories/sql-steps.js';
 import { startCodingRun, type CodingRunOutcome } from '../../services/coding-runs.js';
+import { freeFolders, heldText, reserveFolders } from '../../services/file-reservations.js';
+import { isHandOff } from '../core/given-paths.js';
 import { currentChatRun } from '../../services/chat-run-context.js';
 
 const APPS = { claude: 'Claude Code', codex: 'Codex', gemini: 'Google Gemini (Antigravity)' } as const;
@@ -47,7 +49,9 @@ export const askCodingAppTool: Tool = {
     if (!subscriptionEnabled()) return fail('Coding apps are available only in the Girru desktop app.');
     const caller = context?.userId ? await sql().read(one<{ role: string }>('SELECT role FROM users WHERE id=?', context.userId)) : null;
     if (caller?.role !== 'owner') return fail('Only the owner\'s own chats may use the coding apps.');
-    let folder = context?.fileReadRoot;
+    // TEAM-FILES-01: the app's own edits pass the given folders by, so work another agent handed over may not start one.
+    if (isHandOff(context)) return fail('A coding app cannot be started from work another agent handed over: it would not keep to the folders given to you. Use read, write and edit, or say in your answer what is needed.');
+    let folder = context?.fileReadRoot, taken = false;
     // The chat's Team shows this work as its own row with Stop (CHAT-GAPS-01).
     const run = context?.sessionId ? startCodingRun(context.sessionId, APPS[app], context.agentId, request) : null;
     let outcome: CodingRunOutcome = 'error', errorCode: string | null = 'no_folder';
@@ -55,6 +59,12 @@ export const askCodingAppTool: Tool = {
       // Without a project folder the coding app works in this chat's private folder (CORE-PICKER-03).
       folder ??= context?.sessionId ? await chatWorkspace(context.sessionId) : undefined;
       if (!folder) return fail('Choose a project folder for this chat first; the coding app works only inside it.');
+      // Claude Code may edit in this folder, so it holds the whole folder while it works; Codex and Antigravity only read here.
+      if (app === 'claude') {
+        const held = await reserveFolders(context!, [folder]);
+        if (held) return fail(`${heldText(held)} ${APPS[app]} was not started, because it could change that file too.`);
+        taken = true;
+      }
       const answer = await runSubscription(`subscription:${app}`, folder, PREFIX + request, run ? AbortSignal.any([AbortSignal.timeout(240_000), run.signal]) : AbortSignal.timeout(240_000), { readOnly: app === 'codex', thinking: currentChatRun()?.thinking, agentId: context?.agentId ?? null });
       outcome = 'complete';
       const text = answer.length > MAX_ANSWER_CHARS ? `${answer.slice(0, MAX_ANSWER_CHARS)}\n[answer shortened]` : answer;
@@ -68,6 +78,6 @@ export const askCodingAppTool: Tool = {
         : code === 'project_required' ? 'The project folder is not allowed (home or root folder).'
         : `${APPS[app]} did not answer (${code}).`;
       return fail(why);
-    } finally { run?.done(outcome, errorCode); }
+    } finally { if (taken) await freeFolders(context!, [folder!]); run?.done(outcome, errorCode); }
   },
 };

@@ -1,4 +1,4 @@
-import { CODING_APPS } from '../../llm/provider-registry.js';
+import { codingAppOf } from '../../llm/provider-registry.js';
 import { all, one, sql } from '../../repositories/sql-steps.js';
 import type { Tool, ToolExecutionContext, ToolResult } from '../types.js';
 import { runTeamAssignment } from '../../services/team-delegation.js';
@@ -6,6 +6,7 @@ import { subscriptionModel } from '../../services/subscription-chat.js';
 import { currentChatRun } from '../../services/chat-run-context.js';
 import { mayDelegate, orgRows, placeAgents, teamRole, type OrgRow } from '../../services/agent-org.js';
 import { storeP8Enabled } from '../../services/store-p8.js';
+import { chatModel, handOffProvider, namedSource, REPLY_SOURCE_HELP } from './chat-model.js';
 
 type Agent = { id: string; name: string; model: string; provider: string; temperature: number; max_tokens: number };
 /** CH6/CH10: why a hand-off did not finish, so the chat can offer the owner's next step (it never re-runs by itself). */
@@ -42,7 +43,7 @@ export const TEAM_LIST_DEFAULT = 100;
 export const TEAM_LIST_MAX = 200;
 export const teamListTool: Tool = {
   name: 'team_list',
-  description: `List the team agents you may give work to with their role, department and configured reply sources (an agent with runsOn does NOT run on its saved setting: tell the owner and follow its fix before giving it work): as the main agent, the team; as a manager, the agents under you; and your own sub-agents. Only in an owner chat. No agents or grants are created. Paged: when "next" is a number, call again with offset=next.`,
+  description: `List the team agents you may give work to with their role, department and configured reply sources (work you give from this chat runs on worksOn, the chat's model, whatever an agent's saved setting; an agent with runsOn does NOT run on its saved setting outside this chat, for example on board tasks: tell the owner and follow its fix): as the main agent, the team; as a manager, the agents under you; and your own sub-agents. Only in an owner chat. No agents or grants are created. Paged: when "next" is a number, call again with offset=next.`,
   input_schema: { type: 'object', properties: {
     offset: { type: 'number' },
     limit: { type: 'number', description: `Default ${TEAM_LIST_DEFAULT}, at most ${TEAM_LIST_MAX}` },
@@ -60,7 +61,8 @@ export const teamListTool: Tool = {
     const agents = await Promise.all(everyone.slice(offset, offset + limit)
       .map(async a => { const r = byId.get(a.id)!; return { ...a, role: teamRole(r, placement.get(a.id)), department: r.department || null, ...await runsOn(a, signed) }; }));
     const total = everyone.length, next = offset + agents.length < total ? offset + agents.length : null;
-    const page = { total, offset, count: agents.length, next };
+    const model = await chatModel(context);
+    const page = { total, offset, count: agents.length, next, ...(model ? { worksOn: model } : {}) };
     return { content: [{ type: 'text', text: JSON.stringify({ ...page, agents }) }], details: { ...page, limit } };
   },
 };
@@ -77,6 +79,8 @@ export function setTeamSignedApps(fn: (() => Promise<Set<string>>) | null): void
 async function signedApps(): Promise<Set<string>> {
   try { return await (signedCheck ?? (await import('../../devices/ai-tool.js')).signedInCodingApps)(); } catch { return new Set(); }
 }
+/** A coding app named for one task is signed in on this computer. */
+export const appSignedIn = async (model: string): Promise<boolean> => { const app = codingAppOf(model); return !!app && (await signedApps()).has(app.modelPrefix); };
 async function runsOn(a: Agent, signed: Set<string>): Promise<{ runsOn?: string; fix?: string }> {
   const suggest = [...signed].sort()[0];
   const fix = suggest ? `Ask the owner to switch it to ${suggest} with team_agent_update (signed in on this computer).` : 'Ask the owner to add a Claude API key or sign in to a coding app.';
@@ -88,7 +92,6 @@ async function runsOn(a: Agent, signed: Set<string>): Promise<{ runsOn?: string;
   return {};
 }
 
-const REPLY_SOURCES: string[] = CODING_APPS.map(p => p.modelPrefix);
 const active = new Set<string>();
 /** CHAT-BUILD-01: one model call of a delegated agent (was 30 s, too short for real work). */
 export const CHILD_CALL_MS = 120_000;
@@ -133,16 +136,16 @@ export const teamDelegateTool: Tool = {
   name: 'team_delegate',
   execClass: true,
   requiresApproval: true,
-  description: 'Delegate one self-contained task to an agent you may give work to (see team_list: the team for the main agent, the agents under a manager, your own sub-agents), using that agent\'s own configured model, personality and specialties. Wait for its answer, review evidence, then combine results. Calls require the owner\'s approval and an explicit tool grant. Child tools are limited by both agents; recursive delegation is forbidden. A waiting approval is unfinished work.',
+  description: 'Delegate one self-contained task to an agent you may give work to (see team_list: the team for the main agent, the agents under a manager, your own sub-agents), on this chat\'s model with that agent\'s own personality and specialties. Wait for its answer, review evidence, then combine results. Calls require the owner\'s approval and an explicit tool grant. Child tools are limited by both agents; recursive delegation is forbidden. A waiting approval is unfinished work.',
   input_schema: { type: 'object', properties: {
     agent_id: { type: 'string', description: 'Exact existing agent ID from team_list.' },
     request: { type: 'string', description: 'Self-contained task, expected deliverable and acceptance criteria (maximum 12000 characters).' },
-    reply_source: { type: 'string', enum: REPLY_SOURCES, description: 'Optional explicit subscription source for this approved task only. Omit to use the agent\'s saved model. Does not change agent settings.' },
+    reply_source: { type: 'string', description: REPLY_SOURCE_HELP },
   }, required: ['agent_id', 'request'] },
   async execute(params, context) {
     const rows = await coordinator(context);
     if (!rows || typeof params.agent_id !== 'string' || !mayDelegate(context!.agentId!, params.agent_id, rows) || typeof params.request !== 'string' || !params.request.trim() || params.request.length > 12000 || params.agent_id === context!.agentId) return fail();
-    if (params.reply_source !== undefined && !REPLY_SOURCES.includes(params.reply_source)) return fail();
+    if (params.reply_source !== undefined && !namedSource(params.reply_source)) return fail();
     // STORE-MAP-01 P8 (D26): an optional structured handoff and task number for the specialist.
     const p8 = storeP8Enabled();
     const handover = p8 ? await (await import('../../services/team-handover.js')).handoverOf(params, context!.userId!, context!.sessionId!) : null;
@@ -158,7 +161,9 @@ export const teamDelegateTool: Tool = {
     const { startTeamResult, finishTeamResult } = await import('../../services/team-results.js');
     try {
       const saved = await sql().read(one<Agent>('SELECT id,name,model,provider,temperature,max_tokens FROM agents_config WHERE id=?', params.agent_id));
-      const target = saved ? { ...saved, model: params.reply_source ?? saved.model } : undefined;
+      // SUB-MODEL-01: the named coding app, else this chat's model; the agent's saved one only where a hand-off cannot use the chat's.
+      const model = params.reply_source ?? await chatModel(context), provider = handOffProvider(model);
+      const target = saved ? { ...saved, ...(provider ? { model: model as string, provider } : {}) } : undefined;
       if (!target) return fail();
       if (!target.model?.trim()) return fail('no_model');
       if (!subscriptionModel(target.model) && !['ollama', 'local', 'claude'].includes(target.provider)) return fail('model_unavailable');
@@ -173,6 +178,8 @@ export const teamDelegateTool: Tool = {
       });
       const { subscriptionAgentContext } = await import('../../services/subscription-agent-context.js');
       const instructions = await subscriptionAgentContext(target.id, { delegatedBy: context!.agentId!, sessionId: context!.sessionId });
+      const { runPaths } = await import('../../services/agent-paths.js');
+      const folders = (await import('../core/given-paths.js')).givenPathsNote(await runPaths(registry.getContext()));
       const signal = AbortSignal.any([limit, stopper.signal]);
       // The chat's thinking level goes with the hand-off (read once here, in the lead's run).
       const thinking = currentChatRun()?.thinking;
@@ -207,7 +214,7 @@ export const teamDelegateTool: Tool = {
         if (remote) { registry.updateContext({ handoffTools: undefined }); (await import('../index.js')).useRemoteModelTools(registry); }
       }
       setStep(session, target.id, 'thinking');
-      const result = await runTeamAssignment({ agentId: target.id, agentName: target.name, model: target.model, request: params.request.trim(), instructions: brief ? `${instructions}\n\n${brief}` : instructions }, {
+      const result = await runTeamAssignment({ agentId: target.id, agentName: target.name, model: target.model, request: params.request.trim(), instructions: [instructions, folders, brief].filter(Boolean).join('\n\n') }, {
         signal, tools: registry.getAll(), reply, execute: async (name, args) => { setStep(session, target.id, name); try { return await registry.execute(name, args); } finally { setStep(session, target.id, 'thinking'); } },
       });
       await finishTeamResult(resultId, result);
@@ -218,7 +225,9 @@ export const teamDelegateTool: Tool = {
       if (resultId) await finishTeamResult(resultId, out).catch(() => {});
       return out;
     }
-    finally { active.delete(key); setStep(session, params.agent_id as string, null); const set = delegations.get(session); set?.delete(stopper); if (set && !set.size) delegations.delete(session); }
+    finally { active.delete(key); setStep(session, params.agent_id as string, null); const set = delegations.get(session); set?.delete(stopper); if (set && !set.size) delegations.delete(session);
+      // TEAM-FILES-01: this part ended in some way (done, failed, stopped): the files it was editing are free.
+      await (await import('../../services/file-reservations.js')).releaseFiles(session, params.agent_id as string).catch(() => undefined); }
   },
 };
 

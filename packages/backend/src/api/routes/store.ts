@@ -10,7 +10,7 @@ import {addJob} from '../../services/store-install.js';
 import {storeMedia} from '../../services/store-media.js';
 import {setupStatus,startSetupAdd,parseSetupAdd,setupJob,removeSetup} from '../../services/store-setups.js';
 import {codeRuntimeStatus} from '../../services/code-runtime.js';
-import {genvrRuntimeStatus} from '../../services/genvr-runtime.js';
+import {cancelGenvrInstall,genvrRuntimeStatus} from '../../services/genvr-runtime.js';
 import {addPrivateApp} from '../../services/private-apps.js';
 import {requestRestart} from '../restart-request.js';
 import {startRewrite,rewriteJob} from '../../services/planner-rewrite.js';
@@ -176,6 +176,12 @@ export async function storeRoutes(app:FastifyInstance,options:{home?:string}={})
   if(Object.keys(request.query as object).length)return reply.code(400).send({code:'invalid_input'});
   reply.header('Cache-Control','no-store');
   return genvrRuntimeStatus();
+ });
+ // GenVR is large: its download can be cancelled while the file still comes.
+ app.delete('/api/store/install/:job',{config:{access:'owner'}},async(request,reply)=>{
+  if(!guard(request,reply))return;
+  const {job}=request.params as {job:string};
+  return JOB.test(job)&&cancelGenvrInstall(job)?{ok:true}:reply.code(409).send({code:'refused'});
  });
  // APPS-06: how adding an app from the Girru Store goes (the window asks while it waits).
  app.get('/api/store/install/:job',{config:{access:'owner'}},async(request,reply)=>{
