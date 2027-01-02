@@ -22,7 +22,7 @@ import { addAssistantMessage, type ToolCallPart, type TurnPart, type TurnStatus 
 import { vaultRunSecrets } from './chat-secrets.js';
 import { chunkText } from './chat-sse.js';
 import { ownTagLength, runStopText } from './chat-reply-text.js';
-import { redactImportText } from '../memory/import/redact.js';
+import { hideOpenSecret, redactImportText } from '../memory/import/redact.js';
 import { q } from '../repositories/sql-steps.js';
 import { storeP8Enabled } from './store-p8.js';
 import { unbackedClaimText, unbackedFileClaims } from './claim-check.js';
@@ -34,13 +34,14 @@ export const PREVIEW_CHARS = 16_000;
 /**
  * The live preview of text written so far: secrets redacted, and the last
  * unfinished word held back so a half-written key never shows. Scanned whole:
- * a value whose name was cut off is not recognised. Never stored;
+ * a value whose name was cut off is not recognised. A quoted value still being
+ * written is hidden until it is closed. Never stored;
  * the checked events replace it when the reply ends.
  */
 export function previewText(text: string): string {
   const cut = text.search(/\S+$/);
   const stable = cut < 0 ? text : text.slice(0, cut);
-  return redactImportText(stable).text.slice(-PREVIEW_CHARS);
+  return hideOpenSecret(redactImportText(stable).text).slice(-PREVIEW_CHARS);
 }
 
 /** CHAT-LIVE-01: steps one live preview lists (the newest ones). */
@@ -53,7 +54,7 @@ const shownInputs = new WeakMap<object, { raw: string; shown: string }>();
 function shownInput(call: { input?: unknown }): string {
   const raw = String(call.input ?? ''), known = shownInputs.get(call);
   if (known?.raw === raw) return known.shown;
-  const shown = redactImportText(raw).text.slice(0, 300);
+  const shown = hideOpenSecret(redactImportText(raw).text).slice(0, 300);
   shownInputs.set(call, { raw, shown });
   return shown;
 }
@@ -78,7 +79,7 @@ export function liveWork(parts: readonly TurnPart[]): { steps?: LiveStep[]; plan
     const list = (raw as { steps?: unknown })?.steps;
     if (!Array.isArray(list) || !list.length) continue;
     plan = list.slice(0, 20).filter((x) => x && typeof x === 'object' && typeof (x as { title?: unknown }).title === 'string').map((x: any) => ({
-      title: redactImportText(String(x.title).replace(/\s+/g, ' ').trim().slice(0, 120)).text,
+      title: redactImportText(String(x.title).replace(/\s+/g, ' ').trim()).text.slice(0, 120),
       status: ['pending', 'active', 'done', 'skipped'].includes(x.status) ? x.status : 'pending',
       ...(Number.isInteger(x.parent) && x.parent > 0 ? { parent: x.parent } : {}),
     }));

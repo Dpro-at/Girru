@@ -186,6 +186,17 @@ export function redactImportText(input: string, options: RedactOptions = {}): Re
   return { text, counts, total };
 }
 
+const OPEN_VALUE: MatchRule = {
+  re: /\b[A-Za-z0-9_.-]+/g,
+  has: new RegExp(`${PASSWORD_KEY.source}|${SECRET_KEY.source}`, 'i'),
+  tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(["'\x60])(?:(?!\2)[^\n])+$/y,
+};
+/**
+ * For text that is still being written: hides a quoted value after a secret-sounding name whose closing quote has not
+ * come yet, so no rule sees it as a value. Only the end of the text can hold one, as a value never runs over a line.
+ */
+export const hideOpenSecret = (text: string): string => replaceMatches(OPEN_VALUE, text, (_m, [name, between, quote]) => `${name}${between}${quote}${marker(PASSWORD_KEY.test(name) ? 'password' : 'secret_assignment')}`);
+
 /** A key-store reference left in a chat message instead of a secret (CHAT-SECRETS-01). */
 export const SECRET_REF_RE = /\[SECRET:[a-z_]+:[a-z0-9]{6,32}\]/g;
 

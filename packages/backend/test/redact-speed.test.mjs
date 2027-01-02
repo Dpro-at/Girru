@@ -53,3 +53,19 @@ test('the live preview of a long reply shows no end of a secret whose start lies
   assert.ok(!shown.includes('loose') && shown.includes('more text') && shown.length <= PREVIEW_CHARS);
   const text = 'plain words here '.repeat(30_000), start = performance.now(); assert.equal(previewText(text).length, PREVIEW_CHARS); assert.ok(performance.now() - start < 500);
 });
+
+test('a quoted secret still being written never shows in the live preview, at any point of the reply', () => {
+  for (const [name, text] of [['plain', 'Use password: "loose words here" and go on now '], ['json', '{ "api_key": "loose words here", "next": "x y" } '], ['single', "token = 'loose words here' then more "], ['next line', 'password:\n  "loose words here" then more ']]) {
+    for (let end = 1; end <= text.length; end++) { const shown = previewText(text.slice(0, end)); assert.ok(!/loose|words|here/.test(shown), `${name} ${end}: ${shown}`); }
+    assert.ok(/go on now|next|then more/.test(previewText(text)), name);
+  }
+  assert.equal(previewText('She said: "open words that are no secret '), 'She said: "open words that are no secret ');
+  assert.equal(previewText('the token: "open\nnext line stays '), 'the token: "open\nnext line stays ');
+  for (const text of ['token="a b" '.repeat(20_000), `token="${'word '.repeat(40_000)}`, `token:"x secret:'y `.repeat(10_000)]) { const start = performance.now(); previewText(text); assert.ok(performance.now() - start < 1500, text.slice(0, 20)); }
+});
+
+test('the title of a plan step is cut after the scan, not before', () => {
+  const input = JSON.stringify({ steps: [{ title: `Deploy password: "${'loose words '.repeat(100)}" then go`, status: 'active' }] });
+  const [step] = liveWork([{ kind: 'tools', calls: [{ name: 'plan_steps', input }] }]).plan;
+  assert.ok(!step.title.includes('loose') && step.title.endsWith('then go') && step.title.length <= 120, step.title);
+});
