@@ -16,6 +16,7 @@ Items that contributors built and published in Girru Store.
 | [Health Vietnam](https://github.com/Dpro-at/girru-store/tree/main/mcp/health-vietnam) | MCP | A free zero-auth remote MCP server with 12 read-only tools for clinical calculators, evidence-based medical guides, quiz methodologies, and Vietnam healthcare directory lookups. | [@pluginmd](https://github.com/pluginmd) |
 | [Magic Hour](https://github.com/Dpro-at/girru-store/tree/main/mcp/magic-hour) | MCP | Create and edit video, images and audio using credits from your Magic Hour account, with free credits and paid plans available. | [@runshouse](https://github.com/runshouse) |
 | [MartLLM](https://github.com/Dpro-at/girru-store/tree/main/mcp/martllm) | MCP | A remote MCP server for making and editing pictures, videos, music and speech with many models, with usage billed pay-as-you-go to your own MartLLM balance. | [@al-global-tech](https://github.com/al-global-tech) |
+| [Mint Free 3D Models](https://github.com/Dpro-at/girru-store/tree/main/mcp/mint-free-3d-models) | MCP | A free zero-auth remote MCP server for searching and downloading CC0 3D models (GLB) from Mint's public library without an account or API key. | [@carrabre](https://github.com/carrabre) |
 <!-- COMMUNITY-ROWS:END -->
 
 ### Add your item to this list
