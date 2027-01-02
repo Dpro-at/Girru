@@ -37,15 +37,16 @@ export function TaskHandoffMark({ count, blocked }: { count?: number; blocked?: 
   </>;
 }
 
-/** "today 14:05", "yesterday", "3 Nov": when an app last worked on the task. */
+/** "today 14:05", "yesterday", "3 Nov": when an app last worked on the task. The task file has UTC times, so a time is turned into this computer's own day and hour. */
 export function workedWhen(date: string, at: string | null, now = new Date()): string {
   const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const y = new Date(now); y.setDate(y.getDate() - 1);
-  const time = at?.match(/\d{1,2}:\d{2}/)?.[0] ?? '';
-  if (date === day(now)) return time ? `today ${time}` : 'today';
-  if (date === day(y)) return 'yesterday';
-  const t = Date.parse(`${date}T00:00:00`);
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' }) : date;
+  const time = at?.match(/\d{1,2}:\d{2}/)?.[0];
+  const t = new Date(time ? `${date}T${time.padStart(5, '0')}:00Z` : `${date}T00:00:00`);
+  if (Number.isNaN(t.getTime())) return date;
+  if (day(t) === day(now)) return time ? `today ${t.toTimeString().slice(0, 5)}` : 'today';
+  if (day(t) === day(y)) return 'yesterday';
+  return t.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 }
 const who = (w: TaskDetail['workedOn'][number]) => w.agent && w.agent !== w.app ? `${w.app} (${w.agent})` : w.app;
 
