@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { redactImportText } from '../src/memory/import/redact.ts';
+import { redactSecrets } from '../src/services/secret-redact.ts';
 
 const long = (part, size = 200_000) => part.repeat(Math.ceil(size / part.length));
 
@@ -9,7 +10,9 @@ test('long runs without a secret are scanned quickly and stay as they are', () =
   for (const text of [long('a-'), long('a+'), long('token'), long('token-'), long('eyJaaaaaaaaa-'), `password${long(' ')}!`, `كلمة السر${long(' ')},`]) {
     const start = performance.now(), result = redactImportText(text);
     assert.equal(result.text, text); assert.ok(performance.now() - start < 1500, `${text.slice(0, 20)}: ${Math.round(performance.now() - start)} ms`);
+    const again = performance.now(); assert.equal(redactSecrets(text).text, text); assert.ok(performance.now() - again < 1500, `card: ${text.slice(0, 20)}`);
   }
+  assert.equal(redactSecrets(`${long('a-', 20_000)}token: "abcd" ${long('b-', 20_000)}x://user:pw@host`).count, 2);
 });
 
 test('a secret after or inside a long run is still found', () => {

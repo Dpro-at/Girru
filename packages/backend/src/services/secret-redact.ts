@@ -4,15 +4,17 @@
  * harmless string over passing a real key along. Never logs what it found.
  */
 
+import { replaceMatches, type MatchRule } from './match-runs.js';
+
 const REDACTED = '[REDACTED]';
 
-interface Rule { re: RegExp; replace: (m: string, ...g: string[]) => string }
+interface Rule extends MatchRule { replace: (m: string, ...g: string[]) => string }
 
 const RULES: Rule[] = [
   // PEM private keys (whole block).
   { re: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g, replace: () => REDACTED },
   // JSON Web Tokens.
-  { re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, replace: () => REDACTED },
+  { re: /\beyJ[A-Za-z0-9_-]{8,}/g, tail: /\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/y, replace: () => REDACTED },
   // Well-known provider key formats.
   { re: /\bsk-(?:ant-|proj-|live_|test_)?[A-Za-z0-9_-]{16,}\b/g, replace: () => REDACTED },
   { re: /\b(?:ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}\b/g, replace: () => REDACTED },
@@ -24,11 +26,13 @@ const RULES: Rule[] = [
   // Bearer / Basic authorization values.
   { re: /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{16,}/g, replace: (_m, kind) => `${kind} ${REDACTED}` },
   // URLs with embedded credentials.
-  { re: /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/:@]+:[^\s/@]+@/gi, replace: (_m, scheme) => `${scheme}${REDACTED}@` },
+  { re: /\b[a-z][a-z0-9+.-]*/gi, tail: /:\/\/[^\s/:@]+:[^\s/@]+@/y, replace: (_m, scheme) => `${scheme}://${REDACTED}@` },
   // key = value / "key": "value" pairs with a secret-sounding key.
   {
-    re: /((?:["']?)[A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret)[A-Za-z0-9_.-]*["']?\s*[:=]\s*)(["']?)([^\s"',;]{4,})\2/gi,
-    replace: (_m, prefix, quote) => `${prefix}${quote}${REDACTED}${quote}`,
+    re: /[A-Za-z0-9_.-]+/g,
+    has: /password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret/i,
+    tail: /(["']?\s*[:=]\s*)(["']?)([^\s"',;]{4,})\2/y,
+    replace: (_m, name, between, quote) => `${name}${between}${quote}${REDACTED}${quote}`,
   },
 ];
 
@@ -38,9 +42,7 @@ export function redactSecrets(text: string): { text: string; count: number } {
   let count = 0;
   let out = text;
   for (const rule of RULES) {
-    out = out.replace(rule.re, (...args: any[]) => {
-      const m = args[0] as string;
-      const groups = args.slice(1, -2) as string[];
+    out = replaceMatches(rule, out, (m, groups) => {
       const r = rule.replace(m, ...groups);
       if (r !== m) count++;
       return r;

@@ -11,6 +11,7 @@
  */
 
 import { randomInt } from 'node:crypto';
+import { replaceMatches, type MatchRule } from '../../services/match-runs.js';
 
 export type RedactionType =
   | 'private_key' | 'jwt' | 'bearer_token' | 'basic_auth' | 'url_credentials'
@@ -54,18 +55,8 @@ const isMarker = (s: string): boolean => /^\[REDACTED:[a-z_]+\]$/.test(s);
 /** A value that already is (the start of) a marker or a key-store reference. */
 const isMarkerStart = (s: string): boolean => s.startsWith('[REDACTED') || s.startsWith('[SECRET:');
 
-interface Rule {
+interface Rule extends MatchRule {
   type: RedactionType;
-  re: RegExp;
-  /**
-   * For rules whose start is a long run of characters: `re` takes the whole run
-   * once, `has` must be found in it, and `tail` must follow directly. A start
-   * further inside the same run can never match where the first one did not, so
-   * the text is read once instead of again from every place in the run.
-   * `replace` then gets the run first, followed by the captures of `tail`.
-   */
-  tail?: RegExp;
-  has?: RegExp;
   /** Rebuild the match with the secret part replaced; default: whole match. */
   replace?: (m: string, ...groups: string[]) => string;
   optional?: 'emails' | 'phones';
@@ -159,28 +150,6 @@ const RULES: Rule[] = [
     },
   },
 ];
-
-/** Calls `found(match, captures)` for every match of a rule, left to right, and puts its answer in the place. */
-function replaceMatches(rule: Rule, text: string, found: (m: string, groups: string[]) => string): string {
-  if (!rule.tail) {
-    return text.replace(rule.re, (...args: any[]) => {
-      // replace() passes (match, ...groups, offset, string[, groups]); keep the captures only.
-      const tailNamed = typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null ? 1 : 0;
-      return found(args[0] as string, args.slice(1, args.length - 2 - tailNamed) as string[]);
-    });
-  }
-  const re = new RegExp(rule.re), tail = new RegExp(rule.tail); // own positions for this call
-  let out = '', done = 0;
-  for (let run = re.exec(text); run; run = re.exec(text)) {
-    if (rule.has && !rule.has.test(run[0])) continue;
-    tail.lastIndex = re.lastIndex;
-    const rest = tail.exec(text);
-    if (!rest) continue;
-    out += text.slice(done, run.index) + found(run[0] + rest[0], [run[0], ...rest.slice(1)]);
-    done = re.lastIndex = tail.lastIndex;
-  }
-  return done ? out + text.slice(done) : text;
-}
 
 /** Redact secrets (and optionally e-mails / phones). Pure; never logs. */
 export function redactImportText(input: string, options: RedactOptions = {}): RedactResult {
