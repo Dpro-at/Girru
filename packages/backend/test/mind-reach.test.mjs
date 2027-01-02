@@ -150,6 +150,9 @@ test("a friend's task works only in its project: no home folder, no folders the 
   const card = (await createConversation('owner', { title: 'c', agentId: 'mind' })).id, other = (await createConversation('owner', { title: 'o', agentId: 'mind' })).id;
   await sql().tx(() => inheritFriendTask('owner', card, low)); await sql().tx(() => inheritFriendTask('owner', other, own));
   assert.equal(await mayBeFriendTask('owner', card), true); assert.equal(await mayBeFriendTask('owner', other), false);
+  // Every start of a card keeps the limits before its first turn, for a new chat and for a kept one.
+  const route = readFileSync(join(backend, 'src/api/routes/chat-conversations.ts'), 'utf8');
+  for (const id of ['same.id', 'made.id']) { const at = route.indexOf(`await keepLimits(${id})`); assert.ok(at > 0 && at < route.indexOf('await startTurn(', at), id); }
   const plain = (await createConversation('owner', { title: 'p', agentId: 'mind', parentId: own })).id;
   assert.equal(await mindWorksAtHome(turn('mind', plain)), true, "the owner's own work keeps its reach");
   db.exec('ALTER TABLE people_tasks RENAME TO people_tasks_away');

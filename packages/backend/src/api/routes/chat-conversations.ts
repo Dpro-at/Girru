@@ -538,13 +538,16 @@ export async function continueCard(userId: string, role: string, boardId: string
     await q.run('UPDATE board_cards SET version = version + 1 WHERE id = ?', cardId);
   }
   // A friend's task keeps its limits in the card it runs: known before the card's first turn, and after a restart.
-  const fromOrigin = async (chatId: string) => { if (options?.originId) { const from = options.originId; await sql().tx(() => inheritFriendTask(userId, chatId, from)); } };
+  const keepLimits = (chatId: string) => sql().tx(function* () {
+    yield* inheritFriendTask(userId, chatId, chatId); // through the card: who made it, whoever runs it now
+    if (options?.originId) yield* inheritFriendTask(userId, chatId, options.originId);
+  });
   // RUNS-01 (board RN6): a repeating task may keep one chat for all its runs instead of a new chat each time.
   if (options?.newChat === false && !untrusted) {
     const last = (await q.one<{ conversation_id: string }>('SELECT conversation_id FROM board_card_chats WHERE card_id = ? ORDER BY added_at DESC, conversation_id DESC LIMIT 1', cardId).catch(() => undefined))?.conversation_id;
     const same = last ? await findConversation(userId, last) : null;
     if (same && !same.archived) {
-      await fromOrigin(same.id);
+      await keepLimits(same.id);
       const out = await startTurn({ userId, role, c: same, runId: runId ?? `task-${randomUUID()}`, message: m.message, model: model || undefined, onFinished: options.onFinished });
       return { code: out.code, body: out.body, conversationId: same.id };
     }
@@ -553,7 +556,7 @@ export async function continueCard(userId: string, role: string, boardId: string
   // The card keeps the chat it came from; every Continue is one more of its chats (TASKPAGE-02).
   await q.run('UPDATE board_cards SET conversation_id = ? WHERE id = ? AND conversation_id IS NULL', made.id, cardId);
   await addCardChat(cardId, made.id);
-  await fromOrigin(made.id);
+  await keepLimits(made.id);
   const c = await findConversation(userId, made.id);
   if (!c) return { code: 404, body: { code: 'not_found' } };
   const out = await startTurn({ userId, role, c, runId: runId ?? `task-${randomUUID()}`, message: m.message, model: model || undefined, onFinished: options?.onFinished });
