@@ -25,7 +25,7 @@ export function harmlessSettings(layers: unknown, chosen: { model?: string; effo
     if (!layer?.config || typeof layer.config !== 'object') return false;
     return Object.entries(layer.config as Record<string, unknown>).every(([key, value]) => HARMLESS.has(key)
       || (key === 'model' && !!chosen.model) || (key === 'model_reasoning_effort' && !!chosen.effort)
-      || (key === 'features' && !!value && typeof value === 'object' && Object.entries(value).every(([name, on]) => on === false || OFF.includes(name))));
+      || (key === 'features' && !!value && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(([name, on]) => on === false || OFF.includes(name))));
   });
 }
 
@@ -54,6 +54,7 @@ export class CodexSession {
   /** What the program printed. A line that is not JSON, or an endless one, ends the session. */
   feed(chunk: string): void {
     if (this.#failed) return;
+    if (this.#buffer.length + chunk.length > 2 * LINE_MAX) { this.fail(Error('cli_failed')); return; }
     this.#buffer += chunk;
     for (let at = this.#buffer.indexOf('\n'); at >= 0 && !this.#failed; at = this.#buffer.indexOf('\n')) {
       const line = this.#buffer.slice(0, at); this.#buffer = this.#buffer.slice(at + 1);
@@ -94,7 +95,7 @@ export class CodexSession {
       ...(servers.length ? { config: { mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])) } } : {}),
     });
     const id = started?.thread?.id;
-    if (typeof id !== 'string' || !id || started.modelProvider !== 'openai' || started.approvalPolicy !== 'never' || started.sandbox?.type !== 'readOnly' || started.sandbox.networkAccess !== false || (this.#o.model && started.model !== this.#o.model)) throw Error('codex_session_unsafe');
+    if (typeof id !== 'string' || !id || started.modelProvider !== 'openai' || started.approvalPolicy !== 'never' || started.sandbox?.type !== 'readOnly' || started.sandbox.networkAccess !== false || (started.serviceTier ?? 'default') !== 'default' || (this.#o.model && started.model !== this.#o.model)) throw Error('codex_session_unsafe');
     let cursor: string | null = null; const off = new Set<string>();
     for (let page = 0; page < 20; page++) {
       const list: any = await this.#call('mcpServerStatus/list', { threadId: id, ...(cursor ? { cursor } : {}) });
@@ -166,7 +167,7 @@ export class CodexSession {
     if (method === 'item/started' || method === 'item/completed') {
       if (OWN_WORK.has(p.item?.type)) { this.fail(Error('cli_failed')); return; }
       if (method === 'item/completed' && p.item?.type === 'agentMessage' && typeof p.item.text === 'string') {
-        const key = p.item.id ?? Symbol('no id'); if (turn.texts.has(key)) return; // the same message told twice
+        const key = typeof p.item.id === 'string' && p.item.id ? p.item.id : Symbol('no id'); if (turn.texts.has(key)) return; // the same message told twice
         turn.size += p.item.text.length; if (turn.size > TEXT_MAX) { this.fail(Error('cli_failed')); return; }
         turn.texts.set(key, { text: p.item.text, final: p.item.phase === 'final_answer' });
       }

@@ -12,6 +12,7 @@ export class GeminiSession {
 
   feed(chunk: string): void {
     if (this.#failed) return;
+    if (this.#buffer.length + chunk.length > 2 * LINE_MAX) { this.fail(Error('cli_failed')); return; }
     this.#buffer += chunk;
     for (let at = this.#buffer.indexOf('\n'); at >= 0 && !this.#failed; at = this.#buffer.indexOf('\n')) {
       const line = this.#buffer.slice(0, at); this.#buffer = this.#buffer.slice(at + 1);
@@ -39,8 +40,8 @@ export class GeminiSession {
     const r = row.result, turn = this.#turn, id = r?.conversation_id;
     // A result nobody waits for, or one of another conversation, means it is no longer clear which turn it belongs to.
     if (!turn || !this.#ready || r?.status !== 'SUCCESS' || r.error || r.finished_reason || typeof r.response !== 'string' || !r.response.trim() || r.response.length > TEXT_MAX
-      || (this.#conversation && id !== this.#conversation)) { this.fail(Error('cli_failed')); return; }
-    if (typeof id === 'string') this.#conversation = id;
+      || typeof id !== 'string' || !id || (this.#conversation && id !== this.#conversation)) { this.fail(Error('cli_failed')); return; }
+    this.#conversation = id;
     this.#turn = null; turn.ok(r.response.trim());
   }
 }

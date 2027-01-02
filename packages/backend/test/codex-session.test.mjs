@@ -41,7 +41,7 @@ test('before the first message every MCP server of the person is off by name, an
   for (const unsafe of [
     { status: [{ name: 'surprise', runtimeStatus: 'connected' }] }, { status: [{ name: 'unknown state', runtimeStatus: null }] },
     { start: { sandbox: { type: 'dangerFullAccess' } } }, { start: { sandbox: { type: 'readOnly', networkAccess: true } } }, { start: { approvalPolicy: 'on-request' } },
-    { start: { modelProvider: 'other' } }, { config: { notify: ['/bin/x'] } }, { config: { developer_instructions: 'x' } }, { config: null },
+    { start: { modelProvider: 'other' } }, { start: { serviceTier: 'priority' } }, { config: { notify: ['/bin/x'] } }, { config: { developer_instructions: 'x' } }, { config: null },
     { user: { openai_base_url: 'http://127.0.0.1:9' } }, { user: { otel: {} } }, { user: { model: 'their default' } }, { model: 'picked', start: { model: 'another' } },
     { config: { mcp_servers: { one: {} } }, status: [] }, { config: { mcp_servers: { one: {}, two: {} } }, status: [{ name: 'one', runtimeStatus: 'disabled' }] },
   ]) { const p = pair(unsafe); await assert.rejects(p.session.open(), /codex_session_unsafe/, JSON.stringify(unsafe)); assert.ok(!p.sent.some((m) => m.method === 'turn/start')); }
@@ -164,7 +164,7 @@ test('Antigravity: several turns in one conversation, one result each; anything 
   r = a.s.turn('two'); a.result('2'); assert.equal(await r, '2'); assert.ok(a.sent[1].message.content.endsWith('two')); assert.equal(a.sent.length, 2);
   a.result('nobody asked'); await assert.rejects(a.s.turn('three'));
   for (const bad of [(x) => x.say({ event: 'init', init: { permission_mode: 'always-proceed' } }), (x) => x.result('no init'), (x) => { x.say(init); x.say({ event: 'step_update', step_update: { step_type: 'tool' } }); },
-    (x) => { x.say(init); x.result('cut', { finished_reason: 'print_timeout' }); }, (x) => { x.say(init); x.result('', {}); }, (x) => { x.say(init); x.result('x', { status: 'ERROR' }); }, (x) => x.s.feed('words\n')]) {
+    (x) => { x.say(init); x.result('cut', { finished_reason: 'print_timeout' }); }, (x) => { x.say(init); x.result('', {}); }, (x) => { x.say(init); x.result('x', { status: 'ERROR' }); }, (x) => x.s.feed('words\n'), (x) => { x.say(init); x.result('x', { conversation_id: '' }); }]) {
     const x = open(), reply = x.s.turn('one'); bad(x); await assert.rejects(reply, /cli_failed/); await assert.rejects(x.s.turn('again')); assert.equal(x.sent.length, 1);
   }
   const other = open(); r = other.s.turn('one'); other.say(init); other.result('1'); await r; r = other.s.turn('two'); other.result('2', { conversation_id: 'another' }); await assert.rejects(r);

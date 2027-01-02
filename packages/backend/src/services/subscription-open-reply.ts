@@ -56,7 +56,8 @@ async function openGemini(model: string, bin: string, signal: AbortSignal, think
   const config = await geminiReplyConfig();
   try {
     const args = subscriptionArgs('gemini', undefined, subscriptionVariant(model), true, false, false, [], [], thinking);
-    args[args.indexOf('--print-timeout') + 1] = '0'; // Girru's own limit per step counts; tools may take longer in between
+    const limit = args.indexOf('--print-timeout'); if (limit < 0) throw Error('cli_failed');
+    args[limit + 1] = '0'; // Girru's own limit per step counts; tools may take longer in between
     const env = { ...appEnv(bin), AGY_CLI_DISABLE_AUTO_UPDATE: '1', AGY_CLI_NONINTERACTIVE_HEADLESS: '1' };
     let link: Connection | undefined;
     const session = new GeminiSession({ write: (line) => link!.write(line) });
