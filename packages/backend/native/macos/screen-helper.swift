@@ -278,8 +278,9 @@ func heldModifiers() -> CGEventFlags {
 }
 
 /// Letter by letter, only while the same place has the keyboard and nobody holds a key. Nil when every letter went out.
-func typeText(_ text: String) -> KeyProblem? {
-  let src = girruEventSource(), place = focusedElement()
+/// `known` is the place that was checked before; it must hold from the first letter on.
+func typeText(_ text: String, at known: AXUIElement? = nil) -> KeyProblem? {
+  let src = girruEventSource(), place = known ?? focusedElement()
   for (n, chunk) in text.map({ String($0) }).enumerated() {
     let begun = n > 0
     if guarded && !guardState.mayType() { return KeyProblem(text: "It stopped while typing", uncertain: begun) }
@@ -572,6 +573,19 @@ final class EdgeLight {
   }
 }
 
+/// The screen where the controlled app's front window mostly stands; without one, the screen with the pointer.
+func workScreen() -> NSScreen? {
+  let screens = NSScreen.screens, mouse = NSEvent.mouseLocation, byMouse = screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+  guard screens.count > 1, let top = screens.first?.frame.height, let app = NSRunningApplication.runningApplications(withBundleIdentifier: guardState.info.target).first,
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],
+        let window = list.first(where: { ($0[kCGWindowOwnerPID as String] as? Int32) == app.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }),
+        let bounds = window[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: bounds) else { return byMouse }
+  let box = CGRect(x: b.minX, y: top - b.maxY, width: b.width, height: b.height)
+  func shared(_ s: NSScreen) -> CGFloat { let i = s.frame.intersection(box); return i.isNull ? 0 : i.width * i.height }
+  guard let best = screens.max(by: { shared($0) < shared($1) }), shared(best) > 0 else { return byMouse }
+  return best
+}
+
 /// The small bar above every window. It never takes the keyboard.
 final class GuardBar: NSObject {
   enum State { case working, asking, paused(String, String), stopped, done(String) }
@@ -585,6 +599,8 @@ final class GuardBar: NSObject {
     panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 42), styleMask: style, backing: .buffered, defer: false)
     frameWindow = NSPanel(contentRect: .zero, styleMask: style, backing: .buffered, defer: false)
     super.init()
+    // A screen came or went: nothing is where it was, so the work waits.
+    NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { _ in pauseWork("person") }
     for w in [panel, frameWindow] {
       w.level = .screenSaver; w.isOpaque = false; w.backgroundColor = .clear; w.hidesOnDeactivate = false
       w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -671,12 +687,12 @@ final class GuardBar: NSObject {
     panel.contentView?.layoutSubtreeIfNeeded()
     // A centred row does not count its room above and below, so the height is set here.
     let size = NSSize(width: ceil(stack.fittingSize.width), height: 50)
-    let mouse = NSEvent.mouseLocation
-    if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
+    let screen = workScreen()
+    if let screen = screen {
       panel.setFrame(NSRect(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 10, width: size.width, height: size.height), display: true)
     }
     // Only while the agent really may act; paused, asking and finished have no light.
-    if case .working = state { light.set(true, on: NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main) } else { light.set(false, on: nil) }
+    if case .working = state { light.set(true, on: screen) } else { light.set(false, on: nil) }
     panel.orderFrontRegardless()
     if ends { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in if self?.generation == mine { self?.panel.orderOut(nil) } } }
   }
@@ -944,7 +960,7 @@ func guardedCommand(_ msg: [String: Any]) {
       if let sent = sent { return reply(["ok": false, "error": sent, "code": "uncertain"]) }
       reply(["ok": false, "error": "Paused", "code": "paused", "paused": info.paused ?? "person"])
     }
-    if let p = typeText(text) {
+    if let p = typeText(text, at: seenPlace) {
       if guardState.mayType() { return replyProblem(p) }
       return tookOver(p.uncertain ? "Only a part was typed before the owner took over" : nil)
     }
