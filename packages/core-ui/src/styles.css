@@ -246,6 +246,8 @@ form > label { display:block; margin-block-end:8px; }
 .chat-composer.stacked textarea { grid-area:input; } .chat-composer.stacked .composer-agent { grid-area:agent; } .chat-composer.stacked .round-button { grid-area:send; }
 .chat-composer textarea { border:0; outline:0; background:transparent; resize:none; inline-size:100%; min-block-size:26px; max-block-size:150px; font-size:13px; line-height:1.45; padding:4px 2px; color:var(--text); }
 .chat-composer textarea::placeholder { color:var(--text-3); }
+/* An empty field has no text to take its direction from, so its hint follows the window. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown { direction:rtl; }
 .chat-composer textarea:focus-visible { outline:0; box-shadow:none; }
 .composer-agent { display:flex !important; margin:0 !important; align-self:center; }
 .composer-agent input { inline-size:7.5rem; block-size:24px; border:0; border-radius:2px; background:transparent; padding:0 6px; font-size:11.5px; color:var(--text-3); }
