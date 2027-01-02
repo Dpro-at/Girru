@@ -57,14 +57,23 @@ const isMarkerStart = (s: string): boolean => s.startsWith('[REDACTED') || s.sta
 interface Rule {
   type: RedactionType;
   re: RegExp;
+  /**
+   * For rules whose start is a long run of characters: `re` takes the whole run
+   * once, `has` must be found in it, and `tail` must follow directly. A start
+   * further inside the same run can never match where the first one did not, so
+   * the text is read once instead of again from every place in the run.
+   * `replace` then gets the run first, followed by the captures of `tail`.
+   */
+  tail?: RegExp;
+  has?: RegExp;
   /** Rebuild the match with the secret part replaced; default: whole match. */
   replace?: (m: string, ...groups: string[]) => string;
   optional?: 'emails' | 'phones';
 }
 
 // Words that make the value of `key = value` a secret.
-const PASSWORD_KEY = String.raw`[A-Za-z0-9_.-]*(?:password|passwd|passwort|kennwort|pwd|passphrase|passcode)[A-Za-z0-9_.-]*`;
-const SECRET_KEY = String.raw`[A-Za-z0-9_.-]*(?:secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credentials?|session[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|webhook[_-]?secret)[A-Za-z0-9_.-]*`;
+const PASSWORD_KEY = /password|passwd|passwort|kennwort|pwd|passphrase|passcode/i;
+const SECRET_KEY = /secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credentials?|session[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|webhook[_-]?secret/i;
 
 /** Placeholders and references are not secrets. */
 function isPlaceholder(value: string, smallNumbersOk = false): boolean {
@@ -73,12 +82,15 @@ function isPlaceholder(value: string, smallNumbersOk = false): boolean {
   return /^(?:\*+|x+|\.{3}|<.*|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|null|none|true|false|undefined|changeme|redacted|example|your[-_ a-z]*)$/i.test(value);
 }
 
-function assignment(type: RedactionType, key: string): Rule {
+function assignment(type: RedactionType, key: RegExp): Rule {
   // key = value, key: value, "key": "value", KEY="value with spaces"
   return {
     type,
-    re: new RegExp(String.raw`((?:["'\x60]?)\b${key}["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])([^"'\x60\n]{1,500})\2|([^\s"'\x60,;)}\]]{3,500}))`, 'gi'),
-    replace: (m, prefix, quote, quoted, bare) => {
+    re: /\b[A-Za-z0-9_.-]+/g,
+    has: key,
+    tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])([^"'\x60\n]{1,500})\2|([^\s"'\x60,;)}\]]{3,500}))/y,
+    replace: (m, name, between, quote, quoted, bare) => {
+      const prefix = name + between;
       const value = quoted ?? bare ?? '';
       if (!value || isMarker(value) || isMarkerStart(value)) return m;
       if (isPlaceholder(value, type === 'secret_assignment')) return m;
@@ -114,12 +126,12 @@ const RULES: Rule[] = [
   { type: 'sendgrid_key', re: /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}/g },
   { type: 'twilio_key', re: /\bSK[0-9a-f]{32}\b/g },
   { type: 'telegram_bot_token', re: /\b\d{8,10}:AA[A-Za-z0-9_-]{30,}/g },
-  { type: 'jwt', re: /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g },
+  { type: 'jwt', re: /\beyJ[A-Za-z0-9_-]{8,}/g, tail: /\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/y },
   // Authorization values.
   { type: 'bearer_token', re: /\b(Bearer)\s+([A-Za-z0-9._~+/=-]{12,})/gi, replace: (m, kind, value) => (isMarkerStart(value) ? m : `${kind} ${marker('bearer_token')}`) },
   { type: 'basic_auth', re: /\b(Basic)\s+([A-Za-z0-9+/]{12,}={0,2})/g, replace: (_m, kind) => `${kind} ${marker('basic_auth')}` },
   // URLs with embedded credentials: keep scheme + user, drop the password.
-  { type: 'url_credentials', re: /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/:@]+):([^\s/@]+)@/gi, replace: (m, scheme, user, pass) => (isMarker(pass) ? m : `${scheme}${user}:${marker('url_credentials')}@`) },
+  { type: 'url_credentials', re: /\b[a-z][a-z0-9+.-]*/gi, tail: /(:\/\/)([^\s/:@]+):([^\s/@]+)@/y, replace: (m, scheme, slashes, user, pass) => (isMarker(pass) ? m : `${scheme}${slashes}${user}:${marker('url_credentials')}@`) },
   // key = value with a secret-sounding key.
   assignment('password', PASSWORD_KEY),
   assignment('secret_assignment', SECRET_KEY),
@@ -131,7 +143,7 @@ const RULES: Rule[] = [
   },
   {
     type: 'password',
-    re: /((?:كلمة (?:السر|المرور)|الباسورد|الرمز السري)\s*(?:[:=]|هي|هو)?\s*)([^\s،,;]{3,200})/g,
+    re: /((?:كلمة (?:السر|المرور)|الباسورد|الرمز السري)\s*(?:(?:[:=]|هي|هو)\s*)?)([^\s،,;]{3,200})/g,
     replace: (m, p, v) => (isMarkerStart(v) || isPlaceholder(v) ? m : `${p}${marker('password')}`),
   },
   // Long opaque values after "key"/"token" words that the assignment rule missed.
@@ -148,6 +160,28 @@ const RULES: Rule[] = [
   },
 ];
 
+/** Calls `found(match, captures)` for every match of a rule, left to right, and puts its answer in the place. */
+function replaceMatches(rule: Rule, text: string, found: (m: string, groups: string[]) => string): string {
+  if (!rule.tail) {
+    return text.replace(rule.re, (...args: any[]) => {
+      // replace() passes (match, ...groups, offset, string[, groups]); keep the captures only.
+      const tailNamed = typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null ? 1 : 0;
+      return found(args[0] as string, args.slice(1, args.length - 2 - tailNamed) as string[]);
+    });
+  }
+  const re = new RegExp(rule.re), tail = new RegExp(rule.tail); // own positions for this call
+  let out = '', done = 0;
+  for (let run = re.exec(text); run; run = re.exec(text)) {
+    if (rule.has && !rule.has.test(run[0])) continue;
+    tail.lastIndex = re.lastIndex;
+    const rest = tail.exec(text);
+    if (!rest) continue;
+    out += text.slice(done, run.index) + found(run[0] + rest[0], [run[0], ...rest.slice(1)]);
+    done = re.lastIndex = tail.lastIndex;
+  }
+  return done ? out + text.slice(done) : text;
+}
+
 /** Redact secrets (and optionally e-mails / phones). Pure; never logs. */
 export function redactImportText(input: string, options: RedactOptions = {}): RedactResult {
   const counts: Partial<Record<RedactionType, number>> = {};
@@ -162,11 +196,7 @@ export function redactImportText(input: string, options: RedactOptions = {}): Re
   text = text.replace(SECRET_REF_RE, hold);
   for (const rule of RULES) {
     if (rule.optional && !options[rule.optional]) continue;
-    text = text.replace(rule.re, (...args: any[]) => {
-      const m = args[0] as string;
-      // replace() passes (match, ...groups, offset, string[, groups]); keep the captures only.
-      const tailNamed = typeof args[args.length - 1] === 'object' && args[args.length - 1] !== null ? 1 : 0;
-      const groups = args.slice(1, args.length - 2 - tailNamed) as string[];
+    text = replaceMatches(rule, text, (m, groups) => {
       if (isMarker(m)) return m;
       const out = rule.replace ? rule.replace(m, ...groups) : marker(rule.type);
       if (out === m) return out;
