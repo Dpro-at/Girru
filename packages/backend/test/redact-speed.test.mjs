@@ -85,6 +85,7 @@ test('a quoted secret with another kind of quote inside is hidden whole, while i
 
 test('a secret inside a quoted value that is left as it is, is still found', () => {
   for (const text of [`password: "[REDACTED:openai_key] password='loose words'" end`, `token: "<a> token='loose words'>" end`, `password: "sk-ant-${'a'.repeat(30)} passwort=loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
+  for (const text of [`token: "<a> token=" secret: "real loose words" end`, `password: '<a> password=' password: 'loose words' end`, `token: "<a> token='<b> token=\`loose words\`>'>" end`, `token: "<a> token=' b>" secret: "it's loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
   for (const text of ['password: "[REDACTED:password]" and more', 'token=[REDACTED:secret_assignment]']) assert.equal(redactImportText(text).text, text);
 });
 
