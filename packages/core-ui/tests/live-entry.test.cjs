@@ -25,6 +25,7 @@ function entry(instance, enabled) {
     if (name === './styles.css') return {};
     if (name === 'react-dom/client') return { createRoot: () => ({ render: value => { rendered = value; } }) };
     if (name === './entry-client') return { createEntryClient };
+    if (name === './composing-keys') return { keepComposingKeys() {} };
     if (name === './App') return { App };
     return require(name);
   } };
