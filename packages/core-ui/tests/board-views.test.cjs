@@ -82,3 +82,9 @@ test('workload matrix: cards per agent and column, open / overdue / due in 7 day
   assert.deepEqual([m.unassigned.open, m.unassigned.dueSoon], [1, 0]);
   assert.equal(m.lastColumn, 'c3');
 });
+
+test('calendar: a long task name stays inside its day', () => {
+  const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/styles.css'), 'utf8');
+  assert.match(css, /\.board-cal-day, \.board-cal-day ul \{ grid-template-columns:minmax\(0,1fr\); \}/);
+  assert.match(css, /\.board-cal-card \{[^}]*overflow:hidden; text-overflow:ellipsis; white-space:nowrap;/);
+});

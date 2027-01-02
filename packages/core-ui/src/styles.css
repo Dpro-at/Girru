@@ -651,6 +651,8 @@ button.google-button:disabled .google-mark { opacity:.5; }
 .board-cal-day[data-today] .board-cal-num { background:var(--accent); color:var(--on-accent,#fff); border-radius:50%; }
 .board-cal-num { justify-self:start; inline-size:20px; block-size:20px; display:grid; place-items:center; font-size:11px; }
 .board-cal-day ul, .board-cal-undated ul, .app-shell .board-calendar ul { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
+/* A day keeps its own width, so a long task name ends in "…" instead of running over the next days. */
+.board-cal-day, .board-cal-day ul { grid-template-columns:minmax(0,1fr); }
 .board-cal-card { all:unset; box-sizing:border-box; display:block; inline-size:100%; padding:2px 5px; border-radius:4px; font-size:11px; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   background:color-mix(in srgb,var(--sw,var(--accent)) 22%,transparent); border-inline-start:3px solid var(--sw,var(--accent)); color:var(--text); }
 .board-cal-card[data-priority="urgent"] { border-inline-start-color:#e5484d; }
