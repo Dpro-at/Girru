@@ -24,6 +24,17 @@ test('without a picture: the coloured letter at the snapped size, hidden from sc
   assert.match(ring, /data-active="true"/);
 });
 
+test('a name that starts with an emoji shows the whole emoji, not half of it', () => {
+  const { initial } = require('../src/memory-desktop.ts');
+  assert.deepEqual(['🎬 Films', '👩‍💻 Dev team', '🇫🇷 Marie', 'نورة', ' élodie', ''].map(initial), ['🎬', '👩‍💻', '🇫🇷', 'ن', 'É', '?']);
+  const html = (el, props) => renderToStaticMarkup(React.createElement(el, props));
+  assert.match(html(AgentFace, { name: '🎬 Films' }), />🎬<\/span>$/);
+  const { BrowserStart } = require('../src/BrowserStart.tsx'), { BookmarksBar } = require('../src/BrowserBookmarks.tsx');
+  const link = { id: 'a', name: '🎬 Films', url: 'https://example.com/' }, nothing = () => {};
+  assert.match(html(BrowserStart, { view: { searchEngine: 'google', showShortcuts: true, shortcuts: [link] }, onOpen: nothing, onSave: async () => true }), /class="browser-start-icon" data-letter="true"[^>]*>🎬</);
+  assert.match(html(BookmarksBar, { view: { bar: [{ ...link, type: 'link' }], other: [], showBar: true }, onSave: async () => true, onOpen: nothing, onAddToStart: nothing, onHide: nothing }), /class="bm-icon" data-letter="true"[^>]*>🎬</);
+});
+
 test('Avatar is the same face; a person never takes an agent’s picture even with the same name', () => {
   const team = [{ id: 'a1', name: 'Robin' }];
   const wrap = (el) => renderToStaticMarkup(React.createElement(AgentFacesProvider, { client: null, agents: team }, el));

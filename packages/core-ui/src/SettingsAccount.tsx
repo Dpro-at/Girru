@@ -9,6 +9,7 @@ import {GirruPasswordSettings} from './PasswordGate';
 import {UiIcon} from './ui-icons';
 import {SESSIONS_PATH} from './account-settings-contract.js';
 import type {DeviceSession} from './account-settings-contract.js';
+import { initial } from './memory-desktop';
 import { tr, trn, dateLocale } from './i18n';
 const roleLine:Record<string,string>={owner:'settings.roleOwnerOfThisWorkspace',admin:'settings.roleAdmin',user:'settings.roleMember',guest:'settings.roleGuestReadOnly'};
 const roleHelp:Record<string,string>={
@@ -34,7 +35,7 @@ export function AccountSettings({client}:{client:SessionClient}){
   setNotice(r.status===200?tr('settings.isSignedOut', { label: String(device.label) }):tr('settings.thatDeviceWasAlreadySigned'));await load();}catch{setNotice(tr('settings.couldNotSignItOut'));}finally{setBusy('');}};
  const others=Array.isArray(devices)?devices.filter(d=>!d.current):[];
  return <section className="account-settings" aria-label={tr('settings.account')}>
-  <div className="account-settings-head"><span className="team-avatar account-avatar" aria-hidden="true">{displayName(user).trim().slice(0,1).toUpperCase()||'?'}</span><div><strong><bdi>{displayName(user)}</bdi></strong><small><bdi>{user.email}</bdi> · {(roleLine[user.role]?tr(roleLine[user.role]):user.role)}</small><small className="account-role-help">{(roleHelp[user.role]?tr(roleHelp[user.role]):'')}</small></div></div>
+  <div className="account-settings-head"><span className="team-avatar account-avatar" aria-hidden="true">{initial(displayName(user))}</span><div><strong><bdi>{displayName(user)}</bdi></strong><small><bdi>{user.email}</bdi> · {(roleLine[user.role]?tr(roleLine[user.role]):user.role)}</small><small className="account-role-help">{(roleHelp[user.role]?tr(roleHelp[user.role]):'')}</small></div></div>
   <VerificationSettings client={client}/>
   {user.role==='owner'&&<GirruPasswordSettings client={client}/>}
   <GoogleAccountLink client={client}/>

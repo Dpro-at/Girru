@@ -22,6 +22,7 @@ import { Sheet } from './desktop-ui';
 import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
 import { modelDisplayName } from './model-names';
+import { initial } from './memory-desktop';
 import { tr, trn } from './i18n';
 
 export const MODES: readonly { id: ChatMode; name: string; note: string; icon: UiIconName; key: string }[] = [
@@ -123,12 +124,12 @@ export function WhoButton({ team, agents, value, label, onChange, open, setOpen 
   const pick = (id: string) => { onChange(id); setOpen(false); setQ(''); };
   return <span className="composer-anchor" data-pop-anchor>
     <button type="button" className="composer-pill" aria-label={tr('chat-composer-controls.whoAnswers', { name: String(current.name) })} title={tr('chat-composer-controls.whoAnswersJ')} aria-expanded={open} onClick={() => setOpen(!open)}>
-      {value ? <AgentFace className="composer-face" name={current.name} agentId={current.id} size={24}/> : <span className="composer-face" aria-hidden="true">{current.name.slice(0, 1).toUpperCase()}</span>}<span>{value ? current.name : tr('chat-composer-controls.team')}</span>{value && current.department !== undefined && <DepartmentBadge department={current.department} compact/>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
+      {value ? <AgentFace className="composer-face" name={current.name} agentId={current.id} size={24}/> : <span className="composer-face" aria-hidden="true">{initial(current.name)}</span>}<span>{value ? current.name : tr('chat-composer-controls.team')}</span>{value && current.department !== undefined && <DepartmentBadge department={current.department} compact/>}<span className="pill-chev" aria-hidden="true"><UiIcon name="chevron" size={11}/></span></button>
     <Pop open={open} onClose={() => { setOpen(false); setQ(''); }} label={tr('chat-composer-controls.whoAnswers2')} wide>
       <input className="pop-search" placeholder={tr('chat-composer-controls.searchAgents')} aria-label={tr('chat-composer-controls.searchAgents2')} value={q} onChange={e => setQ(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && shown[0]) { e.preventDefault(); pick(shown[0].id); } }}/>
       {!q && <><p className="pop-title">{tr('chat-composer-controls.team')}</p>
-        <button type="button" role="radio" aria-checked={!value} className="pop-row tall" onClick={() => pick('')}><span className="composer-face" aria-hidden="true">{team.name.slice(0, 1).toUpperCase()}</span><span className="pop-text"><b>{tr('chat-composer-controls.team')}</b><small>{trn('chat-composer-controls.leadsAndHandsOutParts', { name: team.name })}</small></span></button></>}
+        <button type="button" role="radio" aria-checked={!value} className="pop-row tall" onClick={() => pick('')}><span className="composer-face" aria-hidden="true">{initial(team.name)}</span><span className="pop-text"><b>{tr('chat-composer-controls.team')}</b><small>{trn('chat-composer-controls.leadsAndHandsOutParts', { name: team.name })}</small></span></button></>}
       {shown.length > 0 && <p className="pop-title">{tr('chat-composer-controls.oneAgent')}</p>}
       {shown.map(a => <button key={a.id} type="button" role="radio" aria-checked={a.id === value} className="pop-row tall" onClick={() => pick(a.id)}>
         <AgentFace className="composer-face" name={a.name} agentId={a.id} size={24}/><span className="pop-text"><b>{a.name}</b>{a.department !== undefined && <DepartmentBadge department={a.department}/>}{a.note && <small>{a.note}</small>}</span></button>)}

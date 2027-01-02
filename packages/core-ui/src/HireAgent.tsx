@@ -14,6 +14,7 @@ import {
   normalizedDepartment, normalizedName, roleLabel,
 } from './hire';
 import type { Care, HireController, Permissions, Tool } from './hire';
+import { initial } from './memory-desktop';
 import { tr, trn } from './i18n';
 
 const phaseLabel: Record<string, string> = {
@@ -68,7 +69,7 @@ export function HireAgent({ controller, onClose, onOpen, onHired }: { controller
     {templateMode && !s.agent && <SpecialtyLibrary client={controller.client} hire onHired={onClose}/>}
     {!templateMode && !s.agent && <div className="ag-hire-one-page">
       <aside className="ag-hire-preview" aria-label={tr('agent.agentPreview')}>
-        <span className="team-avatar" aria-hidden="true">{(named || '?').trim().slice(0, 1).toUpperCase() || '?'}</span>
+        <span className="team-avatar" aria-hidden="true">{initial(named)}</span>
         <strong>{named || tr('agent.nameChosenWhenHired')}</strong>
         <span>{roleLabel[d.role]}{normalizedDepartment(d.department) ? ` · ${normalizedDepartment(d.department)}` : ''}</span>
         {personaName && <span className="badge">{personaName}</span>}

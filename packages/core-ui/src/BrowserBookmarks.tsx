@@ -3,6 +3,7 @@ import type {MouseEvent as ReactMouseEvent} from 'react';
 import {browserAddress,type BookmarkFolder,type BookmarkItem,type BookmarkLink,type BookmarksView} from './browser-app-contract.js';
 import {ContextMenu,Notice,Sheet,useMenu,type MenuItem} from './desktop-ui';
 import {UiIcon} from './ui-icons';
+import { initial } from './memory-desktop';
 import { tr, trn } from './i18n';
 
 /** A place a bookmark can live: the bar, Other bookmarks, or a folder (by id). */
@@ -26,7 +27,7 @@ export function moveTo(view:BookmarksView,item:BookmarkItem,place:Place,beforeId
 function SiteIcon({link}:{link:BookmarkLink}){
  if(link.icon)return <img className="bm-icon" src={link.icon} alt="" width={14} height={14} draggable={false}/>;
  const c=LETTER[[...link.url].reduce((n,ch)=>n+ch.charCodeAt(0),0)%LETTER.length];
- return <span className="bm-icon" data-letter style={{background:c}}>{(link.name||'?').slice(0,1).toUpperCase()}</span>;
+ return <span className="bm-icon" data-letter style={{background:c}}>{initial(link.name)}</span>;
 }
 
 /** A folder's bookmarks as one plain list under its button; a folder inside shows as a small heading with its sites under it. */

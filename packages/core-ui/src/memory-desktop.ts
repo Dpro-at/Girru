@@ -46,7 +46,9 @@ export function tileColour(key: string): string {
   let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return colours[h % colours.length];
 }
-export const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+/** The letter on a name's tile. A name that starts with an emoji gets the whole emoji, not half of it. */
+export const initial = (name: string) => (letters.segment(name.trim()).containing(0)?.segment ?? '?').toUpperCase();
 
 export class MemoryDesktopController extends Store<DesktopState> {
   #undo: Undo[] = [];
