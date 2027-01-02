@@ -61,7 +61,7 @@ test('a bad thinking value never reaches the command line', () => {
     assert.ok(['low', 'high', 'model_reasoning_effort="low"', 'model_reasoning_effort="high"'].includes(vals[0]), `${kind} ${t}`);
   }
   const src = readFileSync(new URL('../src/agent/execution/chat-turn.ts', import.meta.url), 'utf8');
-  assert.match(src, /images:seen,thinking:currentChatRun\(\)\?\.thinking(,agentId:selectedAgent\?\.id\?\?null)?\}/, 'the chat passes its saved level, not user text');
+  assert.match(src, /images:seen,thinking:currentChatRun\(\)\?\.thinking(,agentId:selectedAgent\?\.id\?\?null)?[,}]/, 'the chat passes its saved level, not user text');
 });
 
 test('Claude API: Deep turns use bounded extended thinking; Quick and Normal send none', () => {

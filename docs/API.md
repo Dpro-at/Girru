@@ -347,6 +347,9 @@ Delete session
 ### GET /api/chat/conversations/:id/usage
 Tokens by model: `{ usage: [{ model, tokensIn, tokensOut, tokensCached, replies, exactReplies }] }`. `exactReplies` counts the replies whose tokens the coding app reported itself; the others are estimates. `tokensCached` is input read from the provider's cache, not part of `tokensIn`, and `null` when it was not reported.
 
+### GET /api/chat/usage/:days
+Tokens of all your chats in the last 1, 7, 30 or 90 days: `{ days, models: [{ model, … }], projects: [{ id, name, … }] }` with the same fields as above. Only your own chats; replies without token numbers are left out. Agents read it with the MCP tool `chats`, operation `usage`.
+
 ### GET /api/memory/import/local/sessions/:id/latest
 Owner only, on this computer. The newest messages of a conversation a coding app saved here: `{ id, source, messages: [{ role, text, cut }], older }`, at most 20 messages, secrets removed. `older` is the cursor for the next call, or `null` at the beginning. Nothing is imported or changed.
 

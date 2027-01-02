@@ -140,7 +140,7 @@ export function AppSettings({ onOpenDeviceChat,onOpenChannelsStore,onOpenStore,o
         <PreferenceGroup title={tr('app.language')}><PreferenceRow title={tr('app.programLanguage')} description={tr('app.moreLanguagesComeLater')}><span className="preference-status">{tr('app.english')}</span></PreferenceRow></PreferenceGroup>
       </>}
       {active_==='account'&&(live?<><AccountSettings client={client!}/>{owner&&<ComputerAccountPart client={client!}/>}</>:signIn(tr('app.account'),tr('app.connectToManageAccount')))}
-      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal}/>:signIn(tr('app.modelsAndReplies'),tr('app.connectToChooseReplyEngines')))}
+      {active_==='replies'&&(live&&owner?<ReplySettingsPage client={client!} onOpenStore={onOpenStore} onOpenTerminal={onOpenTerminal} onPermissions={()=>choose('permissions')}/>:signIn(tr('app.modelsAndReplies'),tr('app.connectToChooseReplyEngines')))}
       {active_==='move'&&owner&&<WorkspacePackSettings client={client!}/>}
       {active_==='voice'&&owner&&<VoiceSettings client={client!}/>}
       {active_==='avatar'&&owner&&<AvatarPage client={client!} onOpenChat={onOpenDeviceChat} onOpenGenvr={onOpenGenvr}/>}
