@@ -354,7 +354,7 @@ Tokens of all your chats in the last 1, 7, 30 or 90 days: `{ days, models: [{ mo
 Owner only, on this computer. The newest messages of a conversation a coding app saved here: `{ id, source, messages: [{ role, text, cut }], older }`, at most 20 messages, secrets removed. `older` is the cursor for the next call, or `null` at the beginning. Nothing is imported or changed.
 
 ### GET /api/memory/import/local/sessions/:id/before/:cursor
-The messages before the cursor, in the same form. `409 conversation_changed` when the conversation was changed there meanwhile (for example reverted): start again with `latest`.
+The messages before the cursor, in the same form. Treat the cursor as opaque. If the backend restarts or the conversation changes at that position, the server returns `409 conversation_changed`. Start again with `latest`.
 
 ### POST /api/memory/import/local/sessions/:id/suggest
 Owner only, on this computer. `{ text, projectId }`: a text (at most 2000 characters) about a saved conversation goes to the review of that project's shared memory. Answers `{ result, projectId }` with `proposed`, `already_known` or `not_proposed`. Only this text is used, and nothing is stored before the owner approves it. `409 no_project` when the project's folder is not exactly the conversation's; `422 has_secret` when the text holds something like a key.

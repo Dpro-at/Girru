@@ -106,20 +106,33 @@ test('a step sends only what is new', () => {
 test('a whole reply: one program start for three steps, nothing starts with the switch off, unsafe settings fall back, a broken step does not', { skip: process.platform === 'win32' }, async () => {
   const home = join(root, 'home'), work = join(root, 'work'), log = join(root, 'starts'); mkdirSync(join(home, '.local', 'bin'), { recursive: true }); mkdirSync(work);
   writeFileSync(join(home, '.local', 'bin', 'codex'), `#!${process.execPath}
-const fs=require('fs');fs.appendFileSync(${JSON.stringify(log)},process.argv[2]+'\\n');let n=0;const say=r=>process.stdout.write(JSON.stringify(r)+'\\n');
-require('readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);const mode=fs.readFileSync(${JSON.stringify(join(root, 'mode'))},'utf8');
+const fs=require('fs');fs.appendFileSync(require('path').resolve(__dirname, '../../../starts'),process.argv[2]+'\\n');let n=0;const say=r=>process.stdout.write(JSON.stringify(r)+'\\n');
+require('readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);const mode=fs.readFileSync(require('path').resolve(__dirname, '../../../mode'),'utf8');
 if(m.method==='initialize')say({id:m.id,result:{}});if(m.method==='config/read')say({id:m.id,result:{config:{},layers:[]}});
 if(m.method==='thread/start')say({id:m.id,result:{thread:{id:'t'},modelProvider:'openai',approvalPolicy:'never',sandbox:{type:mode==='unsafe'?'dangerFullAccess':'readOnly',networkAccess:false}}});
 if(m.method==='mcpServerStatus/list')say({id:m.id,result:{data:[],nextCursor:null}});
 if(m.method==='turn/start'){const id='u'+(++n);say({id:m.id,result:{turn:{id}}});if(mode==='dies')process.exit(7);if(mode==='hangs')return;say({method:'item/completed',params:{threadId:'t',turnId:id,item:{type:'agentMessage',text:n+':'+m.params.input[0].text}}});say({method:'turn/completed',params:{threadId:'t',turn:{id,status:'completed'}}});}});`, { mode: 0o700 });
   const run = async (mode, code, flag = '1', app = 'codex') => {
     writeFileSync(join(root, 'mode'), mode); rmSync(log, { force: true });
-    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `const {openReply}=await import(${JSON.stringify(new URL('../src/services/subscription-open-reply.ts', import.meta.url).href)});const {stopSubscriptionProcesses}=await import(${JSON.stringify(new URL('../src/services/subscription-chat.ts', import.meta.url).href)});const c=new AbortController();const open=(more)=>openReply('subscription:${app}',${JSON.stringify(work)},c.signal,more);let out;${code};await stopSubscriptionProcesses();console.log('OUT'+JSON.stringify(out));`],
+    const replyUrl = new URL('../src/services/subscription-open-reply.ts', import.meta.url).href;
+    const chatUrl = new URL('../src/services/subscription-chat.ts', import.meta.url).href;
+    // Keep paths and the selected app out of the child program.
+    const { stdout } = await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
+      const [replyUrl, chatUrl, app, work] = process.argv.slice(1);
+      const { openReply } = await import(replyUrl);
+      const { stopSubscriptionProcesses } = await import(chatUrl);
+      const c = new AbortController();
+      const open = more => openReply('subscription:' + app, work, c.signal, more);
+      let out;
+      ${code};
+      await stopSubscriptionProcesses();
+      console.log('OUT' + JSON.stringify(out));
+    `, '--', replyUrl, chatUrl, app, work],
       { env: { PATH: process.env.PATH, HOME: home, DPRO_SUBSCRIPTION_CHAT: '1', GIRRU_CODEX_SESSION: flag, GIRRU_GEMINI_SESSION: flag, AGENT_PLAYER_DATA_DIR: join(root, '.data'), DATABASE_PATH: join(root, '.data', 'x.db') }, timeout: 40000 });
     return { out: JSON.parse(stdout.split('OUT')[1]), starts: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').length : 0 };
   };
   writeFileSync(join(home, '.local', 'bin', 'agy'), `#!${process.execPath}
-const fs=require('fs');fs.appendFileSync(${JSON.stringify(log)},'x\\n');let n=0;const say=r=>process.stdout.write(JSON.stringify(r)+'\\n');say({event:'init',init:{permission_mode:'request-review'}});
+const fs=require('fs');fs.appendFileSync(require('path').resolve(__dirname, '../../../starts'),'x\\n');let n=0;const say=r=>process.stdout.write(JSON.stringify(r)+'\\n');say({event:'init',init:{permission_mode:'request-review'}});
 require('readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);say({event:'result',result:{conversation_id:'c',status:'SUCCESS',num_turns:n+1,response:(++n)+':'+m.message.content.split('\\n').pop()}});});`, { mode: 0o700 });
   const steps = 'const r=await open();out=r&&[await r.step("a"),await r.step("ab"),await r.step("abc")];await r?.end()';
   const failing = 'const r=await open();try{await r.step("a");out="no error"}catch(e){out=[e.message]}try{await r.step("ab");out.push("went on")}catch(e){out.push("stopped")}await r.end()';

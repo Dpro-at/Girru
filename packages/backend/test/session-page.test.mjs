@@ -51,3 +51,11 @@ test('the app\'s own id is found for plain, compressed and reverted files', () =
   assert.equal(nativeSessionId('claude-code', `/x/${a}.jsonl`), a);
   for (const file of ['/x/notes.jsonl', `/x/agent-${a}.jsonl`]) assert.equal(nativeSessionId('claude-code', file), null, file);
 });
+
+test('a cursor cannot be moved to another copy of the same message', () => {
+  const turns = Array.from({ length: 45 }, () => turn(0, 'same message'));
+  const { older } = sessionPage(turns);
+  assert.match(older, /^25-/);
+  assert.equal(sessionPage(turns, older.replace(/^25-/, '24-')), null);
+  assert.equal(sessionPage(turns, older).messages.length, 20);
+});

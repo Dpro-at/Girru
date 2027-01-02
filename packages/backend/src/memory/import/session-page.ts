@@ -4,7 +4,7 @@
  * After a revert it can shrink or change: the cursor carries a mark of the message it points at, and a page that no
  * longer fits is refused instead of repeating or mixing messages.
  */
-import { createHash } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { redactImportText } from './redact.js';
 import type { Turn } from './local-agents.js';
 
@@ -14,8 +14,11 @@ export type PageMessage = { role: Turn['role']; text: string; cut: boolean };
 export type SessionPage = { messages: PageMessage[]; older: string | null };
 export const SESSION_CURSOR = /^([1-9]\d{0,8})-([0-9a-f]{16})$/;
 
-/** A mark of one message, made from its text without secrets. */
-const mark = (turn: Turn) => createHash('sha256').update(`${turn.role}\0${redactImportText(turn.text).text}`).digest('hex').slice(0, 16);
+// A cursor is valid only for this process and position. Never expose a reusable
+// fingerprint of a private message, even after redaction.
+const cursorKey = randomBytes(32);
+const mark = (turn: Turn, position: number) => createHmac('sha256', cursorKey)
+  .update(`${position}\0${turn.role}\0${redactImportText(turn.text).text}`).digest('hex').slice(0, 16);
 
 /** The messages right before the cursor (the newest ones without it); null when the conversation changed there. Secrets are removed before a text is cut. */
 export function sessionPage(turns: readonly Turn[], cursor?: string): SessionPage | null {
@@ -23,7 +26,7 @@ export function sessionPage(turns: readonly Turn[], cursor?: string): SessionPag
   if (cursor !== undefined) {
     const m = SESSION_CURSOR.exec(cursor); if (!m) return null;
     at = Number(m[1]);
-    if (at >= turns.length || mark(turns[at]) !== m[2]) return null;
+    if (at >= turns.length || mark(turns[at], at) !== m[2]) return null;
   }
   const messages: PageMessage[] = [];
   while (at > 0 && messages.length < PAGE_MESSAGES) {
@@ -34,5 +37,5 @@ export function sessionPage(turns: readonly Turn[], cursor?: string): SessionPag
     if (!text.trim()) continue;
     messages.unshift({ role: turns[at].role, text, cut: clean.length > text.length }); left -= text.length;
   }
-  return { messages, older: at > 0 ? `${at}-${mark(turns[at])}` : null };
+  return { messages, older: at > 0 ? `${at}-${mark(turns[at], at)}` : null };
 }
