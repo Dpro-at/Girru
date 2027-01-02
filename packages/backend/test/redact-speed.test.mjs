@@ -95,3 +95,13 @@ test('the live preview stays quick on a long text, with or without spaces', () =
   }
   assert.equal(previewText('one two'), 'one '); assert.equal(previewText('one two\n'), 'one two\n'); assert.equal(previewText('word'), '');
 });
+
+test('where the same quote could close a value or open the next one, the line is hidden to its last such quote', () => {
+  for (const text of [`token: "<a> token="loose words">" end`, `password: "[REDACTED:openai_key] password="loose words" end`, `token: "<a> token=" secret: "real loose words" end`, `password='x token='loose words' end`, `token="abc API_KEY : "loose words" end`]) {
+    const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown);
+  }
+  const clear = '{"token": "abcdef", "note": "the token is set", "x": "y"}'; assert.equal(redactImportText(clear).text, '{"token": "[REDACTED:secret_assignment]", "note": "the token is set", "x": "y"}');
+  for (const text of ['token="'.repeat(30_000), `token="${'token='.repeat(30_000)}`, `token="${'token= '.repeat(30_000)}" x`, `token="a token=${' '.repeat(100_000)}`, `${'token="<a>" '.repeat(20_000)}`]) {
+    const start = performance.now(); redactImportText(text); assert.ok(performance.now() - start < 1000, `${text.slice(0, 16)} ${performance.now() - start}`);
+  }
+});

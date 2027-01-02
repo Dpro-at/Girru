@@ -66,6 +66,11 @@ interface Rule extends MatchRule {
 const PASSWORD_KEY = /password|passwd|passwort|kennwort|pwd|passphrase|passcode/i;
 const SECRET_KEY = /secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credentials?|session[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|webhook[_-]?secret/i;
 
+// A quoted value that itself ends in `password=` or the like: its closing quote may as well open the next value.
+// Which one is not knowable, so the value then runs to the last such quote on the line.
+const UNCLEAR = String.raw`(?:(?=\2)(?<=(?:${PASSWORD_KEY.source}|${SECRET_KEY.source})[A-Za-z0-9_.-]*["'\x60]?\s*(?::=|=>|[:=])\s*)\2[^\n]*)?`;
+const ASSIGNED = new RegExp(String.raw`(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+${UNCLEAR})\2|([^\s"'\x60,;)}\]]{3,}))`, 'iy');
+
 /** Placeholders and references are not secrets. */
 function isPlaceholder(value: string, smallNumbersOk = false): boolean {
   // Short numbers after token/secret words are settings (max_tokens: 4096), but a numeric password is a secret.
@@ -82,10 +87,11 @@ function assignment(type: RedactionType, key: RegExp): Rule {
     re: /\b[A-Za-z0-9_.-]+/g,
     has: key,
     inner: 3,
-    tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+)\2|([^\s"'\x60,;)}\]]{3,}))/y,
+    tail: ASSIGNED,
     replace: (m, name, between, quote, quoted, bare) => {
       const prefix = name + between;
       const value = quoted ?? bare ?? '';
+      if (quote && value.includes(quote)) return `${prefix}${quote}${marker(type)}${quote}`; // unclear, see above
       if (!value || isMarker(value) || isMarkerStart(value)) return m;
       if (isPlaceholder(value, type === 'secret_assignment')) return m;
       return quote ? `${prefix}${quote}${marker(type)}${quote}` : `${prefix}${marker(type)}`;
