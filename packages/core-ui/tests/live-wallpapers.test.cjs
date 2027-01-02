@@ -112,11 +112,11 @@ test('a painted room runs in a closed box: no app origin, only its own folder, o
  const serve=createLiveWallpapers({dataDir:dir,key:'k1',weather:async()=>({symbol:'rain'})}),server=http.createServer(async(q,r)=>{if(!await serve(q,r,q.url,(code,body)=>{r.statusCode=code;r.end(body?JSON.stringify(body):undefined);})){r.statusCode=418;r.end();}});
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>server.close());
  const host='http://127.0.0.1:'+server.address().port,ask=(p,headers={})=>new Promise((ok,no)=>http.get(host+p,{headers},r=>{let b='';r.on('data',d=>b+=d).on('end',()=>ok({code:r.statusCode,body:b,h:r.headers}));}).on('error',no)),null_={origin:'null','sec-fetch-site':'cross-site'};
- const page=await ask('/live-wallpapers/a-room/index.html?in'),csp=page.h['content-security-policy'],base=host+'/live-wallpapers/a-room/~k1/';
+ const page=await ask('/live-wallpapers/a-room/index.html?in'),csp=page.h['content-security-policy'],key=/\/a-room\/(~[0-9a-f]{32})\//.exec(csp)?.[1],base=host+`/live-wallpapers/a-room/${key}/`;assert.ok(key);
  assert.match(csp,/^sandbox allow-scripts;/);assert.doesNotMatch(csp,/allow-same-origin|'self' |connect-src[^;]*'self'/);assert.ok(csp.includes(`connect-src ${base} blob: data:;`));assert.ok(page.body.includes(`<base href="${base}">`));
- const inside='/live-wallpapers/a-room/~k1/';
+ const inside=`/live-wallpapers/a-room/${key}/`;fs.cpSync(path.join(dir,'wallpapers/a-room'),path.join(dir,'wallpapers/b-room'),{recursive:true});
  for(const p of ['player.js','girru-room.js','moves/one.png','weather?city=Vienna']){const r=await ask(inside+p,null_);assert.equal(r.code,200,p);assert.equal(r.h['access-control-allow-origin'],'null');}
- for(const [p,h] of [[inside+'player.js',{origin:'https://example.com'}],[inside+'index.html',null_],['/live-wallpapers/a-room/~k2/player.js',null_],['/live-wallpapers/a-room/moves/one.png',null_],['/live-wallpapers/a-room/index.html',{'sec-fetch-site':'cross-site'}],['/live-wallpapers/a-room/player.js',{}]])assert.ok([403,404].includes((await ask(p,h)).code),p);
+ for(const [p,h] of [[inside+'player.js',{origin:'https://example.com'}],[inside+'index.html',null_],[`/live-wallpapers/a-room/~${'0'.repeat(32)}/player.js`,null_],[`/live-wallpapers/b-room/${key}/player.js`,null_],['/live-wallpapers/a-room/moves/one.png',null_],['/live-wallpapers/a-room/index.html',{'sec-fetch-site':'cross-site'}],['/live-wallpapers/a-room/player.js',{}]])assert.ok([403,404].includes((await ask(p,h)).code),p);
 });
 test('a room from the Store runs from Downloads, never as a world, and an own one comes first',()=>{
  const dir=room(),files=path.join(dir,'downloads/wallpaper-far-room/files');fs.mkdirSync(files,{recursive:true});for(const f of ['player.js','world.json'])fs.writeFileSync(path.join(files,f),'far');

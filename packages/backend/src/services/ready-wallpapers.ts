@@ -16,6 +16,7 @@ import { readAppSetting, writeAppSetting } from './app-setting.js';
 import { parseDownloadList, type DownloadItem } from './downloads/download-list.js';
 import { storeBase } from './store-repo.js';
 import { WALLPAPER_ID, record, wallpaperFeatures, wallpaperGroups, wallpaperName, type Feature } from './wallpaper-manifest.js';
+import { DownloadError } from './downloads/download-centre.js';
 
 export const WALLPAPER_LIST_FILE = 'wallpapers.json', WALLPAPER_SIG_FILE = 'wallpapers.sig.json', WALLPAPER_SIG_LABEL = 'store.wallpapers';
 const KEY = 'store.wallpapers', HOST = 'girru-downloads.developers-748.workers.dev', PREFIX = 'wallpaper-';
@@ -44,7 +45,7 @@ export function parseWallpaperList(text: string): { wallpapers: ReadyWallpaper[]
   return { wallpapers, skipped };
 }
 
-interface List { wallpapers: ReadyWallpaper[]; /** A signed list was seen, now or before: only then can a room count as taken back. */ known: boolean }
+interface List { wallpapers: ReadyWallpaper[]; /** A signed list was seen, now or before: only then can a room count as taken back. */ known: boolean; /** Read from the Store just now, not the kept one. */ fresh?: boolean }
 interface Kept { fetchedAt: string; listText: string; sigText: string; state: StoreSignatureState }
 let memory: List | null = null, nextTry = 0, reading: Promise<List> | null = null, keys: readonly TrustedKey[] = STORE_INDEX_KEYS;
 let get: typeof fetch = (...a) => fetch(...a);
@@ -56,9 +57,9 @@ async function download(name: string, max: number): Promise<Buffer | null> {
   const res = await get(`${storeBase()}/${name}`, { signal: AbortSignal.timeout(8000), redirect: 'error', headers: { 'User-Agent': 'Girru' } });
   if (res.status === 404) return null;
   if (!res.ok || Number(res.headers.get('content-length') ?? 0) > max) throw new Error(`status ${res.status}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > max) throw new Error('too large');
-  return buf;
+  const parts: Uint8Array[] = []; let size = 0;
+  for await (const part of res.body ?? []) { size += part.length; if (size > max) throw new Error('too large'); parts.push(part); } // leaving the loop ends the request
+  return Buffer.concat(parts);
 }
 async function readKept(): Promise<Kept | null> {
   try {
@@ -81,7 +82,7 @@ async function read(): Promise<List> {
     if (skipped.length) console.warn('[Wallpapers] Store entries left out', skipped);
     await writeAppSetting(KEY, JSON.stringify({ fetchedAt: new Date().toISOString(), listText, sigText, state } satisfies Kept));
     nextTry = Date.now() + MAX_AGE_MS;
-    return { wallpapers, known: true };
+    return { wallpapers, known: true, fresh: true };
   } catch (err) {
     console.warn('[Wallpapers] Store list not updated', { reason: (err as { reason?: string }).reason ?? 'unreachable' });
     return old;
@@ -94,6 +95,13 @@ export async function readyWallpapers(waitMs = 1500): Promise<List> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<List>(done => { timer = setTimeout(() => done({ wallpapers: [], known: false }), waitMs); });
   try { return await Promise.race([reading!, late]); } finally { clearTimeout(timer); }
+}
+
+/** The list as the Store has it this moment. A download only starts or goes on with this one, so a room that was taken back is never fetched again. */
+async function freshWallpapers(): Promise<List> {
+  await reading; // an answer that was already under way may be older than the click
+  reading = read().then(r => (memory = r)).finally(() => { reading = null; });
+  return reading;
 }
 
 /** A picture of a listed room by its checksum: the cover or what it can do. Kept in memory only. */
@@ -127,8 +135,11 @@ const item = (w: { id: string; name: string; by: string; file: Checked; version:
 }])[0]!;
 /** Keeps the rows of Downloads like the Store list; a room that is here keeps a row after it was taken back, so it can still be forgotten. */
 export function wallpaperDownloads(list: DownloadItem[]) {
-  return async function refresh(): Promise<void> {
-    const { wallpapers, known } = await readyWallpapers(), rows = new Map(wallpapers.map(w => [wallpaperDownload(w.id), item(w)]));
+  return async function refresh(starting?: string): Promise<void> {
+    const mine = starting?.startsWith(PREFIX), { wallpapers, known, fresh } = await (mine ? freshWallpapers() : readyWallpapers());
+    if (mine && !fresh) throw new DownloadError('Girru could not ask the Store for this wallpaper. Check the connection and try again.', 'not-ready');
+    if (mine && !wallpapers.some(w => wallpaperDownload(w.id) === starting)) throw new DownloadError('The maker no longer offers this wallpaper.', 'not-ready');
+    const rows = new Map(wallpapers.map(w => [wallpaperDownload(w.id), item(w)]));
     for (const id of await downloadedRooms()) {
       if (rows.has(wallpaperDownload(id))) continue;
       try {

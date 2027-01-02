@@ -22,12 +22,23 @@ function createLiveWallpaper({ electron, platform, getOrigin, onChange = () => {
   const state = () => ({ supported, showing: wish && windows.size ? wish.id : null, paused, battery, ...(wish?.name && windows.size ? { name: wish.name } : {}) });
   const address = () => `${origin}/live-wallpapers/${wish.id}/index.html?in${/^[a-z0-9]{1,16}$/.test(wish.options.copy ?? '') ? '=' + wish.options.copy : ''}#${encodeURIComponent(JSON.stringify({ ...wish.options, rest: paused || battery }))}`;
   const load = win => { void win.loadURL(address()).catch(() => { /* a newer address replaced it, or Girru stops */ }); };
+  /** A room may be somebody else's work: its own empty session (no sign-in, nothing kept), and nothing but the rooms and the world player of this Girru can be reached, not even by leaving the page. */
+  function fence(contents) {
+    contents.session.webRequest.onBeforeRequest((d, done) => {
+      let ok = /^(?:data|blob):/.test(d.url);
+      try { const u = new URL(d.url); ok ||= u.origin === origin && /^\/(?:live-wallpapers|genvr)\//.test(u.pathname); } catch { /* not an address */ }
+      done({ cancel: !ok });
+    });
+    contents.session.setPermissionRequestHandler((_c, _what, done) => done(false));
+    contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  }
   function open(display) {
     const win = new BrowserWindow({
       ...display.bounds, type: 'desktop', show: false, frame: false, focusable: false, hasShadow: false, roundedCorners: false, enableLargerThanScreen: true,
       resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true, backgroundColor: '#120c1d',
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false },
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, partition: 'girru-wallpaper' },
     });
+    fence(win.webContents);
     win.setIgnoreMouseEvents(true);
     win.setVisibleOnAllWorkspaces(true, { skipTransformProcessType: true });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

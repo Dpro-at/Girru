@@ -278,9 +278,9 @@ func heldModifiers() -> CGEventFlags {
 }
 
 /// Letter by letter, only while the same place has the keyboard and nobody holds a key. Nil when every letter went out.
-/// `known` is the place that was checked before; it must hold from the first letter on.
-func typeText(_ text: String, at known: AXUIElement? = nil) -> KeyProblem? {
-  let src = girruEventSource(), place = known ?? focusedElement()
+/// `known` is the place that was checked before; it must hold from the first letter on. Nil: the app named no place, and it must stay so.
+func typeText(_ text: String, at known: AXUIElement?) -> KeyProblem? {
+  let src = girruEventSource(), place = known
   for (n, chunk) in text.map({ String($0) }).enumerated() {
     let begun = n > 0
     if guarded && !guardState.mayType() { return KeyProblem(text: "It stopped while typing", uncertain: begun) }
@@ -313,7 +313,7 @@ func setText(id: Int, text: String, submit: Bool, dry: Bool) {
       || (str(e.el, kAXValueAttribute) ?? "") != text {
     if actions(e.el).contains(kAXPressAction) { AXUIElementPerformAction(e.el, kAXPressAction as CFString) } else { clickCenter(e.rect) }
     usleep(80_000)
-    if let p = sendKeys("cmd+a") ?? typeText(text) { return replyProblem(p) }
+    if let p = sendKeys("cmd+a") ?? typeText(text, at: focusedElement()) { return replyProblem(p) }
     how = "typing"
   }
   if submit { usleep(60_000); if let p = sendKeys("return") { return replyProblem(p) } }
@@ -1068,7 +1068,7 @@ while let line = readLine(strippingNewline: true) {
     let t = (msg["text"] as? String) ?? ""
     if let f = focusedElement(), isSecure(f) { fail("A password field has the keyboard; Girru never types into it") }
     else if dry { reply(["ok": true, "dry_run": true, "would": "type \(t.count) characters"]) }
-    else if let p = typeText(t) { replyProblem(p) }
+    else if let p = typeText(t, at: focusedElement()) { replyProblem(p) }
     else { reply(["ok": true, "did": "typed \(t.count) characters"]) }
   case "scroll": scroll((msg["amount"] as? Int) ?? -5, dry: dry)
   default: fail("Unknown command \(cmd)")

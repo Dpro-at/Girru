@@ -86,6 +86,18 @@ test('taken back: nobody new sees it, the copy here stays, runs and can still be
   files = {}; store(); assert.equal((await page()).wallpapers[0].takenBack, true, 'without internet the last list still counts');
   await centre.forget({ id: 'wallpaper-night-room' }); assert.ok(!existsSync(S.downloadedRoom('night-room'))); assert.deepEqual((await page()).wallpapers, []); assert.deepEqual(await centre.list(), []);
 });
+test('a download only starts or goes on while the Store offers the room at that moment', async () => {
+  const refused = () => assert.rejects(centre.add({ id: 'wallpaper-night-room' }), e => e.code === 'not-ready'), before = addresses.length;
+  publish([room]); store(); cut = 60; await centre.add({ id: 'wallpaper-night-room' }); await centre.settle(); assert.equal((await centre.list())[0].state, 'failed');
+  publish([]); await refused(); assert.equal(addresses.length, before + 1, 'taken back half way: the rest is never asked for');
+  publish([room]); await centre.add({ id: 'wallpaper-night-room' }); await centre.settle(); assert.equal((await centre.list())[0].state, 'added');
+  publish([]); await refused(); files = {}; await refused(); assert.equal((await centre.list())[0].state, 'added'); assert.equal(addresses.length, before + 2);
+  await centre.forget({ id: 'wallpaper-night-room' });
+});
+test('a file larger than allowed stops while it arrives', async () => {
+  let sent = 0; S.setReadyWallpapersForTests({ keys, fetch: async () => new Response(new ReadableStream({ pull(c) { sent++; c.enqueue(new Uint8Array(1 << 20)); } })) });
+  assert.deepEqual((await S.readyWallpapers()).wallpapers, []); assert.ok(sent < 20);
+});
 test('an older signed list is refused', async () => {
   publish([room]); const older = { ...files }; publish([]); store(); await S.readyWallpapers(); files = older; store(); assert.deepEqual((await S.readyWallpapers()).wallpapers, []);
 });

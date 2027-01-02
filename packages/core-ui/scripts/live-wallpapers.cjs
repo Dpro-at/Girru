@@ -3,7 +3,7 @@
  * The files of the wallpapers in <data folder>/wallpapers/<id>/, for this window and the desktop window only,
  * and the weather of a city for them. Nothing else in the data folder can be reached from here.
  */
-const fs = require('node:fs'), path = require('node:path'), { randomBytes } = require('node:crypto');
+const fs = require('node:fs'), path = require('node:path'), { createHmac, randomBytes } = require('node:crypto');
 const { worldPage, WORLD_CSP } = require('./genvr-assets.cjs');
 const { WALLPAPER_CITIES, wallpaperId } = require('../src/wallpapers-contract.js');
 /**
@@ -74,13 +74,14 @@ function previewOn(dataDir) {
 }
 
 function createLiveWallpapers({ dataDir, weather = createWeather(), key = randomBytes(16).toString('hex') } = {}) {
-  const ROOM = `~${key}`;
+  /** Each room has a key of its own: one room cannot ask for the files of another. */
+  const roomKey = id => `~${createHmac('sha256', key).update(id).digest('hex').slice(0, 32)}`;
   return async function serve(req, res, raw, send) {
     if (!raw.startsWith('/live-wallpapers/')) return false;
     if (!previewOn(dataDir)) { send(404); return true; }
     if (!['GET', 'HEAD'].includes(req.method)) { send(405); return true; }
     if (req.headers.authorization || req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0)) { send(400); return true; }
-    const url = new URL(raw, 'http://127.0.0.1'), [id, ...parts] = url.pathname.slice('/live-wallpapers/'.length).split('/');
+    const url = new URL(raw, 'http://127.0.0.1'), [id, ...parts] = url.pathname.slice('/live-wallpapers/'.length).split('/'), ROOM = roomKey(id);
     const room = parts[0] === ROOM, foreign = req.headers.origin !== undefined || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']);
     // The closed room asks as "null"; only with the key of this start. Everybody else must be this window.
     if (room) { parts.shift(); if (req.headers.origin !== undefined && req.headers.origin !== 'null') { send(403); return true; } res.setHeader('Access-Control-Allow-Origin', 'null'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); }

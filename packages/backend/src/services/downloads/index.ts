@@ -6,7 +6,7 @@ import { dataPath } from '../../config/data-root.js';
 import { ensureMemoryHelper, memoryHelperStatus, memoryModelHere } from '../../memory/helper.js';
 import { avatarSetDownloads } from './avatar-set-downloads.js';
 import { installRuntime, runtimeInstallable, runtimeInstallStatus } from '../../memory/runtime-install.js';
-import { createDownloadCentre, type DownloadCentre, type DownloadHandler } from './download-centre.js';
+import { createDownloadCentre, DownloadError, type DownloadCentre, type DownloadHandler } from './download-centre.js';
 import { SHIPPED_DOWNLOADS } from './download-list.js';
 import { wallpaperDownloads } from '../ready-wallpapers.js';
 import { voiceElsewhere } from './voice-elsewhere.js';
@@ -43,7 +43,7 @@ export function downloadCentre(): DownloadCentre {
   if (!centre) {
     const list = [...SHIPPED_DOWNLOADS], handlers: Record<string, DownloadHandler> = { 'memory-helper': memoryHelper };
     const sets = avatarSetDownloads(list, handlers), rooms = wallpaperDownloads(list);
-    centre = createDownloadCentre({ folder: dataPath('downloads'), list, handlers, elsewhere: voiceElsewhere(), refresh: async () => { await Promise.all([sets(), rooms().catch(() => undefined)]); } });
+    centre = createDownloadCentre({ folder: dataPath('downloads'), list, handlers, elsewhere: voiceElsewhere(), refresh: async starting => { await Promise.all([sets(), rooms(starting).catch(err => { if (err instanceof DownloadError) throw err; })]); } });
   }
   return centre;
 }

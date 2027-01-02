@@ -10,10 +10,11 @@ test('live wallpaper tool reads, runs, stops and sets through the owner route on
  assert.equal(calls.length,before);
 });
 test('live wallpaper tool lists the ready rooms and only asks the owner to get one',async()=>{
- const calls=[],backend={async request(...a){calls.push(a);return a[0]==='GET'?{ready:[{id:'far-room',name:'Far room',by:'Ada',size:9,state:'available',cover:'x',features:[{name:'Tail',picture:'y'}]}]}:{asked:true};}};
+ let on=true;const calls=[],backend={async request(...a){calls.push(a);return a[0]==='GET'?{state:{enabled:on},ready:[{id:'far-room',name:'Far room',by:'Ada',size:9,state:'available',cover:'x',features:[{name:'Tail',picture:'y'}]}]}:{asked:true};}};
  const seen=(await callTool('live_wallpaper',{operation:'read'},{backend})).content.map(c=>c.text).join('');assert.ok(seen.includes('Far room')&&seen.includes('Tail')&&!seen.includes('picture'));
  assert.ok(!(await callTool('live_wallpaper',{operation:'get',id:'far-room'},{backend})).isError);assert.deepEqual(calls.at(-1).slice(0,2),['POST','/api/downloads/wallpaper-far-room/suggest']);
- for(const bad of [{operation:'get'},{operation:'get',id:'../x'},{operation:'get',id:'far-room',enabled:false}])assert.equal((await callTool('live_wallpaper',bad,{backend})).isError,true);assert.equal(calls.length,2);
+ for(const bad of [{operation:'get'},{operation:'get',id:'../x'},{operation:'get',id:'far-room',enabled:false}])assert.equal((await callTool('live_wallpaper',bad,{backend})).isError,true);
+ assert.equal((await callTool('live_wallpaper',{operation:'get',id:'gone-room'},{backend})).isError,true);on=false;assert.equal((await callTool('live_wallpaper',{operation:'get',id:'far-room'},{backend})).isError,true);assert.equal(calls.filter(c=>c[0]==='POST').length,1);
 });
 test('live wallpaper tool makes an own world a wallpaper',async()=>{
  const calls=[],backend={async request(...a){calls.push(a);return {};}},world='01234567-89ab-4cde-8f01-23456789abcd',run=async input=>(await callTool('live_wallpaper',input,{backend})).isError===true;

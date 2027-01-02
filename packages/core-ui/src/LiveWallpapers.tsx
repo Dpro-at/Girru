@@ -15,7 +15,7 @@ import { WALLPAPER_CITIES, WEATHER_CREDIT, wallpaperCity, wallpaperFile, wallpap
 import type { ReadyWallpaper, Wallpaper, WallpaperSettings, WallpaperWorld } from './wallpapers-contract.js';
 
 /** The running room itself. A changed setting only changes the part after #, so nothing loads again. */
-export function LiveRoom({ id, settings, title, play = null }: { id: string; settings: WallpaperSettings; title: string; play?: [string, number] | null }) {
+export function LiveRoom({ id, settings, title, boxed, play = null }: { id: string; /** A painted room: a closed box, also after it leaves its page. */ boxed: boolean; settings: WallpaperSettings; title: string; play?: [string, number] | null }) {
   const frame = useRef<HTMLIFrameElement>(null), first = useRef(wallpaperPage(id, settings, play)), page = wallpaperPage(id, settings, play), shown = useRef('');
   useEffect(() => { if (shown.current && shown.current !== page) { shown.current = page; frame.current?.contentWindow?.location.replace(page); } }, [page]);
   // Depth: the room takes no mouse itself, so it is told where the pointer stands over it.
@@ -31,7 +31,7 @@ export function LiveRoom({ id, settings, title, play = null }: { id: string; set
     };
     window.addEventListener('pointermove', move); return () => window.removeEventListener('pointermove', move);
   }, [deep]);
-  return <iframe ref={frame} className="wp-room" src={first.current} title={title} tabIndex={-1} onLoad={() => { if (shown.current !== page) { shown.current = page; frame.current?.contentWindow?.location.replace(page); } }}/>;
+  return <iframe ref={frame} className="wp-room" sandbox={boxed ? 'allow-scripts' : undefined} src={first.current} title={title} tabIndex={-1} onLoad={() => { if (shown.current !== page) { shown.current = page; frame.current?.contentWindow?.location.replace(page); } }}/>;
 }
 
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; name: string; icon: UiIconName }[]; onChange: (v: T) => void }) {
@@ -187,7 +187,7 @@ export function WallInspector({ wall, active }: { wall: Wall; active: boolean })
   const note = !wall.canDesktop ? tr('wallpapers.onlyInTheMacApp') : on ? desktop?.paused ? tr('wallpapers.paused') : desktop?.battery ? tr('wallpapers.restsOnBattery') : '' : '';
   return <aside className="wp-inspector" aria-label={entry.name}>
     {/* A whole world is heavy, so its small preview is a picture; the full size one is alive. */}
-    <div className="wp-preview">{active && !wall.full && !paper.world ? <LiveRoom key={paper.id} id={paper.id} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/> : <img src={wallCover(paper)} alt=""/>}<IconButton icon="expand" label={tr('wallpapers.seeItFullSize')} onClick={() => wall.openFull(paper.id)}/>{on && <span className="genvr-kind"><UiIcon name="play" size={11}/>{tr('wallpapers.running')}</span>}</div>
+    <div className="wp-preview">{active && !wall.full && !paper.world ? <LiveRoom key={paper.id} id={paper.id} boxed={!paper.world} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/> : <img src={wallCover(paper)} alt=""/>}<IconButton icon="expand" label={tr('wallpapers.seeItFullSize')} onClick={() => wall.openFull(paper.id)}/>{on && <span className="genvr-kind"><UiIcon name="play" size={11}/>{tr('wallpapers.running')}</span>}</div>
     <header><h3>{entry.name}</h3><IconButton icon="more" label={tr('wallpapers.more')} onClick={e => wall.menu.at(e, wall.items(entry))}/></header>
     {entry.by && <p className="wp-by">{tr('wallpapers.by', { name: entry.by })}</p>}
     {entry.world && <button type="button" className="wp-edit" onClick={() => wall.onEdit(entry.id)}><UiIcon name="pencil" size={14}/>{tr('wallpapers.edit')}</button>}
@@ -205,6 +205,6 @@ export function WallFull({ wall }: { wall: Wall }) {
   const entry = wall.entries.find(w => w.id === wall.full), paper = entry?.paper, room = wall.ready.find(r => r.id === wall.full);
   if (!entry && room) return <FullSize label={room.name} onClose={() => wall.openFull(null)}><ReadyPicture wall={wall} sha={room.cover} alt={room.name}/></FullSize>;
   if (!entry || !paper) return null;
-  return <FullSize label={entry.name} onClose={() => wall.openFull(null)} side={<UseButton wall={wall} id={paper.id}/>} low={paper.features.length > 0 && <Features row paper={paper} playing={wall.playOf(paper.id)?.[0] ?? null} onPlay={id => wall.playIt(paper.id, id)}/>}><LiveRoom key={paper.id + paper.version} id={paper.id} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/></FullSize>;
+  return <FullSize label={entry.name} onClose={() => wall.openFull(null)} side={<UseButton wall={wall} id={paper.id}/>} low={paper.features.length > 0 && <Features row paper={paper} playing={wall.playOf(paper.id)?.[0] ?? null} onPlay={id => wall.playIt(paper.id, id)}/>}><LiveRoom key={paper.id + paper.version} id={paper.id} boxed={!paper.world} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/></FullSize>;
 }
 export const WallMenu = ({ wall }: { wall: Wall }) => <ContextMenu menu={wall.menu.menu} onClose={wall.menu.close}/>;

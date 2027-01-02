@@ -72,8 +72,8 @@ export interface DownloadCentreOptions {
   handlers?: Record<string, DownloadHandler>;
   /** True when another part of Girru already has this item outside the Downloads folder (a voice model from Settings › Voice). */
   elsewhere?: (row: DownloadItem) => Promise<boolean>;
-  /** Looks for new rows (avatar sets of the Store) and adds them to the end of `list`; called before the list is read. */
-  refresh?: () => Promise<void>;
+  /** Looks for new rows (avatar sets of the Store) and adds them to the end of `list`; called before the list is read. `starting` is the item a download starts or goes on for: then the list must be new, and a refusal stops it. */
+  refresh?: (starting?: string) => Promise<void>;
 }
 
 interface Job {
@@ -536,7 +536,7 @@ export function createDownloadCentre(options: DownloadCentreOptions) {
 
     /** Owner only. Accepting the publisher's terms is recorded once; the download starts or waits. */
     async add({ id, accept = false, by = 'owner' }: { id: string; accept?: boolean; by?: string }) {
-      await options.refresh?.();
+      await options.refresh?.(id);
       const row = find(id);
       if (!here(row)) throw new DownloadError('This is not for this computer.', 'not-here');
       const handler = row.handler ? handlers[row.handler.id] : undefined;
