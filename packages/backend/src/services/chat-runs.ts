@@ -44,8 +44,18 @@ export function previewText(text: string): string {
 
 /** CHAT-LIVE-01: steps one live preview lists (the newest ones). */
 export const PREVIEW_STEPS = 12;
-/** Read before a step's input is cut to what is shown: a value without its closing quote is not recognised. */
-const STEP_READ = 20_000;
+/**
+ * A step's input as it is shown: scanned whole, then cut, since a value without its closing quote is not recognised.
+ * The preview runs several times a second, so an input is scanned once.
+ */
+const shownInputs = new WeakMap<object, { raw: string; shown: string }>();
+function shownInput(call: { input?: unknown }): string {
+  const raw = String(call.input ?? ''), known = shownInputs.get(call);
+  if (known?.raw === raw) return known.shown;
+  const shown = redactImportText(raw).text.slice(0, 300);
+  shownInputs.set(call, { raw, shown });
+  return shown;
+}
 const PLAN_TOOL = 'plan_steps';
 const LIVE_HIDDEN = new Set([PLAN_TOOL]);
 type LiveStep = { name: string; input: string; done: boolean; failed: boolean; ms?: number };
@@ -58,7 +68,7 @@ type LivePlanStep = { title: string; status: string; parent?: number };
 export function liveWork(parts: readonly TurnPart[]): { steps?: LiveStep[]; plan?: LivePlanStep[] } {
   const calls = parts.flatMap((p) => (p.kind === 'tools' ? p.calls : []));
   const steps = calls.filter((c) => !LIVE_HIDDEN.has(c.name)).slice(-PREVIEW_STEPS).map((c) => ({
-    name: c.name.slice(0, 64), input: redactImportText(String(c.input ?? '').slice(0, STEP_READ)).text.slice(0, 300), done: c.output !== undefined, failed: c.isError === true, ...(Number.isFinite(c.ms) ? { ms: c.ms } : {}),
+    name: c.name.slice(0, 64), input: shownInput(c), done: c.output !== undefined, failed: c.isError === true, ...(Number.isFinite(c.ms) ? { ms: c.ms } : {}),
   }));
   let plan: LivePlanStep[] | undefined;
   for (const c of calls) {

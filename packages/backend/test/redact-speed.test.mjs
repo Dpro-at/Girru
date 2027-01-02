@@ -40,6 +40,10 @@ test('a long secret is hidden to its last character, and the field after it stay
 });
 
 test('the short input of a running step is cut after the scan, not before', () => {
-  const [step] = liveWork([{ kind: 'tools', calls: [{ name: 'run', input: `{"password": "${'loose words '.repeat(100)}", "next": "x"}` }] }]).steps;
-  assert.ok(!step.input.includes('loose') && step.input.includes('"next"'), step.input);
+  for (const words of [100, 3000, 60_000]) {
+    const call = { name: 'run', input: `{"password": "${'loose words '.repeat(words)}", "next": "x"}` }, show = () => liveWork([{ kind: 'tools', calls: [call] }]).steps[0].input;
+    assert.ok(!show().includes('loose') && show().includes('"next"'), show());
+    const start = performance.now(); for (let n = 0; n < 50; n++) show(); assert.ok(performance.now() - start < 500, 'scanned once');
+    call.input = 'changed'; assert.equal(show(), 'changed');
+  }
 });
