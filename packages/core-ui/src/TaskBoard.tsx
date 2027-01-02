@@ -11,7 +11,7 @@ import type {UiIconName} from './ui-icons';
 import { cardTypeLabel, cardsIn, matches, priorityLabel, repeatWords } from './board';
 import type { BoardColor, BoardController, BoardSummary, Card, CardType, Column } from './board';
 import { Icon } from './icons';
-import { CalendarView, TableView, ViewSwitch, WorkloadView } from './BoardViews';
+import { CalendarView, TableView, ViewSwitch, WorkloadView, today } from './BoardViews';
 import { TaskFileMark, TaskHandoffMark } from './BoardTaskFile';
 import { TaskPage } from './BoardTaskPage';
 import type { MemoryTarget } from './BoardTaskLinks';
@@ -186,7 +186,7 @@ function BoardColumn({ col, controller, busy }: { col: Column; controller: Board
 }
 
 function CardTile({ card, controller }: { card: Card; controller: BoardController }) {
-  const overdue = card.dueDate !== null && card.dueDate < new Date().toISOString().slice(0, 10);
+  const overdue = card.dueDate !== null && card.dueDate < today();
   // CP5: right-click › Send to computer opens the one Send a task sheet with this card and its title.
   const menu = useMenu();
   const computers = useComputerOverview();

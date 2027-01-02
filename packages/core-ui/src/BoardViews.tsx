@@ -3,14 +3,15 @@ import { AgentFace } from './AgentFace';
 import {UiIcon} from './ui-icons';
 import { cardTypeLabel, matches, priorityLabel } from './board';
 import type { BoardController, Card } from './board';
-import { OVERLOAD, cardsByDue, monthGrid, sortCards, workloadMatrix } from './board-views';
+import { OVERLOAD, cardsByDue, isoDay, monthGrid, sortCards, workloadMatrix } from './board-views';
 import type { SortKey, WorkloadRow } from './board-views';
 import { tr, trn } from './i18n';
 
 export type BoardView = 'board' | 'table' | 'calendar' | 'workload';
 // Getters: the words are read when shown, in the chosen language.
 export const viewLabel: Record<BoardView, string> = { get board() { return tr('board.viewBoard'); }, get table() { return tr('board.viewTable'); }, get calendar() { return tr('board.viewCalendar'); }, get workload() { return tr('board.viewWorkload'); } };
-const today = () => new Date().toISOString().slice(0, 10);
+/** Today on this computer's calendar, as YYYY-MM-DD. Due dates are picked from that calendar, so the UTC day would be wrong for part of the day. */
+export const today = () => { const now = new Date(); return isoDay(now.getFullYear(), now.getMonth(), now.getDate()); };
 const MONTHS = ['board.monthJanuary', 'board.monthFebruary', 'board.monthMarch', 'board.monthApril', 'board.monthMay', 'board.monthJune', 'board.monthJuly', 'board.monthAugust', 'board.monthSeptember', 'board.monthOctober', 'board.monthNovember', 'board.monthDecember'];
 const WEEKDAYS = ['board.dayMon', 'board.dayTue', 'board.dayWed', 'board.dayThu', 'board.dayFri', 'board.daySat', 'board.daySun'];
 
