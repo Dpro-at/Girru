@@ -23,6 +23,7 @@ import { discoveryFs, isolatedReadRegularFile } from '../../services/discovery-f
  * an older computer, is matched by its last folder names). The list reads only
  * the start of large files, so every conversation is listed, not only the newest.
  */
+import { redactImportText } from './redact.js';
 import { createHash } from 'node:crypto';
 const readRegularFile = isolatedReadRegularFile;
 import { fileURLToPath } from 'node:url';
@@ -469,7 +470,7 @@ function stateTurns(st: LogState, o: any): { turns: Turn[]; cwd?: string; at?: s
   if (st.source === 'claude-code') {
     noteType('claude-code', o.type, st.stats);
     const cwd = typeof o.cwd === 'string' ? o.cwd : undefined;
-    if (o.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) { st.title = o.customTitle.trim().slice(0, 200); return { turns: [] }; }
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string' && o.customTitle.trim()) { st.title = redactImportText(o.customTitle.trim()).text.slice(0, 200); return { turns: [] }; }
     if (o.type === 'attachment') {
       const a = o.attachment;
       const kind = typeof a?.origin === 'object' ? a?.origin?.kind : a?.origin;
@@ -615,7 +616,8 @@ type Head = { cwd: string | null; startedAt: string | null; title: string; turns
 const heads = new Map<string, { stamp: string; head: Head | null }>();
 const headOfText = (s: SessionText, turns: number | null): Head | null => {
   const first = s.turns.find(t => t.role === 'user');
-  return first ? { cwd: s.cwd, startedAt: s.startedAt, title: (s.title || first.text).replace(/\s+/g, ' ').slice(0, 120), turns, parentId: s.parentId ?? null } : null;
+  return first ? { cwd: s.cwd, startedAt: s.startedAt, // Secrets go out before the cut: a key cut in half is no longer recognised.
+    title: redactImportText(s.title || first.text).text.replace(/\s+/g, ' ').slice(0, 120), turns, parentId: s.parentId ?? null } : null;
 };
 /** What the list shows of a conversation; small files are read in full, large ones only from the start. Kept until the file changes. */
 async function headOf(f: Found, home?: string): Promise<Head | null> {

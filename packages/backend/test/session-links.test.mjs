@@ -129,3 +129,15 @@ test('a deleted task takes its links with it, and an old unlinked row is cleaned
   const r = await put(two, 'c2', row(two).rev); assert.equal(r.status, 200); assert.equal(row(one), undefined);
   db.prepare("DELETE FROM board_cards WHERE id = 'c2'").run(); assert.equal(row(two), undefined);
 });
+
+test('a secret that crosses the end of the name is taken out before the name is cut', async () => {
+  const jwt = `eyJhbGciOiJIUzI1NiJ9.${randomBytes(30).toString('base64url')}.${randomBytes(32).toString('base64url')}`, url = `https://someone:${randomBytes(20).toString('hex')}@example.invalid/x`; // fake, test only
+  for (const [name, secret] of [['cut-token', SECRET], ['cut-jwt', jwt], ['cut-url', url]]) for (const gap of [70, 90, 100, 110]) {
+    const start = `${name} ${gap} `.padEnd(gap, 'x ').slice(0, gap - 1) + ' ';
+    log(`${name}-${gap}`, start + secret);
+    const s = (await listLocalSessions()).find((x) => x.title.startsWith(`${name} ${gap} `)); assert.ok(s, name);
+    const piece = (secret === url ? url.slice('https://someone:'.length) : secret).slice(0, 9);
+    assert.ok(!s.title.includes(piece), `${name} at ${gap}`);
+    assert.equal((await put(s.id, 'c1', null)).status, 200); assert.ok(!JSON.stringify(row(s.id)).includes(piece));
+  }
+});
