@@ -175,5 +175,15 @@
   "outsideNeedsProject": "To continue it here, first add its folder as a project in Chat.",
   "outsideTimeUnclear": "time unclear",
   "outsideClockAhead": "Its file has a time in the future, so Girru cannot say when it was last used.",
-  "outsideCopyRefused": "The copy could not be opened. Its project or folder may have changed."
+  "outsideCopyRefused": "The copy could not be opened. Its project or folder may have changed.",
+  "suggestTitle": "Suggest to shared memory",
+  "suggestSummary": "Summary, you can change it",
+  "suggestOnlyThis": "Only this text is suggested, never the whole conversation. You approve it in Memory first.",
+  "suggest": "Suggest",
+  "suggestSent": "Suggested. It waits for your OK in Memory.",
+  "suggestKnown": "Shared memory already knows this. Nothing was added.",
+  "suggestNoProject": "This conversation has no project in Girru, so there is no shared memory for it.",
+  "suggestFailed": "It may not have been suggested. Look in Memory before you try again.",
+  "suggestClose": "Close",
+  "suggestOpen": "Suggest to memory…"
 }

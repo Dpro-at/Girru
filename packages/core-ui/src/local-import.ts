@@ -91,6 +91,14 @@ export class LocalImportController {
       this.publish({ preview: { ...page, messages: [...page.messages, ...now.messages] }, olderLoading: false });
     } catch { if (ticket === this.#previewTicket) this.publish({ olderLoading: false, previewError: tr('local-import-text.previewFailed') }); }
   }
+  /** One text of the owner about a session, for the review of its project's shared memory. Sent once; never repeated by itself. */
+  async suggest(id: string, text: string): Promise<'proposed' | 'known' | 'no_project' | 'failed'> {
+    if (this.#disposed || !this.#state.sessions.some(s => s.id === id)) return 'failed';
+    try {
+      const r = await this.client.request({ method: 'POST', path: `${LOCAL_IMPORT_PATH}/sessions/${id}/suggest`, body: { text } } as never), b = record(r.body) ? r.body : {};
+      return r.status === 200 ? (b.proposed === true ? 'proposed' : 'known') : b.code === 'no_project' ? 'no_project' : 'failed';
+    } catch { return 'failed'; }
+  }
   closePreview() { this.#previewTicket++; this.publish({ preview: undefined, previewLoading: undefined, previewError: undefined, olderLoading: false }); }
   private poll(id: string) {
     clearTimeout(this.#timer); if (this.#disposed) return;

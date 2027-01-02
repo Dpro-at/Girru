@@ -356,6 +356,9 @@ Owner only, on this computer. The newest messages of a conversation a coding app
 ### GET /api/memory/import/local/sessions/:id/before/:cursor
 The messages before the cursor, in the same form. `409 conversation_changed` when the conversation was changed there meanwhile (for example reverted): start again with `latest`.
 
+### POST /api/memory/import/local/sessions/:id/suggest
+Owner only, on this computer. `{ text }` (at most 2000 characters) about a saved conversation goes to the review of its project's shared memory: `{ proposed, project }`; `proposed: false` when it is already known. Only this text is used, and nothing is stored before the owner approves it. `409 no_project` when no Girru project has its folder.
+
 ## Runs
 
 Everything that runs (chat replies, agent tasks, small helpers, coding apps, system jobs, chats waiting for an OK) in one read model. The owner sees every run; anyone else sees only their own, never system jobs or agent check-ins. Texts are secret-redacted.

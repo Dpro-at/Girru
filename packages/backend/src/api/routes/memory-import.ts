@@ -67,6 +67,9 @@ function fail(reply: FastifyReply, err: unknown) {
   return reply.code(500).send({ error: 'Import failed' });
 }
 
+/** The longest text about a session that can be suggested to shared memory. */
+export const SUGGESTION_CHARS = 2000;
+
 export async function memoryImportRoutes(fastify: FastifyInstance) {
   const config = { access: 'owner' as const };
 
@@ -236,6 +239,22 @@ export async function memoryImportRoutes(fastify: FastifyInstance) {
   };
   fastify.get<{ Params: { id: string } }>('/api/memory/import/local/sessions/:id/latest', { config }, page);
   fastify.get<{ Params: { id: string; before: string } }>('/api/memory/import/local/sessions/:id/before/:before', { config }, page);
+  // SESSION-MEMORY-01: the owner's own short text about a session goes to the review of the project's shared memory.
+  // Only this text, never the conversation; it is stored only after the owner approves it, like every proposal.
+  fastify.post<{ Params: { id: string } }>('/api/memory/import/local/sessions/:id/suggest', { config }, async (request, reply) => {
+    const owner = localOwner(request, reply); if (!owner) return reply;
+    const b = body(request), text = typeof b.text === 'string' ? b.text.trim() : '';
+    if (!text || text.length > SUGGESTION_CHARS || Object.keys(b).length !== 1) return reply.code(400).send({ code: 'invalid_input' });
+    const ref = await findSession(request.params.id);
+    if (!ref) return reply.code(404).send({ code: 'not_found' });
+    const session = (await listLocalSessions()).find((s) => s.id === request.params.id);
+    const project = session && matchProject(session.cwd, session.root, await listProjects(owner.userId!));
+    if (!project) return reply.code(409).send({ code: 'no_project' });
+    const { learn } = await import('../../memory/learning.js');
+    const out = await learn({ userId: owner.userId!, actor: `owner:${owner.userId}`, review: true, candidates: [{ content: text, type: 'fact', importance: 5, drawer: { kind: 'project', key: projectKeyOf(project) }, origin: 'agent' }] });
+    audit(request, owner, 'memory_import.suggest', request.params.id, { proposed: out.proposed.length });
+    return { proposed: out.proposed.length > 0, project: project.name };
+  });
   fastify.get<{ Params: { id: string } }>('/api/memory/import/local/jobs/:id', { config }, async (request, reply) => {
     const owner = localOwner(request, reply);
     if (owner === null) return reply;

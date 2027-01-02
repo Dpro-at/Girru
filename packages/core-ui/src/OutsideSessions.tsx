@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { LocalImportController } from './local-import';
 import type { LocalSession } from './local-import-contract';
+import { SUGGESTION_CHARS } from './local-import-contract.js';
 import type { Project } from './conversations';
 import { codingApps } from './provider-list.js';
 import { ProviderMark } from './providers';
@@ -49,6 +50,20 @@ export function OutsideList({ reader, query, selected, onSelect }: { reader: Loc
   </div>;
 }
 
+/** SESSION-MEMORY-01 (board 07): a short text, started from the last answer and changed by the owner, for the project's shared memory. */
+export function SuggestToMemory({ reader, id, last, onClose }: { reader: LocalImportController; id: string; last: string; onClose: () => void }) {
+  const [text, setText] = useState(last.slice(0, 1000)), [state, setState] = useState<'edit' | 'sending' | 'proposed' | 'known' | 'no_project' | 'failed'>('edit');
+  const done = state === 'proposed' || state === 'known';
+  return <section className="runs-sect runs-suggest" aria-label={tr('runs.suggestTitle')}>
+    <h4><UiIcon name="brain" size={14}/>{tr('runs.suggestTitle')}</h4>
+    {!done && <><label><small>{tr('runs.suggestSummary')}</small><textarea rows={5} dir="auto" maxLength={SUGGESTION_CHARS} value={text} disabled={state === 'sending'} onChange={e => setText(e.target.value)}/></label>
+      <p className="fine-print">{tr('runs.suggestOnlyThis')}</p></>}
+    {state !== 'edit' && state !== 'sending' && <p role={done ? 'status' : 'alert'} className="fine-print">{tr(state === 'proposed' ? 'runs.suggestSent' : state === 'known' ? 'runs.suggestKnown' : state === 'no_project' ? 'runs.suggestNoProject' : 'runs.suggestFailed')}</p>}
+    <div className="runs-actions">{!done && <button type="button" className="primary" disabled={!text.trim() || state === 'sending'} onClick={() => { setState('sending'); void reader.suggest(id, text.trim()).then(setState); }}><UiIcon name="send" size={14}/>{tr('runs.suggest')}</button>}
+      <button type="button" onClick={onClose}>{done ? tr('runs.suggestClose') : tr('runs.cancel')}</button></div>
+  </section>;
+}
+
 /** The picked conversation, only while the list on screen still has it. */
 export function OutsideInspector({ id, ...rest }: { reader: LocalImportController; id: string; projects: readonly Project[]; onContinue?: ContinueCopy }) {
   const s = useSyncExternalStore(rest.reader.subscribe, rest.reader.getSnapshot, rest.reader.getSnapshot), session = outsideSessions(s.sessions).find(x => x.id === id);
@@ -57,7 +72,7 @@ export function OutsideInspector({ id, ...rest }: { reader: LocalImportControlle
 
 /** The newest messages of the picked conversation, and a copy of it in a new chat. */
 function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: ContinueCopy }) {
-  const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview), [refused, setRefused] = useState(false);
+  const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview), [refused, setRefused] = useState(false), [suggesting, setSuggesting] = useState(false);
   useEffect(() => { void reader.preview(x.id); return () => reader.closePreview(); }, [reader, x.id]);
   const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, project = projects.find(p => p.folder && p.folder === x.cwd);
   return <div className="runs-insp">
@@ -82,5 +97,7 @@ function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: 
       {refused && <p role="alert" className="fine-print">{tr('runs.outsideCopyRefused')}</p>}
       <p className="fine-print">{project ? tr('runs.outsideCopyNote') : tr('runs.outsideNeedsProject')}</p></>
       : <p className="fine-print">{tr('code.antigravityTextOnly')}</p>}
+    {x.project?.linked && preview && (suggesting ? <SuggestToMemory reader={reader} id={x.id} last={preview.messages.filter(m => m.role === 'assistant').at(-1)?.text ?? ''} onClose={() => setSuggesting(false)}/>
+      : <div className="runs-actions"><button type="button" onClick={() => setSuggesting(true)}><UiIcon name="brain" size={14}/>{tr('runs.suggestOpen')}</button></div>)}
   </div>;
 }

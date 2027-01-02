@@ -254,6 +254,23 @@ test('conversation preview is owner-only, bounded and redacted without changing 
   assert.equal(readFileSync(source, 'utf8'), before);
 });
 
+test('a text about a session is only suggested: owner only, for the linked project, waiting for review, keys hidden', async () => {
+  const rows = await listLocalSessions(dir), mine = rows.find((s) => s.source === 'claude-code'), other = rows.find((s) => s.source === 'codex');
+  const path = (id) => `/api/memory/import/local/sessions/${id}/suggest`, pending = () => db.prepare("SELECT * FROM memory_file_proposals WHERE user_id = 'li-owner' AND status = 'pending'").all();
+  const before = pending().length, stored = db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, source = readFileSync(join(claudeDir, 's1.jsonl'), 'utf8');
+  assert.equal((await call('POST', path(mine.id), { text: 'x' }, 'li-user')).statusCode, 403);
+  for (const body of [{}, { text: '  ' }, { text: 'x'.repeat(2001) }, { text: 'x', drawer: 'owner' }]) assert.equal((await call('POST', path(mine.id), body)).statusCode, 400);
+  assert.equal((await call('POST', path('f'.repeat(32)), { text: 'x' })).statusCode, 404);
+  assert.deepEqual([(await call('POST', path(other.id), { text: 'x' })).statusCode, (await call('POST', path(other.id), { text: 'x' })).json().code], [409, 'no_project']);
+  assert.equal(pending().length, before, 'nothing was suggested by a refused call');
+  const ok = await call('POST', path(mine.id), { text: `The menu icons use a line weight of 1.75. ${SECRET}` });
+  assert.equal(ok.statusCode, 200, ok.body); assert.deepEqual(ok.json(), { proposed: true, project: 'App' });
+  const added = pending(); assert.equal(added.length, before + 1);
+  const p = added.find((x) => x.changes.includes('line weight')); assert.equal(p.drawer_kind, 'project'); assert.ok(!p.changes.includes(SECRET)); assert.ok(!p.changes.includes('Understood, Arabic'), 'never the conversation');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM memories').get().n, stored, 'nothing is shared memory before the owner approves');
+  assert.equal(readFileSync(join(claudeDir, 's1.jsonl'), 'utf8'), source);
+});
+
 test('model disconnection retains the unfinished cursor for explicit resume', async () => {
   const source=join(claudeDir,'retry.jsonl');
   writeFileSync(source,line({type:'user',message:{role:'user',content:'For the Mercury project use SQLite backups every Sunday.'}}));

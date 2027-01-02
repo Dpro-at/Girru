@@ -175,5 +175,15 @@
   "outsideNeedsProject": "Um sie hier fortzusetzen, fügen Sie zuerst ihren Ordner im Chat als Projekt hinzu.",
   "outsideTimeUnclear": "Zeit unklar",
   "outsideClockAhead": "Ihre Datei hat eine Zeit in der Zukunft. Girru kann daher nicht sagen, wann sie zuletzt benutzt wurde.",
-  "outsideCopyRefused": "Die Kopie konnte nicht geöffnet werden. Ihr Projekt oder Ordner hat sich möglicherweise geändert."
+  "outsideCopyRefused": "Die Kopie konnte nicht geöffnet werden. Ihr Projekt oder Ordner hat sich möglicherweise geändert.",
+  "suggestTitle": "Für das gemeinsame Gedächtnis vorschlagen",
+  "suggestSummary": "Zusammenfassung, Sie können sie ändern",
+  "suggestOnlyThis": "Nur dieser Text wird vorgeschlagen, nie die ganze Unterhaltung. Sie bestätigen ihn zuerst im Gedächtnis.",
+  "suggest": "Vorschlagen",
+  "suggestSent": "Vorgeschlagen. Er wartet im Gedächtnis auf Ihre Zustimmung.",
+  "suggestKnown": "Das gemeinsame Gedächtnis kennt das schon. Nichts wurde hinzugefügt.",
+  "suggestNoProject": "Diese Unterhaltung hat in Girru kein Projekt, daher gibt es kein gemeinsames Gedächtnis dafür.",
+  "suggestFailed": "Der Vorschlag ist möglicherweise nicht angekommen. Sehen Sie im Gedächtnis nach, bevor Sie es erneut versuchen.",
+  "suggestClose": "Schließen",
+  "suggestOpen": "Für das Gedächtnis vorschlagen…"
 }

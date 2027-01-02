@@ -48,3 +48,20 @@ test('a file time in the future is called unclear, not "seen now"', () => {
   assert.match(html, /time unclear/); assert.doesNotMatch(html, />seen /);
   assert.deepEqual([aheadOfClock(new Date(now + 60_000).toISOString(), now), aheadOfClock(new Date(now + 180_000).toISOString(), now)], [false, true]);
 });
+test('a suggestion is one short text of the owner; the contract takes nothing else', async () => {
+  const { allowedLocalImport, localImportResponse } = require('../src/local-import-contract.js'), { LocalImportController } = require('../src/local-import.ts'), { SuggestToMemory } = require('../src/OutsideSessions.tsx');
+  const s = row('a', 'codex', 1), path = `/api/memory/import/local/sessions/${s.id}/suggest`;
+  assert.equal(allowedLocalImport('POST', path, { text: 'Done: 12 icons.' }), true);
+  for (const body of [undefined, {}, { text: ' ' }, { text: 'x'.repeat(2001) }, { text: 'x', drawer: 'owner' }]) assert.equal(allowedLocalImport('POST', path, body), false);
+  assert.equal(allowedLocalImport('GET', path), false);
+  assert.deepEqual(localImportResponse(path, 200, { proposed: true, project: 'App', text: 'private' }), { proposed: true, project: 'App' });
+  assert.deepEqual(localImportResponse(path, 409, { code: 'no_project' }), { code: 'no_project' });
+  const sent = []; let reply = { status: 200, body: { proposed: true } };
+  const c = new LocalImportController({ request: async r => { if (r.method === 'POST') { sent.push(r.body); if (reply instanceof Error) throw reply; return reply; } return { status: 200, body: { sessions: [s] } }; } });
+  await c.load();
+  assert.equal(await c.suggest(s.id, 'a'), 'proposed'); reply = { status: 200, body: { proposed: false } }; assert.equal(await c.suggest(s.id, 'a'), 'known');
+  reply = { status: 409, body: { code: 'no_project' } }; assert.equal(await c.suggest(s.id, 'a'), 'no_project'); reply = Error('offline'); assert.equal(await c.suggest(s.id, 'a'), 'failed');
+  assert.equal(sent.length, 4, 'an unclear answer is never sent again by itself'); assert.equal(await c.suggest('b'.repeat(32), 'a'), 'failed'); assert.equal(sent.length, 4); c.dispose();
+  const html = renderToStaticMarkup(React.createElement(SuggestToMemory, { reader: reader({}), id: s.id, last: 'The newest answer', onClose() {} }));
+  assert.match(html, /The newest answer/); assert.match(html, /never the whole conversation/);
+});

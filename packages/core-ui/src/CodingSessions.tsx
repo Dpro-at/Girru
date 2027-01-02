@@ -50,7 +50,7 @@ function SessionList({controller,folder,reader:c}:Props&{reader:LocalImportContr
    {s.preview.older!==null&&<button type="button" className="link-button" disabled={s.olderLoading} onClick={()=>void c.olderMessages()}>{s.olderLoading?tr('code.readingConversation'):tr('code.showOlderMessages')}</button>}
    {s.preview.messages.map((m,i)=><div key={i}><strong>{m.role==='user'?tr('code.you'):tr('code.assistant')}</strong><p dir="auto">{m.text}</p></div>)}
    {s.preview.messages.some(m=>m.cut)&&<p>{tr('code.previewShortenedNativeContinuationRetains')}</p>}
-   {s.preview.source==='antigravity'?<p>{tr('code.antigravityTextOnly')}</p>:<button type="button" onClick={()=>{const row=rows.find(r=>r.id===s.preview?.id);if(row&&(row.source==='codex'||row.source==='claude-code')){controller.resumeCodingSession(row.id,row.source);c.closePreview();}}}>{tr('code.continueThisCodingSession')}</button>}<button type="button" onClick={()=>c.closePreview()}>{tr('code.closePreview')}</button>
+   {s.preview.source==='antigravity'?<p>{tr('code.antigravityTextOnly')}</p>:<><p>{tr('runs.outsideCopyNote')}</p><button type="button" onClick={()=>{const row=rows.find(r=>r.id===s.preview?.id);if(row&&(row.source==='codex'||row.source==='claude-code')){controller.resumeCodingSession(row.id,row.source);c.closePreview();}}}>{tr('code.continueThisCodingSession')}</button></>}<button type="button" onClick={()=>c.closePreview()}>{tr('code.closePreview')}</button>
   </div>}
  </section>;
 }
