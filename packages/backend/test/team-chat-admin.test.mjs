@@ -13,7 +13,8 @@ function reset(){facts={role:'owner',is_primary:1,parent_agent_id:null,agent_id:
 function stepRun(step){let next=step.next();while(!next.done){reads++;next=step.next(next.value==='all'?[]:facts);}return next.value;}
 const sqlModule={one:function*(...args){return yield args;},all:function*(){return yield 'all';},sql:()=>({read:async step=>stepRun(step)}),sqliteSync:stepRun};
 const actorModule={userActor:x=>Object.freeze({kind:'user',userId:x.id,role:x.role}),actorFromToolContextAsync:async c=>({kind:'agent',userId:c.userId,agentId:c.agentId,role:'owner'})};
-const authority=load('tools/tasks/team-admin-authority.ts',{'../../repositories/sql-steps.js':sqlModule,'../../repositories/actor.js':actorModule});
+let friendTask=false;
+const authority=load('tools/tasks/team-admin-authority.ts',{'../../services/person-task-chat.js':{doesFriendTask:function*(){return friendTask;}},'../../repositories/sql-steps.js':sqlModule,'../../repositories/actor.js':actorModule});
 const agents={listConfigs:async()=>[],getConfig:async()=>({id:'worker',name:'Before',version:3}),createConfig:async(a,d)=>{calls.push({action:'create',actor:a,draft:d});return {id:'new',name:d.name,version:1,api_key:'NEVER-RETURN',api_key_credential_id:'NEVER-RETURN'};},updateConfig:async(a,id,d)=>{calls.push({action:'update',actor:a,id,draft:d});return {id,name:d.name??'Before',version:4};}};
 class Personalities{async initialize(){}async list(){return [];}async read(id){return {id};}async preview(id,draft){return {id,draft,confirmation:'impact'};}async assignment(id){return {id};}async save(owner,id,draft){calls.push({action:'personality.save',owner,id,draft});return {id,revision:2};}async assign(owner,id,draft){calls.push({action:'personality.assign',owner,id,draft});return {version:4};}async tune(){return {};}async mode(){return {};}}
 class Specialties{async list(){return [];}async read(id){return {id};}async impact(id,draft){return {id,draft};}async assigned(id){return {id};}async save(id,draft){calls.push({action:'specialty.save',id,draft});return {id};}async link(owner,id,draft){calls.push({action:'specialty.link',owner,id,draft});return {};}}
@@ -32,6 +33,7 @@ test('only the live primary agent in an owner chat is eligible',async()=>{
  assert.equal(reads,0);
  for(const change of [{role:'admin'},{role:'user'},{is_primary:0},{parent_agent_id:'parent'},{agent_id:'other'},{archived_at:'archived'}]){facts={role:'owner',is_primary:1,parent_agent_id:null,agent_id:'main',archived_at:null,...change};assert.equal(await authority.mainAdminEligible(context()),false);}
  facts={role:'owner',is_primary:1,parent_agent_id:null,agent_id:'main',archived_at:null};assert.equal(await authority.mainAdminEligible(context()),true);
+ friendTask=true;assert.equal(await authority.mainAdminEligible(context()),false,"a friend's task never administers");friendTask=false;
 });
 test('offering hints never authorize execution and ungranted tools never request approval',async()=>{
  const r=registry(context({teamAdminAvailable:false}));assert.deepEqual(r.getAll(),[]);facts.is_primary=0;assert.equal((await r.execute('team_agent_create',{draft:{name:'Worker'}},approved())).error,'team_admin_forbidden');

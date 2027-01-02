@@ -1,5 +1,6 @@
 import type {Tool,ToolExecutionContext} from '../types.js';
 import {one,sql,sqliteSync,type Step} from '../../repositories/sql-steps.js';
+import {doesFriendTask} from '../../services/person-task-chat.js';
 import {userActor,type Actor} from '../../repositories/actor.js';
 
 export const TEAM_ADMIN_READ='team_admin_read';
@@ -14,6 +15,8 @@ export function* mainAdminStep(c:ToolExecutionContext):Step<boolean>{
  if(!eligibleContext(c))return false;
  const row=yield* one<{role:string;is_primary:number;parent_agent_id:string|null;agent_id:string|null;archived_at:string|null}>(
   'SELECT u.role,a.is_primary,p.parent_agent_id,s.agent_id,s.archived_at FROM users u JOIN chat_sessions s ON s.user_id=u.id JOIN agents_config a ON a.id=? LEFT JOIN agent_grant_profiles p ON p.agent_id=a.id WHERE u.id=? AND s.id=?',c.agentId!,c.userId!,c.sessionId!);
+ // A friend's task never administers anything, also not in a chat it started.
+ if(row&&(yield* doesFriendTask(c.userId!,c.sessionId!)))return false;
  // A chat with no saved agent talks to the primary agent (the default), so it counts as the primary agent's own chat.
  return row?.role==='owner'&&row.is_primary===1&&!row.parent_agent_id&&!row.archived_at&&(row.agent_id===c.agentId||row.agent_id===null);
 }

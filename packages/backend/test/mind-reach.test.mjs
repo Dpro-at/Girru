@@ -131,4 +131,16 @@ test("a friend's task works only in its project: no home folder, no folders the 
   assert.equal((await runPaths(turn('coder', friends))).length, 0);
   await giveAgentPaths('owner', [{ agentId: 'coder', path: notes, access: 'read', sessionId: friends }]);
   assert.equal((await runPaths(turn('coder', friends))).length, 1, 'what the owner gave for this very work counts');
+  // A chat the friend's task started is the same work; without its history the answer is the closed one.
+  const child = (await createConversation('owner', { title: 'z', agentId: 'mind' })).id, { mainAdminEligible } = await import(join(backend, 'src/tools/tasks/team-admin-authority.ts'));
+  db.prepare('UPDATE chat_sessions SET parent_id=? WHERE id=?').run(friends, child);
+  assert.equal(await mindReadRoot(turn('mind', child), file), null);
+  assert.equal(await mindWorksAtHome(turn('mind', child)), false);
+  assert.equal((await runPaths(turn('coder', child))).filter((x) => !x.sessionId).length, 0);
+  assert.equal(await mainAdminEligible(turn('mind', own)), true);
+  assert.equal(await mainAdminEligible(turn('mind', friends)), false);
+  assert.equal(await mainAdminEligible(turn('mind', child)), false);
+  db.exec('ALTER TABLE people_tasks RENAME TO people_tasks_away');
+  try { assert.equal(await mindReadRoot(turn('mind', own), file), null); assert.equal((await runPaths(turn('coder', own))).length, 0); assert.equal(await mainAdminEligible(turn('mind', own)), false); }
+  finally { db.exec('ALTER TABLE people_tasks_away RENAME TO people_tasks'); }
 });

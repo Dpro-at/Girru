@@ -13,12 +13,12 @@
  */
 import os from 'node:os';
 import path from 'node:path';
-import { q, sql } from '../../repositories/sql-steps.js';
+import { q } from '../../repositories/sql-steps.js';
 import { getPref, setPref } from '../../repositories/user-prefs.js';
 import { homeReadRefusal } from '../folder-guard.js';
 import { canonicalPath as realPath } from './file-sandbox.js';
 import type { ToolExecutionContext } from '../types.js';
-import { doesFriendTask } from '../../services/person-task-chat.js';
+import { mayBeFriendTask } from '../../services/person-task-chat.js';
 import { overlapsRunningApp } from '../../config/backend-root.js';
 
 export const MIND_REACH_PREF = 'mind-reach';
@@ -46,8 +46,7 @@ async function mindTurn(context: ToolExecutionContext | undefined): Promise<stri
   if (!context?.userId || !context.agentId || context.toolPolicy || context.delegatedFrom?.length || context.taskId || context.chatPlan !== true) return null;
   const user = await q.one<{ role: string; status: string }>('SELECT role, status FROM users WHERE id = ?', context.userId).catch(() => null);
   if (user?.role !== 'owner' || user.status !== 'active') return null;
-  // What cannot be checked counts as a friend's task: it never opens more.
-  if (context.sessionId && await sql().read(doesFriendTask(context.userId, [context.sessionId])).catch(() => true)) return null;
+  if (await mayBeFriendTask(context.userId, context.sessionId)) return null;
   const agent = await q.one<{ is_primary: number }>('SELECT is_primary FROM agents_config WHERE id = ?', context.agentId).catch(() => null);
   return agent && Number(agent.is_primary) === 1 ? context.userId : null;
 }

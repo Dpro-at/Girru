@@ -208,7 +208,7 @@ function FriendChatPage({client, active, row, main, mainName, signedIn, known, t
       {needs.length > 0 && <IncomingPersonTasks client={client} tasks={needs} onChanged={onChanged} onOpenChat={onOpenChat}/>}
       {notice && <p role="status" className="fine-print">{notice}</p>}
       {block === null ? <div className="orbit-compose">
-        <textarea ref={input} rows={Math.min(6, draft.split('\n').length)} dir="auto" maxLength={LIMIT} aria-label={tr('orbit.messageTo', {name})} placeholder={tr('orbit.messageTo', {name})} value={draft} onChange={e => onDraft(e.target.value)} onKeyDown={onKey}/>
+        <textarea ref={input} rows={Math.min(6, draft.split('\n').length)} dir={draft ? 'auto' : undefined /* empty: the direction of its placeholder */} maxLength={LIMIT} aria-label={tr('orbit.messageTo', {name})} placeholder={tr('orbit.messageTo', {name})} value={draft} onChange={e => onDraft(e.target.value)} onKeyDown={onKey}/>
         <button type="button" className="primary" disabled={busy || !draft.trim()} title={tr('orbit.sendEnter')} aria-label={tr('orbit.send')} onClick={() => void send()}><UiIcon name="arrow-up" size={15}/></button>
       </div> : block === 'reading' ? null
         : block === 'ended' ? <CalmRow icon="unlink" text={tr('orbit.endedText', {name})}/>

@@ -146,7 +146,7 @@ export function InboxThreadPane({client, active, thread, presence, block, mainNa
       {block !== null ? <BlockRow block={block} thread={thread} mainName={mainName} onOpenComputers={onOpenComputers}/> : <>
         <ReplyTarget thread={thread}/>
         <div className="inbox-compose">
-          <textarea ref={input} rows={Math.min(6, draft.split('\n').length)} dir="auto" maxLength={INBOX_TEXT_CHARS} readOnly={busy} aria-label={tr('orbit.messageTo', {name})} placeholder={tr('orbit.messageTo', {name})} value={draft} onChange={e => onDraft(e.target.value)} onKeyDown={onKey}/>
+          <textarea ref={input} rows={Math.min(6, draft.split('\n').length)} dir={draft ? 'auto' : undefined /* empty: the direction of its placeholder */} maxLength={INBOX_TEXT_CHARS} readOnly={busy} aria-label={tr('orbit.messageTo', {name})} placeholder={tr('orbit.messageTo', {name})} value={draft} onChange={e => onDraft(e.target.value)} onKeyDown={onKey}/>
           <button type="button" className="primary" disabled={busy || !draft.trim()} title={tr('orbit.sendEnter')} onClick={send}><UiIcon name="send" size={14}/>{tr('orbit.send')}</button>
           {onTask && <><span className="inbox-separator" aria-hidden="true"/><button type="button" onClick={onTask}><UiIcon name="clipboard" size={14}/>{tr('orbit.sendATask')}</button></>}
         </div></>}
