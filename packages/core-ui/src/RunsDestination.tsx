@@ -15,7 +15,7 @@ import {ScheduleSheet} from './ScheduleSheet';
 import {useStoreP8} from './store-switches';
 import {runNotesRef} from './task-links';
 import {RunWorkingNotes} from './RunNotes';
-import {OutsideInspector,OutsideList} from './OutsideSessions';
+import {OutsideInspector,OutsideList,type ContinueCopy} from './OutsideSessions';
 import {useSessionReader} from './use-session-reader';
 import type {LocalImportController} from './local-import';
 import { tr, trn, dateLocale } from './i18n';
@@ -56,7 +56,7 @@ const hue=(id:string|null)=>{let h=0;for(const c of id??'girru')h=(h*31+c.charCo
 function Face({id,name,size=24}:{id:string|null;name:string|null;size?:number}){const s=faceSize(size);return id?<AgentFace className="runs-face" name={name??tr('runs.agent')} agentId={id} size={s}/>:<span className="runs-face runs-face-girru" title="Girru" aria-hidden="true" style={{inlineSize:s,blockSize:s}}><UiIcon name="gear" size={Math.round(s*.6)}/></span>;}
 function State({state}:{state:RunState}){const s=STATE[state];return <span className="st-state runs-state" data-state={s.tone}><i aria-hidden="true"/>{s.label}</span>;}
 
-export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers,onContinueOutside}:{onOpenComputers?:()=>void;/** A copy of an outside conversation as a new chat of this project. */onContinueOutside?:(projectId:string,id:string,source:'claude-code'|'codex')=>void;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
+export function RunsDestination({client,active,sidebarSlot,request,agents=[],projects=[],models=[],onOpenChat,onOpenCard,onOpenAgent,onOpenApprovals,onOpenConnections,onOpenComputers,onContinueOutside}:{onOpenComputers?:()=>void;/** A copy of an outside conversation as a new chat of this project. */onContinueOutside?:ContinueCopy;client:SessionClient;active:boolean;sidebarSlot?:HTMLElement|null;request?:{place:RunsPlace;chat?:{id:string;title:string};n:number}|null;agents?:readonly AgentChoice[];projects?:readonly Project[];models?:readonly ModelOption[];onOpenChat:(id:string)=>void;onOpenCard:(boardId:string,cardId:string)=>void;onOpenAgent:(id:string)=>void;onOpenApprovals:()=>void;onOpenConnections?:()=>void}){
  const session=useSyncExternalStore(client.subscribe,client.getSnapshot,client.getSnapshot);
  const owner=session.phase==='authenticated'&&session.user?.role==='owner';
  const p8=useStoreP8(client);

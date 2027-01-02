@@ -174,5 +174,6 @@
   "outsideCopyNote": "The original conversation stays as it is. Both can change the same project files.",
   "outsideNeedsProject": "To continue it here, first add its folder as a project in Chat.",
   "outsideTimeUnclear": "time unclear",
-  "outsideClockAhead": "Its file has a time in the future, so Girru cannot say when it was last used."
+  "outsideClockAhead": "Its file has a time in the future, so Girru cannot say when it was last used.",
+  "outsideCopyRefused": "The copy could not be opened. Its project or folder may have changed."
 }

@@ -3,7 +3,7 @@
  * or steered. All Girru has is the app's own history file, so the state is always "Unknown": the time of a file proves
  * neither that the app still works nor that it is done. Nothing is looked for until the owner asks.
  */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { LocalImportController } from './local-import';
 import type { LocalSession } from './local-import-contract';
 import type { Project } from './conversations';
@@ -13,6 +13,8 @@ import { useNewestScroll } from './newest-scroll';
 import { UiIcon } from './ui-icons';
 import { tr, dateLocale } from './i18n';
 
+/** Opens the copy in a new chat of the named project; false when that project or its folder is not there any more. */
+export type ContinueCopy = (target: { projectId: string; folder: string }, id: string, source: 'claude-code' | 'codex') => boolean;
 const DAY = 86_400_000, MAX_SHOWN = 30;
 const APP: Record<string, { id: string; name: string }> = Object.fromEntries(([['claude-code', 'claude'], ['codex', 'codex'], ['antigravity', 'gemini']] as const).map(([source, tool]) => { const a = codingApps.find(x => x.tool === tool)!; return [source, { id: a.id, name: a.name }]; }));
 
@@ -48,14 +50,14 @@ export function OutsideList({ reader, query, selected, onSelect }: { reader: Loc
 }
 
 /** The picked conversation, only while the list on screen still has it. */
-export function OutsideInspector({ id, ...rest }: { reader: LocalImportController; id: string; projects: readonly Project[]; onContinue?: (projectId: string, id: string, source: 'claude-code' | 'codex') => void }) {
+export function OutsideInspector({ id, ...rest }: { reader: LocalImportController; id: string; projects: readonly Project[]; onContinue?: ContinueCopy }) {
   const s = useSyncExternalStore(rest.reader.subscribe, rest.reader.getSnapshot, rest.reader.getSnapshot), session = outsideSessions(s.sessions).find(x => x.id === id);
   return session ? <OutsideDetails {...rest} session={session}/> : <p className="fine-print">{tr('runs.chooseARunToSee')}</p>;
 }
 
 /** The newest messages of the picked conversation, and a copy of it in a new chat. */
-function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: (projectId: string, id: string, source: 'claude-code' | 'codex') => void }) {
-  const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview);
+function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: LocalImportController; session: LocalSession; projects: readonly Project[]; onContinue?: ContinueCopy }) {
+  const s = useSyncExternalStore(reader.subscribe, reader.getSnapshot, reader.getSnapshot), app = APP[x.source], preview = s.preview?.id === x.id ? s.preview : undefined, box = useNewestScroll<HTMLDivElement>(preview), [refused, setRefused] = useState(false);
   useEffect(() => { void reader.preview(x.id); return () => reader.closePreview(); }, [reader, x.id]);
   const source = x.source === 'claude-code' || x.source === 'codex' ? x.source : null, project = projects.find(p => p.folder && p.folder === x.cwd);
   return <div className="runs-insp">
@@ -76,7 +78,8 @@ function OutsideDetails({ reader, session: x, projects, onContinue }: { reader: 
       </div>
     </section>
     {source ? <>
-      <div className="runs-actions"><button type="button" className="primary" disabled={!project || !onContinue} onClick={() => project && onContinue?.(project.id, x.id, source)}><UiIcon name="copy" size={14}/>{tr('runs.outsideContinue')}</button></div>
+      <div className="runs-actions"><button type="button" className="primary" disabled={!project || !onContinue} onClick={() => { if (project?.folder) setRefused(!onContinue?.({ projectId: project.id, folder: project.folder }, x.id, source)); }}><UiIcon name="copy" size={14}/>{tr('runs.outsideContinue')}</button></div>
+      {refused && <p role="alert" className="fine-print">{tr('runs.outsideCopyRefused')}</p>}
       <p className="fine-print">{project ? tr('runs.outsideCopyNote') : tr('runs.outsideNeedsProject')}</p></>
       : <p className="fine-print">{tr('code.antigravityTextOnly')}</p>}
   </div>;

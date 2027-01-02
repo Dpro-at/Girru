@@ -174,5 +174,6 @@
   "outsideCopyNote": "Die ursprüngliche Unterhaltung bleibt, wie sie ist. Beide können dieselben Projektdateien ändern.",
   "outsideNeedsProject": "Um sie hier fortzusetzen, fügen Sie zuerst ihren Ordner im Chat als Projekt hinzu.",
   "outsideTimeUnclear": "Zeit unklar",
-  "outsideClockAhead": "Ihre Datei hat eine Zeit in der Zukunft. Girru kann daher nicht sagen, wann sie zuletzt benutzt wurde."
+  "outsideClockAhead": "Ihre Datei hat eine Zeit in der Zukunft. Girru kann daher nicht sagen, wann sie zuletzt benutzt wurde.",
+  "outsideCopyRefused": "Die Kopie konnte nicht geöffnet werden. Ihr Projekt oder Ordner hat sich möglicherweise geändert."
 }
