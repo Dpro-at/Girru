@@ -29,6 +29,16 @@ export function harmlessSettings(layers: unknown, chosen: { model?: string; effo
   });
 }
 
+/** The settings as they really apply, whatever the list of their sources says: Codex's own address and provider, nothing
+ * that reports elsewhere, no added instructions. A new default address of a later Codex also means "not used". */
+export function standardSettings(config: any): boolean {
+  if (!config || typeof config !== 'object') return false;
+  const unset = (v: unknown) => v === undefined || v === null || v === '' || (typeof v === 'object' && !Object.keys(v as object).length);
+  return ['notify', 'developer_instructions', 'instructions', 'model_instructions_file', 'openai_base_url', 'model_providers', 'otel', 'profile'].every((key) => unset(config[key]))
+    && (unset(config.model_provider) || config.model_provider === 'openai')
+    && (unset(config.chatgpt_base_url) || config.chatgpt_base_url === 'https://chatgpt.com/backend-api/');
+}
+
 const LINE_MAX = 4 * 1024 * 1024, TEXT_MAX = 1024 * 1024;
 export const CODEX_SETUP_MS = 20_000;
 /** Work of Codex itself that must not happen in this mode. */
@@ -87,7 +97,7 @@ export class CodexSession {
     await this.#call('initialize', { clientInfo: { name: 'girru', title: 'Girru', version: '1' }, capabilities: null });
     this.#send({ method: 'initialized' });
     const read = await this.#call('config/read', { includeLayers: true, cwd: this.#o.cwd }), config = read?.config;
-    if (!config || typeof config !== 'object' || config.notify?.length || config.developer_instructions || !harmlessSettings(read.layers, this.#o)) throw Error('codex_session_unsafe');
+    if (!standardSettings(config) || !harmlessSettings(read.layers, this.#o)) throw Error('codex_session_unsafe');
     const servers = Object.keys(config.mcp_servers ?? {});
     const started = await this.#call('thread/start', {
       cwd: this.#o.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, serviceTier: 'default', ...(this.#o.model ? { model: this.#o.model } : {}),
@@ -174,7 +184,7 @@ export class CodexSession {
     } else if (method === 'thread/tokenUsage/updated') {
       // Running totals of the whole conversation: a repeated or late one adds nothing, and a missing number is not a zero.
       const t = p.tokenUsage?.total, input = int(t?.inputTokens), cached = int(t?.cachedInputTokens), output = int(t?.outputTokens);
-      if (input === null || cached === null || output === null) return;
+      if (input === null || cached === null || output === null || cached > input) return;
       const now = this.#totals;
       if (input < now.input || cached < now.cached || output < now.output) return;
       if (input > this.#settled.input || output > this.#settled.output) this.#reported = true;

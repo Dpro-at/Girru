@@ -41,7 +41,7 @@ test('before the first message every MCP server of the person is off by name, an
   for (const unsafe of [
     { status: [{ name: 'surprise', runtimeStatus: 'connected' }] }, { status: [{ name: 'unknown state', runtimeStatus: null }] },
     { start: { sandbox: { type: 'dangerFullAccess' } } }, { start: { sandbox: { type: 'readOnly', networkAccess: true } } }, { start: { approvalPolicy: 'on-request' } },
-    { start: { modelProvider: 'other' } }, { start: { serviceTier: 'priority' } }, { config: { notify: ['/bin/x'] } }, { config: { developer_instructions: 'x' } }, { config: null },
+    { start: { modelProvider: 'other' } }, { start: { serviceTier: 'priority' } }, { config: { notify: ['/bin/x'] } }, { config: { developer_instructions: 'x' } }, { config: { openai_base_url: 'http://127.0.0.1:9' } }, { config: { chatgpt_base_url: 'http://127.0.0.1:9/' } }, { config: { otel: { log_user_prompt: true } } }, { config: { model_provider: 'x' } }, { config: { model_providers: { x: {} } } }, { config: null },
     { user: { openai_base_url: 'http://127.0.0.1:9' } }, { user: { otel: {} } }, { user: { model: 'their default' } }, { model: 'picked', start: { model: 'another' } },
     { config: { mcp_servers: { one: {} } }, status: [] }, { config: { mcp_servers: { one: {}, two: {} } }, status: [{ name: 'one', runtimeStatus: 'disabled' }] },
   ]) { const p = pair(unsafe); await assert.rejects(p.session.open(), /codex_session_unsafe/, JSON.stringify(unsafe)); assert.ok(!p.sent.some((m) => m.method === 'turn/start')); }
@@ -157,6 +157,8 @@ test('a count that comes after its turn is not added to the next one; an endless
   let n = 0; const p = pair({ onTurn: (m, say) => started(m, say, `t${++n}`) }); await p.session.open(); const used = []; const turn = () => p.session.turn('x', [], (u) => used.push(u));
   let reply = turn(); await tick(); p.text('t1', 'A'); p.finish('t1'); await reply; p.tokens('t1', 500, 0, 5);
   reply = turn(); await tick(); p.tokens('t1', 500, 0, 5); p.tokens('t2', 900, 950, 9); p.text('t2', 'B'); p.finish('t2'); await reply; assert.deepEqual(used, []);
+  reply = turn(); await tick(); p.tokens('t3', 1000, 100, 10); p.text('t3', 'C'); p.finish('t3'); await reply;
+  assert.deepEqual(used, [{ tokensIn: 900, tokensCached: 100, tokensOut: 10 }], 'an impossible count does not hide the next valid one');
   reply = turn(); await tick(); p.session.feed(`{"x":"${'a'.repeat(4 * 1024 * 1024)}"}\n`); await assert.rejects(reply, /cli_failed/);
 });
 
