@@ -532,10 +532,50 @@ final class PillButton: NSButton {
   override var intrinsicContentSize: NSSize { let s = super.intrinsicContentSize; return NSSize(width: ceil(s.width) + 24, height: 30) }
 }
 
+/// A soft blue light along the edge of the screen: an agent is in control now. No light means the person is.
+/// Clicks go through it, and it stays out of pictures of the screen where macOS allows that.
+final class EdgeLight {
+  private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+  private let view = NSView(), line = CALayer(), edges = (0..<4).map { _ in CAGradientLayer() }
+  private var lit = false, turn = 0
+  private let blue = NSColor(calibratedRed: 0.18, green: 0.45, blue: 1, alpha: 1)
+
+  init() {
+    panel.level = .screenSaver; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.hidesOnDeactivate = false
+    panel.ignoresMouseEvents = true; panel.sharingType = .none; panel.alphaValue = 0
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+    view.wantsLayer = true; panel.contentView = view
+    for (n, e) in edges.enumerated() {
+      e.colors = [blue.withAlphaComponent(0.5).cgColor, blue.withAlphaComponent(0).cgColor]
+      e.startPoint = [CGPoint(x: 0, y: 0.5), CGPoint(x: 1, y: 0.5), CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 1)][n]
+      e.endPoint = [CGPoint(x: 1, y: 0.5), CGPoint(x: 0, y: 0.5), CGPoint(x: 0.5, y: 1), CGPoint(x: 0.5, y: 0)][n]
+      view.layer?.addSublayer(e)
+    }
+    line.borderColor = blue.withAlphaComponent(0.85).cgColor; view.layer?.addSublayer(line)
+  }
+  func set(_ on: Bool, on screen: NSScreen?) {
+    if on, let f = screen?.frame, panel.frame != f || !lit {
+      panel.setFrame(f, display: true)
+      let strong = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast, w = f.width, h = f.height, d: CGFloat = 30
+      CATransaction.begin(); CATransaction.setDisableActions(true)
+      line.frame = CGRect(x: 0, y: 0, width: w, height: h); line.borderWidth = strong ? 6 : 3
+      for (e, box) in zip(edges, [CGRect(x: 0, y: 0, width: d, height: h), CGRect(x: w - d, y: 0, width: d, height: h), CGRect(x: 0, y: 0, width: w, height: d), CGRect(x: 0, y: h - d, width: w, height: d)]) { e.frame = box; e.isHidden = strong }
+      CATransaction.commit()
+    }
+    guard on != lit else { return }
+    lit = on; turn += 1; let mine = turn
+    if on { panel.orderFrontRegardless() }
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { panel.alphaValue = on ? 1 : 0; if !on { panel.orderOut(nil) }; return }
+    NSAnimationContext.runAnimationGroup({ c in c.duration = 0.2; panel.animator().alphaValue = on ? 1 : 0 }, completionHandler: { [weak self] in
+      if let me = self, me.turn == mine, !me.lit { me.panel.orderOut(nil) }
+    })
+  }
+}
+
 /// The small bar above every window. It never takes the keyboard.
 final class GuardBar: NSObject {
   enum State { case working, asking, paused(String, String), stopped, done(String) }
-  private let panel: NSPanel, stack = NSStackView(), frameWindow: NSPanel
+  private let panel: NSPanel, stack = NSStackView(), frameWindow: NSPanel, light = EdgeLight()
   private var generation = 0
   var words: [String: String] = [:]
   var step = ""
@@ -635,10 +675,12 @@ final class GuardBar: NSObject {
     if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main {
       panel.setFrame(NSRect(x: screen.visibleFrame.midX - size.width / 2, y: screen.visibleFrame.maxY - size.height - 10, width: size.width, height: size.height), display: true)
     }
+    // Only while the agent really may act; paused, asking and finished have no light.
+    if case .working = state { light.set(true, on: NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main) } else { light.set(false, on: nil) }
     panel.orderFrontRegardless()
     if ends { DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in if self?.generation == mine { self?.panel.orderOut(nil) } } }
   }
-  func hide() { generation += 1; panel.orderOut(nil); ring(nil) }
+  func hide() { generation += 1; panel.orderOut(nil); ring(nil); light.set(false, on: nil) }
 
   /// The frame around what is pressed next (Accessibility counts from the top, windows from the bottom).
   func ring(_ rect: CGRect?) {
