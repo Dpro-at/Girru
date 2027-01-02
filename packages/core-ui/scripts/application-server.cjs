@@ -495,6 +495,8 @@ function createApplicationServer({ healthCheck = null, browserController = null,
     }
     // Only the nonce/state-protected OAuth browser routes accept a cross-site return.
     if(!stage1ReadOnly&&raw.length<=8192&&marketingOAuth(req,res,{upstreamPort,launchToken,origin}))return;
+    // Rooms of live wallpapers run in a closed box with a foreign origin; this part checks who asks by itself.
+    if (raw.startsWith('/live-wallpapers/') && await serveWallpapers(req, res, raw, send)) return;
     if ((req.headers.origin && req.headers.origin !== origin) || (req.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(req.headers['sec-fetch-site']))) return send(403);
     // Docker readiness includes the private API. Only expose the fixed status on this origin.
     if (healthCheck && raw === '/api/health' && req.method === 'GET') {
@@ -525,7 +527,6 @@ function createApplicationServer({ healthCheck = null, browserController = null,
       clearTimeout(timer);
       try { if (await studio.handle(req, res, studioPath)) return; } catch { return send(500); }
     }
-    if (await serveWallpapers(req, res, raw, send)) return;
     if (!raw.startsWith('/api/') && serveGenVR(req, res, requestPath(raw))) return;
     if (!raw.startsWith('/api/') && devUiPort !== null) {
       if (!['GET', 'HEAD'].includes(req.method)) return send(405);

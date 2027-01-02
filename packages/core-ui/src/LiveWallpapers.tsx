@@ -15,8 +15,8 @@ import type { Wallpaper, WallpaperSettings, WallpaperWorld } from './wallpapers-
 
 /** The running room itself. A changed setting only changes the part after #, so nothing loads again. */
 export function LiveRoom({ id, settings, title, play = null }: { id: string; settings: WallpaperSettings; title: string; play?: [string, number] | null }) {
-  const frame = useRef<HTMLIFrameElement>(null), first = useRef(wallpaperPage(id, settings, play)), page = wallpaperPage(id, settings, play);
-  useEffect(() => { const hash = page.slice(page.indexOf('#')), w = frame.current?.contentWindow; try { if (w && w.location.pathname === wallpaperFile(id, 'index.html') && w.location.hash !== hash) w.location.replace(page); } catch { /* still loading */ } }, [id, page]);
+  const frame = useRef<HTMLIFrameElement>(null), first = useRef(wallpaperPage(id, settings, play)), page = wallpaperPage(id, settings, play), shown = useRef('');
+  useEffect(() => { if (shown.current && shown.current !== page) { shown.current = page; frame.current?.contentWindow?.location.replace(page); } }, [page]);
   // Depth: the room takes no mouse itself, so it is told where the pointer stands over it.
   const deep = settings.view === 'still' && settings.depth === 'pointer';
   useEffect(() => {
@@ -24,11 +24,13 @@ export function LiveRoom({ id, settings, title, play = null }: { id: string; set
     const move = (e: PointerEvent) => {
       const f = frame.current, b = f?.getBoundingClientRect(); if (!f || !b?.width) return;
       const over = e.clientX >= b.left && e.clientX < b.right && e.clientY >= b.top && e.clientY < b.bottom;
-      try { (f.contentWindow as (Window & { girruPointer?: (x: number) => void }) | null)?.girruPointer?.(over ? (e.clientX - b.left) / b.width * 2 - 1 : 0); } catch { /* another page */ }
+      const at = over ? (e.clientX - b.left) / b.width * 2 - 1 : 0, w = f.contentWindow as (Window & { girruPointer?: (x: number) => void }) | null;
+      // A world of GenVR is our own page. A painted room is a closed box: it only gets the number.
+      try { w?.girruPointer?.(at); } catch { w?.postMessage({ girruPointer: at }, '*'); }
     };
     window.addEventListener('pointermove', move); return () => window.removeEventListener('pointermove', move);
   }, [deep]);
-  return <iframe ref={frame} className="wp-room" src={first.current} title={title} tabIndex={-1} onLoad={() => { try { frame.current?.contentWindow?.location.replace(page); } catch { /* another page */ } }}/>;
+  return <iframe ref={frame} className="wp-room" src={first.current} title={title} tabIndex={-1} onLoad={() => { if (shown.current !== page) { shown.current = page; frame.current?.contentWindow?.location.replace(page); } }}/>;
 }
 
 export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; name: string; icon: UiIconName }[]; onChange: (v: T) => void }) {

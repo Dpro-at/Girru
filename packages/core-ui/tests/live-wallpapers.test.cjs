@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 const c=require('../src/wallpapers-contract.js'),{createLiveWallpapers,createWeather,wallpaperAsset}=require('../scripts/live-wallpapers.cjs');
-function room(){const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'wp-'))),w=path.join(dir,'wallpapers','a-room');fs.mkdirSync(path.join(w,'moves'),{recursive:true});fs.writeFileSync(path.join(dir,'wallpapers','.on'),'');fs.writeFileSync(path.join(w,'index.html'),'<p>room</p>');fs.writeFileSync(path.join(w,'moves','one.png'),'png');fs.writeFileSync(path.join(w,'notes.txt'),'no');fs.writeFileSync(path.join(dir,'secret.json'),'{}');fs.symlinkSync(path.join(dir,'secret.json'),path.join(w,'link.json'));return dir;}
+function room(){const dir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'wp-'))),w=path.join(dir,'wallpapers','a-room');fs.mkdirSync(path.join(w,'moves'),{recursive:true});fs.writeFileSync(path.join(dir,'wallpapers','.on'),'');fs.writeFileSync(path.join(w,'index.html'),'<p>own page of the room</p>');fs.writeFileSync(path.join(w,'player.js'),'1');fs.writeFileSync(path.join(w,'moves','one.png'),'png');fs.writeFileSync(path.join(w,'notes.txt'),'no');fs.writeFileSync(path.join(dir,'secret.json'),'{}');fs.symlinkSync(path.join(dir,'secret.json'),path.join(w,'link.json'));return dir;}
 test('only the owner page may ask for the exact wallpaper requests',()=>{
  const p='/api/wallpapers',put=b=>c.allowedWallpapers('PUT',p,b);
  assert.ok(c.allowedWallpapers('GET',p));assert.ok(!c.allowedWallpapers('GET',p,{}));assert.ok(!c.allowedWallpapers('DELETE',p));
@@ -48,7 +48,7 @@ test('files: only known kinds inside the wallpaper, no links, no way out',async 
  const asked=[],serve=createLiveWallpapers({dataDir:dir,weather:async city=>{asked.push(city);if(city==='Oslo')throw Error();return {symbol:'rain'};}});
  const server=http.createServer(async(q,s)=>{if(!await serve(q,s,q.url,(code,body)=>{s.statusCode=code;s.end(body?JSON.stringify(body):undefined);})){s.statusCode=418;s.end();}});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>server.close());const at=p=>fetch(`http://127.0.0.1:${server.address().port}${p}`);
- const page=await at('/live-wallpapers/a-room/index.html?in');assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'self'/);assert.equal(page.headers.get('x-frame-options'),'SAMEORIGIN');await page.text();
+ const page=await at('/live-wallpapers/a-room/index.html?in');assert.equal(page.status,200);assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'self'/);assert.equal(page.headers.get('x-frame-options'),'SAMEORIGIN');assert.doesNotMatch(await page.text(),/own page/);
  assert.equal((await at('/live-wallpapers/a-room/%2e%2e%2f%2e%2e%2fsecret.json')).status,404);assert.equal((await at('/other')).status,418);
  assert.equal((await (await at('/live-wallpapers/a-room/weather?city=Vienna')).json()).symbol,'rain');assert.equal((await at('/live-wallpapers/a-room/weather?city=Oslo')).status,503);assert.equal((await at('/live-wallpapers/a-room/weather?city=Nowhere')).status,404);assert.deepEqual(asked,['Vienna','Oslo']);
 });
@@ -106,4 +106,15 @@ test('sign-out takes the wallpaper from the desktop, a late answer cannot bring 
  answer=async()=>({status:200,body:value(true)});end=c.watch();await tick();assert.deepEqual(set,['a-room',null,'a-room'],'the same owner signs in again');end();
  answer=async()=>({status:200,body:value(false)});end=c.watch();await tick();const before=asked;t.mock.timers.tick(80000);assert.equal(asked,before,'off asks nothing');
  answer=async()=>({status:200,body:value(true)});await c.enable(true);const on=asked;t.mock.timers.tick(8000);assert.equal(asked,on+1,'on asks again');end();
+});
+test('a painted room runs in a closed box: no app origin, only its own folder, only with the key of this start',async t=>{
+ const dir=room();t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const serve=createLiveWallpapers({dataDir:dir,key:'k1',weather:async()=>({symbol:'rain'})}),server=http.createServer(async(q,r)=>{if(!await serve(q,r,q.url,(code,body)=>{r.statusCode=code;r.end(body?JSON.stringify(body):undefined);})){r.statusCode=418;r.end();}});
+ await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>server.close());
+ const host='http://127.0.0.1:'+server.address().port,ask=(p,headers={})=>new Promise((ok,no)=>http.get(host+p,{headers},r=>{let b='';r.on('data',d=>b+=d).on('end',()=>ok({code:r.statusCode,body:b,h:r.headers}));}).on('error',no)),null_={origin:'null','sec-fetch-site':'cross-site'};
+ const page=await ask('/live-wallpapers/a-room/index.html?in'),csp=page.h['content-security-policy'],base=host+'/live-wallpapers/a-room/~k1/';
+ assert.match(csp,/^sandbox allow-scripts;/);assert.doesNotMatch(csp,/allow-same-origin|'self' |connect-src[^;]*'self'/);assert.ok(csp.includes(`connect-src ${base} blob: data:;`));assert.ok(page.body.includes(`<base href="${base}">`));
+ const inside='/live-wallpapers/a-room/~k1/';
+ for(const p of ['player.js','girru-room.js','moves/one.png','weather?city=Vienna']){const r=await ask(inside+p,null_);assert.equal(r.code,200,p);assert.equal(r.h['access-control-allow-origin'],'null');}
+ for(const [p,h] of [[inside+'player.js',{origin:'https://example.com'}],[inside+'index.html',null_],['/live-wallpapers/a-room/~k2/player.js',null_],['/live-wallpapers/a-room/moves/one.png',null_],['/live-wallpapers/a-room/index.html',{'sec-fetch-site':'cross-site'}],['/live-wallpapers/a-room/player.js',{}]])assert.ok([403,404].includes((await ask(p,h)).code),p);
 });

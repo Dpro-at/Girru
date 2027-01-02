@@ -3,10 +3,18 @@
  * The files of the wallpapers in <data folder>/wallpapers/<id>/, for this window and the desktop window only,
  * and the weather of a city for them. Nothing else in the data folder can be reached from here.
  */
-const fs = require('node:fs'), path = require('node:path');
+const fs = require('node:fs'), path = require('node:path'), { randomBytes } = require('node:crypto');
 const { worldPage, WORLD_CSP } = require('./genvr-assets.cjs');
 const { WALLPAPER_CITIES, wallpaperId } = require('../src/wallpapers-contract.js');
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+/**
+ * A painted room brings its own code, maybe from somebody else, so it runs in a closed box: `sandbox` gives the page an
+ * origin of its own (no app page, no cookies, no storage, every /api request is refused as a foreign one), and it may load
+ * only from its own folder. The way to that folder has a key made new at every start, so no other page can use it.
+ */
+const roomCsp = base => `sandbox allow-scripts; default-src 'none'; script-src ${base}; style-src ${base} 'unsafe-inline'; img-src ${base} data: blob:; media-src ${base} blob:; font-src ${base} data:; connect-src ${base} blob: data:; worker-src 'none'; frame-src 'none'; object-src 'none'; base-uri ${base}; form-action 'none'; frame-ancestors 'self'`;
+/** Our page around the room's player.js and player.css; the room's own index.html is never used. The app tells the room only where the pointer stands. */
+const roomPage = base => `<!doctype html><html lang="en"><meta charset="utf-8"><base href="${base}"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Live wallpaper</title><link rel="stylesheet" href="player.css"><body><script src="girru-room.js"></script><script type="module" crossorigin src="player.js"></script></body></html>`;
+const ROOM_JS = "addEventListener('message',e=>{const x=e.source===parent&&e.data?.girruPointer;if(typeof x==='number'&&Number.isFinite(x))window.girruPointer?.(Math.max(-1,Math.min(1,x)));});";
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg' };
 const MAX = 32 * 1024 * 1024, MAX_WORLD = 80 * 1024 * 1024, PART = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}(?:\.[a-z0-9]{2,5})?$/;
 const API = 'https://api.met.no/weatherapi/locationforecast/2.0/compact';
@@ -62,14 +70,20 @@ function previewOn(dataDir) {
   try { return !!dataDir && fs.lstatSync(path.join(dataDir, 'wallpapers', '.on')).isFile(); } catch { return false; }
 }
 
-function createLiveWallpapers({ dataDir, weather = createWeather() } = {}) {
+function createLiveWallpapers({ dataDir, weather = createWeather(), key = randomBytes(16).toString('hex') } = {}) {
+  const ROOM = `~${key}`;
   return async function serve(req, res, raw, send) {
     if (!raw.startsWith('/live-wallpapers/')) return false;
     if (!previewOn(dataDir)) { send(404); return true; }
     if (!['GET', 'HEAD'].includes(req.method)) { send(405); return true; }
     if (req.headers.authorization || req.headers['transfer-encoding'] || Number(req.headers['content-length'] || 0)) { send(400); return true; }
     const url = new URL(raw, 'http://127.0.0.1'), [id, ...parts] = url.pathname.slice('/live-wallpapers/'.length).split('/');
-    res.setHeader('Content-Security-Policy', CSP); res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    const room = parts[0] === ROOM, foreign = req.headers.origin !== undefined || !['same-origin', 'none', undefined].includes(req.headers['sec-fetch-site']);
+    // The closed room asks as "null"; only with the key of this start. Everybody else must be this window.
+    if (room) { parts.shift(); if (req.headers.origin !== undefined && req.headers.origin !== 'null') { send(403); return true; } res.setHeader('Access-Control-Allow-Origin', 'null'); res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); }
+    else if (foreign) { send(403); return true; }
+    const text = (type, body, csp) => { const b = Buffer.from(body); res.setHeader('Content-Security-Policy', csp); res.writeHead(200, { 'Content-Type': type, 'Content-Length': b.length, 'Cache-Control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : b); return true; };
+    res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'"); res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     if (parts.length === 1 && parts[0] === 'weather') {
       const city = url.searchParams.get('city');
       if (!wallpaperId(id) || !city || !Object.hasOwn(WALLPAPER_CITIES, city)) { send(404); return true; }
@@ -77,12 +91,16 @@ function createLiveWallpapers({ dataDir, weather = createWeather() } = {}) {
       return true;
     }
     // A world made in GenVR has no page of its own: the world player of the GenVR on this computer shows it.
-    if (parts.length === 1 && parts[0] === 'index.html' && wallpaperAsset(dataDir, id, ['world.json'])) {
-      const page = Buffer.from(worldPage(wallpaperAsset(dataDir, id, ['cover.jpg']) ? 'cover.jpg' : ''));
-      res.setHeader('Content-Security-Policy', WORLD_CSP);
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': page.length, 'Cache-Control': 'no-cache' }); res.end(req.method === 'HEAD' ? undefined : page);
-      return true;
+    if (!room && parts.length === 1 && parts[0] === 'index.html') {
+      if (wallpaperAsset(dataDir, id, ['world.json'])) return text('text/html; charset=utf-8', worldPage(wallpaperAsset(dataDir, id, ['cover.jpg']) ? 'cover.jpg' : ''), WORLD_CSP);
+      if (!wallpaperAsset(dataDir, id, ['player.js']) || !/^127\.0\.0\.1:\d{1,5}$/.test(req.headers.host ?? '')) { send(404); return true; }
+      const base = `http://${req.headers.host}/live-wallpapers/${id}/${ROOM}/`;
+      return text('text/html; charset=utf-8', roomPage(base), roomCsp(base));
     }
+    if (room && parts.length === 1 && parts[0] === 'girru-room.js') return text('text/javascript; charset=utf-8', ROOM_JS, "default-src 'none'");
+    // Code and pages of a room are given only to its box, never to a page of this origin.
+    if (!room && !wallpaperAsset(dataDir, id, ['world.json']) && !/\.(?:jpg|png|webp)$/.test(parts.at(-1) ?? '')) { send(404); return true; }
+    if (room && /\.html$/.test(parts.at(-1) ?? '')) { send(404); return true; }
     const asset = parts[0] === 'people' ? wallpaperId(id) && characterAsset(dataDir, parts) : wallpaperAsset(dataDir, id, parts);
     if (!asset) { send(404); return true; }
     res.writeHead(200, { 'Content-Type': asset.type, 'Content-Length': asset.size, 'Cache-Control': 'no-cache' });
