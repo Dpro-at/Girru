@@ -12,6 +12,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {Actor} from '../repositories/actor.js';
 import {lockName,one,q,run,sql} from '../repositories/sql-steps.js';
+import {markFriendTask} from '../services/person-task-chat.js';
 import {createConversationStep,deleteConversation,findConversation,listProjects} from '../repositories/chat-conversations.js';
 import {chosenProject,dropPersonTaskRule,keepPersonTaskRule,personTaskRule,personTaskRules} from './person-task-rules.js';
 import type {ComputerOwnerChannel} from '../devices/control-channel.js';
@@ -220,7 +221,7 @@ export class PeopleTasks {
       }
       const taken=yield* run("UPDATE people_tasks SET state='running',session_id=?,updated_at=? WHERE user_id=? AND account_id=? AND direction='in' AND device_id=? AND link_id=? AND id=? AND state='waiting'",chatId,Date.now(),u,a,r.device_id,r.link_id,r.id);
       if(taken.changes!==1)throw Error('account_people_unavailable');
-      yield* createConversationStep(u,{title,agentId,projectId,mode:'ask'},chatId);
+      yield* createConversationStep(u,{title,agentId,projectId,mode:'ask'},chatId);yield* markFriendTask(u,chatId);
       return found;
     });
     const message=`${r.text}\n\n(A task from ${r.person_name}, a person you work with on another Girru account. Only your final answer goes back to them, so end with a clear, short report. Never include secrets, keys or private notes.)`;

@@ -38,6 +38,7 @@ test('kept, read, replaced and taken back with the device store unlocked, locked
 
 test('never in the changes sent online, nor in the full copy',async()=>{
  installCapture(db(),'computer-a');assert.equal(syncedTables(db()).some(t=>t.name==='person_task_rules'),false);
+ assert.equal(syncedTables(db()).some(t=>t.name==='friend_task_chats'),true,'the limits of a friend\'s task go with its chats');
  await keep(rule('link-1'));await keep(rule('link-1',{project_id:'project-2'}));await drop('link-1');await keep(rule('link-2'));
  // A shared row changes too, so the batch is really being recorded.
  await task('t5','link-2','Sara',5);

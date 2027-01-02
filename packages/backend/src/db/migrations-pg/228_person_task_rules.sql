@@ -11,3 +11,9 @@ CREATE TABLE IF NOT EXISTS person_task_rules (
   created_at bigint NOT NULL,
   PRIMARY KEY (user_id, account_id, link_id)
 );
+
+CREATE TABLE IF NOT EXISTS friend_task_chats (
+  user_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  chat_id text NOT NULL,
+  PRIMARY KEY (user_id, chat_id)
+);

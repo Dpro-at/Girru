@@ -140,6 +140,18 @@ test("a friend's task works only in its project: no home folder, no folders the 
   assert.equal(await mainAdminEligible(turn('mind', own)), true);
   assert.equal(await mainAdminEligible(turn('mind', friends)), false);
   assert.equal(await mainAdminEligible(turn('mind', child)), false);
+  // The limits stay when a chat above is deleted, also in the middle.
+  const mid = (await createConversation('owner', { title: 'm', agentId: 'mind', parentId: child })).id, low = (await createConversation('owner', { title: 'l', agentId: 'mind', parentId: mid })).id;
+  db.prepare('DELETE FROM chat_sessions WHERE id IN (?,?,?)').run(friends, child, mid);
+  assert.equal(await mindReadRoot(turn('mind', low), file), null);
+  assert.equal(await mainAdminEligible(turn('mind', low)), false);
+  // A card run from such work is marked before its first turn (continueCard with originId).
+  const { inheritFriendTask, mayBeFriendTask } = await import(join(backend, 'src/services/person-task-chat.ts')), { sql } = await import(join(backend, 'src/repositories/sql-steps.ts'));
+  const card = (await createConversation('owner', { title: 'c', agentId: 'mind' })).id, other = (await createConversation('owner', { title: 'o', agentId: 'mind' })).id;
+  await sql().tx(() => inheritFriendTask('owner', card, low)); await sql().tx(() => inheritFriendTask('owner', other, own));
+  assert.equal(await mayBeFriendTask('owner', card), true); assert.equal(await mayBeFriendTask('owner', other), false);
+  const plain = (await createConversation('owner', { title: 'p', agentId: 'mind', parentId: own })).id;
+  assert.equal(await mindWorksAtHome(turn('mind', plain)), true, "the owner's own work keeps its reach");
   db.exec('ALTER TABLE people_tasks RENAME TO people_tasks_away');
   try { assert.equal(await mindReadRoot(turn('mind', own), file), null); assert.equal((await runPaths(turn('coder', own))).length, 0); assert.equal(await mainAdminEligible(turn('mind', own)), false); }
   finally { db.exec('ALTER TABLE people_tasks_away RENAME TO people_tasks'); }
