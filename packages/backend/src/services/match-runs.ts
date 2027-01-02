@@ -16,10 +16,25 @@ export interface MatchRule {
    * the match as it was, the value is searched on its own: nothing inside it can reach past its closing quote.
    */
   inner?: number;
+  /** The capture of `tail` for what follows when it is not clear where the value ends; `found` hides it with the value. */
+  unclear?: number;
 }
 
-/** A `name = "` whose quote is still open at the end. Each place reads only to the next quote of its own kind. */
-const OPENED = /(?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]+["'`]?\s*(?::=|=>|[:=])\s*(["'`])(?:(?!\1)[^\n])*$/;
+const OPENS = /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]+)(["'`]?\s*(?::=|=>|[:=])\s*)(["'`])/g;
+
+/**
+ * The first place in `value` that opens a quoted value of this rule, when any such quote is still open at the end of
+ * `value` and comes again after `end` on the same line. Every quote is checked against its own kind.
+ */
+function openedInside(rule: MatchRule, value: string, text: string, end: number): RegExpExecArray | null {
+  const places = [...value.matchAll(OPENS)].filter((place) => !rule.has || rule.has.test(place[1])) as RegExpExecArray[];
+  const goesOn = places.some((place) => {
+    if (value.lastIndexOf(place[3]) >= place.index + place[0].length) return false; // closed inside
+    const close = text.indexOf(place[3], end + 1);
+    return close >= 0 && !text.slice(end, close).includes('\n');
+  });
+  return goesOn ? places[0] : null;
+}
 
 /** Calls `found(match, captures)` for every match of a rule, left to right, and puts its answer in the place. */
 export function replaceMatches(rule: MatchRule, text: string, found: (m: string, groups: string[]) => string): string {
@@ -39,12 +54,17 @@ export function replaceMatches(rule: MatchRule, text: string, found: (m: string,
     if (!rest) continue;
     const whole = run[0] + rest[0], value = rule.inner ? rest[rule.inner] : undefined;
     let answer = found(whole, [run[0], ...rest.slice(1)]);
-    if (answer === whole && value && OPENED.test(value)) {
-      // Something inside opens its own quote and does not close it there, so it may reach past this closing quote.
-      const from = run.index + whole.lastIndexOf(value);
-      out += text.slice(done, from);
-      done = re.lastIndex = from;
-      continue;
+    if (answer === whole && value && rule.unclear) {
+      const from = run.index + whole.lastIndexOf(value), cut = openedInside(rule, value, text, from + value.length);
+      if (cut) {
+        // A value inside opens its own quote, which may close only after this closing quote. Which one is not knowable:
+        // from its start the rest of the line goes.
+        const line = text.indexOf('\n', from), end = line < 0 ? text.length : line, groups: string[] = [cut[1], cut[2], cut[3]];
+        groups[rule.unclear] = text.slice(from + cut.index + cut[0].length, end);
+        out += text.slice(done, from) + replaceMatches(rule, value.slice(0, cut.index), found) + found(text.slice(from + cut.index, end), groups);
+        done = re.lastIndex = end;
+        continue;
+      }
     }
     if (answer === whole && value) { const at = whole.lastIndexOf(value); answer = whole.slice(0, at) + replaceMatches(rule, value, found) + whole.slice(at + value.length); }
     out += text.slice(done, run.index) + answer;

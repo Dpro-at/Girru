@@ -85,7 +85,7 @@ test('a quoted secret with another kind of quote inside is hidden whole, while i
 
 test('a secret inside a quoted value that is left as it is, is still found', () => {
   for (const text of [`password: "[REDACTED:openai_key] password='loose words'" end`, `token: "<a> token='loose words'>" end`, `password: "sk-ant-${'a'.repeat(30)} passwort=loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
-  for (const text of [`token: "<a> token=" secret: "real loose words" end`, `password: '<a> password=' password: 'loose words' end`, `token="a token=" secret='it"s loose words' end`, `token: "<a> token='<b> token=\`loose words\`>'>" end`, `token: "<a> token=' b>" secret: "it's loose" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
+  for (const text of [`token: "<a> token=" secret: "real loose words" end`, `password: '<a> password=' password: 'loose words' end`, `token="a token=" secret='it"s loose words' end`, `token: "<a> token='<b> token=\`loose words\`>'>" end`]) { const shown = redactImportText(text).text; assert.ok(!shown.includes('loose') && shown.endsWith(' end'), shown); }
   for (const text of ['password: "[REDACTED:password]" and more', 'token=[REDACTED:secret_assignment]']) assert.equal(redactImportText(text).text, text);
 });
 
@@ -112,12 +112,19 @@ test('where a quote could close a value or open the next one, the rest of the li
   }
 });
 
-test('a quote opened inside a value that is left as it is, and closed after it, hides its whole secret', () => {
+test('a quote opened inside a value that is left as it is, and closed after it, hides the rest of the line', () => {
   for (const key of ['token', 'password']) for (const [o, i] of ['"\'', '"`', '\'"', '`"']) {
     const kept = [], text = `${key}: ${o}<a> ${key}=${i}loo${o}se words${i}>${o} end`;
     const shown = redactImportText(text, { onSecret: (_t, value) => { kept.push(value); return 'KEPT'; } }).text;
-    assert.ok(!/loo|se words/.test(shown) && shown.endsWith(' end'), shown); assert.deepEqual(kept, [`loo${o}se words`]);
+    assert.ok(!/loo|se words/.test(shown) && shown.startsWith(`${key}: ${o}<a> ${key}=${i}[REDACTED:`), shown); assert.deepEqual(kept, []);
   }
+  const three = redactImportText('token: "<a> token=\'real loose token=`x\' y" z loose` end\nnext').text; assert.ok(!/loose|real/.test(three) && three.endsWith('\nnext'), three);
+  for (const text of [`token: "<a> x='lo token=\`loose" words\` end`, `token: "<a> x=' token=\`loose"se words\` end`, `token: "<a> token=' b>" secret: "it's loose" end`]) {
+    const kept = [], shown = redactImportText(`${text}\nnext line`, { onSecret: (_t, value) => { kept.push(value); return 'KEPT'; } }).text;
+    assert.ok(!/loose|words/.test(shown) && shown.endsWith('\nnext line'), shown); assert.deepEqual(kept, []);
+  }
+  // Nothing after it closes that quote: the line goes on as usual.
+  assert.equal(redactImportText(`token: "<a> token='lo" end\n'`).text, `token: "<a> token='lo" end\n'`);
   for (const part of [`token: "<a> token='lo`, `token="<a token='<b token=\`<c `, `token: "<a> x='" `, `a='`, 'a = ']) {
     const text = part.repeat(Math.ceil(200_000 / part.length)), start = performance.now(); redactImportText(text); assert.ok(performance.now() - start < 1000, `${part} ${performance.now() - start}`);
   }

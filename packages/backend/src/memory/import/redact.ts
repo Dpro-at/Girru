@@ -90,6 +90,7 @@ function assignment(type: RedactionType, key: RegExp): Rule {
     re: /\b[A-Za-z0-9_.-]+/g,
     has: key,
     inner: 3,
+    unclear: 4,
     hideOnly: (groups) => !!groups[4],
     tail: ASSIGNED,
     replace: (m, name, between, quote, quoted, unclear, bare) => {
