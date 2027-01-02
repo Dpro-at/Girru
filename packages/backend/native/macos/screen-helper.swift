@@ -789,6 +789,9 @@ func guardedCommand(_ msg: [String: Any]) {
     guard let app = readyToAct(id), let e = guardedEntry(msg, app) else { return }
     onMain { bar.ring(e.rect) }; usleep(350_000); onMain { bar.ring(nil) }
     guard let still = readyToAct(id), still.processIdentifier == app.processIdentifier, let e = guardedEntry(msg, app) else { return }
+    // A text field gets the keyboard; nothing in its text (a link, a tick box) is clicked.
+    if ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(str(e.el, kAXRoleAttribute) ?? ""),
+       AXUIElementSetAttributeValue(e.el, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success { return reply(["ok": true, "did": "put the keyboard in the text field"]) }
     if actions(e.el).contains(kAXPressAction), AXUIElementPerformAction(e.el, kAXPressAction as CFString) == .success { return reply(["ok": true, "did": "pressed \"\(e.label)\""]) }
     clickInside(e, app) ? reply(["ok": true, "did": "clicked \"\(e.label)\""]) : fail("Another window covers it")
   case "set_text":

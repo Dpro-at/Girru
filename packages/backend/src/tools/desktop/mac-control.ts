@@ -154,9 +154,10 @@ const RISKY = new RegExp('(?<!\\p{L})(?:ال|وال|بال)?(?:' + [
   'supprim', 'effac', 'envoy', 'répond', 'publier', 'partag', 'pay', 'achet', 'command', 'confirm', 'accept', 'elimin', 'borr', 'envi', 'respond', 'public', 'compart', 'pagar', 'compr', 'pedir', 'acept', 'cancell', 'invi', 'rispond', 'condivid', 'paga', 'acquist', 'ordin', 'conferm', 'exclu', 'apag', 'sil', 'gönder', 'yanıtla', 'paylaş', 'öde', 'satın', 'onayla', 'verwijder', 'verzend', 'stuur', 'betaal', 'koop', 'bestel', 'bevestig',
 ].join('|') + ')', 'iu');
 /** True when the owner is asked again before this is pressed. */
-export const asksOwner = (role: string, label: string): boolean => !label.trim() || role === 'Link' || RISKY.test(words(label));
-
 const TEXT_ROLES = new Set(['TextField', 'TextArea', 'SearchField', 'ComboBox']);
+/** A press on a text field only puts the keyboard there, so it is never asked about. */
+export const asksOwner = (role: string, label: string): boolean => !TEXT_ROLES.has(role) && (!label.trim() || role === 'Link' || RISKY.test(words(label)));
+
 /** Apps for writing, notes and tables: Return starts a new line or the next cell there. Anywhere else it may send. */
 const WRITING = /^(com\.apple\.(notes|textedit|iwork\.|reminders|ical|freeform|stickies)|com\.microsoft\.(word|excel|powerpoint|onenote)|org\.libreoffice\.|md\.obsidian|net\.shinyfrog\.bear)/i;
 /** Whether this key is asked about, from what has the keyboard in the app right now. */
@@ -261,7 +262,7 @@ A button that deletes, sends, pays or has no name needs mac_press_owner. Passwor
     }
     if (action === 'type' || action === 'key') {
       const focus = await step(t, { cmd: 'focus', app: app.id }); if (!focus.ok) return failed(focus);
-      if (action === 'type' && !TEXT_ROLES.has(focus.role) && !(WRITING.test(app.id) && DOCUMENT_ROLES.has(focus.role ?? ''))) return text('No text field has the keyboard, so typing could press shortcuts. Press a field first.', 'no_field');
+      if (action === 'type' && !TEXT_ROLES.has(focus.role) && !(WRITING.test(app.id) && DOCUMENT_ROLES.has(focus.role ?? ''))) return text(focus.role === 'Sheet' || focus.role === 'Dialog' ? 'A dialog of the app is in front. Look at elements; when it needs a choice, leave it to the owner.' : 'No text field has the keyboard, so typing could press shortcuts. Press a field first.', 'no_field');
       if (action === 'key') {
         if (!str(params.keys, 40)) return text('Send keys.', 'invalid');
         if (keyAsks(app.id, params.keys, focus)) return text(`${params.keys} may send, delete or confirm something here. Ask with mac_press_owner {task: "${t.id}", app, keys, on: ${JSON.stringify(focusWords(focus))}}.`, 'needs_owner');

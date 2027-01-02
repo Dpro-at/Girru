@@ -99,6 +99,9 @@ test('one approved task: free steps run, risky ones ask again, the owner’s Sto
   for (const hidden of ['\u007f', '\u0003', '\uf728', '\u2028']) assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: `a${hidden}` })).error, 'invalid');
   say({ focus: { answer: { ok: true, role: 'Button', label: 'Send' } } });
   assert.equal((await run('mac_apps', { action: 'type', app: 'Notes', text: 'a b' })).error, 'no_field');
+  say({ focus: { answer: { ok: true, role: 'Sheet', label: 'x' } } });
+  assert.match(said(await run('mac_apps', { action: 'type', app: 'Notes', text: 'a' })), /dialog of the app is in front/);
+  say({ focus: { answer: { ok: true, role: 'Button', label: 'Send' } } });
   // A key is asked about together with what has the keyboard, and goes only there.
   const key = await run('mac_apps', { action: 'key', app: 'Notes', keys: 'return' }); assert.match(said(key), /Button “Send”/);
   const asked = await run('mac_press_owner', { task, app: 'Notes', keys: 'return', on: 'Button “Send”' }); clear();
@@ -127,6 +130,7 @@ test('what asks the owner again', () => {
   for (const label of ['', ' ', 'Delete', 'Move to Trash', 'Send', 'Pay now', 'Löschen', 'Nachricht senden', 'حذف', 'إرسال', 'الحذف', 'Envoyer', 'Don’t Save', 'Place order']) assert.equal(mac.asksOwner('Button', label), true, label);
   for (const label of ['New note', 'Bold', 'Next', 'Neue Notiz', 'ملاحظة جديدة', 'Save', 'Search']) assert.equal(mac.asksOwner('Button', label), false, label);
   assert.equal(mac.asksOwner('Link', 'Read more'), true);
+  for (const label of ['', 'Send to']) assert.equal(mac.asksOwner('TextArea', label), false, 'a text field only gets the keyboard');
   const text = { role: 'TextArea' };
   assert.equal(mac.keyAsks('com.apple.Notes', 'return', text), false); assert.equal(mac.keyAsks('com.tdesktop.Telegram', 'return', text), true);
   assert.equal(mac.keyAsks('com.apple.Notes', 'return', { ...text, defaultButton: 'Delete' }), true);
