@@ -74,12 +74,13 @@ function isPlaceholder(value: string, smallNumbersOk = false): boolean {
 }
 
 function assignment(type: RedactionType, key: RegExp): Rule {
+  // The whole value, however long: a part left behind would still be a part of the secret.
   // key = value, key: value, "key": "value", KEY="value with spaces"
   return {
     type,
     re: /\b[A-Za-z0-9_.-]+/g,
     has: key,
-    tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])([^"'\x60\n]{1,500})\2|([^\s"'\x60,;)}\]]{3,500}))/y,
+    tail: /(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])([^"'\x60\n]+)\2|([^\s"'\x60,;)}\]]{3,}))/y,
     replace: (m, name, between, quote, quoted, bare) => {
       const prefix = name + between;
       const value = quoted ?? bare ?? '';
@@ -129,12 +130,12 @@ const RULES: Rule[] = [
   // "my password is hunter2" (EN / DE / AR).
   {
     type: 'password',
-    re: /\b((?:password|passwort|kennwort|passcode|pin)\s+(?:is|ist|=|:)\s+)([^\s,;]{3,200})/gi,
+    re: /\b((?:password|passwort|kennwort|passcode|pin)\s+(?:is|ist|=|:)\s+)([^\s,;]{3,})/gi,
     replace: (m, p, v) => (isMarkerStart(v) || isPlaceholder(v) ? m : `${p}${marker('password')}`),
   },
   {
     type: 'password',
-    re: /((?:كلمة (?:السر|المرور)|الباسورد|الرمز السري)\s*(?:(?:[:=]|هي|هو)\s*)?)([^\s،,;]{3,200})/g,
+    re: /((?:كلمة (?:السر|المرور)|الباسورد|الرمز السري)\s*(?:(?:[:=]|هي|هو)\s*)?)([^\s،,;]{3,})/g,
     replace: (m, p, v) => (isMarkerStart(v) || isPlaceholder(v) ? m : `${p}${marker('password')}`),
   },
   // Long opaque values after "key"/"token" words that the assignment rule missed.

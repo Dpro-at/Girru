@@ -25,6 +25,15 @@ test('a secret after or inside a long run is still found', () => {
     const found = []; const result = redactImportText(text, { onSecret: (kind, secret) => { found.push([kind, secret]); return 'KEPT'; } });
     assert.ok(found.some(([kind, secret]) => kind === type && secret.includes(value)), `${type}: ${JSON.stringify(found)}`); assert.ok(!result.text.includes(value), type);
   }
-  // A value is cut at 500 characters; the rest of the same run is looked at on its own.
-  const cut = redactImportText(`token=${'k'.repeat(500)}-secret=abcdef`); assert.equal(cut.counts.secret_assignment, 2); assert.ok(!cut.text.includes('abcdef'));
+});
+
+test('a long secret is hidden to its last character, and the field after it stays', () => {
+  for (const size of [199, 200, 201, 499, 500, 501, 5000]) {
+    const value = 'k'.repeat(size - 1) + 'Z';
+    for (const [text, rest] of [[`token=${value}, name=demo`, ', name=demo'], [`"password": "${value}", "name": "demo"`, ', "name": "demo"'], [`password is ${value}; name demo`, '; name demo'], [`كلمة السر هي ${value}، demo`, '، demo']]) {
+      const result = redactImportText(text); assert.equal(result.total, 1, `${size} ${text.slice(0, 14)}`); assert.ok(!/kk|Z/.test(result.text) && result.text.endsWith(rest), `${size}: ${result.text.slice(-60)}`);
+    }
+  }
+  // A quote that is never closed on its line is not a value; the scan stays quick.
+  const open = `token="${'word '.repeat(40_000)}`, start = performance.now(); assert.equal(redactImportText(open).text, open); assert.ok(performance.now() - start < 1500);
 });
