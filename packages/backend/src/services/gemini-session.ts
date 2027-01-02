@@ -1,0 +1,46 @@
+/**
+ * One Antigravity conversation over one start: its stream-json input runs one turn per line in the same conversation.
+ * Same start line and same rules as a single call: plan mode, sandbox, no tool of its own. Protocol only.
+ */
+const LINE_MAX = 4 * 1024 * 1024, TEXT_MAX = 1024 * 1024;
+const NOTE = 'Use no native tools, MCP, files, browser, shell, agents or schedules. Return only the requested text/JSON. Girru executes its own tools separately.\n';
+
+export class GeminiSession {
+  #write: (line: string) => void; #buffer = ''; #failed: Error | null = null; #ready = false; #conversation = '';
+  #turn: { ok(text: string): void; no(e: Error): void } | null = null;
+  constructor(options: { write(line: string): void }) { this.#write = options.write; }
+
+  feed(chunk: string): void {
+    if (this.#failed) return;
+    this.#buffer += chunk;
+    for (let at = this.#buffer.indexOf('\n'); at >= 0 && !this.#failed; at = this.#buffer.indexOf('\n')) {
+      const line = this.#buffer.slice(0, at); this.#buffer = this.#buffer.slice(at + 1);
+      if (!line.trim()) continue;
+      let row: any; try { row = line.length > LINE_MAX ? null : JSON.parse(line); } catch { row = null; }
+      if (!row || typeof row !== 'object') { this.fail(Error('cli_failed')); return; }
+      this.#take(row);
+    }
+    if (this.#buffer.length > LINE_MAX) this.fail(Error('cli_failed'));
+  }
+  fail(error: Error): void { if (this.#failed) return; this.#failed = error; this.#buffer = ''; const t = this.#turn; this.#turn = null; t?.no(error); }
+
+  turn(text: string): Promise<string> {
+    return new Promise((ok, no) => {
+      if (this.#failed || this.#turn) { no(this.#failed ?? Error('cli_failed')); return; }
+      this.#turn = { ok, no };
+      try { this.#write(`${JSON.stringify({ event: 'user', message: { content: NOTE + text } })}\n`); } catch (e) { this.fail(e as Error); }
+    });
+  }
+
+  #take(row: any): void {
+    if (row.event === 'init') { if (row.init?.permission_mode !== 'request-review') this.fail(Error('cli_failed')); else this.#ready = true; return; }
+    if (row.event === 'step_update') { if (row.step_update?.step_type === 'tool') this.fail(Error('cli_failed')); return; }
+    if (row.event !== 'result') return;
+    const r = row.result, turn = this.#turn, id = r?.conversation_id;
+    // A result nobody waits for, or one of another conversation, means it is no longer clear which turn it belongs to.
+    if (!turn || !this.#ready || r?.status !== 'SUCCESS' || r.error || r.finished_reason || typeof r.response !== 'string' || !r.response.trim() || r.response.length > TEXT_MAX
+      || (this.#conversation && id !== this.#conversation)) { this.fail(Error('cli_failed')); return; }
+    if (typeof id === 'string') this.#conversation = id;
+    this.#turn = null; turn.ok(r.response.trim());
+  }
+}

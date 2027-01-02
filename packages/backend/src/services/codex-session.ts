@@ -13,17 +13,33 @@ const OFF = ['shell_tool', 'unified_exec', 'plugins', 'skill_mcp_dependency_inst
 export const codexSessionArgs = (): string[] => ['app-server', ...OFF.flatMap((name) => ['--disable', name]),
   '-c', 'web_search="disabled"', '-c', 'notify=[]', '-c', 'developer_instructions=""'];
 
-const LINE_MAX = 8 * 1024 * 1024, TEXT_MAX = 1024 * 1024;
+/** Settings of the person that may stay: they say nothing about where a message goes or what is added to it, or are
+ * switched off or set again here. Any other one (an address, a provider, telemetry, instructions, a new name) means
+ * the connection is not used. */
+const HARMLESS = new Set(['mcp_servers', 'hooks', 'plugins', 'marketplaces', 'notify', 'service_tier', 'approval_policy', 'sandbox_mode', 'sandbox_workspace_write', 'projects', 'desktop', 'tui', 'notice', 'history', 'file_opener', 'hide_agent_reasoning', 'check_for_update_on_startup', 'cli_auth_credentials_store', 'mcp_oauth_credentials_store', 'web_search']);
+/** `chosen`: what the chat itself picked; without it the person's own default would apply unseen. */
+export function harmlessSettings(layers: unknown, chosen: { model?: string; effort?: string }): boolean {
+  if (!Array.isArray(layers)) return false;
+  return layers.every((layer) => {
+    if (layer?.name?.type === 'sessionFlags') return true; // Girru's own start line
+    if (!layer?.config || typeof layer.config !== 'object') return false;
+    return Object.entries(layer.config as Record<string, unknown>).every(([key, value]) => HARMLESS.has(key)
+      || (key === 'model' && !!chosen.model) || (key === 'model_reasoning_effort' && !!chosen.effort)
+      || (key === 'features' && !!value && typeof value === 'object' && Object.entries(value).every(([name, on]) => on === false || OFF.includes(name))));
+  });
+}
+
+const LINE_MAX = 4 * 1024 * 1024, TEXT_MAX = 1024 * 1024;
 export const CODEX_SETUP_MS = 20_000;
 /** Work of Codex itself that must not happen in this mode. */
-const OWN_WORK = new Set(['commandExecution', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'subAgentActivity', 'webSearch']);
+const OWN_WORK = new Set(['commandExecution', 'fileChange', 'mcpToolCall', 'dynamicToolCall', 'collabAgentToolCall', 'subAgentActivity', 'webSearch']);
 
 export interface CodexSessionOptions {
   cwd: string; model?: string; effort?: 'low' | 'high';
   /** Writes one line to the program. */
   write(line: string): void;
 }
-interface Turn { id?: string; texts: string[]; size: number; before: Map<string, any[]>; done(error?: Error): void }
+interface Turn { id?: string; ended: boolean; texts: Map<unknown, { text: string; final: boolean }>; size: number; queued: number; before: Map<string, any[]>; done(error?: Error): void }
 type Totals = { input: number; cached: number; output: number };
 
 const int = (v: unknown): number | null => (Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : null);
@@ -42,8 +58,9 @@ export class CodexSession {
     for (let at = this.#buffer.indexOf('\n'); at >= 0 && !this.#failed; at = this.#buffer.indexOf('\n')) {
       const line = this.#buffer.slice(0, at); this.#buffer = this.#buffer.slice(at + 1);
       if (!line.trim()) continue;
+      if (line.length > LINE_MAX) { this.fail(Error('cli_failed')); return; }
       let message: any; try { message = JSON.parse(line); } catch { this.fail(Error('cli_failed')); return; }
-      if (message && typeof message === 'object') this.#take(message);
+      if (message && typeof message === 'object') this.#take(message, line.length);
     }
     if (this.#buffer.length > LINE_MAX) this.fail(Error('cli_failed'));
   }
@@ -68,22 +85,23 @@ export class CodexSession {
   async open(): Promise<void> {
     await this.#call('initialize', { clientInfo: { name: 'girru', title: 'Girru', version: '1' }, capabilities: null });
     this.#send({ method: 'initialized' });
-    const config = (await this.#call('config/read', { includeLayers: false, cwd: this.#o.cwd }))?.config;
-    if (!config || typeof config !== 'object' || config.notify?.length || config.developer_instructions) throw Error('codex_session_unsafe');
+    const read = await this.#call('config/read', { includeLayers: true, cwd: this.#o.cwd }), config = read?.config;
+    if (!config || typeof config !== 'object' || config.notify?.length || config.developer_instructions || !harmlessSettings(read.layers, this.#o)) throw Error('codex_session_unsafe');
     const servers = Object.keys(config.mcp_servers ?? {});
     const started = await this.#call('thread/start', {
-      cwd: this.#o.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, ...(this.#o.model ? { model: this.#o.model } : {}),
+      cwd: this.#o.cwd, approvalPolicy: 'never', sandbox: 'read-only', ephemeral: true, serviceTier: 'default', ...(this.#o.model ? { model: this.#o.model } : {}),
       // An empty list would change nothing (settings are merged), so each one is switched off by its name.
       ...(servers.length ? { config: { mcp_servers: Object.fromEntries(servers.map((name) => [name, { enabled: false }])) } } : {}),
     });
     const id = started?.thread?.id;
-    if (typeof id !== 'string' || !id || started.modelProvider !== 'openai' || started.approvalPolicy !== 'never' || started.sandbox?.type !== 'readOnly' || started.sandbox.networkAccess !== false) throw Error('codex_session_unsafe');
-    let cursor: string | null = null;
+    if (typeof id !== 'string' || !id || started.modelProvider !== 'openai' || started.approvalPolicy !== 'never' || started.sandbox?.type !== 'readOnly' || started.sandbox.networkAccess !== false || (this.#o.model && started.model !== this.#o.model)) throw Error('codex_session_unsafe');
+    let cursor: string | null = null; const off = new Set<string>();
     for (let page = 0; page < 20; page++) {
       const list: any = await this.#call('mcpServerStatus/list', { threadId: id, ...(cursor ? { cursor } : {}) });
       if (!Array.isArray(list?.data) || list.data.some((s: any) => s?.runtimeStatus !== 'disabled')) throw Error('codex_session_unsafe');
+      for (const s of list.data) off.add(s.name);
       cursor = typeof list.nextCursor === 'string' && list.nextCursor ? list.nextCursor : null;
-      if (!cursor) { this.#thread = id; return; }
+      if (!cursor) { if (servers.some((name) => !off.has(name))) break; this.#thread = id; return; } // every known one was reported
     }
     throw Error('codex_session_unsafe');
   }
@@ -93,8 +111,8 @@ export class CodexSession {
     if (this.#failed) throw this.#failed;
     if (!this.#thread || this.#turn) throw Error('cli_failed');
     this.#reported = false;
-    const turn: Turn = { texts: [], size: 0, before: new Map(), done: () => {} };
-    const ended = new Promise<void>((ok, no) => { turn.done = (e) => (e ? no(e) : ok()); });
+    const turn: Turn = { ended: false, texts: new Map(), size: 0, queued: 0, before: new Map(), done: () => {} };
+    const ended = new Promise<void>((ok, no) => { turn.done = (e) => { turn.ended = true; if (e) no(e); else ok(); }; });
     ended.catch(() => {}); // it may end before it is waited for
     this.#turn = turn;
     try {
@@ -102,10 +120,12 @@ export class CodexSession {
       if (typeof started?.turn?.id !== 'string' || !started.turn.id) throw Error('cli_failed');
       turn.id = started.turn.id;
       // What came before the answer to "start" counts only when it names this turn.
-      for (const row of turn.before.get(started.turn.id) ?? []) this.#event(row);
+      for (const row of turn.before.get(started.turn.id) ?? []) { if (this.#failed) break; this.#event(row); }
       turn.before.clear();
       await ended;
-      const answer = turn.texts.join('\n\n').trim();
+      // Remarks on the way are not the answer when Codex marks which message is.
+      const said = [...turn.texts.values()], final = said.filter((m) => m.final);
+      const answer = (final.length ? final : said).map((m) => m.text).join('\n\n').trim();
       if (!answer) throw Error('cli_failed');
       return answer;
     } catch (error) {
@@ -119,7 +139,7 @@ export class CodexSession {
     }
   }
 
-  #take(row: any): void {
+  #take(row: any, size: number): void {
     if (row.method === undefined) {
       const w = this.#waiting.get(row.id); if (!w) return;
       this.#waiting.delete(row.id);
@@ -137,17 +157,18 @@ export class CodexSession {
     if (!turn || !p || p.threadId !== this.#thread) return;
     const id = p.turnId ?? p.turn?.id;
     if (typeof id !== 'string') return;
-    if (turn.id === undefined) { const list = turn.before.get(id) ?? []; if (list.length < 2000 && turn.before.size < 8) { list.push(row); turn.before.set(id, list); } else this.fail(Error('cli_failed')); return; }
+    if (turn.id === undefined) { const list = turn.before.get(id) ?? []; turn.queued += size; if (list.length < 2000 && turn.before.size < 8 && turn.queued <= LINE_MAX) { list.push(row); turn.before.set(id, list); } else this.fail(Error('cli_failed')); return; }
     if (id === turn.id) this.#event(row);
   }
 
   #event({ method, params: p }: any): void {
-    const turn = this.#turn; if (!turn) return;
+    const turn = this.#turn; if (!turn || turn.ended) return; // what follows the end does not belong to the answer
     if (method === 'item/started' || method === 'item/completed') {
       if (OWN_WORK.has(p.item?.type)) { this.fail(Error('cli_failed')); return; }
       if (method === 'item/completed' && p.item?.type === 'agentMessage' && typeof p.item.text === 'string') {
+        const key = p.item.id ?? Symbol('no id'); if (turn.texts.has(key)) return; // the same message told twice
         turn.size += p.item.text.length; if (turn.size > TEXT_MAX) { this.fail(Error('cli_failed')); return; }
-        turn.texts.push(p.item.text);
+        turn.texts.set(key, { text: p.item.text, final: p.item.phase === 'final_answer' });
       }
     } else if (method === 'thread/tokenUsage/updated') {
       // Running totals of the whole conversation: a repeated or late one adds nothing, and a missing number is not a zero.
@@ -165,6 +186,3 @@ export class CodexSession {
     }
   }
 }
-
-/** What is new since the last step. A prompt that does not continue the last one is sent whole. */
-export const newPart = (before: string, now: string): string => (before && now.startsWith(before) && now.length > before.length ? now.slice(before.length) : now);

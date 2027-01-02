@@ -37,7 +37,8 @@ import { streamChatClaude } from './cloud-turn.js';
 import { DEFAULT_CLAUDE_MODEL, currentClaudeModel } from '../../llm/claude-models.js';
 import { createAgentToolsRegistry, useRemoteModelTools } from '../../tools/index.js';
 import { usageCounter, type SubscriptionUsage } from '../../services/subscription-report.js';
-import { codexSessionOn, openCodexReply, type CodexReply } from '../../services/codex-reply.js';
+import { openReply, openReplyOn } from '../../services/subscription-open-reply.js';
+import type { OpenReply } from '../../services/subscription-connection.js';
 import { codingStopText } from '../../services/chat-reply-text.js';
 import { channelTurnFromHeaders, type ChannelToolPolicy } from '../../tools/channel-policy.js';
 
@@ -447,7 +448,7 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
         const counted=usageCounter(estimateTokens(replyPrompt));
         const keepUsage=()=>{const run=currentChatRun();if(run)run.usage={model:subscriptionSource!,...counted.total()};};keepUsage();
         // NATIVE-SESSIONS step 5 (server switch, off by default): one connection for all steps of a reply that only uses Girru's tools.
-        let session:CodexReply|null|undefined;
+        let session:OpenReply|null|undefined;
         const answer=await subscriptionToolLoop({prompt:replyPrompt,signal:abort.signal,
           tools:onDemand?onDemand.definitions():allTools,
           ...(onDemand?{isOffered:(name:string)=>onDemand.has(name)}:{}),
@@ -456,7 +457,10 @@ export async function executeChatTurn(reply: AgentReply, input: ChatTurnInput): 
           // CHAT-BUILD-01 stage 3: "Accept edits" lets the coding app edit files in the chat's folders (its write folders too).
           reply:async prompt=>{await beforeAdmittedModel();counted.started();keepUsage();
             const usage=(u:SubscriptionUsage)=>{counted.add(u);keepUsage();};
-            if(session===undefined)session=ownEdits||!codexSessionOn(subscriptionSource)?null:await openCodexReply(subscriptionSource!,input.fileReadRoot!,abort.signal,{images:seen,thinking:currentChatRun()?.thinking});
+            if(session===undefined){
+              session=ownEdits||!openReplyOn(subscriptionSource)?null:await openReply(subscriptionSource!,input.fileReadRoot!,abort.signal,{images:seen,thinking:currentChatRun()?.thinking});
+              if(session)await beforeAdmittedModel(); // opening took a while: still allowed to send?
+            }
             if(session)return session.step(prompt,usage);
             return runSubscription(subscriptionSource!,input.fileReadRoot!,prompt,abort.signal,{...(ownEdits?{editsOnly:true,addDirs:input.writeFolders??[]}:{appToolsOnly:true}),images:seen,thinking:currentChatRun()?.thinking,agentId:selectedAgent?.id??null,usage});},
           execute:(name,args)=>{toolStep++;if(!reply.raw.writableEnded)reply.raw.write(`data: ${JSON.stringify({type:'tool_start',step:toolStep,tools:[{id:`subscription-${toolStep}`,name,input:JSON.stringify(args)}]})}\n\n`);return onDemand?onDemand.execute(name,args,(n,a)=>executeAdmittedTool(registry,n,a)):executeAdmittedTool(registry,name,args);},
