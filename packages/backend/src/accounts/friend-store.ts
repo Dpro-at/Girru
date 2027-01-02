@@ -98,7 +98,7 @@ export class FriendStore {
     return {messages: rows.map(r => ({id: r.id, direction: r.direction, text: this.open(s, r), state: r.state, at: r.at})), more: more ? rows[0].n : null};
   }
   read(s: Scope, person: string) { return this.db.prepare("UPDATE messages SET read=1 WHERE user=? AND account=? AND person=? AND direction='in' AND read=0").run(s.user, s.account, person).changes; }
-  one(s: Scope, person: string, direction: 'out' | 'in', id: string) { return this.db.prepare('SELECT state,gone FROM messages WHERE user=? AND account=? AND person=? AND direction=? AND id=?').get(s.user, s.account, person, direction, id) as {state: MessageState; gone: number} | undefined; }
+  one(s: Scope, person: string, direction: 'out' | 'in', id: string) { return this.db.prepare('SELECT state,gone,tries FROM messages WHERE user=? AND account=? AND person=? AND direction=? AND id=?').get(s.user, s.account, person, direction, id) as {state: MessageState; gone: number; tries: number} | undefined; }
   private count(where: string, s: Scope, ...more: (string | number)[]) { return Number((this.db.prepare(`SELECT COUNT(*) AS n FROM messages WHERE user=? AND account=? AND ${where}`).get(s.user, s.account, ...more) as {n: number}).n); }
   unread(s: Scope) { return this.count("direction='in' AND read=0 AND gone=0", s); }
   /** Received since a time, deleted ones included: for the limit per friend. */
@@ -107,10 +107,14 @@ export class FriendStore {
   waiting(s: Scope, person: string) { return this.count("person=? AND direction='out' AND state='waiting' AND gone=0", s, person); }
 
   /** Everything still to send, in the order it was written: messages, and deletions of messages the friend may have. */
-  outbox(s: Scope) {
-    return (this.db.prepare("SELECT * FROM messages WHERE user=? AND account=? AND direction='out' AND (gone=2 OR (gone=0 AND state='waiting')) ORDER BY n LIMIT 500").all(s.user, s.account) as Row[])
+  outbox(s: Scope, person?: string) {
+    return (this.db.prepare(`SELECT * FROM messages WHERE user=? AND account=? AND direction='out' AND (gone=2 OR (gone=0 AND state='waiting')) ${person === undefined ? '' : 'AND person=? '}ORDER BY n LIMIT 500`).all(s.user, s.account, ...(person === undefined ? [] : [person])) as Row[])
       .map(r => ({id: r.id, person: r.person, at: r.at, remove: r.gone === 2, text: r.gone ? '' : this.open(s, r)}));
   }
+  /** Who something still has to go to. */
+  outboxPeople(s: Scope) { return (this.db.prepare("SELECT DISTINCT person FROM messages WHERE user=? AND account=? AND direction='out' AND (gone=2 OR (gone=0 AND state='waiting'))").all(s.user, s.account) as {person: string}[]).map(r => r.person); }
+  /** One message that will never be taken; the others are not touched. */
+  failed(s: Scope, person: string, id: string) { this.db.prepare("UPDATE messages SET state='failed' WHERE user=? AND account=? AND person=? AND direction='out' AND id=? AND state='waiting' AND gone=0").run(s.user, s.account, person, id); }
   tried(s: Scope, person: string, id: string) { this.db.prepare("UPDATE messages SET tries=tries+1 WHERE user=? AND account=? AND person=? AND direction='out' AND id=?").run(s.user, s.account, person, id); }
   delivered(s: Scope, person: string, id: string) { this.db.prepare("UPDATE messages SET state='delivered' WHERE user=? AND account=? AND person=? AND direction='out' AND id=?").run(s.user, s.account, person, id); }
   /** The friend is no longer connected: nothing waits for them any more, and old deletions cannot reach them. */
@@ -119,6 +123,10 @@ export class FriendStore {
       this.db.prepare("UPDATE messages SET state='failed' WHERE user=? AND account=? AND person=? AND direction='out' AND state='waiting' AND gone=0").run(s.user, s.account, person);
       this.db.prepare('UPDATE messages SET gone=1 WHERE user=? AND account=? AND person=? AND gone=2').run(s.user, s.account, person);
     })();
+  }
+  /** What was written under an earlier friendship with the same person is not sent under this one. Deletions still go: they only take text away. */
+  stopObsolete(s: Scope, person: string, link: string) {
+    this.db.prepare("UPDATE messages SET state='failed' WHERE user=? AND account=? AND person=? AND direction='out' AND state='waiting' AND gone=0 AND link<>?").run(s.user, s.account, person, link);
   }
   /** Removes the text at once. `both` counts only for an own message that may have left: then the friend's copy goes too, as soon as their computer is on. */
   remove(s: Scope, person: string, direction: 'out' | 'in', id: string, both: boolean) {
@@ -129,8 +137,8 @@ export class FriendStore {
   /** The friend deleted their own message. Not here yet: its ID is kept, so a late copy stays away. */
   removedByFriend(s: Scope, person: string, link: string, id: string) {
     if (this.remove(s, person, 'in', id, false)) return;
-    // Only so many are kept per friend, the newest ones.
-    this.db.prepare('DELETE FROM messages WHERE user=? AND account=? AND person=? AND gone=1 AND n<=(SELECT n FROM messages WHERE user=? AND account=? AND person=? AND gone=1 ORDER BY n DESC LIMIT 1 OFFSET ?)').run(s.user, s.account, person, s.user, s.account, person, KEPT_DELETED);
+    // Only so many are kept per friend, the newest ones. Own deleted messages are not counted or taken away: a friend cannot push them out.
+    this.db.prepare("DELETE FROM messages WHERE user=? AND account=? AND person=? AND direction='in' AND gone=1 AND n<=(SELECT n FROM messages WHERE user=? AND account=? AND person=? AND direction='in' AND gone=1 ORDER BY n DESC LIMIT 1 OFFSET ?)").run(s.user, s.account, person, s.user, s.account, person, KEPT_DELETED);
     this.db.prepare("INSERT INTO messages(user,account,id,direction,person,link,body,state,at,read,gone) VALUES(?,?,?,'in',?,?,NULL,'received',?,1,1) ON CONFLICT DO NOTHING").run(s.user, s.account, id, person, link, Date.now());
   }
   /** The whole chat, here only. What still waited is not sent. */
@@ -138,4 +146,6 @@ export class FriendStore {
 
   note(s: Scope, key: string) { return (this.db.prepare('SELECT value FROM notes WHERE user=? AND account=? AND key=?').get(s.user, s.account, key) as {value: string} | undefined)?.value ?? null; }
   setNote(s: Scope, key: string, value: string) { this.db.prepare('INSERT INTO notes(user,account,key,value) VALUES(?,?,?,?) ON CONFLICT(user,account,key) DO UPDATE SET value=excluded.value').run(s.user, s.account, key, value); }
+  removeNote(s: Scope, key: string) { this.db.prepare('DELETE FROM notes WHERE user=? AND account=? AND key=?').run(s.user, s.account, key); }
+  notes(s: Scope, prefix: string) { return this.db.prepare('SELECT key,value FROM notes WHERE user=? AND account=? AND substr(key,1,?)=? ORDER BY key').all(s.user, s.account, prefix.length, prefix) as {key: string; value: string}[]; }
 }

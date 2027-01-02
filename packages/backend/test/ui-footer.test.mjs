@@ -41,7 +41,7 @@ test('footer: usual footer first, each person saves their own, unknown values re
   const first = (await call('GET', 'ft-owner')).json().footer;
   assert.deepEqual(first.order.slice(0, 10), ['chat', 'agents', 'library', 'board', 'runs', 'reports', 'memory', 'vault', 'approvals', 'store']);
   // FOOTER-FULL-01: six sections; Runs, Reports, Vault, Approvals, Computers, Marketing and Security wait in ⋯ More.
-  assert.deepEqual(first.order.filter(id => !first.hidden.includes(id)), ['chat', 'agents', 'library', 'board', 'memory', 'store', 'content-planner', 'orbit']);
+  assert.deepEqual(first.order.filter(id => !first.hidden.includes(id)), ['chat', 'agents', 'library', 'board', 'memory', 'store', 'content-planner', 'inbox', 'orbit']);
   for (const id of ['runs', 'reports', 'vault', 'approvals', 'computers', 'marketing', 'security']) assert.ok(first.hidden.includes(id), `${id} moved to ⋯ More`);
   assert.equal(first.layout, 2);
   assert.ok(first.hidden.includes('skills') && !first.hidden.includes('chat') && !first.hidden.includes('library'));
@@ -54,7 +54,8 @@ test('footer: usual footer first, each person saves their own, unknown values re
   assert.notDeepEqual((await call('GET', 'ft-user')).json().footer.hidden, ['board']);
   const moved = (await call('PUT', 'ft-owner', { order: ['store', 'chat'] })).json().footer;
   assert.deepEqual(moved.order.slice(0, 3), ['store', 'marketing', 'computers']);
-  assert.equal(moved.order.length, 23);
+  assert.equal(moved.order.length, 24);
+  assert.equal(moved.order[moved.order.indexOf('orbit') - 1], 'inbox', 'Inbox stands beside Orbit, also in an older saved order');
   assert.ok(moved.order.includes('runs'), 'RUNS-01: Runs is a footer section');
   const marketing=await call('PUT', 'ft-owner', {hidden:['marketing']});assert.equal(marketing.statusCode,200);assert.deepEqual(marketing.json().footer.hidden,['marketing']);
   assert.ok(moved.order.includes('browser'), 'Browser remains available after reordering an older footer');

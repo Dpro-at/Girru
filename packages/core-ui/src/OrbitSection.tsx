@@ -44,22 +44,24 @@ type Ask = {kind: 'message'; row: FriendRow; message: FriendMessage} | {kind: 'c
  * Orbit (D-ORBIT-FRIENDS): the people you know on Girru. Friends, their requests, messages and the tasks you send
  * each other. Opening the page enrols nobody. Messages are encrypted between the two main computers and kept only there.
  */
-export function OrbitSection({client, active, sidebarSlot, focus, onOpenChat, onOpenComputers, onSettings, onWaiting}: {
+export function OrbitSection({client, active, sidebarSlot, focus, onMessage, onOpenChat, onOpenComputers, onSettings, onWaiting}: {
   client: SessionClient;
   active: boolean;
   sidebarSlot?: HTMLElement | null;
   /** A friend opened from a notice. */
   focus?: {id: string; n: number} | null;
+  /** Opens this friend's thread in the Inbox. */
+  onMessage?: (linkId: string) => void;
   onOpenChat: (id: string) => void;
   onOpenComputers: () => void;
   onSettings: () => void;
-  /** How many things wait for you here: new messages, requests and tasks. */
+  /** How many requests and tasks wait for you here. New messages are counted once, by the Inbox. */
   onWaiting?: (n: number) => void;
 }) {
   const account = useAccountStatus(client, active), scope = account?.mapping?.accountId ?? '';
   const ready = !!account?.connected && account.view?.deviceStatus === 'approved', reached = account?.accountReached !== false;
   const {state: ppl, refresh: refreshPeople} = usePeople(client, active, ready, account?.mapping?.accountId);
-  const {chats, unread, refresh: refreshChats} = useFriendChats(client, active, scope);
+  const {chats, refresh: refreshChats} = useFriendChats(client, active, scope);
   const {main} = useMainComputer(client, active, ready, scope);
   const on = ready && !!ppl?.me, me = on ? ppl!.me : account?.person ?? null, canAdd = on && reached;
   const [selected, setSelected] = useState(''), [query, setQuery] = useState(''), [adding, setAdding] = useState(false), [sending, setSending] = useState(false);
@@ -74,7 +76,7 @@ export function OrbitSection({client, active, sidebarSlot, focus, onOpenChat, on
   const tasks = on ? ppl!.tasks : [], incoming = on ? ppl!.incoming : [];
   const needsMe = (t: {direction: string; state: string}) => t.direction === 'in' && (t.state === 'waiting' || t.state === 'review');
   const taskCount = (linkId?: string) => tasks.filter(t => needsMe(t) && (!linkId || t.linkId === linkId)).length;
-  const waiting = unread + incoming.length + taskCount();
+  const waiting = incoming.length + taskCount();
   useEffect(() => { onWaiting?.(waiting); }, [waiting, onWaiting]);
 
   useEffect(() => {
@@ -88,6 +90,7 @@ export function OrbitSection({client, active, sidebarSlot, focus, onOpenChat, on
   }, [active, canAdd]);
 
   const menuFor = (f: FriendRow): MenuItem[] => [
+    ...(f.link && onMessage ? [{label: tr('inbox.message'), icon: 'message' as const, run: () => onMessage(f.link!.linkId)}] : []),
     ...(f.link && canAdd ? [{label: tr('orbit.sendATask'), icon: 'send' as const, run: () => { setSelected(f.publicId); setSending(true); }}] : []),
     {label: tr('orbit.copyId'), icon: 'copy', run: () => void navigator.clipboard?.writeText(f.publicId).catch(() => {})},
     'sep',
@@ -130,7 +133,7 @@ export function OrbitSection({client, active, sidebarSlot, focus, onOpenChat, on
     {sidebarSlot ? (active ? createPortal(nav, sidebarSlot) : null) : nav}
     {row ? <FriendChatPage key={row.publicId} client={client} active={active} row={row} main={main} mainName={mainName} signedIn={ready} known={on}
       tasks={row.link ? tasks.filter(t => t.linkId === row.link!.linkId) : []} notice={notice} draft={drafts[row.publicId] ?? ''} onDraft={text => setDrafts(d => ({...d, [row.publicId]: text}))}
-      onTask={row.link && canAdd ? () => setSending(true) : undefined} onMenu={e => menu.at(e, menuFor(row))} onMessageMenu={(e, message) => menu.at(e, [
+      onMessage={row.link && onMessage ? () => onMessage(row.link!.linkId) : undefined} onTask={row.link && canAdd ? () => setSending(true) : undefined} onMenu={e => menu.at(e, menuFor(row))} onMessageMenu={(e, message) => menu.at(e, [
         {label: tr('orbit.copyText'), icon: 'copy', run: () => void navigator.clipboard?.writeText(message.text).catch(() => {})}, 'sep',
         {label: tr('orbit.delete'), icon: 'trash', danger: true, run: () => setAsk({kind: 'message', row, message})}])}
       onOpenChat={onOpenChat} onOpenComputers={onOpenComputers} onChanged={() => { void refreshPeople(); void refreshChats(); }} onNotice={setNotice}/> : home}
@@ -158,9 +161,9 @@ export function AskSheet({client, ask, onClose, onDone}: {client: SessionClient;
   </Sheet>;
 }
 
-function FriendChatPage({client, active, row, main, mainName, signedIn, known, tasks, notice, draft, onDraft, onTask, onMenu, onMessageMenu, onOpenChat, onOpenComputers, onChanged, onNotice}: {
+function FriendChatPage({client, active, row, main, mainName, signedIn, known, tasks, notice, draft, onDraft, onMessage, onTask, onMenu, onMessageMenu, onOpenChat, onOpenComputers, onChanged, onNotice}: {
   client: SessionClient; active: boolean; row: FriendRow; main: MainView | null; mainName: string; signedIn: boolean; known: boolean; tasks: Parameters<typeof chatStream>[1]; notice: string; draft: string;
-  onDraft: (text: string) => void; onTask?: () => void; onMenu: (e: React.MouseEvent<HTMLButtonElement>) => void; onMessageMenu: (e: React.MouseEvent, m: FriendMessage) => void;
+  onDraft: (text: string) => void; onMessage?: () => void; onTask?: () => void; onMenu: (e: React.MouseEvent<HTMLButtonElement>) => void; onMessageMenu: (e: React.MouseEvent, m: FriendMessage) => void;
   onOpenChat: (id: string) => void; onOpenComputers: () => void; onChanged: () => void; onNotice: (text: string) => void;
 }) {
   const {messages, more, refresh, older} = useFriendMessages(client, row.publicId, active);
@@ -190,6 +193,7 @@ function FriendChatPage({client, active, row, main, mainName, signedIn, known, t
     <header className="computers-head">
       <Avatar person name={name} size={34}/>
       <span className="computers-title"><h2>{name}</h2><small>{row.publicId}{row.link && ` · ${personOnline(row.link) ? tr('orbit.on') : tr('orbit.off')}`}</small></span>
+      {onMessage && <button type="button" onClick={onMessage}><UiIcon name="message" size={14}/>{tr('inbox.message')}</button>}
       {onTask && <button type="button" onClick={onTask}><UiIcon name="send" size={14}/>{tr('orbit.sendATask')}</button>}
       <button type="button" className="tool" title={tr('orbit.more')} aria-label={tr('orbit.more')} onClick={onMenu}><UiIcon name="more" size={15}/></button>
     </header>

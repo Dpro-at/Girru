@@ -34,6 +34,8 @@
 @import './phone.css';
 @import './computers.css';
 @import './orbit.css';
+@import './inbox.css';
+@import './inbox-tasks.css';
 @import './project-proposal.css';
 @import './memory-helper.css';
 @import './notifications.css';

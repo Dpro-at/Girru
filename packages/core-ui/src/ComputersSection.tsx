@@ -65,11 +65,13 @@ export const workingOn = <T extends Sent>(attempts: T[], selfId: string | undefi
  * works on; its details sit in the inspector. One main action: Send a task.
  * Rare and technical controls live in Settings › Computers.
  */
-export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApprovals, onSettings, onAccount, onUpdates}: {
+export function ComputersSection({client, active, sidebarSlot, onMessage, onOpenChat, onApprovals, onSettings, onAccount, onUpdates}: {
   client: SessionClient;
   active: boolean;
   sidebarSlot?: HTMLElement | null;
   onUpdates?: () => void;
+  /** Opens the thread with this computer (its id in the account) in the Inbox. */
+  onMessage?: (deviceId: string) => void;
   onOpenChat: (id: string) => void;
   onApprovals: () => void;
   onSettings: () => void;
@@ -165,9 +167,11 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const renameItem = (id: string, name: string): MenuItem => ({label: tr('computers-section.renameAndIcon'), icon: 'pencil', shortcut: '↩', run: () => setRenaming({id, name, icon: look?.icons[id] as ComputerIconKey ?? null})});
   /** Only a confirmed computer that is not the main one yet can become it. */
   const mainItem = (accountId: string | undefined, name: string): MenuItem[] => mainOn && accountId && !isMain(accountId) && mainView!.computers?.includes(accountId) ? [{label: tr('orbit.makeMainMenu'), icon: 'home', run: () => setMakingMain({deviceId: accountId, name})}] : [];
+  /** Also while it is off: the message then waits in the Inbox. Only a computer the account approved can get one. */
+  const messageTo = (publicKey?: string) => { const d = accountDevice(publicKey); return onMessage && d?.status === 'approved' ? () => onMessage(d.id) : undefined; };
   const menuFor = (d: {id: string; name: string; publicKey?: string}): MenuItem[] => [
+    ...(messageTo(d.publicKey) ? [{label: tr('inbox.message'), icon: 'message' as const, run: messageTo(d.publicKey)!}] : []),
     ...(blockOf(d.publicKey) ? [] : [{label: tr('computers-section.sendATask'), icon: 'send' as const, shortcut: '⌘↩', run: () => setSending(d.id)}]),
-    {label: tr('computers-section.project'), icon: 'board', run: () => { setSelected(d.id); setInspector(true); }},
     renameItem(d.id, nameOf(d.id, d.name)),
     ...mainItem(accountDevice(d.publicKey)?.id, nameOf(d.id, d.name)),
     ...(groups.length ? ['sep' as const, ...groups.filter(g => !g.members.includes(d.id)).map(g => ({label: tr('computers-section.moveTo', { name: String(g.name) }), icon: 'folder' as const, run: () => void group({action: 'move', id: g.id, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))})), ...(groupOf(d.id) ? [{label: tr('computers-section.removeFromGroup'), icon: 'close' as const, run: () => void group({action: 'move', id: null, deviceId: d.id}).catch(() => setNotice(tr('computers-section.theGroupCouldNotBe')))}] : [])] : []),
@@ -277,16 +281,16 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
     </div>;
   else {
     const name = isSelf ? nameOf(self?.id ?? '', self?.name ?? tr('computers-section.thisComputer')) : device ? nameOf(device.id, device.name) : tr('computers-section.computer');
-    // CP12 A: one short line: on or off, and the project it works on.
-    const project = (isSelf ? view.dispatchOptions : device?.dispatchOptions ?? [])[0]?.label;
+    // One short line: on or off. What its tasks work in is asked for under Task setup, never told here.
     const onWord = isSelf ? tr('computers-section.on') : device ? (shownState(device) === 'connecting' ? tr('computers-section.connecting') : device.state === 'available' || device.state === 'busy' ? tr('computers-section.on') : device.state === 'paused' ? tr('computers-section.onNotTakingNewTasks') : tr('computers-section.off')) : '';
     const gap = !isSelf && device ? gapTo(device.publicKey) : null, blocked = !isSelf && device ? blockOf(device.publicKey) : null;
     const seen = !isSelf && device ? seenOf(device) : null;
-    const status = !isSelf && blocked === 'offline' ? seen ? tr('computers-section.lastSeen', { when: whenSaid(seen) }) : '' : !isSelf && blocked === 'paused' && onWord === tr('computers-section.on') ? tr('computers-section.onPaused') : project ? tr('computers-section.statusWorksOn', { state: onWord, project: String(project) }) : tr('computers-section.statusNoProject', { state: onWord });
+    const status = !isSelf && blocked === 'offline' ? seen ? tr('computers-section.lastSeen', { when: whenSaid(seen) }) : '' : !isSelf && blocked === 'paused' && onWord === tr('computers-section.on') ? tr('computers-section.onPaused') : onWord;
     main = <div className="computers-main">
       <header className="computers-head">
         <span className="computers-tile"><UiIcon name={isSelf ? iconOf(self?.id ?? '') : iconOf(device?.id ?? '', device?.publicKey)} size={22}/></span>
         <span className="computers-title"><h2>{name}</h2><small>{status}</small></span>
+        {!isSelf && device && messageTo(device.publicKey) && <button type="button" onClick={messageTo(device.publicKey)}><UiIcon name="message" size={14}/>{tr('inbox.message')}</button>}
         {!isSelf && device && !blocked && <ComputerTaskRequest key={sending} client={client} presetTarget={device.id} label={tr('computers-section.sendATask2')} openNow={sending === device.id || undefined} onClosed={() => setSending('')}/>}
         {(isSelf ? self : device) && <button type="button" className="tool" title={tr('computers-section.more')} aria-label={tr('computers-section.more')} onClick={e => menu.at(e, isSelf ? menuForSelf() : menuFor(device!))}><UiIcon name="more" size={15}/></button>}
         <button type="button" className="tool" title={inspector ? tr('computers-section.hideDetails') : tr('computers-section.showDetails')} aria-label={inspector ? tr('computers-section.hideDetails') : tr('computers-section.showDetails')} aria-pressed={inspector} onClick={() => setInspector(v => !v)}><UiIcon name="inspector" size={15}/></button>
@@ -313,6 +317,8 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
         {working.length ? <div className="computer-list" role="list">
           {working.map(a => row(a, <>{a.sessionId && !sentHere(a) && <button type="button" onClick={() => onOpenChat(a.sessionId!)}>{tr('computers-section.openItsChat')}</button>}{(WORKING.has(a.state) || sentAndWaits(a)) && a.state !== 'cancel_requested' && <button type="button" className="danger-text" onClick={() => void cancel(a)}>{tr('computers-section.stop')}</button>}</>))}
         </div> : <p className="fine-print">{tr('computers-section.nothingRightNow')}{!isSelf && device && !blocked && device.state !== 'available' && device.state !== 'busy' ? tr('computers-section.tasksYouSendWaitOn') : ''}</p>}
+        {/* Only this computer: where tasks sent to it work, and how their work comes back. */}
+        {isSelf && <p><button type="button" className="cp-link" aria-haspopup="dialog" onClick={() => setWorksOn(true)}>{tr('computers-section.taskSetup')}</button></p>}
       </section>
       {/* CP3b: only this computer in the account. */}
       {isSelf && !devices.length && !offline && <div className="computers-alone"><UiIcon name="screen" size={22}/><span><b>{tr('computers-section.yourAgentsCanAlsoWork')}</b><small>{tr('computers-section.installGirruOnYourOther')}</small></span></div>}
@@ -323,8 +329,6 @@ export function ComputersSection({client, active, sidebarSlot, onOpenChat, onApp
   const inspectorPane = usable && inspector && (isSelf || device) ? <aside className="computers-inspector" aria-label={tr('computers-section.aboutThisComputer')}>
     {/* The computer's name already heads the page beside this panel; the panel names what it holds instead of repeating it. */}
     <b>{tr('computers-section.aboutThisComputer')}</b>
-    <span className="computers-field"><small>{tr('computers-section.project2')}</small>{((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).map(o => <span key={o.id}><UiIcon name="folder" size={14}/>{o.label}</span>)}{!((isSelf ? view?.dispatchOptions : device?.dispatchOptions) ?? []).length && <span>{isSelf ? tr('computers-section.noneYet') : tr('computers-section.noneYetChooseItsFolder')}</span>}
-      {isSelf && <button type="button" className="cp-link" onClick={() => setWorksOn(true)}>{(view?.dispatchOptions ?? []).length ? tr('computers-section.change') : tr('computers-section.chooseAFolder')}</button>}</span>
     {isSelf && <TakesNewTasks client={client}/>}
     {mainOn && mainView!.state === 'set' && <span className="computers-field"><small>{tr('orbit.mainComputer')}</small>{isMain(isSelf ? account?.view?.deviceId : theirs?.id) ? <span><UiIcon name="home" size={14}/>{tr('orbit.mainHere')}</span> : <><span>{tr('orbit.mainElsewhere', {name: account?.view?.devices?.find(d => d.id === mainView!.deviceId)?.label ?? tr('orbit.anotherComputer')})}</span>{mainItem(isSelf ? account?.view?.deviceId : theirs?.id, '').length > 0 && <button type="button" className="cp-link" onClick={() => setMakingMain({deviceId: (isSelf ? account!.view!.deviceId : theirs!.id)!, name: isSelf ? own.name : nameOf(device!.id, device!.name)})}>{tr('orbit.makeMainMenu')}</button>}</>}</span>}
     {!isSelf && theirs?.appVersion && typeof theirs.appVersionAt === 'number' && <span className="computers-field"><small>Girru</small><span>{sameDay(theirs.appVersionAt, Date.now()) ? tr('computers-section.versionChecked', { version: theirs.appVersion, time: clockOf(theirs.appVersionAt) }) : tr('computers-section.versionAsOf', { version: theirs.appVersion, day: dayOf(theirs.appVersionAt) })}</span></span>}

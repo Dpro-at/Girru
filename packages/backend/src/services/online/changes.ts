@@ -33,6 +33,8 @@ const LOCAL_TABLES = new Set([
   // Per-install settings: backup places (their sign-ins live in this computer's vault), moved apps, channels.
   'app_settings',
   'workspace_control_drafts', 'workspace_control_operations',
+  // "Always allow" for a friend's tasks: a permission for this computer only.
+  'person_task_rules',
 ]);
 /** Families of tables that stay on each computer. */
 const LOCAL_PREFIXES = ['sqlite_', '_girru_', 'computer_', 'discovery_', 'doc_index_', 'extension', 'memory_encryption_', 'memory_bridge_', 'mcp_server', 'mcp_found_', 'mcp_grant_'];

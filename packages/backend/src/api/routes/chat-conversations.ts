@@ -419,6 +419,8 @@ export async function startTurn(t: { userId: string; role: string; c: Conversati
   };
   // LIVE-GIRRU-01: beside a Live, the reply knows which one is open and what OBS does right now.
   const liveFacts = await liveNote(userId, c.id);
+  // Asked once more after the last wait: a start taken back while the facts were read must not run.
+  if (t.canStart && !await t.canStart()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'group_paused' }); }
   if (over()) { await recoverStaleRun(b.runId).catch(() => false); return send(409, { code: 'received_work_ended' }); }
   chatRuns.start({
     runId: b.runId, userId, sessionId: c.id, agentId: writer,

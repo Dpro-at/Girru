@@ -1,0 +1,25 @@
+require('./load.cjs');const test=require('node:test'),assert=require('node:assert/strict'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
+const A=require('../src/PersonTaskApproval.tsx'),I=require('../src/InboxTasks.tsx'),P=require('../src/ComputerPeople.tsx'),html=(c,p)=>renderToStaticMarkup(React.createElement(c,p));
+const client={request:async()=>({status:200,body:{}})},noop=()=>{};
+const task=(more={})=>({id:'t1',direction:'in',linkId:'l1',person:{publicId:'GR-4M8P-2XW1',name:'sara.dev'},text:'Suggest <b>three</b> titles',state:'waiting',answer:'',sessionId:null,createdAt:3,...more});
+const setup={projects:[{id:'p1',name:'Spring Guide'},{id:'p2',name:'Poster Series'}],suggestedProjectId:null,rules:[]};
+const view=more=>html(A.TaskApprovalView,{task:task(),setup,projectId:null,always:false,busy:false,notice:'',onProject:noop,onAlways:noop,onAllow:noop,onDecline:noop,onRetry:noop,...more});
+const primary=h=>/<button[^>]*class="primary"[^>]*>/.exec(h)[0],radios=h=>h.match(/<input[^>]*>/g);
+test('the friend\'s words are text; you pick the project, and nothing can be allowed before',()=>{const h=view();
+ assert.match(h,/Task from/);assert.match(h,/&lt;b&gt;three/);assert.match(h,/Spring Guide/);assert.match(h,/Poster Series/);assert.match(h,/Only you choose where this task runs/);
+ assert.match(primary(h),/disabled/);assert.equal(radios(h).slice(0,2).some(r=>/checked/.test(r)),false);assert.match(radios(h)[3],/disabled/,'Always allow needs a project');});
+test('Allow once is the start; Always allow names the one friend and the one project',()=>{const once=view({projectId:'p1'});
+ assert.doesNotMatch(primary(once),/disabled/);assert.match(radios(once)[2],/checked/);assert.doesNotMatch(radios(once)[3],/checked/);assert.match(once,/Only sara\.dev, only in Spring Guide/);assert.doesNotMatch(once,/without asking/);
+ const always=view({projectId:'p1',always:true});assert.match(radios(always)[3],/checked/);assert.match(always,/Girru still asks you before it changes anything/);});
+test('a project that is not in the list any more cannot be allowed; without projects it says what to do',()=>{
+ assert.match(primary(view({projectId:'gone'})),/disabled/);const none=view({setup:{...setup,projects:[]}});assert.match(none,/Create a project first/);assert.match(primary(none),/disabled/);
+ assert.match(view({setup:null}),/Reading your projects/);assert.match(view({setup:null,notice:'x'}),/Try again/);});
+test('always allowed friends are listed with Stop, and a rule that no longer fits says so',()=>{const rule=(linkId,state,name='Spring Guide')=>({linkId,person:{publicId:'GR-A',name:'sara.dev'},project:{id:'p1',name},state,createdAt:1});
+ const h=html(I.AlwaysAllowed,{client,onChanged:noop,rules:[rule('a','active'),rule('b','friend_gone'),rule('c','project_changed',null)]});
+ assert.equal(h.match(/>Stop</g).length,3);assert.match(h,/New tasks start without asking/);assert.match(h,/not connected any more/);assert.match(h,/Paused/);
+ assert.equal(html(I.AlwaysAllowed,{client,onChanged:noop,rules:[]}),'');});
+test('the Inbox shows what needs you first, then the rest; without a way to chats it offers none',()=>{const p={client,rules:[],problem:'',onChanged:noop},tasks=[task(),task({id:'t2',state:'running',text:'Running one',sessionId:'s2'})];
+ const h=html(I.InboxTasksView,{...p,tasks});assert.ok(h.indexOf('asks:')<h.indexOf('Running one'));assert.match(h,/>Allow</);assert.doesNotMatch(h,/Open its chat/);
+ assert.match(html(I.InboxTasksView,{...p,tasks,onOpenChat:noop}),/Open its chat/);assert.match(html(I.InboxTasksView,{...p,tasks:[]}),/No tasks yet/);assert.match(html(I.InboxTasksView,{...p,tasks:null}),/Reading your tasks/);});
+test('refusals of a start have their own words',()=>{const general=P.peopleWords('other');
+ for(const code of ['account_people_project_required','account_people_project_missing','account_people_link_changed'])assert.notEqual(P.peopleWords(code),general,code);});

@@ -14,6 +14,10 @@ test('deletions of messages that are not here count like new messages; of those 
  assert.deepEqual(await say('person.message.delete',{messageId:first}),{received:true});assert.equal(store.messages(scope,person.publicId).messages.length,0);});
 test('only the newest deleted IDs are kept per friend',t=>{const {store}=make(t);for(let i=0;i<2100;i++)store.removedByFriend(scope,person.publicId,'l','d'+i);
  assert.ok(store.receivedSince(scope,person.publicId,0)<=2002);assert.ok(store.one(scope,person.publicId,'in','d2099'));assert.equal(store.one(scope,person.publicId,'in','d0'),undefined);});
+test('a friend who deletes very much never pushes out the IDs of own deleted messages',t=>{const {store}=make(t);
+ store.add(scope,{id:'mine',direction:'out',person:person.publicId,name:'sara',link:'l',text:'x',state:'delivered',at:1,read:true});store.remove(scope,person.publicId,'out','mine',false);
+ for(let i=0;i<2100;i++)store.removedByFriend(scope,person.publicId,'l','d'+i);
+ assert.equal(store.one(scope,person.publicId,'out','mine')?.gone,1);assert.equal(store.one(scope,person.publicId,'in','d0'),undefined);});
 test('the main computer is asked also when nothing waits to be sent',async t=>{const {f,asked}=make(t);f.tick();await f.settled();assert.equal(asked(),1);});
 test('a changed main computer is told once, and again when telling failed',async t=>{const {f}=make(t);let told=0;const tell=async()=>{told++;};
  await f.mainSeen('one',tell);assert.equal(told,0,'the first one known is no change');
