@@ -27,7 +27,7 @@ test('a pressed feature goes to the room only when the page asks',()=>{
 });
 test('the answer has only known fields and whole settings',()=>{
  const r=c.wallpapersResponse(200,{wallpapers:[{id:'a-room',name:'A room',by:'Me',folder:'/x',settings:['cat','hack'],features:[{id:'tail',group:'pet',name:'Tail',shot:'shots/tail.jpg',setting:'cat',file:'/x'},{id:'x',group:'pet',name:'X',shot:'/etc/x.jpg'}]},{id:'../b',name:'B'}],worlds:[{id:DRAFT,title:'Hills',what:'world',style:'realistic',updatedAt:null,ready:true,document:'x'},{id:'no'}],state:{on:'gone',settings:{'a-room':{cat:false,time:'noon'}}}});
- assert.deepEqual(r.wallpapers,[{id:'a-room',name:'A room',by:'Me',settings:['cat'],features:[{id:'tail',group:'pet',name:'Tail',text:'',shot:'shots/tail.jpg',alt:'',setting:'cat'}],world:false,version:'',cover:true}]);
+ assert.deepEqual(r.wallpapers,[{id:'a-room',name:'A room',by:'Me',settings:['cat'],features:[{id:'tail',group:'pet',name:'Tail',text:'',shot:'shots/tail.jpg',alt:'',setting:'cat'}],world:false,version:'',cover:true,store:false,takenBack:false}]);
  assert.deepEqual(r.worlds,[{id:DRAFT,title:'Hills',what:'world',style:'realistic',updatedAt:null,ready:true,steps:{now:'plan',done:[]},places:[]}]);
  assert.deepEqual(c.wallpaperWorld({id:DRAFT,title:'Hills',places:['sit','sit','roof',{at:1}]}).places,['sit','sit']);
  assert.deepEqual(r.state.settings[DRAFT],c.DEFAULT_WALLPAPER_SETTINGS,'a world that was not used yet has settings too');
@@ -123,4 +123,11 @@ test('a room from the Store runs from Downloads, never as a world, and an own on
  assert.equal(wallpaperAsset(dir,'far-room',['player.js'])?.file,path.join(files,'player.js'));assert.equal(wallpaperAsset(dir,'far-room',['world.json']),null);
  const own=path.join(dir,'wallpapers/far-room');fs.mkdirSync(own);fs.writeFileSync(path.join(own,'player.js'),'own');assert.equal(wallpaperAsset(dir,'far-room',['player.js']).file,path.join(own,'player.js'));
  fs.rmSync(dir,{recursive:true});
+});
+test('ready rooms of the Store: only known fields and checked pictures pass',()=>{
+ const sha='a'.repeat(64),f={id:'tail',group:'pet',name:'Tail',shot:'shots/tail.jpg',picture:sha},room={id:'far-room',name:'Far room',by:'Ada',settings:['cat','x'],size:9,received:4,state:'downloading',reason:'x',url:'https://x',cover:sha,features:[f,{...f,id:'bad',picture:'x'}]};
+ const r=c.wallpapersResponse(200,{ready:[room,{...room,state:'odd'},{...room,cover:'x'}],wallpapers:[{id:'far-room',name:'Far room',store:true,takenBack:true}]});
+ assert.equal(r.ready.length,1);assert.deepEqual(Object.keys(r.ready[0]).sort(),['by','cover','features','id','name','received','settings','size','state']);assert.deepEqual(r.ready[0].features.map(x=>x.id),['tail']);assert.ok(r.wallpapers[0].takenBack);
+ assert.ok(c.allowedWallpapers('GET','/api/wallpapers/pictures/'+sha));assert.ok(!c.allowedWallpapers('PUT','/api/wallpapers/pictures/'+sha,{}));assert.ok(!c.allowedWallpapers('GET','/api/wallpapers/pictures/../x'));
+ assert.deepEqual(c.wallpapersResponse(200,{type:'image/jpeg',data:'AAAA',x:1}),{type:'image/jpeg',data:'AAAA'});assert.equal(c.wallpapersResponse(200,{type:'text/html',data:'AAAA'}).code,'unavailable');
 });

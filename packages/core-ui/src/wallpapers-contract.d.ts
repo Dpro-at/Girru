@@ -3,7 +3,9 @@ export type WallpaperSettings = { real: boolean; city: string | null; /** built:
 export function wallpaperChange(v: unknown): Partial<WallpaperSettings> | null;
 export function wallpaperDepth(v: unknown): v is WallpaperSettings['depth'];
 export type WallpaperFeature = { id: string; group: 'person' | 'pet' | 'agents' | 'window' | 'room'; name: string; text: string; shot: string; alt: string; setting: WallpaperSettingGroup | null };
-export type Wallpaper = { id: string; name: string; by: string; settings: WallpaperSettingGroup[]; features: WallpaperFeature[]; /** Made in GenVR. */ world: boolean; /** Changes with every new copy of a world. */ version: string; cover: boolean };
+export type Wallpaper = { id: string; name: string; by: string; settings: WallpaperSettingGroup[]; features: WallpaperFeature[]; /** Made in GenVR. */ world: boolean; /** Changes with every new copy of a world. */ version: string; cover: boolean; /** Came from the Store. */ store: boolean; /** No longer offered there; the copy here stays. */ takenBack: boolean };
+/** A room of the Store, here or not. Pictures are checksums: readyPicturePath. */
+export type ReadyWallpaper = { id: string; name: string; by: string; settings: WallpaperSettingGroup[]; size: number; received: number; state: 'added' | 'downloading' | 'waiting' | 'paused' | 'failed' | 'available' | 'checking' | 'not-here'; cover: string; features: (WallpaperFeature & { picture: string })[] };
 export type WallpaperStep = 'plan' | 'build' | 'movement' | 'agents' | 'ready';
 export type WallpaperSteps = { now: WallpaperStep; done: WallpaperStep[] };
 export type WallpaperWorld = { id: string; title: string; what: 'world' | 'room'; style: string | null; updatedAt: string | null; ready: boolean; steps: WallpaperSteps; /** The kinds of its places for agents. */ places: ('sit' | 'look' | 'home' | 'throw' | 'bin')[] };
@@ -11,7 +13,7 @@ export type WallpaperView = { position: [number, number, number]; target: [numbe
 /** New live wallpaper: an empty world, or a copy of an own one. */
 export type NewWallpaperSpec = { title: string; settings?: Partial<WallpaperSettings> } & ({ style: string; sizeTier: string } | { style: string; /** An empty white room; metres from wall to wall. */ room: number } | { from: string });
 export type WallpaperState = { /** This computer can run live wallpapers (a Mac). */ available: boolean; /** The owner switched the preview on. */ enabled: boolean; /** Open New live wallpaper: GenVR was added for it and Girru started again. */ resume: boolean; on: string | null; settings: Record<string, WallpaperSettings> };
-export type WallpapersValue = { wallpapers: Wallpaper[]; worlds: WallpaperWorld[]; state: WallpaperState };
+export type WallpapersValue = { wallpapers: Wallpaper[]; worlds: WallpaperWorld[]; ready: ReadyWallpaper[]; state: WallpaperState };
 export const WEATHER_CREDIT: string;
 export const WALLPAPERS_PATH: '/api/wallpapers';
 export const WALLPAPER_WORLDS_PATH: '/api/wallpapers/worlds';
@@ -19,6 +21,8 @@ export const WALLPAPER_FEATURE_GROUPS: readonly WallpaperFeature['group'][];
 export const WALLPAPER_STEPS: readonly WallpaperStep[];
 export function wallpaperWorldPath(id: string): string;
 export function wallpaperStepPath(id: string): string;
+export function readyPicturePath(sha: string): string;
+export function readyDownload(id: string): string;
 export function wallpaperSteps(x: unknown): WallpaperSteps;
 export function wallpaperView(v: unknown): v is WallpaperView;
 export function wallpaperWorld(x: unknown): WallpaperWorld | null;
@@ -29,7 +33,7 @@ export function wallpaperId(v: unknown): v is string;
 export function wallpaperSettings(x: unknown): WallpaperSettings;
 export function wallpapersRoute(path: string): boolean;
 export function allowedWallpapers(method: string, path: string, body?: unknown): boolean;
-export function wallpapersResponse(status: number, body: unknown): WallpapersValue | { world: WallpaperWorld } | { code: string };
+export function wallpapersResponse(status: number, body: unknown): WallpapersValue | { world: WallpaperWorld } | { type: string; data: string } | { code: string };
 export function wallpaperCity(settings: WallpaperSettings, zone?: string): string;
 export function wallpaperOptions(settings: WallpaperSettings): Record<string, unknown>;
 export function wallpaperFile(id: string, file: string): string;

@@ -101,6 +101,8 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
   catch{setChatNote(tr('genvr.couldNotChangeWhoAnswers'));}
  }
  const shelf=useWall(client,active&&owner,id=>open(id)),wall=owner&&client.getSnapshot().mode==='live'&&shelf.value?.state.enabled?shelf:null;
+ /** My work also shows the ready rooms of the Store while the preview is off or cannot run here. */
+ const wallShelf=wall??(owner&&client.getSnapshot().mode==='live'&&shelf.ready.length?shelf:null);
  const besideChat=active&&!!channel&&beside&&conversation?conversation:null;
  useEffect(()=>{
   if(!besideChat||!draftLook.current||place.current?.projectId!=='live-'+draftLook.current.id)return;
@@ -325,7 +327,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  const goKind=(kind:WorkFilter)=>{setFilter(kind);goPlace('spaces');};
  const studioTitle=world?.name??projects.find(p=>p.id===opening.current)?.title??createSpec.current?.title??tr('genvr.studio');
  const who=owner&&world?(answerer?<WhoButton team={{id:'',name:agents.find(a=>a.primary)?.name??tr('genvr.mainAgent')}} agents={agents} value={answerer.id} label={answerer.name} onChange={id=>void chooseAgent(id)} open={picking} setOpen={next=>{if(next)void loadAgents();setPicking(next);}}/>:<span className="fine-print">{tr('genvr.noAgentYet')}</span>):null;
- const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length+lives.length,published:published.length}} filter={filter} kinds={wall?['film','series','game','live','wallpaper']:['film','series','game','live']} onKind={goKind} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
+ const nav=<GenVRSidebar place={genvrPlace} onPlace={goPlace} counts={{spaces:spaces.length+lives.length,published:published.length}} filter={filter} kinds={wallShelf?['film','series','game','live','wallpaper']:['film','series','game','live']} onKind={goKind} inside={channel?null:inside} section={section} onSection={setSection} onBack={()=>setInsideId('')}/>;
  const mcpProblem=/could not|managed by/i.test(mcp);
  return <div className="genvr-page">{sidebarSlot&&active?createPortal(nav,sidebarSlot):null}
  {choosing&&createPortal(<AvatarGallery client={client} agentName={choosing.name} current={choosing.current} busy={addingModel?tr('genvr.addingModel'):''} initialSide="3d" onNotice={say} onSetDone={r=>{say(r.text);answerAvatar(r.libraryId);}} onPick={x=>{if(x.type!=='3d'){say(tr('genvr.worldsNeed3d'));return;}answerAvatar(x.body?`builtin:${x.body}`:x.id);}} onOwnFile={()=>{if(!addingModel)modelFile.current?.click();}} onClose={()=>answerAvatar(null)}/>,document.querySelector('.shell')??document.body)}
@@ -336,7 +338,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
  {channel&&(obsDemo||owner)&&openingLive.current&&liveEditing&&phase==='ready'&&<LiveObs client={client} demo={obsDemo} id={obsId} key={channel} bridge={obsBridge} onScene={scene=>sendRef.current({operation:"demo-scene",scene})}/>}
  {!openingLive.current&&mcpProblem&&<p className="fine-print" role="status">{mcp}</p>}
  {notice&&<p role="alert" className="genvr-row-line">{notice}{stuck&&channel?<button type="button" className="link-button" onClick={drop}>{tr('genvr.closeWithoutSaving')}</button>:null}</p>}
- {wall&&active&&<WallFull wall={wall}/>}
+ {wallShelf&&active&&<WallFull wall={wallShelf}/>}
  {!channel?<section className="genvr-library" aria-label="GenVR">
  {listing==='loading'?<p role="status">{tr('genvr.loadingYourSpaces')}</p>:listing==='error'?<div role="alert"><p>{tr('genvr.yourSpacesCouldNotBe')}</p><button type="button" onClick={()=>setRetry(value=>value+1)}>{tr('genvr.tryAgain')}</button></div>
   :genvrPlace==='published'?<PublishedCards published={published}/>
@@ -348,7 +350,7 @@ export function GenVRPage({onLiveDraft,obsDemo=false,client,active,sidebarSlot,o
   :creating==='wallpaper'?<NewWallpaper works={projects} papers={new Set(wall?.value?.worlds.map(w=>w.id))} busy={starting} problem={wall?.problem??''} onBack={()=>setCreating(null)} onCreate={spec=>void newWallpaper(spec)}/>
   :creating==='game'?<NewGame onBack={()=>setCreating(null)} onCreate={create}/>
   :creating?<NewFilm voices={spoken} works={projects} key={creating} kind={creating} onBack={()=>setCreating(null)} onCreate={create}/>
-  :<MyWork works={[...spaces,...lives]} wall={wall} filter={filter} onFilter={setFilter} onManage={manageLive} company={company} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>lives.some(w=>w.id===id)?openLive(id):open(id)} onNew={startNew} onLook={kit=>{setNotice('');openLive(undefined,kit);}} onFile={()=>{if(installed)workFile.current?.click();else setGetting({wallpaper:false});}} onRename={(id,title)=>{const w=lives.find(x=>x.id===id);return w?manageLive(w,'rename',title):rename(id,title)}}/>}
+  :<MyWork works={[...spaces,...lives]} wall={wallShelf} filter={filter} onFilter={setFilter} onManage={manageLive} company={company} active={active} onInside={id=>{setSection('basic');setInsideId(id);}} onOpen={id=>lives.some(w=>w.id===id)?openLive(id):open(id)} onNew={startNew} onLook={kit=>{setNotice('');openLive(undefined,kit);}} onFile={()=>{if(installed)workFile.current?.click();else setGetting({wallpaper:false});}} onRename={(id,title)=>{const w=lives.find(x=>x.id===id);return w?manageLive(w,'rename',title):rename(id,title)}}/>}
  </section>:phase==='live-old'?<div className="dk-empty" role="alert"><UiIcon name="device-tv"/><h2>{tr('genvr.liveOld')}</h2><p>{tr('genvr.liveSafe')}</p><button onClick={drop}><UiIcon name="undo"/>{tr('genvr.liveBack')}</button><button className="primary" onClick={()=>onDownloadsRef.current?.()}><UiIcon name="folder"/>{tr('genvr.liveDownloads')}</button></div>:<>{phase==='loading'&&<p role="status">{tr('genvr.openingGenvrStudio')}</p>}{phase==='slow'&&<p role="status">{tr('genvr.theStudioIsTakingLong')}</p>}{phase==='unavailable'&&<p role="alert">{tr('genvr.genvrIsUnavailableInThis')}</p>}<div className="genvr-stage">{picking&&who?<div className="genvr-who" role="dialog" aria-label={tr('genvr.whoAnswersHere')}>{who}</div>:null}<iframe key={channel} ref={frame} title={tr('genvr.genvrStudio')} className="genvr-frame" src={`/genvr/studio.html#${channel}`} sandbox="allow-scripts allow-same-origin allow-downloads allow-pointer-lock" allow="fullscreen"/>
  </div>
 </>}

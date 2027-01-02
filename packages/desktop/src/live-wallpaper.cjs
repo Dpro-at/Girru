@@ -10,7 +10,8 @@ const ID = /^(?=[a-z0-9-]{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function wallpaperWish(value) {
   if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !ID.test(value.id) || !value.options || typeof value.options !== 'object' || Array.isArray(value.options)) return null;
   const options = JSON.stringify(value.options);
-  return options.length <= 2000 ? { id: value.id, options: JSON.parse(options) } : null;
+  const name = typeof value.name === 'string' && value.name.length <= 80 && !/[\u0000-\u001f\u007f]/.test(value.name) ? value.name : '';
+  return options.length <= 2000 ? { id: value.id, name, options: JSON.parse(options) } : null;
 }
 
 function createLiveWallpaper({ electron, platform, getOrigin, onChange = () => {} }) {
@@ -18,7 +19,7 @@ function createLiveWallpaper({ electron, platform, getOrigin, onChange = () => {
   let wish = null, paused = false, battery = false, origin = null, away = false, timer = null;
   const told = new Map();
   const { screen, powerMonitor, BrowserWindow } = electron;
-  const state = () => ({ supported, showing: wish && windows.size ? wish.id : null, paused, battery });
+  const state = () => ({ supported, showing: wish && windows.size ? wish.id : null, paused, battery, ...(wish?.name && windows.size ? { name: wish.name } : {}) });
   const address = () => `${origin}/live-wallpapers/${wish.id}/index.html?in${/^[a-z0-9]{1,16}$/.test(wish.options.copy ?? '') ? '=' + wish.options.copy : ''}#${encodeURIComponent(JSON.stringify({ ...wish.options, rest: paused || battery }))}`;
   const load = win => { void win.loadURL(address()).catch(() => { /* a newer address replaced it, or Girru stops */ }); };
   function open(display) {
@@ -92,6 +93,8 @@ function createLiveWallpaper({ electron, platform, getOrigin, onChange = () => {
     let settle; const later = () => { clearTimeout(settle); settle = setTimeout(screens, 600); };
     for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, later);
   }
-  return { set, state, pause: on => { paused = on === true; refresh(); return state(); }, stop: () => set(null) };
+  return { set, state, pause: on => { paused = on === true; refresh(); return state(); }, stop: () => set(null),
+    /** Stop in the menu bar: the page hears that a person chose it, so it is saved and does not come back. */
+    quit: () => { if (!wish) return state(); set(null); onChange({ ...state(), stopped: true }); return state(); } };
 }
 module.exports = { createLiveWallpaper, wallpaperWish };

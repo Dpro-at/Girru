@@ -1,6 +1,8 @@
 // Wire contract for Live Wallpapers, shared by the page, session.ts and the local bridge
 // (application-server.cjs). Owner only. The backend copy of the rules is api/routes/wallpapers.ts.
-//   GET /api/wallpapers → { wallpapers: Wallpaper[], worlds: WallpaperWorld[], state: WallpaperState }
+//   GET /api/wallpapers → { wallpapers: Wallpaper[], worlds: WallpaperWorld[], ready: ReadyWallpaper[], state: WallpaperState }
+//   GET /api/wallpapers/pictures/<sha256> → { type, data }: a picture of a ready room from the Store list
+//   Getting a ready room is an ordinary download with the id readyDownload(id): downloads-contract.js
 //   PUT /api/wallpapers { on?, id? + settings?, resume? } → the same answer; { enabled } alone switches the preview on or off
 //   state.available: this computer can run them (a Mac); state.enabled: the owner has not switched the preview off
 //   POST /api/wallpapers/worlds { title, style, sizeTier }, { title, style, room } (an empty white room, metres inside) or { title, from }, settings? → { world }: New live wallpaper,
@@ -66,9 +68,13 @@ const spot = v => Array.isArray(v) && v.length === 3 && v.every(n => typeof n ==
 export const wallpaperView = v => record(v) && Object.keys(v).every(k => ['position', 'target', 'fov'].includes(k)) && (v.fov === undefined || (typeof v.fov === 'number' && v.fov >= 5 && v.fov <= 120)) && spot(v.position) && spot(v.target);
 const picture = v => typeof v === 'string' && v.length <= 2 * 1024 * 1024 && v.startsWith('data:image/jpeg;base64,');
 const settingsOk = v => record(v) && Object.keys(v).length > 0 && Object.entries(v).every(([k, x]) => okSetting(k, x));
-export function wallpapersRoute(path) { return path === WALLPAPERS_PATH || path === WALLPAPER_WORLDS_PATH || WORLD.test(path) || STEP(path); }
+const PICTURE = /^\/api\/wallpapers\/pictures\/[a-f0-9]{64}$/, SHA = /^[a-f0-9]{64}$/, READY = ['added', 'downloading', 'waiting', 'paused', 'failed', 'available', 'checking', 'not-here'];
+export const readyPicturePath = sha => `${WALLPAPERS_PATH}/pictures/${sha}`;
+export const readyDownload = id => `wallpaper-${id}`;
+export function wallpapersRoute(path) { return PICTURE.test(path) || path === WALLPAPERS_PATH || path === WALLPAPER_WORLDS_PATH || WORLD.test(path) || STEP(path); }
 export function allowedWallpapers(method, path, body) {
   if (!wallpapersRoute(path)) return false;
+  if (PICTURE.test(path)) return method === 'GET' && body === undefined;
   if (path === WALLPAPER_WORLDS_PATH) {
     if (method === 'POST' && record(body) && Object.keys(body).join() === 'world') return worldId(body.world);
     if (method !== 'POST' || !record(body) || !text(body.title, 80) || ('settings' in body && !settingsOk(body.settings))) return false;
@@ -93,6 +99,12 @@ function features(x, settings) {
   }
   return out;
 }
+/** A room of the Store with its state on this computer. */
+function ready(x) {
+  if (!record(x) || !wallpaperId(x.id) || !text(x.name, 80) || !READY.includes(x.state) || !SHA.test(x.cover)) return null;
+  const settings = WALLPAPER_SETTINGS.filter(s => Array.isArray(x.settings) && x.settings.includes(s)), count = v => Number.isSafeInteger(v) && v >= 0 ? v : 0, pictures = new Map((Array.isArray(x.features) ? x.features : []).filter(record).map(f => [f.id, f.picture]));
+  return { id: x.id, name: x.name, by: text(x.by, 80) ? x.by : '', settings, size: count(x.size), state: x.state, received: count(x.received), cover: x.cover, features: features(x.features, settings).filter(f => SHA.test(pictures.get(f.id))).map(f => ({ ...f, picture: pictures.get(f.id) })) };
+}
 /** A wallpaper made in GenVR: a work of the owner. `ready` = it was used once, so it is in the list of wallpapers too. */
 export function wallpaperWorld(x) {
   if (!record(x) || !worldId(x.id) || !text(x.title, 200)) return null;
@@ -103,12 +115,13 @@ export function wallpapersResponse(status, body) {
   if (status === 201 && record(body) && 'world' in body) { const world = wallpaperWorld(body.world); return world ? { world } : { code: 'unavailable' }; }
   if (status !== 200) return { code: record(body) && typeof body.code === 'string' ? body.code : 'unavailable' };
   body = record(body) ? body : {};
+  if ('data' in body) return ['image/jpeg', 'image/png', 'image/webp'].includes(body.type) && typeof body.data === 'string' && body.data.length <= 2 * 1024 * 1024 && /^[A-Za-z0-9+/]+={0,2}$/.test(body.data) ? { type: body.type, data: body.data } : { code: 'unavailable' };
   const list = Array.isArray(body.wallpapers) ? body.wallpapers : [], state = record(body.state) ? body.state : {};
   const wallpapers = list.filter(w => record(w) && wallpaperId(w.id) && text(w.name, 80)).slice(0, 200)
-    .map(w => { const settings = WALLPAPER_SETTINGS.filter(s => Array.isArray(w.settings) && w.settings.includes(s)); return { id: w.id, name: w.name, by: text(w.by, 80) ? w.by : '', settings, features: features(w.features, settings), world: w.world === true, version: typeof w.version === 'string' && /^[a-z0-9]{1,16}$/.test(w.version) ? w.version : '', cover: w.cover !== false }; });
+    .map(w => { const settings = WALLPAPER_SETTINGS.filter(s => Array.isArray(w.settings) && w.settings.includes(s)); return { id: w.id, name: w.name, by: text(w.by, 80) ? w.by : '', settings, features: features(w.features, settings), world: w.world === true, version: typeof w.version === 'string' && /^[a-z0-9]{1,16}$/.test(w.version) ? w.version : '', cover: w.cover !== false, store: w.store === true, takenBack: w.store === true && w.takenBack === true }; });
   const worlds = (Array.isArray(body.worlds) ? body.worlds : []).map(wallpaperWorld).filter(Boolean).slice(0, 200);
   const saved = record(state.settings) ? state.settings : {};
-  return { wallpapers, worlds, state: { available: state.available === true, enabled: state.available === true && state.enabled === true, resume: state.resume === true, on: wallpapers.some(w => w.id === state.on) ? state.on : null, settings: Object.fromEntries([...worlds, ...wallpapers].map(w => [w.id, wallpaperSettings(saved[w.id])])) } };
+  return { wallpapers, worlds, ready: (Array.isArray(body.ready) ? body.ready : []).map(ready).filter(Boolean).slice(0, 200), state: { available: state.available === true, enabled: state.available === true && state.enabled === true, resume: state.resume === true, on: wallpapers.some(w => w.id === state.on) ? state.on : null, settings: Object.fromEntries([...worlds, ...wallpapers].map(w => [w.id, wallpaperSettings(saved[w.id])])) } };
 }
 /** The city of a room: the chosen one, else one in the time zone of this computer, else Vienna. */
 export function wallpaperCity(settings, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {

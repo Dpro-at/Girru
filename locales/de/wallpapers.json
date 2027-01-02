@@ -119,5 +119,19 @@
   "stepReady": "Sieh dir das ganze Hintergrundbild an und sag mir, ob es fertig ist.",
   "previewSwitch": "Live-Hintergründe (Vorschau)",
   "previewText": "Eine Welt, die du in GenVR baust, bewegt sich auf deinem Schreibtisch hinter den Fenstern.",
-  "previewNote": "Eine frühe Version, nur auf dem Mac. Im Akkubetrieb ruht sie. Ist sie aus, läuft nichts auf dem Schreibtisch und deine Welten bleiben in GenVR."
+  "previewNote": "Eine frühe Version, nur auf dem Mac. Im Akkubetrieb ruht sie. Ist sie aus, läuft nichts auf dem Schreibtisch und deine Welten bleiben in GenVR.",
+  "get": "Holen",
+  "mine": "Meine",
+  "readyToUse": "Fertige",
+  "mineEmpty": "Erstelle mit „Neu“ einen eigenen oder nimm unten einen fertigen.",
+  "mineOff": "Deine eigenen erscheinen hier, wenn Live-Hintergründe eingeschaltet sind.",
+  "allHere": "Du hast alle. Neue erscheinen hier.",
+  "partOf": "{done} von {all}",
+  "noConnection": "Keine Verbindung. {size} sind hier.",
+  "partHere": "{size} sind hier.",
+  "didNotArrive": "Der Download kam nicht an. Prüfe die Internetverbindung und versuche es erneut.",
+  "onThisComputer": "Auf diesem Computer",
+  "noLongerOffered": "Nicht mehr im Angebot. Deine Kopie bleibt.",
+  "noSpace": "Auf diesem Computer ist nicht genug Platz frei.",
+  "notStarted": "Der Download konnte nicht gestartet werden. Versuche es erneut."
 }

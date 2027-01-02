@@ -1,12 +1,13 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { SessionClient } from './session';
 import { tr } from './i18n';
-import { WALLPAPERS_PATH, WALLPAPER_WORLDS_PATH, wallpaperWorldPath, wallpaperStepPath, wallpaperOptions, wallpaperSettings } from './wallpapers-contract.js';
+import { downloadActionPath } from './downloads-contract.js';
+import { WALLPAPERS_PATH, WALLPAPER_WORLDS_PATH, wallpaperWorldPath, wallpaperStepPath, readyDownload, readyPicturePath, wallpaperOptions, wallpaperSettings } from './wallpapers-contract.js';
 import type { NewWallpaperSpec, WallpaperSettings, WallpaperStep, WallpaperView, WallpaperWorld, WallpapersValue } from './wallpapers-contract.js';
 
 /** The desktop window of the Girru program (packages/desktop/src/live-wallpaper.cjs); missing in a browser. */
-export type DesktopWallpaper = { supported: boolean; showing: string | null; paused: boolean; battery: boolean };
-type Bridge = { set: (value: { id: string; options: Record<string, unknown> } | null) => Promise<DesktopWallpaper | null>; state: () => Promise<DesktopWallpaper | null>; onState: (fn: (s: DesktopWallpaper) => void) => () => void };
+export type DesktopWallpaper = { supported: boolean; showing: string | null; paused: boolean; battery: boolean; /** Stop in the menu bar. */ stopped?: boolean };
+type Bridge = { set: (value: { id: string; name?: string; options: Record<string, unknown> } | null) => Promise<DesktopWallpaper | null>; state: () => Promise<DesktopWallpaper | null>; onState: (fn: (s: DesktopWallpaper) => void) => () => void };
 const bridge = (): Bridge | undefined => typeof window === 'undefined' ? undefined : (window as unknown as { dproApp?: { wallpaper?: Bridge } }).dproApp?.wallpaper;
 /** Nobody who may have a wallpaper is signed in here: nothing runs on the desktop. */
 export function clearDesktopWallpaper() { void bridge()?.set(null).catch(() => {}); }
@@ -29,7 +30,7 @@ export class WallpapersController {
   }
   async #desktop() {
     const b = bridge(), v = this.#state.value; if (!b || !v || this.#stopped) return;
-    const { on, settings } = v.state, show = on ? { id: on, options: { ...wallpaperOptions(wallpaperSettings(settings[on])), ...(v.wallpapers.find(w => w.id === on)?.version ? { copy: v.wallpapers.find(w => w.id === on)!.version } : {}) } } : null, key = JSON.stringify(show);
+    const { on, settings } = v.state, name = v.wallpapers.find(w => w.id === on)?.name, show = on ? { id: on, ...(name ? { name } : {}), options: { ...wallpaperOptions(wallpaperSettings(settings[on])), ...(v.wallpapers.find(w => w.id === on)?.version ? { copy: v.wallpapers.find(w => w.id === on)!.version } : {}) } } : null, key = JSON.stringify(show);
     if (key === this.#sent) return;
     this.#sent = key;
     try { this.#publish({ desktop: await b.set(show) }); } catch { this.#sent = ''; }
@@ -62,6 +63,20 @@ export class WallpapersController {
   set(id: string, change: Partial<WallpaperSettings>) {
     const v = this.#state.value; if (!v) return Promise.resolve(false);
     return this.#save({ id, settings: change }, { ...v, state: { ...v.state, settings: { ...v.state.settings, [id]: { ...wallpaperSettings(v.state.settings[id]), ...change } } } });
+  }
+  /** A ready room from the Store: get it (also goes on after a broken download) or stop getting it. Nothing starts to run by itself. */
+  async room(id: string, action: 'add' | 'stop') {
+    this.#publish({ problem: '' });
+    const r = await this.client.request({ method: 'POST', path: downloadActionPath(readyDownload(id), action) } as never).catch(() => null);
+    if (r?.status !== 200 && r?.status !== 202) this.#publish({ problem: tr((r?.body as { code?: string } | null)?.code === 'space' ? 'wallpapers.noSpace' : 'wallpapers.notStarted') });
+    await this.load();
+  }
+  #pictures = new Map<string, Promise<string>>();
+  /** A picture of a room that is not here yet; empty when it did not arrive. */
+  picture(sha: string) {
+    let p = this.#pictures.get(sha);
+    if (!p) { p = this.client.request({ method: 'GET', path: readyPicturePath(sha) } as never).then(r => { const b = r.body as { type?: string; data?: string } | null; return r.status === 200 && b?.data ? `data:${b.type};base64,${b.data}` : ''; }, () => '').then(s => { if (!s) this.#pictures.delete(sha); return s; }); this.#pictures.set(sha, p); }
+    return p;
   }
   /** New live wallpaper: a world in GenVR. It is in the list when this returns. */
   async create(spec: NewWallpaperSpec): Promise<WallpaperWorld | null> {
@@ -110,7 +125,7 @@ export class WallpapersController {
   watch() {
     this.#stopped = false;
     void this.load();
-    const b = bridge(), timer = setInterval(() => { if (this.#state.value && !this.#state.value.state.enabled) return; if (b || !document.hidden) void this.load(); }, 8000), off = b?.onState(desktop => this.#publish({ desktop }));
+    const b = bridge(), timer = setInterval(() => { if (this.#state.value && !this.#state.value.state.enabled) return; if (b || !document.hidden) void this.load(); }, 8000), off = b?.onState(desktop => { this.#publish({ desktop }); if (desktop.stopped && this.#state.value?.state.on) void this.use(null); });
     void b?.state().then(desktop => { if (desktop) this.#publish({ desktop }); }, () => {});
     return () => { clearInterval(timer); off?.(); this.#stop(); };
   }

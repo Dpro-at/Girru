@@ -119,5 +119,19 @@
   "stepReady": "Look at the whole wallpaper and tell me if it is ready.",
   "previewSwitch": "Live wallpapers (preview)",
   "previewText": "A world you build in GenVR moves on your desktop, behind your windows.",
-  "previewNote": "An early version, only on the Mac. It rests on battery. When it is off, nothing runs on the desktop and your worlds stay in GenVR."
+  "previewNote": "An early version, only on the Mac. It rests on battery. When it is off, nothing runs on the desktop and your worlds stay in GenVR.",
+  "get": "Get",
+  "mine": "Mine",
+  "readyToUse": "Ready to use",
+  "mineEmpty": "Make your own with New, or start with a ready one below.",
+  "mineOff": "Your own show up here when live wallpapers are on.",
+  "allHere": "You have all of them. New ones show up here.",
+  "partOf": "{done} of {all}",
+  "noConnection": "No connection. {size} are here.",
+  "partHere": "{size} are here.",
+  "didNotArrive": "It did not arrive. Check the internet connection, then try again.",
+  "onThisComputer": "On this computer",
+  "noLongerOffered": "No longer offered. Your copy stays.",
+  "noSpace": "There is not enough free space on this computer.",
+  "notStarted": "The download could not be started. Try again."
 }

@@ -9,12 +9,14 @@ function createSystemTray({ electron, platform, getWindow, navigate, checkUpdate
   tray.setToolTip('Girru');
   const show = () => { const win = getWindow(); if (!win || win.isDestroyed()) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
   const open = destination => { show(); navigate(destination); };
-  // While a live wallpaper runs: pause it or change it from here (board L11).
+  // While a live wallpaper runs: pause it, change it or stop it from here (boards L11 and WALLPAPER-READY-01).
   const wallpaperItems = () => {
     const now = wallpaper?.state(); if (!now?.showing) return [];
     return [
+      ...(now.name ? [{ label: now.name, enabled: false }] : []),
       { label: desktopText(now.paused ? 'desktop.continueWallpaper' : 'desktop.pauseWallpaper'), click: () => { wallpaper.pause(!wallpaper.state().paused); } },
       { label: desktopText('desktop.changeWallpaper'), click: () => open('wallpapers') },
+      { label: desktopText('desktop.stopWallpaper'), click: () => { wallpaper.quit(); } },
       { type: 'separator' },
     ];
   };

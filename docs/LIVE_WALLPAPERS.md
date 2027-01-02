@@ -26,6 +26,22 @@ You need GenVR on this computer. Girru offers to get it when it is missing (free
 
 After a later change, open **Running** and choose **Show my last changes**. Until then the desktop keeps the last copy.
 
+## Ready to use
+
+*In the source, not in a release yet.* Under your own wallpapers stands **Ready to use**: finished rooms from the Girru Store.
+
+1. Choose a room. You see what it can do and how big it is.
+2. Press **Get**. You can leave the page; a broken download goes on where it stopped.
+3. Press **Use it**. Nothing starts by itself.
+
+- Girru takes only rooms from the signed Store list and checks every file before it opens.
+- A ready room runs in a closed box: it cannot reach your chats, your files, your settings or the internet.
+- When the maker takes a room back, new people no longer see it. Your copy stays and keeps running.
+- **App Store › Downloads** shows it too, and **Forget** removes it.
+- On Windows and Linux you can look at a room, but not run it.
+
+While a wallpaper runs, the Girru icon in the menu bar can pause, change or stop it.
+
 ## Settings
 
 In the Studio they are in the tab **Live wallpaper**, after Lab.
@@ -49,11 +65,11 @@ In the Studio they are in the tab **Live wallpaper**, after Lab.
 
 ## With an agent
 
-An agent in your own chat can do the same with the tool `live_wallpaper`: `read`, `preview` (off only), `create`, `make`, `use_world`, `use`, `set`, `step` and `stop`. An agent can never switch the preview on: only you can, in Settings. While it is off, every change is refused with the reason. On Windows and Linux the tool is not offered.
+An agent in your own chat can do the same with the tool `live_wallpaper`: `read`, `preview` (off only), `create`, `make`, `use_world`, `use`, `set`, `step`, `stop` and `get`. `get` only offers a ready room; you press **Get**. An agent can never switch the preview on: only you can, in Settings. While it is off, every change is refused with the reason. On Windows and Linux the tool is not offered.
 
 ## Not in this preview
 
-Rooms made from a painted picture, ready wallpapers to download, publishing a wallpaper, sound, the lock screen, phones, and Windows and Linux.
+Making a room from a painted picture, publishing a wallpaper by yourself, sound, the lock screen, phones, and Windows and Linux.
 
 ## When something is wrong
 

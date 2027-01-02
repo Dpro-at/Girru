@@ -76,7 +76,7 @@ import { liveLooks } from './genvr-live';
 import { BuildingImage } from './CompanyBuilding';
 import type { BuildingPicture } from './building-picture';
 import type { NewWallpaperSpec } from './wallpapers-contract.js';
-import { WallInspector, WallMenu, wallCover, type Wall, type WallEntry } from './LiveWallpapers';
+import { ReadyCard, WallInspector, WallMenu, wallCover, type Wall, type WallEntry } from './LiveWallpapers';
 
 /**
  * GENVR-START-PAGE-01 (boards G1 to G10): one page for all work, filtered by films, series and games;
@@ -134,7 +134,7 @@ const NEW_MENU: {kind: WorkTab; name: () => string; hint: () => string}[] = [
 export function MyWork({works: everything, wall, filter = 'all', onFilter: setFilter = () => undefined, company, active, onInside, onOpen, onNew, onLook, onFile, onRename, onManage}: {/** A new Live from one look. */ onLook?: (kit: string) => void; onManage?:(w:SpaceRow,action:'duplicate'|'remove')=>void;works: SpaceRow[]; /** Live wallpapers (the owner, in the Girru program). */ wall?: Wall | null; filter?: 'all' | WorkTab; onFilter?: (f: 'all' | WorkTab) => void; /** The company's building as it stands now, for its card. */ company?: BuildingPicture | null; active: boolean; onInside: (id: string) => void; onOpen: (id: string) => void; onNew: (kind: WorkTab) => void; onFile: () => void; onRename: (id: string, title: string) => Promise<void>}) {
   const [find, setFind] = useState(''), [naming, setNaming] = useState(''), [notice, setNotice] = useState('');
   // A world that is a wallpaper shows once, as a wallpaper.
-  const papers = wall?.entries ?? [], works = everything.filter(w => !papers.some(p => p.id === w.id)), kinds = NEW_MENU.filter(n => n.kind !== 'wallpaper' || wall);
+  const papers = wall?.entries ?? [], works = everything.filter(w => !papers.some(p => p.id === w.id)), kinds = NEW_MENU.filter(n => n.kind !== 'wallpaper' || wall?.enabled);
   const menu = useMenu(), search = useRef<HTMLInputElement>(null), sending = useRef(''), waiting = useRef(0);
   // One click shows the settings, two open the Studio: the first click waits a moment for the second. The keyboard (detail 0) does not wait.
   const pick = (id: string, detail: number) => { clearTimeout(waiting.current); if (detail === 0) onInside(id); else if (detail === 1) waiting.current = window.setTimeout(() => onInside(id), 230); };
@@ -165,7 +165,7 @@ export function MyWork({works: everything, wall, filter = 'all', onFilter: setFi
   const words = find.trim().toLowerCase();
   // The company comes first (D3).
   const shown = [...works].sort((a, b) => Number(!!b.company) - Number(!!a.company)).filter(w => filter !== 'wallpaper' && (filter === 'all' || (w.kind ?? 'game') === filter) && (!words || w.title.toLowerCase().includes(words)));
-  const walls = filter === 'all' || filter === 'wallpaper' ? papers.filter(w => !words || w.name.toLowerCase().includes(words)) : [], chosen = wall && walls.some(w => w.id === wall.pick && w.paper) ? wall : null;
+  const walls = filter === 'all' || filter === 'wallpaper' ? papers.filter(w => !words || w.name.toLowerCase().includes(words)) : [], rooms = filter === 'wallpaper' && wall ? wall.ready.filter(r => !words || r.name.toLowerCase().includes(words)) : [], chosen = wall && (walls.some(w => w.id === wall.pick && w.paper) || rooms.some(r => r.id === wall.pick)) ? wall : null;
   const newItems: MenuItem[] = [...kinds.map(n => ({label: n.name(), hint: n.hint(), icon: TAB_ICON[n.kind], run: () => onNew(n.kind)})), 'sep', {label: tr('genvr.openASavedFile'), icon: 'folder', run: onFile}];
   const items = (w: SpaceRow): MenuItem[] => w.live?[
    {label:tr('genvr.openInStudio'),icon:'play',run:()=>onOpen(w.id)},
@@ -194,11 +194,14 @@ export function MyWork({works: everything, wall, filter = 'all', onFilter: setFi
     <div className="genvr-bar">
       <Segments label={tr('genvr.show')} value={filter} onChange={setFilter} options={[{id: 'all', name: tr('genvr.all'), icon: 'layers'}, {id: 'film', name: tr('genvr.films'), icon: 'film'}, {id: 'series', name: tr('genvr.seriesMany'), icon: 'series'}, {id: 'game', name: tr('genvr.games'), icon: 'game'}, {id:'live',name:tr('genvr.kindLive'),icon:'device-tv'}, ...(wall ? [{id: 'wallpaper' as const, name: tr('wallpapers.wallpapers'), icon: 'image' as const}] : [])]}/>
       <label className="dk-search genvr-find"><UiIcon name="search" size={13}/><input ref={search} type="search" value={find} placeholder={tr('genvr.searchMyWork')} aria-label={tr('genvr.searchMyWork')} onChange={e => setFind(e.target.value)} onKeyDown={e => { if (e.key === 'Escape' && find) { e.stopPropagation(); setFind(''); } }}/></label>
-      {filter === 'all' ? <button type="button" className="primary genvr-with-icon" aria-haspopup="menu" onClick={e => menu.at(e, newItems)}><UiIcon name="plus" size={14}/>{tr('genvr.new')}<UiIcon name="chevron-down" size={12}/></button>
+      {filter === 'all' || (filter === 'wallpaper' && !wall?.enabled) ? <button type="button" className="primary genvr-with-icon" aria-haspopup="menu" onClick={e => menu.at(e, newItems)}><UiIcon name="plus" size={14}/>{tr('genvr.new')}<UiIcon name="chevron-down" size={12}/></button>
         : <button type="button" className="primary genvr-with-icon" onClick={() => onNew(filter)}><UiIcon name="plus" size={14}/>{newName(filter)}</button>}
     </div>
     {(notice || wall?.problem) && <p role="alert" className="fine-print">{notice || wall?.problem}</p>}
-    {shown.length || walls.length ? <div className="genvr-cards" role="list" aria-label={tr('genvr.myWork')}>{shown.map(w => { const kind = w.kind ?? 'game';
+    {filter === 'wallpaper' && wall?.store ? <>
+      <section className="wp-group"><h2><UiIcon name="person" size={14}/>{tr('wallpapers.mine')}</h2>{walls.length ? <div className="genvr-cards" role="list" aria-label={tr('wallpapers.mine')}>{walls.map(wallCard)}</div> : <p className="wp-line"><UiIcon name="image" size={16}/>{words ? tr('genvr.nothingFound') : tr(wall.enabled ? 'wallpapers.mineEmpty' : wall.state?.available ? 'wallpapers.mineOff' : 'wallpapers.onlyInTheMacApp')}</p>}</section>
+      <section className="wp-group"><h2><UiIcon name="download" size={14}/>{tr('wallpapers.readyToUse')}</h2>{rooms.length ? <div className="genvr-cards" role="list" aria-label={tr('wallpapers.readyToUse')}>{rooms.map(r => <div key={r.id} role="listitem"><ReadyCard wall={wall} room={r}/></div>)}</div> : <p className="wp-line"><UiIcon name={words ? 'search' : 'check'} size={16}/>{tr(words ? 'genvr.nothingFound' : 'wallpapers.allHere')}</p>}</section></>
+    : shown.length || walls.length ? <div className="genvr-cards" role="list" aria-label={tr('genvr.myWork')}>{shown.map(w => { const kind = w.kind ?? 'game';
       const inside = <><span className="genvr-pic">{w.company && company ? <BuildingImage picture={company} label=""/> : <Cover src={w.live?'/live/'+w.live.kit+'/'+w.live.mode+'.webp':workCover(w)} icon={KIND_ICON[kind]}/>}{w.live&&<span className="genvr-live-badges">{w.live.platforms.slice(0,3).map(key=><img key={key} alt={key} src={'/live/'+key+'.svg'}/>)}{w.live.platforms.length>3&&<b>+{w.live.platforms.length-3}</b>}</span>}<span className="genvr-kind"><UiIcon name={w.company ? 'building' : KIND_ICON[kind]} size={13}/>{w.company ? tr('genvr.company') : kindName(kind)}</span></span></>;
       return <div key={w.id} role="listitem">{naming === w.id
         ? <div className="genvr-card">{inside}<input className="genvr-rename" autoFocus defaultValue={w.title} maxLength={w.live?80:120} aria-label={tr('genvr.name')} onFocus={e => e.target.select()} onBlur={e => void rename(w, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void rename(w, e.currentTarget.value); if (e.key === 'Escape') { e.stopPropagation(); sending.current = w.id; setNaming(''); } }}/><small>{workLine(w)}</small></div>

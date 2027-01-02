@@ -3,7 +3,7 @@ name: live-wallpaper-maker
 description: "Build a live wallpaper with the owner in GenVR: a world for the desktop with their agents and things, then the view that the desktop shows"
 metadata:
   agent-player:
-    version: "0.15.0"
+    version: "0.16.0"
     author: "Mohamed Alarade"
     category: "creative"
     tags: ["wallpaper", "live wallpaper", "background", "world", "genvr"]
@@ -32,7 +32,8 @@ It is made in GenVR like every other world: **GenVR › My work › New › Live
 | **Frame**: a frame stands around the room, one agent climbs over it and sits on its edge | works |
 | Single things that move by themselves (a swaying plant, a changing screen) | only what your GenVR tools offer; check first |
 | A room made from a painted picture, drawn figures, own photos in the world | not built yet; never offer it |
-| Ready wallpapers to download, publishing one in the Store | not built yet |
+| **Ready to use**: finished rooms from the Girru Store, when `read` lists some under `ready` | works; the owner presses **Get** |
+| Publishing a wallpaper in the Store, or taking it back | only the owner, outside this tool |
 | Windows and Linux, sound, a phone, a lock screen | not built yet |
 
 Never say that a part works when it does not.
@@ -102,6 +103,7 @@ Then the button reads **Running**. After a later change they open it and choose 
 
 - `read` first: `state.enabled`, the wallpapers on this computer, which one runs and which settings each one has. Use only the settings it lists. `worlds` are the ones the owner makes in GenVR; `ready: false` was never used on the desktop.
 - `preview`, `use`, `stop` and `set` only when the owner asks. For a fixed time of day or weather set `real` to false first. `view` is `still`, `turns` or `follows` (the owner's figure, `me`).
+- `ready` are finished rooms from the Girru Store. `get` only offers one to the owner: say its name and size, then the owner presses **Get**. When its state is `added`, `use` runs it. A room that is no longer offered stays on this computer.
 - `create` only when the owner asks for a new wallpaper: `title`, `style` and `size` make a new, empty world; with `room` instead of `size` an empty white room; `title` and `from` (the id of an own game) make a copy, and that game stays as it is. It needs GenVR on this computer. `settings` may already say who lives there (`agents`, `me`) and what is outside (`real`, or `real: false` with `time: built` for the light it was built with).
 - `make` with `world` (the id of an own game) turns that game itself into a live wallpaper: nothing in it changes, it moves from Games to Live wallpapers. Use `create` with `from` when the game should stay a game.
 - `step` only moves the mark under the open world. `use_world` puts a copy of the saved world on the desktop; a later change shows only after `use_world` again.

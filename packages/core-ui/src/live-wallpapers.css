@@ -40,3 +40,10 @@
 
 /* New is the one blue button of My work. */
 .app-shell .wp-inspector footer .primary { background:var(--text); color:var(--canvas); }
+/* Ready rooms of the Store (WALLPAPER-READY-01). */
+.wp-group { display:flex; flex-direction:column; gap:10px; } .wp-group h2 { display:flex; align-items:center; gap:8px; margin:0; font-size:13px; font-weight:600; }
+.app-shell .wp-line { max-inline-size:none; display:flex; align-items:center; gap:12px; margin:0; padding:16px; border:1px solid var(--border); border-radius:10px; color:var(--text-2); }
+.wp-blank { display:block; inline-size:100%; block-size:100%; background:#120c1d; }
+.genvr-pic > :is(img,.wp-blank) { inline-size:100%; block-size:100%; object-fit:cover; } .wp-features button > span > .wp-blank { block-size:100%; }
+.wp-state progress { display:block; inline-size:100%; block-size:6px; margin-block-start:10px; accent-color:var(--accent); } .wp-state .wp-note, .wp-state .wp-row { margin-block:8px 0; color:var(--text); }
+.wp-inspector footer { align-items:center; gap:10px; } .wp-part { flex:1; } .app-shell .wp-inspector footer .wp-small { flex:none; padding-inline:14px; }

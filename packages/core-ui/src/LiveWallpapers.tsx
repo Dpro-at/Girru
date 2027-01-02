@@ -9,9 +9,10 @@ import type { SessionClient } from './session';
 import { UiIcon } from './ui-icons';
 import type { UiIconName } from './ui-icons';
 import { tr } from './i18n';
+import { sizeWords } from './DownloadsPlace';
 import { useWallpapers } from './wallpapers';
 import { WALLPAPER_CITIES, WEATHER_CREDIT, wallpaperCity, wallpaperFile, wallpaperPage, wallpaperSettings } from './wallpapers-contract.js';
-import type { Wallpaper, WallpaperSettings, WallpaperWorld } from './wallpapers-contract.js';
+import type { ReadyWallpaper, Wallpaper, WallpaperSettings, WallpaperWorld } from './wallpapers-contract.js';
 
 /** The running room itself. A changed setting only changes the part after #, so nothing loads again. */
 export function LiveRoom({ id, settings, title, play = null }: { id: string; settings: WallpaperSettings; title: string; play?: [string, number] | null }) {
@@ -119,6 +120,9 @@ export function useWall(client: SessionClient, active: boolean, onEdit: (id: str
   const entries: WallEntry[] = [
     ...worlds.map(world => ({ id: world.id, name: world.title, by: me, paper: papers.find(w => w.id === world.id) ?? null, world })),
     ...papers.filter(w => !w.world).map(paper => ({ id: paper.id, name: paper.name, by: paper.by, paper, world: null }))];
+  // A room that is here and usable stands under Mine; the others, and all of them while the preview is off, wait under Ready to use.
+  const offered = value?.ready ?? [], ready = offered.filter(r => !entries.some(e => e.id === r.id)), moving = ready.some(r => ['downloading', 'waiting', 'checking'].includes(r.state));
+  useEffect(() => { if (!active || !moving) return; const timer = setInterval(() => { if (!document.hidden) void c.load(); }, 1000); return () => clearInterval(timer); }, [active, moving, c]);
   const canDesktop = desktop?.supported === true;
   const toggle = (id: string) => { if (state?.on === id) c.use(null); else if (canDesktop) c.use(id); };
   const choose = (id: string | null) => { if (id !== pick) setPlay(null); setPick(id); };
@@ -126,23 +130,64 @@ export function useWall(client: SessionClient, active: boolean, onEdit: (id: str
   const items = (w: WallEntry): MenuItem[] => [
     ...(w.paper ? [state?.on === w.id ? { label: tr('wallpapers.stop'), icon: 'stop' as const, run: () => toggle(w.id) } : { label: tr('wallpapers.useIt'), icon: 'play' as const, disabled: !canDesktop, run: () => toggle(w.id) }, { label: tr('wallpapers.seeItFullSize'), icon: 'expand' as const, run: () => openFull(w.id) }] : []),
     ...(w.world ? [{ label: tr(w.paper ? 'wallpapers.edit' : 'wallpapers.goOn'), icon: 'pencil' as const, run: () => onEdit(w.id) }] : [])];
-  return { c, value, failed, problem, desktop, state, entries, canDesktop, menu, items, pick, choose, full, openFull, toggle, onEdit, running: state?.on ?? null,
+  const readyItems = (r: ReadyWallpaper): MenuItem[] => [{ label: tr('wallpapers.seeItFullSize'), icon: 'expand', run: () => openFull(r.id) }];
+  return { enabled: state?.enabled === true, ready, /** The Store has rooms, or had one that is here. */ store: offered.length > 0 || papers.some(p => p.store), readyItems, c, value, failed, problem, desktop, state, entries, canDesktop, menu, items, pick, choose, full, openFull, toggle, onEdit, running: state?.on ?? null,
     settingsOf: (id: string) => wallpaperSettings(state?.settings[id]), playIt: (paper: string, id: string) => setPlay({ paper, what: [id, ++presses.current] }), playOf: (id: string) => play?.paper === id ? play.what : null, stopPlay: () => setPlay(null) };
 }
 export type Wall = ReturnType<typeof useWall>;
 
 const UseButton = ({ wall, id }: { wall: Wall; id: string }) => { const on = wall.running === id; return <button type="button" disabled={!wall.canDesktop && !on} className={on ? undefined : 'primary'} onClick={() => wall.toggle(id)}><UiIcon name={on ? 'stop' : 'play'} size={14}/>{on ? tr('wallpapers.stop') : tr('wallpapers.useIt')}</button>; };
 
+/** A picture of a room that is not here yet. */
+function ReadyPicture({ wall, sha, alt = '' }: { wall: Wall; sha: string; alt?: string }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => { let live = true; setSrc(''); void wall.c.picture(sha).then(s => { if (live) setSrc(s); }); return () => { live = false; }; }, [sha, wall.c]);
+  return src ? <img src={src} alt={alt}/> : <i className="wp-blank" aria-hidden="true"/>;
+}
+export function ReadyCard({ wall, room }: { wall: Wall; room: ReadyWallpaper }) {
+  return <button type="button" className="genvr-card" aria-pressed={wall.pick === room.id} onClick={() => wall.choose(room.id)} onDoubleClick={() => wall.openFull(room.id)} onContextMenu={e => { wall.choose(room.id); wall.menu.at(e, wall.readyItems(room)); }}>
+    <span className="genvr-pic"><ReadyPicture wall={wall} sha={room.cover}/></span><b>{room.name}</b>{room.by && <small>{tr('wallpapers.by', { name: room.by })}</small>}</button>;
+}
+const Line = ({ icon, children }: { icon: UiIconName; children: ReactNode }) => <p className="wp-note"><UiIcon name={icon} size={14}/>{children}</p>;
+/** A room of the Store in the panel: what it can do, then one button at a time. */
+function ReadyInspector({ wall, room }: { wall: Wall; room: ReadyWallpaper }) {
+  const [shot, setShot] = useState<string | null>(null), shown = room.features.find(f => f.id === shot), { state } = room, moving = state === 'downloading' || state === 'waiting' || state === 'checking', here = state === 'added';
+  useEffect(() => setShot(null), [room.id]);
+  const part = { done: sizeWords(room.received).replace(/ MB$/, ''), all: sizeWords(room.size) }, get = () => void wall.c.room(room.id, 'add');
+  return <aside className="wp-inspector" aria-label={room.name}>
+    <div className="wp-preview"><ReadyPicture wall={wall} sha={shown?.picture ?? room.cover} alt={shown?.alt}/><IconButton icon="expand" label={tr('wallpapers.seeItFullSize')} onClick={() => wall.openFull(room.id)}/></div>
+    <header><h3>{room.name}</h3><IconButton icon="more" label={tr('wallpapers.more')} onClick={e => wall.menu.at(e, wall.readyItems(room))}/></header>
+    {room.by && <p className="wp-by">{tr('wallpapers.by', { name: room.by })}</p>}
+    <div className="wp-settings">
+      {room.features.length > 0 && <><h4>{tr('wallpapers.whatItCanDo')}</h4><div className="wp-features" role="group" aria-label={tr('wallpapers.whatItCanDo')}>{room.features.map(f => <button key={f.id} type="button" aria-pressed={shot === f.id} title={f.text || f.name} onClick={() => setShot(shot === f.id ? null : f.id)}><span><ReadyPicture wall={wall} sha={f.picture} alt={f.alt}/></span><b>{f.name}</b></button>)}</div></>}
+    </div>
+    <div className="wp-state" role="status">
+      {state === 'available' && <><Line icon="drive">{part.all}</Line><Line icon="cpu">{tr('wallpapers.restsOnBattery')}</Line></>}
+      {moving && <progress max={room.size} value={room.received} aria-label={room.name}/>}
+      {state === 'not-here' ? <Line icon="info">{tr('wallpapers.onlyInTheMacApp')}</Line>
+        : state === 'failed' ? <Line icon="info">{room.received ? tr('wallpapers.noConnection', { size: sizeWords(room.received) }) : tr('wallpapers.didNotArrive')}</Line>
+        : state === 'paused' ? <Line icon="pause">{tr('wallpapers.partHere', { size: sizeWords(room.received) })}</Line>
+        : here ? wall.enabled ? <Line icon="check">{tr('wallpapers.onThisComputer')}</Line> : <Row icon="image" name={tr('wallpapers.previewSwitch')}><Switch label={tr('wallpapers.previewSwitch')} on={false} onChange={() => void wall.c.enable(true)}/></Row> : null}
+    </div>
+    <footer>{moving ? <><span className="wp-part">{tr('wallpapers.partOf', part)}</span><button type="button" className="wp-small" onClick={() => void wall.c.room(room.id, 'stop')}><UiIcon name="close" size={14}/>{tr('wallpapers.cancel')}</button></>
+      : state === 'not-here' ? <button type="button" onClick={() => wall.openFull(room.id)}><UiIcon name="expand" size={14}/>{tr('wallpapers.seeItFullSize')}</button>
+      : state === 'failed' || state === 'paused' ? <button type="button" onClick={get}><UiIcon name="refresh" size={14}/>{tr('wallpapers.goOn')}</button>
+      : here ? <button type="button" disabled><UiIcon name="play" size={14}/>{tr('wallpapers.useIt')}</button>
+      : <button type="button" className="primary" onClick={get}><UiIcon name="download" size={14}/>{tr('wallpapers.get')}</button>}</footer>
+  </aside>;
+}
+
 /** The panel on the right for the chosen wallpaper. */
 export function WallInspector({ wall, active }: { wall: Wall; active: boolean }) {
   const [tab, setTab] = useState<{ id: string; at: 'features' | 'settings' } | null>(null), entry = wall.entries.find(w => w.id === wall.pick), paper = entry?.paper, { state, desktop } = wall;
+  const room = wall.ready.find(r => r.id === wall.pick); if (!entry && room) return <ReadyInspector wall={wall} room={room}/>;
   if (!entry || !paper || !state) return null;
   const on = state.on === paper.id, at = !paper.features.length ? 'settings' : !on ? 'features' : tab?.id === paper.id ? tab.at : 'settings';
   // A wallpaper runs on the desktop only; it never shows on another page of Girru.
   const note = !wall.canDesktop ? tr('wallpapers.onlyInTheMacApp') : on ? desktop?.paused ? tr('wallpapers.paused') : desktop?.battery ? tr('wallpapers.restsOnBattery') : '' : '';
   return <aside className="wp-inspector" aria-label={entry.name}>
     {/* A whole world is heavy, so its small preview is a picture; the full size one is alive. */}
-    <div className="wp-preview">{active && !wall.full && !paper.world ? <LiveRoom key={paper.id} id={paper.id} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/> : <img src={wallCover(paper)} alt=""/>}<IconButton icon="expand" label={tr('wallpapers.seeItFullSize')} onClick={() => wall.openFull(paper.id)}/></div>
+    <div className="wp-preview">{active && !wall.full && !paper.world ? <LiveRoom key={paper.id} id={paper.id} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/> : <img src={wallCover(paper)} alt=""/>}<IconButton icon="expand" label={tr('wallpapers.seeItFullSize')} onClick={() => wall.openFull(paper.id)}/>{on && <span className="genvr-kind"><UiIcon name="play" size={11}/>{tr('wallpapers.running')}</span>}</div>
     <header><h3>{entry.name}</h3><IconButton icon="more" label={tr('wallpapers.more')} onClick={e => wall.menu.at(e, wall.items(entry))}/></header>
     {entry.by && <p className="wp-by">{tr('wallpapers.by', { name: entry.by })}</p>}
     {entry.world && <button type="button" className="wp-edit" onClick={() => wall.onEdit(entry.id)}><UiIcon name="pencil" size={14}/>{tr('wallpapers.edit')}</button>}
@@ -152,11 +197,14 @@ export function WallInspector({ wall, active }: { wall: Wall; active: boolean })
       {at === 'features' ? <>{!on && <h4>{tr('wallpapers.whatItCanDo')}</h4>}<Features paper={paper} playing={wall.playOf(paper.id)?.[0] ?? null} onPlay={id => wall.playIt(paper.id, id)}/></>
         : <Settings paper={paper} settings={wall.settingsOf(paper.id)} set={change => wall.c.set(paper.id, change)}/>}
     </div>
+    {paper.takenBack ? <div className="wp-state"><Line icon="info">{tr('wallpapers.noLongerOffered')}</Line></div> : paper.store && !on && <div className="wp-state"><Line icon="check">{tr('wallpapers.onThisComputer')}</Line></div>}
     <footer><UseButton wall={wall} id={paper.id}/></footer>
   </aside>;
 }
 export function WallFull({ wall }: { wall: Wall }) {
-  const entry = wall.entries.find(w => w.id === wall.full), paper = entry?.paper; if (!entry || !paper) return null;
+  const entry = wall.entries.find(w => w.id === wall.full), paper = entry?.paper, room = wall.ready.find(r => r.id === wall.full);
+  if (!entry && room) return <FullSize label={room.name} onClose={() => wall.openFull(null)}><ReadyPicture wall={wall} sha={room.cover} alt={room.name}/></FullSize>;
+  if (!entry || !paper) return null;
   return <FullSize label={entry.name} onClose={() => wall.openFull(null)} side={<UseButton wall={wall} id={paper.id}/>} low={paper.features.length > 0 && <Features row paper={paper} playing={wall.playOf(paper.id)?.[0] ?? null} onPlay={id => wall.playIt(paper.id, id)}/>}><LiveRoom key={paper.id + paper.version} id={paper.id} settings={wall.settingsOf(paper.id)} play={wall.playOf(paper.id)} title={entry.name}/></FullSize>;
 }
 export const WallMenu = ({ wall }: { wall: Wall }) => <ContextMenu menu={wall.menu.menu} onClose={wall.menu.close}/>;
