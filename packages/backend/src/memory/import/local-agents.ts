@@ -466,20 +466,13 @@ const COPY_GAP_MS = 1000;
  *    burst; turns are skipped until the first pause of a second or more between two
  *    lines, or the settings line naming this thread. The parent is remembered.
  */
-const TITLE_READ = 4096;
+const TITLE_READ = 200_000;
 /**
- * The name shown for a conversation. Secrets go out before the cut: a key cut in half is no longer recognised. The rules
- * get slow on very long runs, so they see only the start; a word that reaches past that start is left out whole, since
- * its end (the @ of an address with a password, say) is what would give it away. When too little is left after the name to
- * see where a secret in it ends, there is no name ('' shows as an untitled session).
+ * The name shown for a conversation. Secrets go out before the cut: a key cut in half, or a value whose closing quote was
+ * cut off, is no longer recognised. So the whole text is looked at, and one too long for that has no name ('' shows as an
+ * untitled session).
  */
-const TITLE_ROOM = 600; // a quoted secret is at most 500 characters
-const shownTitle = (text: string, max: number): string => {
-  let head = text.replace(/\s+/g, ' ').trim(); const long = head.length > TITLE_READ;
-  if (long) { head = head.slice(0, TITLE_READ + 1); head = head.slice(0, head.lastIndexOf(' ') + 1).replace(/"private_key"\s*:\s*"[^"]*$/, ''); } // the one rule without a length limit: its closing quote was cut off
-  const clean = redactImportText(head).text;
-  return long && clean.length < max + TITLE_ROOM ? '' : clean.slice(0, max).trim();
-};
+const shownTitle = (text: string, max: number): string => (text.length > TITLE_READ ? '' : redactImportText(text.replace(/\s+/g, ' ').trim()).text.slice(0, max).trim());
 type LogState = { source: 'claude-code' | 'codex'; own: string | null; inCopy: boolean; lastMs?: number; parentId: string | null; title: string | null;
   others: (sid: string) => boolean; seenUser: Set<string>; stats: ReadStats };
 const turnTexts = (c: unknown): string[] => typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((x: any) => x?.type === 'text' && typeof x.text === 'string').map((x: any) => x.text) : [];

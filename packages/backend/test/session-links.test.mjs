@@ -181,6 +181,16 @@ test('a key file pasted as JSON whose closing quote lies beyond the part that is
   for (const s of fresh) { assert.ok(!s.title.includes('loose'), s.title); assert.equal((await put(s.id, 'c1', null)).status, 200); assert.ok(!JSON.stringify(row(s.id)).includes('loose')); }
 });
 
+test('a long quoted secret at the start of a conversation shows nothing of itself, whatever its length', async () => {
+  const all = async () => listLocalSessions(), before = new Set((await all()).map((s) => s.id));
+  for (const [name, size] of [['q1', 400], ['q2', 600], ['q3', 5000], ['q4', 150_000], ['q5', 250_000]]) {
+    log(name, `Deploy ${name} password: "${'loose words '.repeat(Math.ceil(size / 12))}" then go`);
+    const s = (await all()).find((x) => !before.has(x.id)); assert.ok(s, name); before.add(s.id);
+    assert.ok(!s.title.includes('loose'), `${name}: ${s.title}`); if (size < 200_000) assert.ok(s.title.startsWith(`Deploy ${name}`) && s.title.endsWith('then go'), s.title);
+    assert.equal((await put(s.id, 'c1', null)).status, 200); assert.ok(!JSON.stringify(row(s.id)).includes('loose'), name);
+  }
+});
+
 test('Gemini CLI: a conversation in a log that cannot be read now is not called deleted', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, async () => {
   const { sessionPresence } = await load('src/memory/import/local-agents.ts');
   const proj = join(dir, '.gemini', 'tmp', 'demo'), logs = join(proj, 'logs.json'); mkdirSync(join(proj, 'chats'), { recursive: true });

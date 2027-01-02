@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { redactImportText } from '../src/memory/import/redact.ts';
+import { liveWork } from '../src/services/chat-runs.ts';
 import { redactSecrets } from '../src/services/secret-redact.ts';
 
 const long = (part, size = 200_000) => part.repeat(Math.ceil(size / part.length));
@@ -36,4 +37,9 @@ test('a long secret is hidden to its last character, and the field after it stay
   }
   // A quote that is never closed on its line is not a value; the scan stays quick.
   const open = `token="${'word '.repeat(40_000)}`, start = performance.now(); assert.equal(redactImportText(open).text, open); assert.ok(performance.now() - start < 1500);
+});
+
+test('the short input of a running step is cut after the scan, not before', () => {
+  const [step] = liveWork([{ kind: 'tools', calls: [{ name: 'run', input: `{"password": "${'loose words '.repeat(100)}", "next": "x"}` }] }]).steps;
+  assert.ok(!step.input.includes('loose') && step.input.includes('"next"'), step.input);
 });

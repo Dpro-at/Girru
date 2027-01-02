@@ -44,6 +44,8 @@ export function previewText(text: string): string {
 
 /** CHAT-LIVE-01: steps one live preview lists (the newest ones). */
 export const PREVIEW_STEPS = 12;
+/** Read before a step's input is cut to what is shown: a value without its closing quote is not recognised. */
+const STEP_READ = 20_000;
 const PLAN_TOOL = 'plan_steps';
 const LIVE_HIDDEN = new Set([PLAN_TOOL]);
 type LiveStep = { name: string; input: string; done: boolean; failed: boolean; ms?: number };
@@ -56,7 +58,7 @@ type LivePlanStep = { title: string; status: string; parent?: number };
 export function liveWork(parts: readonly TurnPart[]): { steps?: LiveStep[]; plan?: LivePlanStep[] } {
   const calls = parts.flatMap((p) => (p.kind === 'tools' ? p.calls : []));
   const steps = calls.filter((c) => !LIVE_HIDDEN.has(c.name)).slice(-PREVIEW_STEPS).map((c) => ({
-    name: c.name.slice(0, 64), input: redactImportText(String(c.input ?? '').slice(0, 300)).text, done: c.output !== undefined, failed: c.isError === true, ...(Number.isFinite(c.ms) ? { ms: c.ms } : {}),
+    name: c.name.slice(0, 64), input: redactImportText(String(c.input ?? '').slice(0, STEP_READ)).text.slice(0, 300), done: c.output !== undefined, failed: c.isError === true, ...(Number.isFinite(c.ms) ? { ms: c.ms } : {}),
   }));
   let plan: LivePlanStep[] | undefined;
   for (const c of calls) {
@@ -199,7 +201,7 @@ export class ChatRun {
     if (type === 'notice' && NOTICE_CODES.has(String(frame.code))) {
       const code = String(frame.code);
       // The summary notice carries the summary itself (Read the summary); other notices are one line.
-      const text = typeof frame.text === 'string' ? redactImportText(frame.text.slice(0, code === 'summarized' ? NOTICE_SUMMARY_CHARS : 300)).text : undefined;
+      const text = typeof frame.text === 'string' ? redactImportText(frame.text).text.slice(0, code === 'summarized' ? NOTICE_SUMMARY_CHARS : 300) : undefined;
       if (KEPT_NOTICES.has(code) && !this.parts.some((p) => p.kind === 'notice' && p.code === code)) this.parts.push({ kind: 'notice', code, ...(text ? { text } : {}) });
       this.emit({ type: 'notice', code, ...(Number.isFinite(frame.waitSec) ? { waitSec: Number(frame.waitSec) } : {}), ...(typeof frame.model === 'string' ? { model: frame.model.slice(0, 100) } : {}), ...(text ? { text } : {}) });
       // Events wait until the reply is checked; a wait is only useful while it lasts, so it also goes out live (numbers only).
