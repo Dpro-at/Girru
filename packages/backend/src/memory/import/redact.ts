@@ -67,9 +67,9 @@ const PASSWORD_KEY = /password|passwd|passwort|kennwort|pwd|passphrase|passcode/
 const SECRET_KEY = /secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key|credentials?|session[_-]?key|signing[_-]?key|encryption[_-]?key|master[_-]?key|webhook[_-]?secret/i;
 
 // A quoted value that itself ends in `password=` or the like: its closing quote may as well open the next value.
-// Which one is not knowable, so the value then runs to the last such quote on the line.
-const UNCLEAR = String.raw`(?:(?=\2)(?<=(?:${PASSWORD_KEY.source}|${SECRET_KEY.source})[A-Za-z0-9_.-]*["'\x60]?\s*(?::=|=>|[:=])\s*)\2[^\n]*)?`;
-const ASSIGNED = new RegExp(String.raw`(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+${UNCLEAR})\2|([^\s"'\x60,;)}\]]{3,}))`, 'iy');
+// Which one is not knowable, so everything up to the end of the line then counts as the value.
+const UNCLEAR = String.raw`((?<=(?:${PASSWORD_KEY.source}|${SECRET_KEY.source})[A-Za-z0-9_.-]*["'\x60]?\s*(?::=|=>|[:=])\s*\2)[^\n]*)?`;
+const ASSIGNED = new RegExp(String.raw`(["'\x60]?\s*(?::=|=>|[:=])\s*)(?:(["'\x60])((?:(?!\2)[^\n])+)\2${UNCLEAR}|([^\s"'\x60,;)}\]]{3,}))`, 'iy');
 
 /** Placeholders and references are not secrets. */
 function isPlaceholder(value: string, smallNumbersOk = false): boolean {
@@ -88,10 +88,10 @@ function assignment(type: RedactionType, key: RegExp): Rule {
     has: key,
     inner: 3,
     tail: ASSIGNED,
-    replace: (m, name, between, quote, quoted, bare) => {
+    replace: (m, name, between, quote, quoted, unclear, bare) => {
       const prefix = name + between;
       const value = quoted ?? bare ?? '';
-      if (quote && value.includes(quote)) return `${prefix}${quote}${marker(type)}${quote}`; // unclear, see above
+      if (unclear?.trim()) return `${prefix}${quote}${marker(type)}`;
       if (!value || isMarker(value) || isMarkerStart(value)) return m;
       if (isPlaceholder(value, type === 'secret_assignment')) return m;
       return quote ? `${prefix}${quote}${marker(type)}${quote}` : `${prefix}${marker(type)}`;
